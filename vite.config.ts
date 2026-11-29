@@ -48,6 +48,16 @@ function referenceAssetsPlugin(): Plugin {
 export default defineConfig({
   base: '/neuet-agent-studio/',
   plugins: [react(), referenceAssetsPlugin()],
+  server: {
+    host: '0.0.0.0',
+    port: 5173,
+    allowedHosts: ['.ts.net'],
+  },
+  preview: {
+    host: '0.0.0.0',
+    port: 4173,
+    allowedHosts: ['.ts.net'],
+  },
   test: {
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
   },
