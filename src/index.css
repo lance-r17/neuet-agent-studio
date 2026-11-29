@@ -1,0 +1,188 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ================= 三大清线手绘主题 UI 变量 ================= */
+:root {
+  --bg-outer: #e7e5df;
+  --bg-shell: #f6f5f0;
+  --bg-panel: rgba(255, 255, 255, 0.92);
+  --bg-stage: radial-gradient(circle at 50% 44%, #ffffff 0%, #efede6 72%, #e4e0d5 100%);
+  --text-main: #1e1b26;
+  --text-sub: #64748b;
+  --border-col: rgba(30, 27, 38, 0.10);
+  --accent: #2563eb;
+  --accent-soft: rgba(37, 99, 235, 0.10);
+  --card-shadow: 0 10px 26px rgba(15, 23, 42, 0.05);
+}
+
+body[data-theme="daylight"] {
+  --bg-outer: #e6e8ec;
+  --bg-shell: #f6f7fa;
+  --bg-panel: rgba(255, 255, 255, 0.93);
+  --bg-stage: radial-gradient(circle at 50% 44%, #ffffff 0%, #eef2f7 70%, #e2e8f0 100%);
+  --text-main: #1e2430;
+  --text-sub: #64748b;
+  --border-col: rgba(30, 36, 48, 0.09);
+  --accent: #3b76ad;
+  --accent-soft: rgba(59, 118, 173, 0.12);
+  --card-shadow: 0 10px 26px rgba(15, 23, 42, 0.05);
+}
+
+body[data-theme="cyber"] {
+  --bg-outer: #090814;
+  --bg-shell: #121024;
+  --bg-panel: rgba(26, 23, 48, 0.90);
+  --bg-stage: radial-gradient(circle at 50% 45%, #231f42 0%, #141129 70%, #0b0918 100%);
+  --text-main: #f1f5f9;
+  --text-sub: #94a3b8;
+  --border-col: rgba(34, 211, 238, 0.24);
+  --accent: #06b6d4;
+  --accent-soft: rgba(6, 182, 212, 0.16);
+  --card-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+}
+
+body[data-theme="watercolor"] {
+  --bg-outer: #e3ddd0;
+  --bg-shell: #f8f4ec;
+  --bg-panel: rgba(255, 252, 246, 0.93);
+  --bg-stage: radial-gradient(circle at 48% 40%, #fffdf8 0%, #f2ead9 70%, #e5dac5 100%);
+  --text-main: #332922;
+  --text-sub: #786b5e;
+  --border-col: rgba(68, 53, 40, 0.14);
+  --accent: #527d5f;
+  --accent-soft: rgba(82, 125, 95, 0.14);
+  --card-shadow: 2px 8px 22px rgba(74, 56, 38, 0.07);
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  height: 100vh;
+  overflow: hidden;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: var(--bg-outer);
+  color: var(--text-main);
+  transition: background 0.3s ease, color 0.3s ease;
+}
+
+.ui-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-col);
+  box-shadow: var(--card-shadow);
+  backdrop-filter: blur(14px);
+  border-radius: 18px;
+  transition: background 0.25s ease, border-color 0.25s ease, transform 0.18s ease;
+}
+
+/* 2.5D 清线家具悬停高亮与微交互动画 */
+.iso-prop {
+  cursor: pointer;
+  transition: filter 0.16s ease;
+}
+.iso-prop:hover {
+  filter: brightness(1.07) drop-shadow(0 -3px 7px rgba(56, 189, 248, 0.28));
+}
+body[data-theme="daylight"] .iso-prop:hover,
+body[data-theme="watercolor"] .iso-prop:hover {
+  filter: brightness(1.05) drop-shadow(0 -3px 6px rgba(15, 23, 42, 0.18));
+}
+
+.snap-slot {
+  cursor: pointer;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+.snap-slot:hover {
+  filter: brightness(1.14);
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes steamWave {
+  0% { transform: translateY(0px); opacity: 0.75; }
+  50% { transform: translateY(-5px); opacity: 0.95; }
+  100% { transform: translateY(-10px); opacity: 0.15; }
+}
+@keyframes popRise {
+  0% { transform: translateY(0px) scale(0.85); opacity: 1; }
+  100% { transform: translateY(-26px) scale(1.15); opacity: 0; }
+}
+@keyframes agentIdleBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-1.8px); }
+}
+@keyframes seatedBreathe {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-1.1px); }
+}
+@keyframes typingHands {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-1.6px); }
+}
+@keyframes targetRipple {
+  0% { transform: scale(0.55); opacity: 0.95; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+@keyframes droneOrbit {
+  0%, 100% { transform: translate(0px, 0px); }
+  25% { transform: translate(4px, -3px); }
+  50% { transform: translate(0px, -5px); }
+  75% { transform: translate(-4px, -2px); }
+}
+@keyframes sparkFlicker {
+  0%, 100% { opacity: 0.95; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.82); }
+}
+
+.anim-float { animation: floatSlow 2.8s ease-in-out infinite; }
+.anim-steam { animation: steamWave 2.0s ease-in-out infinite; }
+.anim-pop { animation: popRise 1.2s ease-out forwards; }
+.anim-agent-bob { animation: agentIdleBob 2.6s ease-in-out infinite; }
+.anim-seat-breathe { animation: seatedBreathe 3.0s ease-in-out infinite; }
+.anim-typing { animation: typingHands 0.36s ease-in-out infinite; }
+.anim-typing-fast { animation: typingHands 0.19s ease-in-out infinite; }
+.anim-ripple { transform-box: fill-box; transform-origin: center; animation: targetRipple 0.75s ease-out forwards; }
+.anim-drone { animation: droneOrbit 2.4s ease-in-out infinite; }
+.anim-spark { transform-box: fill-box; transform-origin: center; animation: sparkFlicker 0.65s ease-in-out infinite; }
+
+.iso-agent {
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+.iso-agent:hover {
+  filter: brightness(1.06) drop-shadow(0 -4px 8px rgba(56, 189, 248, 0.35));
+}
+body[data-theme="daylight"] .iso-agent:hover,
+body[data-theme="watercolor"] .iso-agent:hover {
+  filter: brightness(1.04) drop-shadow(0 -4px 7px rgba(15, 23, 42, 0.22));
+}
+
+/* Visual Room Picker Popover Cards */
+@keyframes popoverIn {
+  from { opacity: 0; transform: scale(0.95) translateY(6px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+.room-picker-pop {
+  animation: popoverIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.picker-card {
+  border: 1.5px solid var(--border-col);
+  border-radius: 14px;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.picker-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+}
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 99px; }
+::-webkit-scrollbar-track { background: transparent; }

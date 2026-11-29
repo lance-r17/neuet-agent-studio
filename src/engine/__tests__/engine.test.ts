@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createDefaultLoadout,
+  evaluateSynergiesForLoadout,
+  PRESET_LAYOUTS,
+  SYNERGY_RECIPES,
+} from '../catalog';
+import {
+  assignAgentsToRooms,
+  collectStationGroups,
+  coordinateGroupArrivalMut,
+  getAgentWalkSpeed,
+  sendAgentToFloorPointMut,
+} from '../coordination';
+import {
+  computeSnapCandidates,
+  getRoomsCenterUV,
+  ROOM_S,
+  screenSvgToWorldUV,
+  wPt,
+} from '../isometric';
+import { computeAStarPath, isPointWalkable } from '../pathfinding';
+import type { AgentId } from '../types';
+
+describe('2:1 Isometric Projection & Floorplan Geometry', () => {
+  it('round-trips world (u, v) <-> screen SVG (x, y) at z=0', () => {
+    const center = getRoomsCenterUV(PRESET_LAYOUTS.quad);
+    expect(center).toEqual({ cu: 5.5, cv: 5.5 });
+
+    const testCoords = [
+      { u: 0, v: 0 },
+      { u: 2.75, v: 8.25 },
+      { u: 9.4, v: 1.6 },
+      { u: 5.5, v: 5.5 },
+    ];
+
+    for (const { u, v } of testCoords) {
+      const pt = wPt(u, v, 0, center);
+      const back = screenSvgToWorldUV(pt.x, pt.y, center);
+      expect(back.u).toBeCloseTo(u, 2);
+      expect(back.v).toBeCloseTo(v, 2);
+    }
+  });
+
+  it('computes valid adjacent snap candidates within [-1..3] grid bounds', () => {
+    const cands = computeSnapCandidates([{ ru: 0, rv: 0, kind: 'cmd' }]);
+    expect(cands).toHaveLength(4);
+    expect(cands).toEqual(
+      expect.arrayContaining([
+        { ru: 1, rv: 0 },
+        { ru: -1, rv: 0 },
+        { ru: 0, rv: 1 },
+        { ru: 0, rv: -1 },
+      ]),
+    );
+  });
+});
+
+describe('Cross-Room A* Pathfinding & Walkable Obstacles', () => {
+  it('opens shared interior doorways while sealing outer perimeter walls', () => {
+    const quad = PRESET_LAYOUTS.quad;
+    // Outer NW wall of (0,0) is blocked within 0.34 margin
+    expect(isPointWalkable(quad, 2.5, 0.15)).toBe(false);
+    // Shared threshold between (0,0) and (1,0) at u = 5.5 is walkable!
+    expect(isPointWalkable(quad, ROOM_S - 0.1, 3.2)).toBe(true);
+    expect(isPointWalkable(quad, ROOM_S + 0.1, 3.2)).toBe(true);
+  });
+
+  it('finds unobstructed cross-room paths across a 6-room campus', () => {
+    const mega = PRESET_LAYOUTS.mega;
+    // Walk from Command Pod (0,0) to Focus Suite (0,2)
+    const path = computeAStarPath(mega, 3.0, 3.0, 3.0, 2 * ROOM_S + 3.0);
+    expect(path.length).toBeGreaterThan(2);
+    for (const wp of path) {
+      expect(isPointWalkable(mega, wp.u, wp.v)).toBe(true);
+    }
+  });
+});
+
+describe('Mutual Slot Coordination & Personal-Space Separation', () => {
+  it('shifts centered solo presenter aside when a second agent joins Whiteboard (formation)', () => {
+    const rooms = PRESET_LAYOUTS.quad;
+    const seq = { current: 1 };
+    const active: AgentId[] = ['ara', 'remi'];
+    const agents = assignAgentsToRooms(rooms, active, {}, false, seq);
+    const boardGrp = collectStationGroups(rooms).find((g) => g.tag === 'board')!;
+    expect(boardGrp.archetype).toBe('formation');
+
+    // Remi starts solo at board; send Ara to join Remi at the board
+    coordinateGroupArrivalMut(rooms, active, agents, 'remi', boardGrp, seq);
+    const res = coordinateGroupArrivalMut(rooms, active, agents, 'ara', boardGrp, seq);
+    expect(res.moved).toBe(true);
+    expect(agents.remi.stationKey).not.toBe(agents.ara.stationKey);
+  });
+
+  it('scoots seated sofa occupant to empty cushion when clicked cushion is occupied (sofa2)', () => {
+    const rooms = PRESET_LAYOUTS.quad;
+    const seq = { current: 1 };
+    const active: AgentId[] = ['luna', 'ara', 'miro'];
+    const agents = assignAgentsToRooms(rooms, active, {}, false, seq);
+    const sofaGrp = collectStationGroups(rooms).find((g) => g.archetype === 'sofa2')!;
+    if (sofaGrp.archetype !== 'sofa2') throw new Error('expected sofa2');
+
+    // Seat Luna on cushion 1
+    coordinateGroupArrivalMut(rooms, active, agents, 'luna', sofaGrp, seq, {
+      clickV: sofaGrp.cushions[0].v - 0.2,
+    });
+    expect(agents.luna.stationKey).toBe(sofaGrp.cushions[0].key);
+
+    // Click directly on cushion 1 to send Ara -> Luna scoots to cushion 2!
+    const res2 = coordinateGroupArrivalMut(rooms, active, agents, 'ara', sofaGrp, seq, {
+      clickV: sofaGrp.cushions[0].v - 0.2,
+    });
+    expect(res2.adjustedNames).toContain('Luna');
+    expect(agents.luna.stationKey).toBe(sofaGrp.cushions[1].key);
+    expect(agents.ara.stationKey).toBe(sofaGrp.cushions[0].key);
+
+    // Send 3rd agent Miro -> earliest-arrived occupant stands up to sideSlot!
+    const res3 = coordinateGroupArrivalMut(rooms, active, agents, 'miro', sofaGrp, seq);
+    expect(res3.adjustedNames.length).toBe(1);
+    const sideOccupant = active.find((id) => agents[id].stationKey === sofaGrp.sideSlot.key);
+    expect(sideOccupant).toBeDefined();
+  });
+
+  it('moves seated desk occupant into partner slot when teammate is dispatched to same desk (seat_with_partners)', () => {
+    const rooms = PRESET_LAYOUTS.quad;
+    const seq = { current: 1 };
+    const active: AgentId[] = ['ara', 'kai'];
+    const agents = assignAgentsToRooms(rooms, active, {}, false, seq);
+    const cmdGrp = collectStationGroups(rooms).find((g) => g.subKey === 'cmd')!;
+    if (cmdGrp.archetype !== 'seat_with_partners') throw new Error('expected seat_with_partners');
+
+    coordinateGroupArrivalMut(rooms, active, agents, 'ara', cmdGrp, seq);
+    expect(agents.ara.stationKey).toBe(cmdGrp.primarySeat.key);
+
+    const res = coordinateGroupArrivalMut(rooms, active, agents, 'kai', cmdGrp, seq);
+    expect(res.adjustedNames).toContain('Ara');
+    expect(agents.ara.stationKey).toBe(cmdGrp.partnerSlots[0].key);
+    expect(agents.kai.stationKey).toBe(cmdGrp.primarySeat.key);
+  });
+
+  it('mutually separates two standing agents on floor clicks so they face each other', () => {
+    const rooms = PRESET_LAYOUTS.quad;
+    const seq = { current: 1 };
+    const active: AgentId[] = ['ara', 'remi'];
+    const agents = assignAgentsToRooms(rooms, active, {}, false, seq);
+
+    // Place Remi standing in open walkway
+    agents.remi = {
+      ...agents.remi,
+      u: 3.2,
+      v: 3.2,
+      walkOriginU: 3.2,
+      walkOriginV: 3.2,
+      pose: 'stand_mug',
+      targetStation: null,
+      path: [],
+    };
+
+    const res = sendAgentToFloorPointMut(rooms, active, agents, 'ara', 3.25, 3.25, seq, false);
+    expect(res.moved).toBe(true);
+    expect(res.adjustedOtherName).toBe('Remi');
+    expect(agents['ara'].targetStation?.status).toBe('CHATTING');
+    expect(agents['remi'].targetStation?.status).toBe('CHATTING');
+  });
+});
+
+describe('Roguelike Loadout & Synergy Evaluation', () => {
+  it('evaluates all 9 synergy recipes and walk speed modifiers accurately', () => {
+    expect(SYNERGY_RECIPES).toHaveLength(9);
+
+    const overclock = {
+      ...createDefaultLoadout('ara'),
+      primary: 'laptop' as const,
+      relic: 'espresso' as const,
+    };
+    const syns = evaluateSynergiesForLoadout(overclock);
+    expect(syns.map((s) => s.id)).toContain('overclocked_hacker');
+    expect(getAgentWalkSpeed(overclock)).toBe(4.5);
+
+    const calm = {
+      roleClass: 'pm' as const,
+      primary: 'clipboard' as const,
+      gear: 'none' as const,
+      relic: 'succulent' as const,
+    };
+    expect(evaluateSynergiesForLoadout(calm).map((s) => s.id)).toContain('zen_pm');
+    expect(getAgentWalkSpeed(calm)).toBe(3.2);
+  });
+});
