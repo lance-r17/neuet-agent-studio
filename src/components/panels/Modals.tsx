@@ -10,6 +10,8 @@ import {
 import { THEMES } from '../../engine/themes';
 import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
 import { RoomMiniPreviewSvg } from '../furniture/RoomFurnitureRenderer';
+import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
+import { VectorIconSvg } from '../icons/VectorIconSvg';
 
 export const WorkspaceModals: React.FC = () => {
   const theme = useWorkspaceSelector((s) => s.theme);
@@ -108,10 +110,11 @@ export const WorkspaceModals: React.FC = () => {
               ) : null}
               <button
                 onClick={() => workspaceActions.closeRoomPicker()}
+                aria-label="Close room picker"
                 className="w-6 h-6 rounded-lg flex items-center justify-center text-xs hover:opacity-75 transition"
                 style={{ background: 'rgba(148,163,184,0.16)' }}
               >
-                ✕
+                <VectorIconSvg icon="ui_close" size={16} className="pointer-events-none" />
               </button>
             </div>
           </div>
@@ -154,12 +157,13 @@ export const WorkspaceModals: React.FC = () => {
                   </div>
                   <div>
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-bold truncate">
-                        {mod.icon} {mod.name}
+                      <span className="text-xs font-bold truncate flex items-center gap-1.5 min-w-0">
+                        <VectorIconSvg icon={mod.icon} size={15} className="pointer-events-none" />
+                        <span className="truncate">{mod.name}</span>
                       </span>
                       {isCurrent ? (
                         <span
-                          className="text-[9px] px-1.5 py-0.5 rounded font-bold text-white"
+                          className="text-[9px] px-1.5 py-0.5 rounded font-bold text-white shrink-0"
                           style={{ background: 'var(--accent)' }}
                         >
                           Current
@@ -211,10 +215,11 @@ export const WorkspaceModals: React.FC = () => {
               </div>
               <button
                 onClick={() => workspaceActions.setManageTeamModalOpen(false)}
+                aria-label="Close roster modal"
                 className="w-7 h-7 rounded-lg flex items-center justify-center text-xs hover:opacity-75 transition"
                 style={{ background: 'rgba(148,163,184,0.18)' }}
               >
-                ✕
+                <VectorIconSvg icon="ui_close" size={16} className="pointer-events-none" />
               </button>
             </div>
 
@@ -224,7 +229,6 @@ export const WorkspaceModals: React.FC = () => {
             >
               {AGENT_ORDER.map((id) => {
                 const meta = AGENT_ROSTER[id];
-                const pal = T[id];
                 const active = activeAgentIds.includes(id);
                 return (
                   <button
@@ -239,12 +243,7 @@ export const WorkspaceModals: React.FC = () => {
                     }
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div
-                        className="w-9 h-9 rounded-xl flex items-center justify-center text-base shrink-0 border"
-                        style={{ background: pal.top, borderColor: T.ink }}
-                      >
-                        {meta.emoji}
-                      </div>
+                      <FrontPortraitSvg agentId={id} size={38} className="pointer-events-none" />
                       <div className="min-w-0">
                         <div className="text-xs font-bold truncate">
                           {meta.num} · {meta.name}
@@ -258,14 +257,21 @@ export const WorkspaceModals: React.FC = () => {
                       </div>
                     </div>
                     <span
-                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold shrink-0"
+                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold shrink-0 inline-flex items-center gap-1"
                       style={
                         active
                           ? { background: 'var(--accent)', color: '#fff' }
                           : { background: 'rgba(148,163,184,0.18)', color: 'var(--text-sub)' }
                       }
                     >
-                      {active ? '✓ Active' : '+ Add'}
+                      {active ? (
+                        <>
+                          <VectorIconSvg icon="ui_check" size={12} className="pointer-events-none" />
+                          <span>Active</span>
+                        </>
+                      ) : (
+                        '+ Add'
+                      )}
                     </span>
                   </button>
                 );
@@ -279,10 +285,11 @@ export const WorkspaceModals: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => workspaceActions.deployAllTenAgents()}
-                  className="px-3 py-1.5 rounded-xl text-xs font-semibold border hover:opacity-85 transition"
+                  className="px-3 py-1.5 rounded-xl text-xs font-semibold border hover:opacity-85 transition inline-flex items-center gap-1.5"
                   style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
                 >
-                  ✨ Deploy All 10 Agents
+                  <VectorIconSvg icon="ui_sparkle" size={14} className="pointer-events-none" />
+                  <span>Deploy All 10 Agents</span>
                 </button>
                 <button
                   onClick={() => workspaceActions.resetTeamDefaultAgents()}
@@ -342,10 +349,11 @@ export const WorkspaceModals: React.FC = () => {
               </div>
               <button
                 onClick={() => workspaceActions.setSynergyDexModalOpen(false)}
+                aria-label="Close synergy compendium"
                 className="w-7 h-7 rounded-lg flex items-center justify-center text-xs hover:opacity-75 transition"
                 style={{ background: 'rgba(148,163,184,0.18)' }}
               >
-                ✕
+                <VectorIconSvg icon="ui_close" size={16} className="pointer-events-none" />
               </button>
             </div>
 
@@ -371,7 +379,7 @@ export const WorkspaceModals: React.FC = () => {
                     <div>
                       <div className="flex items-center justify-between gap-1 mb-1.5">
                         <span className="text-xs font-bold flex items-center gap-1.5">
-                          <span className="text-base">{syn.icon}</span>
+                          <VectorIconSvg icon={syn.icon} size={18} className="pointer-events-none" />
                           <span>{syn.name}</span>
                         </span>
                         <span
@@ -389,15 +397,25 @@ export const WorkspaceModals: React.FC = () => {
                         </span>
                       </div>
                       <div
-                        className="flex items-center gap-1.5 text-[11px] font-semibold mb-1.5 px-2 py-1 rounded-lg"
+                        className="flex items-center gap-1.5 text-[11px] font-semibold mb-1.5 px-2 py-1 rounded-lg flex-wrap"
                         style={{ background: 'rgba(128,128,128,0.09)' }}
                       >
-                        <span>
-                          {itemA.icon} {itemA.name}
+                        <span className="inline-flex items-center gap-1">
+                          <VectorIconSvg
+                            icon={itemA.icon}
+                            size={14}
+                            className="pointer-events-none"
+                          />
+                          <span>{itemA.name}</span>
                         </span>
                         <span className="opacity-50">+</span>
-                        <span>
-                          {itemB.icon} {itemB.name}
+                        <span className="inline-flex items-center gap-1">
+                          <VectorIconSvg
+                            icon={itemB.icon}
+                            size={14}
+                            className="pointer-events-none"
+                          />
+                          <span>{itemB.name}</span>
                         </span>
                       </div>
                       <p className="text-[10.5px] leading-snug" style={{ color: 'var(--text-sub)' }}>
@@ -409,7 +427,11 @@ export const WorkspaceModals: React.FC = () => {
                       style={{ borderColor: 'var(--border-col)', color: 'var(--accent)' }}
                     >
                       <span>Equip on {targetAgentName}</span>
-                      <span>→</span>
+                      <VectorIconSvg
+                        icon="ui_arrow_right"
+                        size={14}
+                        className="pointer-events-none"
+                      />
                     </div>
                   </div>
                 );
@@ -425,7 +447,7 @@ export const WorkspaceModals: React.FC = () => {
                 className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white hover:opacity-90 transition flex items-center gap-1.5"
                 style={{ background: 'linear-gradient(135deg, #ec4899, #8b5cf6)' }}
               >
-                <span>🎲</span>
+                <VectorIconSvg icon="ui_dice" size={15} className="pointer-events-none" />
                 <span>Chaos Reroll Entire Squad</span>
               </button>
               <button

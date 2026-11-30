@@ -1,12 +1,14 @@
 import React from 'react';
 import { SYNERGY_RECIPES } from '../../engine/catalog';
+import { THEME_ICON_MAP, type VectorIconId } from '../../engine/icons';
 import type { ThemeId } from '../../engine/types';
 import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
+import { VectorIconSvg } from '../icons/VectorIconSvg';
 
-const THEME_BUTTONS: Array<{ id: ThemeId; icon: string; label: string }> = [
-  { id: 'daylight', icon: '☀️', label: '01 Warm Daylight' },
-  { id: 'cyber', icon: '⚡', label: '03 Cyber Neon' },
-  { id: 'watercolor', icon: '🌿', label: '04 Botanical Watercolor' },
+const THEME_BUTTONS: Array<{ id: ThemeId; icon: VectorIconId; label: string }> = [
+  { id: 'daylight', icon: THEME_ICON_MAP.daylight, label: '01 Warm Daylight' },
+  { id: 'cyber', icon: THEME_ICON_MAP.cyber, label: '03 Cyber Neon' },
+  { id: 'watercolor', icon: THEME_ICON_MAP.watercolor, label: '04 Botanical Watercolor' },
 ];
 
 export const TopHeader: React.FC = () => {
@@ -62,7 +64,7 @@ export const TopHeader: React.FC = () => {
                 color: active ? '#ffffff' : 'var(--text-main)',
               }}
             >
-              <span>{tb.icon}</span>
+              <VectorIconSvg icon={tb.icon} size={15} className="pointer-events-none" />
               <span>{tb.label}</span>
             </button>
           );
@@ -80,7 +82,7 @@ export const TopHeader: React.FC = () => {
             color: 'var(--accent)',
           }}
         >
-          <span>📖</span>
+          <VectorIconSvg icon="ui_guide" size={15} className="pointer-events-none" />
           <span id="synergyDexBtnLabel">
             Synergy Dex ({unlockedSynergies.length}/{SYNERGY_RECIPES.length})
           </span>
@@ -91,7 +93,7 @@ export const TopHeader: React.FC = () => {
           className="px-3 py-1.5 rounded-xl text-xs font-semibold border hover:opacity-85 transition flex items-center gap-1.5"
           style={{ borderColor: 'var(--border-col)', background: 'var(--bg-panel)' }}
         >
-          <span>🛸</span>
+          <VectorIconSvg icon="ui_blueprint" size={15} className="pointer-events-none" />
           <span id="holoModeLabel">
             {holoTableMode === 'floating' ? 'Table: Magnetic Floating' : 'Table: Central Pillar'}
           </span>
@@ -101,7 +103,7 @@ export const TopHeader: React.FC = () => {
           className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white shadow-sm hover:opacity-90 transition flex items-center gap-1.5"
           style={{ background: 'var(--accent)' }}
         >
-          <span>🧩</span>
+          <VectorIconSvg icon="ui_puzzle" size={15} className="pointer-events-none" />
           <span id="topSpliceBtnText">{spliceMode ? 'Done Editing' : 'Edit Space'}</span>
         </button>
       </div>

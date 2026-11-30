@@ -75,7 +75,7 @@ export function buildRoomFurnitureEntries(
             roomAttr={roomAttr}
             events={bindPropEvents(
               'cmd_desk',
-              '🖥️ Triple-Monitor Command Desk · Click to switch views & collaborate',
+              'Triple-Monitor Command Desk · Click to switch views & collaborate',
               rU,
               rV,
               'cmd',
@@ -91,8 +91,8 @@ export function buildRoomFurnitureEntries(
       const occ = !isMiniPreview ? seatedByChairSlot.get(chairKey) || null : null;
       const tipText =
         pl.propKey === 'exec_desk'
-          ? '🔒 Executive Focus Desk · Click to stamp approval seal on document'
-          : '💻 Studio Workstation · Click to wake laptop & pair-program';
+          ? 'Executive Focus Desk · Click to stamp approval seal on document'
+          : 'Studio Workstation · Click to wake laptop & pair-program';
       items.push({
         key,
         depth: u0 + pl.depthLu + (v0 + pl.depthLv),
@@ -160,7 +160,7 @@ export function buildRoomFurnitureEntries(
             roomAttr={roomAttr}
             events={bindPropEvents(
               'holo_table',
-              '🛸 Round Conference Table · Click to gather & switch center hologram',
+              'Round Conference Table · Click to gather & switch center hologram',
               rU,
               rV,
               'holo',
@@ -185,7 +185,7 @@ export function buildRoomFurnitureEntries(
             roomAttr={roomAttr}
             events={bindPropEvents(
               'whiteboard',
-              '📊 Standing Pitch Whiteboard · Click to cycle slides & co-present',
+              'Standing Pitch Whiteboard · Click to cycle slides & co-present',
               rU,
               rV,
               'board',
@@ -210,7 +210,7 @@ export function buildRoomFurnitureEntries(
             roomAttr={roomAttr}
             events={bindPropEvents(
               'coffee_cart',
-              '☕ Rolling Espresso Cart · Click to brew & gather for coffee',
+              'Rolling Espresso Cart · Click to brew & gather for coffee',
               rU,
               rV,
               'coffee',
@@ -234,7 +234,7 @@ export function buildRoomFurnitureEntries(
             roomAttr={roomAttr}
             events={bindPropEvents(
               'snack_shelf',
-              '🍿 Office Snack Rack · Click to grab treats',
+              'Office Snack Rack · Click to grab treats',
               rU,
               rV,
               'snack',
@@ -248,8 +248,8 @@ export function buildRoomFurnitureEntries(
     } else if (pl.kind === 'arcade') {
       const tip =
         T.id === 'cyber'
-          ? '🕹️ NEUET Retro Arcade · Click to play co-op & switch stage'
-          : '🥤 Drink Vending Machine · Click to dispense chilled soda';
+          ? 'NEUET Retro Arcade · Click to play co-op & switch stage'
+          : 'Drink Vending Machine · Click to dispense chilled soda';
       items.push({
         key,
         depth: u0 + pl.depthLu + (v0 + pl.depthLv),
@@ -278,7 +278,7 @@ export function buildRoomFurnitureEntries(
             boxesUnpacked={propState.boxesUnpacked}
             events={bindPropEvents(
               'boxes',
-              '📦 Supply Parcels & Paper Bin · Click to unpack / seal hardware boxes',
+              'Supply Parcels & Paper Bin · Click to unpack / seal hardware boxes',
               rU,
               rV,
               undefined,
@@ -302,7 +302,7 @@ export function buildRoomFurnitureEntries(
             lampOn={propState.lampOn}
             events={bindPropEvents(
               'lamp',
-              '💡 Ambient Floor Lamp · Click to toggle warm/neon glow',
+              'Ambient Floor Lamp · Click to toggle warm/neon glow',
               rU,
               rV,
               undefined,
@@ -326,7 +326,7 @@ export function buildRoomFurnitureEntries(
             plantBloomed={propState.plantBloomed}
             events={bindPropEvents(
               'plant',
-              '🌿 Potted Snake Plant · Click to water & bloom',
+              'Potted Snake Plant · Click to water & bloom',
               rU,
               rV,
               undefined,

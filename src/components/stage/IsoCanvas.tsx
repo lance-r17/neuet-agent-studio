@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MODULE_CATALOG } from '../../engine/catalog';
+import type { ToastIcon } from '../../engine/icons';
 import {
   computeSnapCandidates,
   getRoomsCenterUV,
@@ -24,6 +25,8 @@ import type {
   ThemePalette,
 } from '../../engine/types';
 import { buildRoomFurnitureEntries, type DepthItem } from '../furniture/RoomFurnitureRenderer';
+import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
+import { VectorIconSvg } from '../icons/VectorIconSvg';
 import { AgentNamePill, AgentSprite, getAgentDepth } from '../sprites/AgentSprite';
 
 export interface IsoCanvasProps {
@@ -38,7 +41,7 @@ export interface IsoCanvasProps {
   selectedAgentId: AgentId;
   walkRipple: { u: number; v: number; ts: number } | null;
   floatingFx: FloatingFx[];
-  toast: { icon: string; text: string; visible: boolean };
+  toast: { icon: ToastIcon; text: string; visible: boolean };
   camX: number;
   camY: number;
   camZoom: number;
@@ -807,6 +810,9 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                     6,
                     center,
                   );
+                  const pillW = rooms.length > 1 ? 140 : 148;
+                  const pillX = bp.x - 80;
+                  const delCx = pillX + pillW + 14;
                   return (
                     <g
                       key={`badge_${ru}_${rv}`}
@@ -820,9 +826,9 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                         }}
                       >
                         <rect
-                          x={bp.x - 66}
+                          x={pillX}
                           y={bp.y - 13}
-                          width={rooms.length > 1 ? 104 : 132}
+                          width={pillW}
                           height={26}
                           rx={13}
                           fill="#0f172a"
@@ -830,15 +836,28 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                           stroke={T.snapDash}
                           strokeWidth={1.5}
                         />
-                        <text
-                          x={bp.x - (rooms.length > 1 ? 14 : 0)}
-                          y={bp.y + 4}
-                          textAnchor="middle"
-                          fill="#ffffff"
-                          fontSize={11}
-                          fontWeight={700}
+                        <g
+                          transform={`translate(${pillX + 8}, ${bp.y - 6.5})`}
+                          className="pointer-events-none"
                         >
-                          ↻ {mod.icon} {mod.name}
+                          <VectorIconSvg icon="ui_swap" size={13} theme={T.id} />
+                        </g>
+                        <g
+                          transform={`translate(${pillX + 23}, ${bp.y - 6.5})`}
+                          className="pointer-events-none"
+                        >
+                          <VectorIconSvg icon={mod.icon} size={13} theme={T.id} />
+                        </g>
+                        <text
+                          x={pillX + 40}
+                          y={bp.y + 3.8}
+                          textAnchor="start"
+                          fill="#ffffff"
+                          fontSize={10.2}
+                          fontWeight={700}
+                          className="pointer-events-none"
+                        >
+                          {mod.name}
                         </text>
                       </g>
                       {rooms.length > 1 ? (
@@ -849,23 +868,20 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                           }}
                         >
                           <circle
-                            cx={bp.x + 54}
+                            cx={delCx}
                             cy={bp.y}
                             r={12}
                             fill="#ef4444"
                             stroke="#ffffff"
                             strokeWidth={1.4}
                           />
-                          <text
-                            x={bp.x + 54}
-                            y={bp.y + 4}
-                            textAnchor="middle"
-                            fill="#ffffff"
-                            fontSize={13}
-                            fontWeight={800}
-                          >
-                            ×
-                          </text>
+                          <path
+                            d={`M${delCx - 3.6},${bp.y - 3.6} L${delCx + 3.6},${bp.y + 3.6} M${delCx + 3.6},${bp.y - 3.6} L${delCx - 3.6},${bp.y + 3.6}`}
+                            stroke="#ffffff"
+                            strokeWidth={2}
+                            strokeLinecap="round"
+                            className="pointer-events-none"
+                          />
                         </g>
                       ) : null}
                     </g>
@@ -878,28 +894,35 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
           <g id="fxLayer">
             {floatingFx.map((fx) => {
               const pt = wPt(fx.u, fx.v, fx.z, center);
+              const pillW = Math.max(112, Math.round(fx.text.length * 6.4 + (fx.icon ? 34 : 20)));
+              const halfW = pillW / 2;
               return (
-                <g key={fx.id} transform={`translate(${pt.x}, ${pt.y})`}>
+                <g key={fx.id} transform={`translate(${pt.x}, ${pt.y})`} className="pointer-events-none">
                   <g className="anim-pop">
                     <rect
-                      x={-54}
+                      x={-halfW}
                       y={-11}
-                      width={108}
-                      height={20}
-                      rx={10}
+                      width={pillW}
+                      height={22}
+                      rx={11}
                       fill="#0f172a"
                       stroke="#22d3ee"
                       strokeWidth={1.4}
                     />
+                    {fx.icon ? (
+                      <g transform={`translate(${-halfW + 7}, -7)`}>
+                        <VectorIconSvg icon={fx.icon} size={14} theme={T.id} />
+                      </g>
+                    ) : null}
                     <text
-                      x={0}
-                      y={3}
+                      x={fx.icon ? 7 : 0}
+                      y={3.4}
                       textAnchor="middle"
                       fill="#ffffff"
-                      fontSize={10}
+                      fontSize={9.8}
                       fontWeight={800}
                     >
-                      {fx.label}
+                      {fx.text}
                     </text>
                   </g>
                 </g>
@@ -935,7 +958,13 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
           transform: toast.visible ? 'translate(-50%, 6px)' : 'translate(-50%, 0px)',
         }}
       >
-        <span id="toastIcon">{toast.icon}</span>
+        <span id="toastIcon" className="inline-flex items-center justify-center shrink-0">
+          {toast.icon.kind === 'portrait' ? (
+            <FrontPortraitSvg agentId={toast.icon.agentId} size={24} theme={T.id} />
+          ) : (
+            <VectorIconSvg icon={toast.icon.icon} size={18} theme={T.id} />
+          )}
+        </span>
         <span id="toastText">{toast.text}</span>
       </div>
     </div>

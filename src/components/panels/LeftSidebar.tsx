@@ -1,6 +1,7 @@
 import React from 'react';
 import { TEAMS } from '../../engine/catalog';
 import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
+import { VectorIconSvg } from '../icons/VectorIconSvg';
 
 export const LeftSidebar: React.FC = () => {
   const teamId = useWorkspaceSelector((s) => s.teamId);
@@ -23,7 +24,7 @@ export const LeftSidebar: React.FC = () => {
           style={{ background: 'rgba(251, 146, 60, 0.15)' }}
           title="Reset Camera View"
         >
-          <svg width={24} height={24} viewBox="0 0 28 28" fill="none">
+          <svg width={24} height={24} viewBox="0 0 28 28" fill="none" aria-hidden="true">
             <ellipse cx={14} cy={23} rx={11} ry={3.2} fill="#4ade80" />
             <path d="M14 4L4.5 22H23.5L14 4Z" fill="#f97316" />
             <path d="M14 4L14 22H23.5L14 4Z" fill="#ea580c" />
@@ -38,7 +39,7 @@ export const LeftSidebar: React.FC = () => {
             style={{ background: 'var(--accent)' }}
             title="2.5D Office Stage"
           >
-            <svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2}>
+            <svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
               <rect x={3} y={4} width={18} height={16} rx={3} />
               <path d="M3 10h18" />
             </svg>
@@ -49,7 +50,7 @@ export const LeftSidebar: React.FC = () => {
             style={{ color: 'var(--text-sub)' }}
             title="Cycle Visual Themes"
           >
-            <svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+            <svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
               <circle cx={13.5} cy={6.5} r={0.5} fill="currentColor" />
               <circle cx={17.5} cy={10.5} r={0.5} fill="currentColor" />
               <circle cx={8.5} cy={7.5} r={0.5} fill="currentColor" />
@@ -63,7 +64,7 @@ export const LeftSidebar: React.FC = () => {
             style={{ color: 'var(--text-sub)' }}
             title="Snap & Edit Rooms"
           >
-            <svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+            <svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
               <rect x={3} y={3} width={8} height={8} rx={1.5} />
               <rect x={13} y={3} width={8} height={8} rx={1.5} />
               <rect x={3} y={13} width={8} height={8} rx={1.5} />
@@ -93,10 +94,10 @@ export const LeftSidebar: React.FC = () => {
           className="ui-card p-3 cursor-pointer hover:scale-[1.01] flex items-center gap-3"
         >
           <div
-            className="w-8 h-8 rounded-xl flex items-center justify-center text-lg"
+            className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
             style={{ background: 'rgba(180, 130, 90, 0.16)' }}
           >
-            ☕
+            <VectorIconSvg icon="room_lounge" size={18} className="pointer-events-none" />
           </div>
           <div className="min-w-0">
             <div className="text-xs font-semibold">Lounge</div>
@@ -111,10 +112,10 @@ export const LeftSidebar: React.FC = () => {
           className="ui-card p-3 cursor-pointer hover:scale-[1.01] flex items-center gap-3"
         >
           <div
-            className="w-8 h-8 rounded-xl flex items-center justify-center text-lg"
+            className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
             style={{ background: 'rgba(239, 68, 68, 0.14)' }}
           >
-            ⏰
+            <VectorIconSvg icon="ui_clock" size={18} className="pointer-events-none" />
           </div>
           <div className="min-w-0">
             <div className="text-xs font-semibold">Schedule room</div>
@@ -154,7 +155,7 @@ export const LeftSidebar: React.FC = () => {
                   <span className="w-2 h-2 rounded-full bg-rose-500 absolute top-2 left-2" />
                 ) : null}
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="text-base">{t.icon}</span>
+                  <VectorIconSvg icon={t.icon} size={18} className="pointer-events-none" />
                   <div className="min-w-0">
                     <div className="text-xs font-semibold truncate">{t.name}</div>
                     <div className="text-[10px]" style={{ color: 'var(--text-sub)' }}>
@@ -174,19 +175,22 @@ export const LeftSidebar: React.FC = () => {
           style={{ background: 'var(--accent-soft)', borderColor: 'var(--border-col)' }}
         >
           <div className="font-bold flex items-center justify-between" style={{ color: 'var(--accent)' }}>
-            <span>🗺️ Build Roadmap</span>
+            <span className="flex items-center gap-1.5">
+              <VectorIconSvg icon="ui_roadmap" size={14} className="pointer-events-none" />
+              <span>Build Roadmap</span>
+            </span>
             <span>Step 2/3</span>
           </div>
           <div className="flex items-center gap-1.5 opacity-80">
-            <span className="text-emerald-500">✓</span>
+            <VectorIconSvg icon="ui_status_done" size={13} className="pointer-events-none" />
             <span>1. Spacious Stage &amp; Visual Snap</span>
           </div>
           <div className="flex items-center gap-1.5 font-semibold">
-            <span className="text-emerald-500">●</span>
+            <VectorIconSvg icon="ui_status_active" size={13} className="pointer-events-none" />
             <span>2. 10 Agents &amp; A* Pathfinding</span>
           </div>
           <div className="flex items-center gap-1.5 opacity-65">
-            <span>○</span>
+            <VectorIconSvg icon="ui_status_planned" size={13} className="pointer-events-none" />
             <span>3. Miro Approval &amp; Live Chat</span>
           </div>
         </div>

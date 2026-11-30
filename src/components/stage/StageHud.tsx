@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { AGENT_ROSTER, ROLE_CLASSES, TEAMS } from '../../engine/catalog';
 import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
+import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
+import { VectorIconSvg } from '../icons/VectorIconSvg';
 
 export const StageTopHud: React.FC = () => {
   const teamId = useWorkspaceSelector((s) => s.teamId);
@@ -82,7 +84,10 @@ export const StageTopHud: React.FC = () => {
           id="exploreHintPill"
           className="absolute left-6 top-16 z-10 pointer-events-none flex items-center gap-2 px-3.5 py-1.5 rounded-full ui-card text-[11px]"
         >
-          <span>🚶 Active Squad:</span>
+          <span className="inline-flex items-center gap-1.5">
+            <VectorIconSvg icon="ui_walk" size={14} className="pointer-events-none" />
+            <span>Active Squad:</span>
+          </span>
           <strong id="activeAgentCountPill" style={{ color: 'var(--accent)' }}>
             {activeAgentIds.length} / 10
           </strong>
@@ -98,9 +103,14 @@ export const StageTopHud: React.FC = () => {
         >
           <span className="w-2 h-2 rounded-full animate-ping" style={{ background: 'var(--accent)' }} />
           <span className="font-semibold">Space Edit Mode:</span>
-          <span style={{ color: 'var(--text-sub)' }}>
-            Click any dashed <b>[ + Add Room ]</b> slot or <b>[ ↻ Swap ]</b> pill to preview &amp;
-            pick a room
+          <span className="inline-flex items-center gap-1 flex-wrap" style={{ color: 'var(--text-sub)' }}>
+            <span>Click any dashed</span>
+            <b>[ + Add Room ]</b>
+            <span>slot or</span>
+            <b className="inline-flex items-center gap-0.5">
+              [ <VectorIconSvg icon="ui_swap" size={12} className="pointer-events-none" /> Swap ]
+            </b>
+            <span>pill to preview &amp; pick a room</span>
           </span>
           <button
             onClick={() => actions.toggleSpliceMode(false)}
@@ -133,13 +143,15 @@ export const StageBottomHud: React.FC = () => {
             onClick={() => actions.resetCamera()}
             className="px-3.5 py-1.5 rounded-full ui-card text-xs font-medium flex items-center gap-1.5 hover:scale-105 transition"
           >
-            <span>←</span> <span>Reset View</span>
+            <VectorIconSvg icon="ui_reset_view" size={14} className="pointer-events-none" />
+            <span>Reset View</span>
           </button>
           <button
             onClick={() => actions.zoomToCloseup()}
             className="px-3.5 py-1.5 rounded-full ui-card text-xs font-medium hidden sm:flex items-center gap-1.5 hover:scale-105 transition"
           >
-            <span>🔍</span> <span>140% Detail View</span>
+            <VectorIconSvg icon="ui_zoom" size={14} className="pointer-events-none" />
+            <span>140% Detail View</span>
           </button>
         </div>
 
@@ -163,14 +175,15 @@ export const StageBottomHud: React.FC = () => {
             className="px-3.5 py-1.5 rounded-full ui-card text-xs font-semibold flex items-center gap-1.5 hover:scale-105 transition"
             style={{ color: 'var(--accent)' }}
           >
-            <span>🧩</span>{' '}
+            <VectorIconSvg icon="ui_puzzle" size={14} className="pointer-events-none" />
             <span id="bottomSpliceBtnText">{spliceMode ? 'Done Editing' : 'Edit Space'}</span>
           </button>
           <button
             onClick={() => actions.setManageTeamModalOpen(true)}
             className="px-3.5 py-1.5 rounded-full ui-card text-xs font-semibold flex items-center gap-1.5 hover:scale-105 transition"
           >
-            <span>👥</span> <span>Manage team</span>
+            <VectorIconSvg icon="ui_people" size={14} className="pointer-events-none" />
+            <span>Manage team</span>
           </button>
         </div>
       </div>
@@ -180,17 +193,27 @@ export const StageBottomHud: React.FC = () => {
         <button
           type="button"
           onClick={() => actions.cycleSelectedAgent()}
-          className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-900 text-white flex items-center gap-1.5 shrink-0 hover:opacity-90 transition"
+          className="pl-1.5 pr-3 py-1 rounded-full text-xs font-semibold bg-slate-900 text-white flex items-center gap-1.5 shrink-0 hover:opacity-90 transition"
           title="Click to cycle selected agent"
         >
+          <FrontPortraitSvg
+            agentId={selectedAgentId}
+            size={22}
+            className="pointer-events-none"
+          />
           <span
             id="bottomAgentDot"
-            className="w-2 h-2 rounded-full"
+            className="w-2 h-2 rounded-full pointer-events-none"
             style={{ background: selMeta.dot }}
           />
-          <span id="bottomAgentName">
-            @{selMeta.name} {selRoleObj.icon}
+          <span id="bottomAgentName" className="pointer-events-none">
+            @{selMeta.name}
           </span>
+          <VectorIconSvg
+            icon={selRoleObj.icon}
+            size={14}
+            className="pointer-events-none"
+          />
         </button>
         <div className="flex items-center gap-1.5 text-[11px] shrink-0">
           <span className="hidden sm:inline mr-1" style={{ color: 'var(--text-sub)' }}>
@@ -198,38 +221,43 @@ export const StageBottomHud: React.FC = () => {
           </span>
           <button
             onClick={() => actions.dispatchSelectedAgentTo('coffee')}
-            className="px-2.5 py-1 rounded-full font-semibold border hover:opacity-85 transition"
+            className="px-2.5 py-1 rounded-full font-semibold border hover:opacity-85 transition inline-flex items-center gap-1"
             style={{ borderColor: 'var(--border-col)' }}
           >
-            ☕ Coffee
+            <VectorIconSvg icon="relic_espresso" size={13} className="pointer-events-none" />
+            <span>Coffee</span>
           </button>
           <button
             onClick={() => actions.dispatchSelectedAgentTo('board')}
-            className="px-2.5 py-1 rounded-full font-semibold border hover:opacity-85 transition"
+            className="px-2.5 py-1 rounded-full font-semibold border hover:opacity-85 transition inline-flex items-center gap-1"
             style={{ borderColor: 'var(--border-col)' }}
           >
-            📊 Whiteboard
+            <VectorIconSvg icon="prop_whiteboard" size={13} className="pointer-events-none" />
+            <span>Whiteboard</span>
           </button>
           <button
             onClick={() => actions.dispatchSelectedAgentTo('desk')}
-            className="px-2.5 py-1 rounded-full font-semibold border hover:opacity-85 transition"
+            className="px-2.5 py-1 rounded-full font-semibold border hover:opacity-85 transition inline-flex items-center gap-1"
             style={{ borderColor: 'var(--border-col)' }}
           >
-            💻 Workstation
+            <VectorIconSvg icon="prop_collab_desk" size={13} className="pointer-events-none" />
+            <span>Workstation</span>
           </button>
           <button
             onClick={() => actions.dispatchSelectedAgentTo('sofa')}
-            className="px-2.5 py-1 rounded-full font-semibold border hover:opacity-85 transition"
+            className="px-2.5 py-1 rounded-full font-semibold border hover:opacity-85 transition inline-flex items-center gap-1"
             style={{ borderColor: 'var(--border-col)' }}
           >
-            🛋️ Sofa
+            <VectorIconSvg icon="prop_sofa" size={13} className="pointer-events-none" />
+            <span>Sofa</span>
           </button>
           <button
             onClick={() => actions.dispatchSelectedAgentTo('arcade')}
-            className="px-2.5 py-1 rounded-full font-semibold border hover:opacity-85 transition hidden md:inline-block"
+            className="px-2.5 py-1 rounded-full font-semibold border hover:opacity-85 transition hidden md:inline-flex items-center gap-1"
             style={{ borderColor: 'var(--border-col)' }}
           >
-            🕹️ Arcade
+            <VectorIconSvg icon="prop_arcade" size={13} className="pointer-events-none" />
+            <span>Arcade</span>
           </button>
         </div>
       </div>
