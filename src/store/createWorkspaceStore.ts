@@ -20,6 +20,7 @@ import {
   sendAgentToFloorPointMut,
 } from '../engine/coordination';
 import { hasRoom } from '../engine/isometric';
+import { THEME_ICON_MAP, type ToastIcon } from '../engine/icons';
 import { facingFromDelta } from '../engine/pathfinding';
 import { THEMES } from '../engine/themes';
 import type {
@@ -27,6 +28,7 @@ import type {
   AgentLoadout,
   AgentRuntimeState,
   FloatingFx,
+  FloatingFxPayload,
   GearItemId,
   LoadoutItemId,
   PickerTarget,
@@ -67,7 +69,7 @@ export interface WorkspaceState {
 
   walkRipple: { u: number; v: number; ts: number } | null;
   floatingFx: FloatingFx[];
-  toast: { icon: string; text: string; visible: boolean };
+  toast: { icon: ToastIcon; text: string; visible: boolean };
 
   manageTeamModalOpen: boolean;
   synergyDexModalOpen: boolean;
@@ -189,7 +191,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
 
     walkRipple: null,
     floatingFx: [],
-    toast: { icon: '✨', text: 'Ready', visible: false },
+    toast: { icon: { kind: 'icon', icon: 'ui_sparkle' }, text: 'Ready', visible: false },
 
     manageTeamModalOpen: false,
     synergyDexModalOpen: false,
@@ -308,7 +310,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     return t;
   }
 
-  function showToast(icon: string, text: string) {
+  function showToast(icon: ToastIcon, text: string) {
     state = {
       ...state,
       toast: { icon, text, visible: true },
@@ -326,7 +328,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     }
   }
 
-  function spawnAgentFloatingFx(agentId: AgentId, label: string) {
+  function spawnAgentFloatingFx(agentId: AgentId, payload: FloatingFxPayload) {
     const ag = state.agents[agentId];
     if (!ag) return;
     const fxId = ++fxIdSeq;
@@ -336,7 +338,8 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       u: ag.u,
       v: ag.v,
       z: (ag.z || 0) + 74,
-      label,
+      icon: payload.icon,
+      text: payload.text,
     };
     state = {
       ...state,
@@ -368,7 +371,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         },
       };
       emit();
-      showToast('🎨', `Switched to ${THEMES[themeId].name}`);
+      showToast({ kind: 'icon', icon: THEME_ICON_MAP[themeId] }, `Switched to ${THEMES[themeId].name}`);
     },
 
     cycleNextTheme() {
@@ -385,7 +388,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       };
       emit();
       showToast(
-        '🛸',
+        { kind: 'icon', icon: 'prop_holo_table' },
         `Conference table set to ${nextMode === 'floating' ? 'Magnetic Floating (z=35)' : 'Central Pillar (z=30)'}`,
       );
     },
@@ -400,7 +403,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       };
       emit();
       if (nextSplice) {
-        showToast('🧩', 'Click any [ + Add Room ] slot to open visual room previews!');
+        showToast(
+          { kind: 'icon', icon: 'ui_puzzle' },
+          'Click any [ + Add Room ] slot to open visual room previews!',
+        );
       }
     },
 
@@ -434,12 +440,12 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
 
       if (mode === 'replace') {
         nextRooms = nextRooms.map((r) => (r.ru === ru && r.rv === rv ? { ...r, kind: kindId } : r));
-        showToast(mod.icon, `Swapped slot (${ru}, ${rv}) to "${mod.name}"`);
+        showToast({ kind: 'icon', icon: mod.icon }, `Swapped slot (${ru}, ${rv}) to "${mod.name}"`);
       } else {
         if (!hasRoom(nextRooms, ru, rv)) {
           nextRooms.push({ ru, rv, kind: kindId });
         }
-        showToast(mod.icon, `Snapped "${mod.name}" — adjacent walls merged!`);
+        showToast({ kind: 'icon', icon: mod.icon }, `Snapped "${mod.name}" — adjacent walls merged!`);
       }
 
       const nextAgents = assignAgentsToRooms(
@@ -481,7 +487,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         agents: nextAgents,
       };
       emit();
-      showToast('🗑️', 'Removed module — agents relocated & perimeter walls re-sealed');
+      showToast(
+        { kind: 'icon', icon: 'ui_trash' },
+        'Removed module — agents relocated & perimeter walls re-sealed',
+      );
     },
 
     applyPresetLayout(key: 'lshape' | 'quad' | 'tshape' | 'mega') {
@@ -499,7 +508,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       };
       emit();
       showToast(
-        '🏗️',
+        { kind: 'icon', icon: 'ui_blueprint' },
         `Applied ${nextRooms.length}-module layout with ${state.activeAgentIds.length} active agents`,
       );
     },
@@ -533,7 +542,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       };
       emit();
       showToast(
-        '🏗️',
+        { kind: 'icon', icon: t.icon },
         `Applied ${nextRooms.length}-module layout with ${nextSquad.length} active agents`,
       );
     },
@@ -549,8 +558,8 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         openLoadoutSlot: null,
       };
       emit();
-      const synTag = syns.length ? ` · Active Synergy: ${syns[0].icon} ${syns[0].name}` : '';
-      showToast(meta.emoji, `Selected ${meta.name}${synTag}`);
+      const synTag = syns.length ? ` · Active Synergy: ${syns[0].name}` : '';
+      showToast({ kind: 'portrait', agentId }, `Selected ${meta.name}${synTag}`);
     },
 
     cycleSelectedAgent() {
@@ -578,7 +587,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
             : stationTag === 'coffee' || stationTag === 'sofa'
               ? 'Coffee Lounge'
               : 'matching';
-        showToast('🧩', `No ${roomHint} module connected yet — click "Edit Space" to snap one!`);
+        showToast(
+          { kind: 'icon', icon: 'ui_puzzle' },
+          `No ${roomHint} module connected yet — click "Edit Space" to snap one!`,
+        );
         return;
       }
 
@@ -632,7 +644,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
           const adjustNote = res.adjustedNames.length
             ? ` (${res.adjustedNames.join(' & ')} shifted to make room!)`
             : '';
-          showToast(AGENT_ROSTER[id].emoji, `${AGENT_ROSTER[id].name} → ${res.targetActivity}${adjustNote}`);
+          showToast(
+            { kind: 'portrait', agentId: id },
+            `${AGENT_ROSTER[id].name} · ${res.targetActivity}${adjustNote}`,
+          );
         }
       }
     },
@@ -661,7 +676,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       emit();
       if (res.adjustedOtherName) {
         showToast(
-          AGENT_ROSTER[agentId].emoji,
+          { kind: 'portrait', agentId },
           `${res.adjustedOtherName} stepped aside so ${AGENT_ROSTER[agentId].name} could join!`,
         );
       }
@@ -772,7 +787,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         agents: nextAgents,
       };
       emit();
-      showToast(info.icon, `${res.msg}${adjustMsg}`);
+      showToast({ kind: 'icon', icon: info.icon }, `${res.msg}${adjustMsg}`);
     },
 
     triggerInspectedProp() {
@@ -802,11 +817,17 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       };
       emit();
 
-      const synMsg = syns.length ? ` → Unlocked ${syns[0].icon} ${syns[0].name}!` : '';
-      spawnAgentFloatingFx(id, `${role.icon} ${role.name.toUpperCase()}`);
-      showToast(role.icon, `${AGENT_ROSTER[id].name} equipped [${role.name}] kit${synMsg}`);
+      const synMsg = syns.length ? ` · Unlocked ${syns[0].name}!` : '';
+      spawnAgentFloatingFx(id, { icon: role.icon, text: role.name.toUpperCase() });
+      showToast(
+        { kind: 'icon', icon: role.icon },
+        `${AGENT_ROSTER[id].name} equipped [${role.name}] kit${synMsg}`,
+      );
       if (unlocked.length > prevCount && syns.length && autoAnimate) {
-        scheduleTimeout(() => spawnAgentFloatingFx(id, `${syns[0].icon} SYNERGY!`), 320);
+        scheduleTimeout(
+          () => spawnAgentFloatingFx(id, { icon: syns[0].icon, text: 'SYNERGY!' }),
+          320,
+        );
       }
     },
 
@@ -847,14 +868,17 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
 
       const newlyTriggered = newSyns.find((s) => !prevSyns.includes(s.id));
       if (newlyTriggered) {
-        spawnAgentFloatingFx(id, `${newlyTriggered.icon} ${newlyTriggered.name}!`);
+        spawnAgentFloatingFx(id, { icon: newlyTriggered.icon, text: `${newlyTriggered.name}!` });
         showToast(
-          newlyTriggered.icon,
+          { kind: 'icon', icon: newlyTriggered.icon },
           `SYNERGY EVOLUTION! ${AGENT_ROSTER[id].name} became [${newlyTriggered.name}]!`,
         );
       } else {
-        spawnAgentFloatingFx(id, `${item.icon} ${item.name}`);
-        showToast(item.icon, `Equipped ${item.name} on ${AGENT_ROSTER[id].name}`);
+        spawnAgentFloatingFx(id, { icon: item.icon, text: item.name });
+        showToast(
+          { kind: 'icon', icon: item.icon },
+          `Equipped ${item.name} on ${AGENT_ROSTER[id].name}`,
+        );
       }
     },
 
@@ -891,16 +915,16 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       emit();
 
       if (syns.length) {
-        spawnAgentFloatingFx(id, `🎲 ${syns[0].icon} ${syns[0].name}!`);
+        spawnAgentFloatingFx(id, { icon: syns[0].icon, text: `${syns[0].name}!` });
         showToast(
-          '🎲',
-          `JACKPOT ROLL! ${AGENT_ROSTER[id].name} rolled [${syns[0].icon} ${syns[0].name}]!`,
+          { kind: 'icon', icon: 'ui_dice' },
+          `JACKPOT ROLL! ${AGENT_ROSTER[id].name} rolled [${syns[0].name}]!`,
         );
       } else {
-        spawnAgentFloatingFx(id, '🎲 NEW BUILD!');
+        spawnAgentFloatingFx(id, { icon: 'ui_dice', text: 'NEW BUILD!' });
         showToast(
-          '🎲',
-          `Rolled [${LOADOUT_ITEMS[p].icon} + ${LOADOUT_ITEMS[g].icon} + ${LOADOUT_ITEMS[r].icon}] for ${AGENT_ROSTER[id].name}`,
+          { kind: 'icon', icon: 'ui_dice' },
+          `Rolled [${LOADOUT_ITEMS[p].name} + ${LOADOUT_ITEMS[g].name} + ${LOADOUT_ITEMS[r].name}] for ${AGENT_ROSTER[id].name}`,
         );
       }
     },
@@ -938,7 +962,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       };
       emit();
       showToast(
-        '🎲',
+        { kind: 'icon', icon: 'ui_dice' },
         `Rerolled all ${state.activeAgentIds.length} agents — ${synTotal} active Roguelike Synergies on floor!`,
       );
     },
@@ -974,8 +998,11 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         synergyDexModalOpen: false,
       };
       emit();
-      spawnAgentFloatingFx(id, `${syn.icon} ${syn.name}!`);
-      showToast(syn.icon, `Equipped [${syn.name}] build onto ${AGENT_ROSTER[id].name}!`);
+      spawnAgentFloatingFx(id, { icon: syn.icon, text: `${syn.name}!` });
+      showToast(
+        { kind: 'icon', icon: syn.icon },
+        `Equipped [${syn.name}] build onto ${AGENT_ROSTER[id].name}!`,
+      );
     },
 
     triggerActiveSynergyPerk(synId: SynergyId) {
@@ -1036,9 +1063,9 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         state = { ...state, agents: nextAgents };
         emit();
         ensureAnimationLoop();
-        spawnAgentFloatingFx(id, '📣 STAND-UP SYNC!');
+        spawnAgentFloatingFx(id, { icon: 'syn_hype_producer', text: 'STAND-UP SYNC!' });
         showToast(
-          '📣',
+          { kind: 'portrait', agentId: id },
           `${AGENT_ROSTER[id].name} called a Stand-up Sync with ${teammates.map((t) => AGENT_ROSTER[t].name).join(' & ')}!`,
         );
         return;
@@ -1051,17 +1078,20 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         };
         emit();
         actions.dispatchSelectedAgentTo('desk', null, { silentToast: true });
-        spawnAgentFloatingFx(id, '⚡ 140% OVERCLOCK!');
+        spawnAgentFloatingFx(id, { icon: 'syn_overclocked_hacker', text: '140% OVERCLOCK!' });
         showToast(
-          '⚡',
+          { kind: 'icon', icon: 'syn_overclocked_hacker' },
           `${AGENT_ROSTER[id].name} triggered Overclocked Sprint (+40% speed & rapid compile)!`,
         );
         return;
       }
 
       if (synId === 'bug_whisperer') {
-        spawnAgentFloatingFx(id, '🦆 0 BUGS FOUND!');
-        showToast('🦆', `${AGENT_ROSTER[id].name}'s Rubber Duck squashed 3 race-condition bugs!`);
+        spawnAgentFloatingFx(id, { icon: 'syn_bug_whisperer', text: '0 BUGS FOUND!' });
+        showToast(
+          { kind: 'icon', icon: 'syn_bug_whisperer' },
+          `${AGENT_ROSTER[id].name}'s Rubber Duck squashed 3 race-condition bugs!`,
+        );
         return;
       }
 
@@ -1075,9 +1105,9 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         };
         emit();
         actions.dispatchSelectedAgentTo('board', null, { silentToast: true });
-        spawnAgentFloatingFx(id, '🌈 VISION PINNED!');
+        spawnAgentFloatingFx(id, { icon: 'syn_lead_visionary', text: 'VISION PINNED!' });
         showToast(
-          '🌈',
+          { kind: 'icon', icon: 'syn_lead_visionary' },
           `${AGENT_ROSTER[id].name} pinned new Ligne Claire storyboards to the Pitch Board!`,
         );
         return;
@@ -1089,8 +1119,11 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
           propState: { ...state.propState, arcadeScreen: (state.propState.arcadeScreen + 1) % 3 },
         };
         emit();
-        spawnAgentFloatingFx(id, '👾 9999 CRIT QA!');
-        showToast('👾', `${AGENT_ROSTER[id].name} ran a 120FPS stress-test pass!`);
+        spawnAgentFloatingFx(id, { icon: 'syn_chaos_qa', text: '9999 CRIT QA!' });
+        showToast(
+          { kind: 'icon', icon: 'syn_chaos_qa' },
+          `${AGENT_ROSTER[id].name} ran a 120FPS stress-test pass!`,
+        );
         return;
       }
 
@@ -1100,13 +1133,19 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
           propState: { ...state.propState, execApprovedSeal: true },
         };
         emit();
-        spawnAgentFloatingFx(id, '🌿 BRIEF STAMPED!');
-        showToast('🌿', `${AGENT_ROSTER[id].name} aligned the roadmap & stamped executive approval!`);
+        spawnAgentFloatingFx(id, { icon: 'syn_zen_pm', text: 'BRIEF STAMPED!' });
+        showToast(
+          { kind: 'icon', icon: 'syn_zen_pm' },
+          `${AGENT_ROSTER[id].name} aligned the roadmap & stamped executive approval!`,
+        );
         return;
       }
 
-      spawnAgentFloatingFx(id, `${syn.icon} ${syn.name.toUpperCase()}!`);
-      showToast(syn.icon, `${AGENT_ROSTER[id].name} activated [${syn.name}] perk!`);
+      spawnAgentFloatingFx(id, { icon: syn.icon, text: `${syn.name.toUpperCase()}!` });
+      showToast(
+        { kind: 'icon', icon: syn.icon },
+        `${AGENT_ROSTER[id].name} activated [${syn.name}] perk!`,
+      );
     },
 
     setManageTeamModalOpen(open: boolean) {
@@ -1128,7 +1167,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       const idx = state.activeAgentIds.indexOf(id);
       if (idx >= 0) {
         if (state.activeAgentIds.length <= 1) {
-          showToast('⚠️', 'Keep at least 1 active agent in the workspace');
+          showToast(
+            { kind: 'icon', icon: 'ui_alert' },
+            'Keep at least 1 active agent in the workspace',
+          );
           return;
         }
         const nextActive = state.activeAgentIds.filter((x) => x !== id);
@@ -1142,7 +1184,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
           selectedAgentId: nextSel,
         };
         emit();
-        showToast('👋', `${AGENT_ROSTER[id].name} stepped out to the Lounge`);
+        showToast(
+          { kind: 'portrait', agentId: id },
+          `${AGENT_ROSTER[id].name} stepped out to the Lounge`,
+        );
       } else {
         const nextActive = [...state.activeAgentIds, id];
         const nextAgents = assignAgentsToRooms(
@@ -1166,7 +1211,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
           inspectorMode: 'agent',
         };
         emit();
-        showToast(AGENT_ROSTER[id].emoji, `${AGENT_ROSTER[id].name} joined the workspace!`);
+        showToast(
+          { kind: 'portrait', agentId: id },
+          `${AGENT_ROSTER[id].name} joined the workspace!`,
+        );
       }
     },
 
@@ -1191,7 +1239,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         unlockedSynergies: unlocked,
       };
       emit();
-      showToast('🎉', 'All 10 calibrated Ligne Claire agents deployed across the office!');
+      showToast(
+        { kind: 'icon', icon: 'ui_people' },
+        'All 10 calibrated Ligne Claire agents deployed across the office!',
+      );
     },
 
     resetTeamDefaultAgents() {
@@ -1207,7 +1258,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
           : nextActive[0],
       };
       emit();
-      showToast('🔄', `Restored default ${team.name} squad (${team.squad.length} agents)`);
+      showToast(
+        { kind: 'icon', icon: 'ui_swap' },
+        `Restored default ${team.name} squad (${team.squad.length} agents)`,
+      );
     },
 
     setCamera(camX: number, camY: number, camZoom?: number) {
@@ -1229,7 +1283,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     zoomToCloseup() {
       state = { ...state, camZoom: 1.4, camX: 0, camY: 24 };
       emit();
-      showToast('🔍', 'Zoomed to 140% — inspect spacious walkways & Ligne Claire linework');
+      showToast(
+        { kind: 'icon', icon: 'ui_zoom' },
+        'Zoomed to 140% — inspect spacious walkways & Ligne Claire linework',
+      );
     },
 
     resetCamera() {

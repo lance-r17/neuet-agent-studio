@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
+import type { ThemeId } from '../engine/types';
 import {
   createWorkspaceStore,
   type WorkspaceActions,
@@ -11,6 +19,7 @@ export type { WorkspaceActions, WorkspaceState, WorkspaceStore, WorkspaceStoreOp
 export { createWorkspaceStore };
 
 const WorkspaceStoreContext = createContext<WorkspaceStore | null>(null);
+const NOOP_UNSUBSCRIBE = () => {};
 
 export const WorkspaceProvider: React.FC<{
   store?: WorkspaceStore;
@@ -37,6 +46,27 @@ export const WorkspaceProvider: React.FC<{
     <WorkspaceStoreContext.Provider value={activeStore}>{children}</WorkspaceStoreContext.Provider>
   );
 };
+
+export function useOptionalWorkspaceStore(): WorkspaceStore | null {
+  return useContext(WorkspaceStoreContext);
+}
+
+export function useOptionalWorkspaceTheme(
+  explicitTheme?: ThemeId,
+  fallbackTheme: ThemeId = 'daylight',
+): ThemeId {
+  const store = useOptionalWorkspaceStore();
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => (store ? store.subscribe(onStoreChange) : NOOP_UNSUBSCRIBE),
+    [store],
+  );
+  const getSnapshot = useCallback(
+    (): ThemeId => (store ? store.getState().theme : fallbackTheme),
+    [fallbackTheme, store],
+  );
+  const storeTheme = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return explicitTheme ?? storeTheme;
+}
 
 export function useWorkspaceStore(): WorkspaceStore {
   const store = useContext(WorkspaceStoreContext);

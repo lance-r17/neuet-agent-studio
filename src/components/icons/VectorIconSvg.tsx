@@ -1,8 +1,8 @@
-import React, { useCallback, useSyncExternalStore } from 'react';
+import React from 'react';
 import type { VectorIconId } from '../../engine/icons';
 import { THEMES } from '../../engine/themes';
 import type { ThemeId, ThemePalette } from '../../engine/types';
-import { useWorkspaceStore, type WorkspaceStore } from '../../store/workspaceStore';
+import { useOptionalWorkspaceTheme } from '../../store/workspaceStore';
 
 export interface VectorIconSvgProps {
   icon: VectorIconId;
@@ -30,27 +30,8 @@ interface IconPalette {
   sofa: string;
 }
 
-const NOOP_UNSUBSCRIBE = () => {};
-const FALLBACK_THEME: ThemeId = 'daylight';
-
 function useResolvedIconTheme(explicitTheme?: ThemeId): ThemeId {
-  let store: WorkspaceStore | null = null;
-  try {
-    store = useWorkspaceStore();
-  } catch {
-    store = null;
-  }
-
-  const subscribe = useCallback(
-    (onStoreChange: () => void) => (store ? store.subscribe(onStoreChange) : NOOP_UNSUBSCRIBE),
-    [store],
-  );
-  const getSnapshot = useCallback(
-    (): ThemeId => (store ? store.getState().theme : FALLBACK_THEME),
-    [store],
-  );
-  const storeTheme = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  return explicitTheme ?? storeTheme;
+  return useOptionalWorkspaceTheme(explicitTheme, 'daylight');
 }
 
 function deriveIconPalette(T: ThemePalette): IconPalette {

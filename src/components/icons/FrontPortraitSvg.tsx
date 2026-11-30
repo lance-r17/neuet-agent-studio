@@ -1,8 +1,8 @@
-import React, { useCallback, useId, useSyncExternalStore } from 'react';
+import React, { useId } from 'react';
 import { SKIN_MAP, SKIN_SHADE_MAP } from '../../engine/characters';
 import { THEMES } from '../../engine/themes';
 import type { AgentId, CharacterOutfitPalette, ThemeId } from '../../engine/types';
-import { useWorkspaceStore, type WorkspaceStore } from '../../store/workspaceStore';
+import { useOptionalWorkspaceTheme } from '../../store/workspaceStore';
 
 export interface FrontPortraitSvgProps {
   agentId: AgentId;
@@ -19,27 +19,8 @@ export const PORTRAIT_RING_BG: Record<ThemeId, string> = {
   daylight: '#eef2f7',
 };
 
-const NOOP_UNSUBSCRIBE = () => {};
-const FALLBACK_THEME: ThemeId = 'daylight';
-
 function useResolvedPortraitTheme(explicitTheme?: ThemeId): ThemeId {
-  let store: WorkspaceStore | null = null;
-  try {
-    store = useWorkspaceStore();
-  } catch {
-    store = null;
-  }
-
-  const subscribe = useCallback(
-    (onStoreChange: () => void) => (store ? store.subscribe(onStoreChange) : NOOP_UNSUBSCRIBE),
-    [store],
-  );
-  const getSnapshot = useCallback(
-    (): ThemeId => (store ? store.getState().theme : FALLBACK_THEME),
-    [store],
-  );
-  const storeTheme = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  return explicitTheme ?? storeTheme;
+  return useOptionalWorkspaceTheme(explicitTheme, 'daylight');
 }
 
 interface AgentPortraitLayers {

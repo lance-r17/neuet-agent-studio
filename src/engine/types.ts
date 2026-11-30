@@ -1,3 +1,5 @@
+import type { VectorIconId } from './icons';
+
 export type ThemeId = 'daylight' | 'cyber' | 'watercolor';
 
 export type RoomKind = 'cmd' | 'collab' | 'pitch' | 'lounge' | 'maker' | 'focus';
@@ -269,13 +271,19 @@ export interface PickerTarget {
   anchorY: number;
 }
 
+export interface FloatingFxPayload {
+  icon?: VectorIconId;
+  text: string;
+}
+
 export interface FloatingFx {
   id: number;
   agentId: AgentId;
   u: number;
   v: number;
   z: number;
-  label: string;
+  icon?: VectorIconId;
+  text: string;
 }
 
 export interface PropInteractionState {

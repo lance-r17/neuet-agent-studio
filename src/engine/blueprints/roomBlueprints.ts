@@ -1,3 +1,4 @@
+import { ROOM_ICON_MAP, type VectorIconId } from '../icons';
 import type { AgentPose, BubbleKind, Facing, PropKey, RoomKind } from '../types';
 
 export interface LocalSlotBlueprint {
@@ -163,7 +164,7 @@ export type FurniturePlacement =
 
 export interface RoomModuleBlueprint {
   id: RoomKind;
-  icon: string;
+  icon: VectorIconId;
   name: string;
   desc: string;
   obstacles: Array<[number, number, number, number]>;
@@ -174,7 +175,7 @@ export interface RoomModuleBlueprint {
 export const ROOM_BLUEPRINTS: Record<RoomKind, RoomModuleBlueprint> = {
   cmd: {
     id: 'cmd',
-    icon: '🖥️',
+    icon: ROOM_ICON_MAP.cmd,
     name: 'Command Pod',
     desc: 'Triple-monitor desk · Open front aisle',
     obstacles: [
@@ -262,7 +263,7 @@ export const ROOM_BLUEPRINTS: Record<RoomKind, RoomModuleBlueprint> = {
 
   collab: {
     id: 'collab',
-    icon: '💻',
+    icon: ROOM_ICON_MAP.collab,
     name: 'Dual Dev Studio',
     desc: '2 spaced workstations · Wide walkway',
     obstacles: [
@@ -390,7 +391,7 @@ export const ROOM_BLUEPRINTS: Record<RoomKind, RoomModuleBlueprint> = {
 
   pitch: {
     id: 'pitch',
-    icon: '📊',
+    icon: ROOM_ICON_MAP.pitch,
     name: 'Pitch & Strategy',
     desc: 'Standing whiteboard · Round holo-table',
     obstacles: [
@@ -585,7 +586,7 @@ export const ROOM_BLUEPRINTS: Record<RoomKind, RoomModuleBlueprint> = {
 
   lounge: {
     id: 'lounge',
-    icon: '☕',
+    icon: ROOM_ICON_MAP.lounge,
     name: 'Coffee Lounge',
     desc: '2-seater sofa · Espresso cart · Open hub',
     obstacles: [
@@ -752,7 +753,7 @@ export const ROOM_BLUEPRINTS: Record<RoomKind, RoomModuleBlueprint> = {
 
   maker: {
     id: 'maker',
-    icon: '🕹️',
+    icon: ROOM_ICON_MAP.maker,
     name: 'Arcade & Supply',
     desc: 'Arcade / vending · Snack rack · Parcels',
     obstacles: [
@@ -911,7 +912,7 @@ export const ROOM_BLUEPRINTS: Record<RoomKind, RoomModuleBlueprint> = {
 
   focus: {
     id: 'focus',
-    icon: '🔒',
+    icon: ROOM_ICON_MAP.focus,
     name: 'Focus Suite',
     desc: 'Executive desk · Guest armchair · Rug',
     obstacles: [

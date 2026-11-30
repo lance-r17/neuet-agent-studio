@@ -9,6 +9,8 @@ import {
 } from '../../engine/catalog';
 import type { LoadoutItemId, RoleClassId, SlotType } from '../../engine/types';
 import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
+import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
+import { VectorIconSvg } from '../icons/VectorIconSvg';
 
 export const RightSidebar: React.FC = () => {
   const inspectorMode = useWorkspaceSelector((s) => s.inspectorMode);
@@ -31,20 +33,8 @@ export const RightSidebar: React.FC = () => {
 
   const propInfo = PROP_METADATA[lastInspectedProp];
 
-  const inspIcon =
-    inspectorMode === 'agent'
-      ? syns.length
-        ? syns[0].icon
-        : meta.emoji
-      : propInfo.icon;
   const inspTitle =
     inspectorMode === 'agent' ? `${meta.name} · ${meta.code}` : propInfo.title;
-  const inspModule =
-    inspectorMode === 'agent'
-      ? syns.length
-        ? `${syns[0].name} (${roleObj.name})`
-        : `${roleObj.icon} ${roleObj.name} · ${meta.role}`
-      : `${propInfo.mod} · Interactive Asset`;
   const inspBadge =
     inspectorMode === 'agent' ? ag?.status || 'READY' : inspectedPropBadge;
   const inspDesc =
@@ -99,23 +89,48 @@ export const RightSidebar: React.FC = () => {
       <div className="ui-card p-3.5">
         <div className="flex items-center justify-between mb-1.5">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span
-              id="inspIcon"
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0"
-              style={{ background: 'var(--accent-soft)' }}
-            >
-              {inspIcon}
-            </span>
+            {inspectorMode === 'agent' ? (
+              <span id="inspIcon" className="shrink-0 flex items-center justify-center">
+                <FrontPortraitSvg
+                  agentId={selectedAgentId}
+                  size={40}
+                  className="pointer-events-none"
+                />
+              </span>
+            ) : (
+              <span
+                id="inspIcon"
+                className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                style={{ background: 'var(--accent-soft)' }}
+              >
+                <VectorIconSvg icon={propInfo.icon} size={22} className="pointer-events-none" />
+              </span>
+            )}
             <div className="min-w-0">
               <div id="inspTitle" className="text-xs font-bold truncate">
                 {inspTitle}
               </div>
               <div
                 id="inspModule"
-                className="text-[11px] truncate"
+                className="text-[11px] truncate flex items-center gap-1"
                 style={{ color: 'var(--text-sub)' }}
               >
-                {inspModule}
+                {inspectorMode === 'agent' ? (
+                  <>
+                    <VectorIconSvg
+                      icon={syns.length ? syns[0].icon : roleObj.icon}
+                      size={14}
+                      className="pointer-events-none"
+                    />
+                    <span className="truncate">
+                      {syns.length
+                        ? `${syns[0].name} (${roleObj.name})`
+                        : `${roleObj.name} · ${meta.role}`}
+                    </span>
+                  </>
+                ) : (
+                  <span className="truncate">{`${propInfo.mod} · Interactive Asset`}</span>
+                )}
               </div>
             </div>
           </div>
@@ -154,7 +169,7 @@ export const RightSidebar: React.FC = () => {
                   className="px-2 py-0.5 rounded-md text-[10px] font-bold text-white hover:opacity-90 transition flex items-center gap-1"
                   style={{ background: 'linear-gradient(135deg, #ec4899, #8b5cf6)' }}
                 >
-                  <span>🎲</span>
+                  <VectorIconSvg icon="ui_dice" size={13} className="pointer-events-none" />
                   <span>Roll Build</span>
                 </button>
               </div>
@@ -167,7 +182,7 @@ export const RightSidebar: React.FC = () => {
                       key={rc.id}
                       type="button"
                       onClick={() => workspaceActions.assignRoleClassToSelected(rc.id as RoleClassId)}
-                      className="px-1.5 py-1 rounded-lg text-[10px] font-semibold border truncate transition"
+                      className="px-1.5 py-1 rounded-lg text-[10px] font-semibold border truncate transition flex items-center justify-center gap-1"
                       style={
                         active
                           ? {
@@ -181,7 +196,8 @@ export const RightSidebar: React.FC = () => {
                             }
                       }
                     >
-                      {rc.icon} {rc.name}
+                      <VectorIconSvg icon={rc.icon} size={13} className="pointer-events-none" />
+                      <span className="truncate">{rc.name}</span>
                     </button>
                   );
                 })}
@@ -210,7 +226,7 @@ export const RightSidebar: React.FC = () => {
                         background: isOpen ? 'var(--accent-soft)' : 'var(--bg-panel)',
                       }}
                     >
-                      <span className="text-base leading-none">{item.icon}</span>
+                      <VectorIconSvg icon={item.icon} size={20} className="pointer-events-none" />
                       <span className="text-[9.5px] font-bold truncate w-full text-center">
                         {item.name}
                       </span>
@@ -233,9 +249,10 @@ export const RightSidebar: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => workspaceActions.toggleSlotDrawer(null)}
-                      className="text-[10px] opacity-65 hover:opacity-100"
+                      className="text-[10px] opacity-65 hover:opacity-100 inline-flex items-center gap-1"
                     >
-                      ✕ Close
+                      <VectorIconSvg icon="ui_close" size={12} className="pointer-events-none" />
+                      <span>Close</span>
                     </button>
                   </div>
                   <div className="grid grid-cols-2 gap-1">
@@ -256,7 +273,7 @@ export const RightSidebar: React.FC = () => {
                               : { borderColor: 'var(--border-col)' }
                           }
                         >
-                          <span className="text-sm shrink-0">{ch.icon}</span>
+                          <VectorIconSvg icon={ch.icon} size={18} className="pointer-events-none" />
                           <div className="min-w-0">
                             <div className="text-[10px] font-bold truncate">{ch.name}</div>
                             <div
@@ -283,8 +300,12 @@ export const RightSidebar: React.FC = () => {
                     }}
                   >
                     <div className="flex items-center justify-between gap-1 mb-0.5">
-                      <div className="text-[11px] font-bold flex items-center gap-1">
-                        <span>{syns[0].icon}</span>
+                      <div className="text-[11px] font-bold flex items-center gap-1.5">
+                        <VectorIconSvg
+                          icon={syns[0].icon}
+                          size={15}
+                          className="pointer-events-none"
+                        />
                         <span>{syns[0].name}</span>
                       </div>
                       {syns.length > 1 ? (
@@ -302,20 +323,34 @@ export const RightSidebar: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => workspaceActions.triggerActiveSynergyPerk(syns[0].id)}
-                      className="w-full py-1 rounded-lg text-[10px] font-bold text-white transition hover:opacity-90"
+                      className="w-full py-1 rounded-lg text-[10px] font-bold text-white transition hover:opacity-90 flex items-center justify-center gap-1.5"
                       style={{ background: syns[0].color }}
                     >
-                      {syns[0].actionLabel}
+                      <VectorIconSvg
+                        icon={syns[0].icon}
+                        size={13}
+                        className="pointer-events-none"
+                      />
+                      <span>{syns[0].actionLabel}</span>
                     </button>
                   </div>
                 ) : (
                   <div
                     onClick={() => workspaceActions.setSynergyDexModalOpen(true)}
-                    className="p-2 rounded-xl border border-dashed text-[10px] cursor-pointer hover:opacity-85 transition flex items-center justify-between"
+                    className="p-2 rounded-xl border border-dashed text-[10px] cursor-pointer hover:opacity-85 transition flex items-center justify-between gap-1.5"
                     style={{ borderColor: 'var(--border-col)', color: 'var(--text-sub)' }}
                   >
-                    <span>🧪 No combo active — mix items or check recipes!</span>
-                    <span className="font-bold" style={{ color: 'var(--accent)' }}>
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <VectorIconSvg
+                        icon="team_dev"
+                        size={14}
+                        className="pointer-events-none"
+                      />
+                      <span className="truncate">
+                        No combo active — mix items or check recipes!
+                      </span>
+                    </span>
+                    <span className="font-bold shrink-0" style={{ color: 'var(--accent)' }}>
                       Dex ›
                     </span>
                   </div>
@@ -326,35 +361,39 @@ export const RightSidebar: React.FC = () => {
             <div className="grid grid-cols-4 gap-1">
               <button
                 onClick={() => workspaceActions.dispatchSelectedAgentTo('desk')}
-                className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition"
+                className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition flex items-center justify-center gap-1"
                 style={{ borderColor: 'var(--border-col)' }}
                 title="Work at Desk"
               >
-                💻 Desk
+                <VectorIconSvg icon="prop_collab_desk" size={13} className="pointer-events-none" />
+                <span>Desk</span>
               </button>
               <button
                 onClick={() => workspaceActions.dispatchSelectedAgentTo('coffee')}
-                className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition"
+                className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition flex items-center justify-center gap-1"
                 style={{ borderColor: 'var(--border-col)' }}
                 title="Grab Coffee"
               >
-                ☕ Coffee
+                <VectorIconSvg icon="relic_espresso" size={13} className="pointer-events-none" />
+                <span>Coffee</span>
               </button>
               <button
                 onClick={() => workspaceActions.dispatchSelectedAgentTo('board')}
-                className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition"
+                className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition flex items-center justify-center gap-1"
                 style={{ borderColor: 'var(--border-col)' }}
                 title="Present at Board"
               >
-                📊 Board
+                <VectorIconSvg icon="prop_whiteboard" size={13} className="pointer-events-none" />
+                <span>Board</span>
               </button>
               <button
                 onClick={() => workspaceActions.dispatchSelectedAgentTo('sofa')}
-                className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition"
+                className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition flex items-center justify-center gap-1"
                 style={{ borderColor: 'var(--border-col)' }}
                 title="Lounge Sofa"
               >
-                🛋️ Sofa
+                <VectorIconSvg icon="prop_sofa" size={13} className="pointer-events-none" />
+                <span>Sofa</span>
               </button>
             </div>
           </div>
@@ -362,10 +401,11 @@ export const RightSidebar: React.FC = () => {
           <button
             id="inspActionBtn"
             onClick={() => workspaceActions.triggerInspectedProp()}
-            className="w-full py-1.5 rounded-xl text-xs font-semibold text-white transition hover:opacity-90"
+            className="w-full py-1.5 rounded-xl text-xs font-semibold text-white transition hover:opacity-90 flex items-center justify-center gap-1.5"
             style={{ background: 'var(--accent)' }}
           >
-            ✨ Toggle Prop State
+            <VectorIconSvg icon="ui_sparkle" size={14} className="pointer-events-none" />
+            <span>Toggle Prop State</span>
           </button>
         )}
       </div>
@@ -392,7 +432,7 @@ export const RightSidebar: React.FC = () => {
                 style={{ borderColor: 'var(--border-col)' }}
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <span>{mod.icon}</span>
+                  <VectorIconSvg icon={mod.icon} size={16} className="pointer-events-none" />
                   <span className="font-semibold truncate">{mod.name}</span>
                   <span className="text-[10px] font-mono opacity-55">
                     ({r.ru},{r.rv})
@@ -422,9 +462,10 @@ export const RightSidebar: React.FC = () => {
                         ev.stopPropagation();
                         workspaceActions.removeRoomAt(r.ru, r.rv);
                       }}
-                      className="text-[11px] text-rose-500 font-bold px-1 hover:opacity-75"
+                      aria-label={`Remove ${mod.name}`}
+                      className="text-[11px] text-rose-500 font-bold px-1 hover:opacity-75 flex items-center justify-center"
                     >
-                      ×
+                      <VectorIconSvg icon="ui_trash" size={13} className="pointer-events-none" />
                     </button>
                   ) : null}
                 </div>
@@ -460,7 +501,6 @@ export const RightSidebar: React.FC = () => {
             const agRole = ROLE_CLASSES[agLd.roleClass] || ROLE_CLASSES.engineer;
             const agSyns = evaluateSynergiesForLoadout(agLd);
             const isSel = selectedAgentId === id;
-            const gearIcons = `${LOADOUT_ITEMS[agLd.primary].icon}${agLd.gear !== 'none' ? LOADOUT_ITEMS[agLd.gear].icon : ''}${LOADOUT_ITEMS[agLd.relic].icon}`;
 
             return (
               <div
@@ -473,23 +513,46 @@ export const RightSidebar: React.FC = () => {
                 }}
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="w-6 h-6 rounded-lg flex items-center justify-center text-xs shrink-0"
-                    style={{ background: 'rgba(128,128,128,0.12)' }}
-                  >
-                    {agSyns.length ? agSyns[0].icon : agRole.icon}
-                  </span>
+                  <FrontPortraitSvg agentId={id} size={30} className="pointer-events-none" />
                   <div className="min-w-0">
                     <div className="text-xs font-bold truncate flex items-center gap-1">
                       <span>{agMeta.name}</span>
-                      <span className="text-[10px] font-normal opacity-80">{gearIcons}</span>
+                      <span className="inline-flex items-center gap-0.5 opacity-85">
+                        <VectorIconSvg
+                          icon={LOADOUT_ITEMS[agLd.primary].icon}
+                          size={12}
+                          className="pointer-events-none"
+                        />
+                        {agLd.gear !== 'none' ? (
+                          <VectorIconSvg
+                            icon={LOADOUT_ITEMS[agLd.gear].icon}
+                            size={12}
+                            className="pointer-events-none"
+                          />
+                        ) : null}
+                        <VectorIconSvg
+                          icon={LOADOUT_ITEMS[agLd.relic].icon}
+                          size={12}
+                          className="pointer-events-none"
+                        />
+                      </span>
                     </div>
-                    <div className="text-[10px] truncate" style={{ color: 'var(--text-sub)' }}>
-                      {agSyns.length
-                        ? `✦ ${agSyns[0].name}`
-                        : agState
-                          ? agState.activity
-                          : agRole.name}
+                    <div
+                      className="text-[10px] truncate flex items-center gap-1"
+                      style={{ color: 'var(--text-sub)' }}
+                    >
+                      {agSyns.length ? (
+                        <>
+                          <VectorIconSvg
+                            icon={agSyns[0].icon}
+                            size={11}
+                            className="pointer-events-none"
+                          />
+                          <span className="truncate">{agSyns[0].name}</span>
+                        </>
+                      ) : (
+                        <span className="truncate">{agState ? agState.activity : agRole.name}</span>
+                      )}
                     </div>
                   </div>
                 </div>

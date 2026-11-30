@@ -13,6 +13,7 @@ import type {
   CenterUV,
   ThemePalette,
 } from '../../engine/types';
+import { VectorIconSvg } from '../icons/VectorIconSvg';
 import { CharacterHead, HairBehindBody } from './CharacterHead';
 import {
   AgentBubble,
@@ -75,11 +76,11 @@ export const AgentNamePill: React.FC<{
       onClick={(ev) => onSelect(charId, ev)}
     >
       <rect
-        x={-44}
-        y={-8.5}
-        width={88}
-        height={17}
-        rx={8.5}
+        x={-46}
+        y={-9}
+        width={92}
+        height={18}
+        rx={9}
         fill={
           isSelected
             ? '#0f172a'
@@ -90,22 +91,33 @@ export const AgentNamePill: React.FC<{
         stroke={isSelected ? T.snapDash : hasSyn ? synBadgeCol : T.ink}
         strokeWidth={isSelected || hasSyn ? 1.8 : 1.3}
       />
-      <text x={-33} y={3.5} textAnchor="middle" fontSize={9.5}>
-        {hasSyn ? syns[0].icon : roleObj.icon}
-      </text>
+      <g transform="translate(-40, -6.5)" className="pointer-events-none">
+        <VectorIconSvg icon={hasSyn ? syns[0].icon : roleObj.icon} size={13} theme={T.id} />
+      </g>
       <text
-        x={6}
+        x={hasSyn ? 2 : 6}
         y={3.4}
         textAnchor="middle"
         fontSize={9.1}
         fontWeight={700}
         fill={isSelected || T.id === 'cyber' ? '#ffffff' : '#1e293b'}
+        className="pointer-events-none"
       >
-        {meta.name}{' '}
-        <tspan fontWeight={500} opacity={0.68}>
-          {hasSyn ? '✦' : meta.num}
-        </tspan>
+        {meta.name}
+        {hasSyn ? null : (
+          <>
+            {' '}
+            <tspan fontWeight={500} opacity={0.68}>
+              {meta.num}
+            </tspan>
+          </>
+        )}
       </text>
+      {hasSyn ? (
+        <g transform="translate(27, -5.5)" className="pointer-events-none">
+          <VectorIconSvg icon="ui_sparkle" size={11} theme={T.id} />
+        </g>
+      ) : null}
     </g>
   );
 };
@@ -139,8 +151,8 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
   const facing = ag.facing || 'SE';
 
   const hoverSummary = syns.length
-    ? `${meta.emoji} ${meta.name} · [${syns[0].icon} ${syns[0].name}] · ${ag.activity}`
-    : `${meta.emoji} ${meta.name} (${roleObj.name}) · ${ag.activity}`;
+    ? `${meta.name} · [${syns[0].name}] · ${ag.activity}`
+    : `${meta.name} (${roleObj.name}) · ${ag.activity}`;
 
   const selRing = (rx: number, ry: number) =>
     isSelected ? (

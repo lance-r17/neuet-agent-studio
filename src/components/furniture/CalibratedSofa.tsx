@@ -203,7 +203,7 @@ export function buildCalibratedSofaItems(
 
   const interactiveProps = bindPropEvents(
     'sofa',
-    '🛋️ Calibrated Lounge Sofa · Click to sit (occupants auto-adjust!)',
+    'Calibrated Lounge Sofa · Click to sit (occupants auto-adjust!)',
     opts.roomRu ?? null,
     opts.roomRv ?? null,
     subKey,
