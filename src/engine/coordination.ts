@@ -17,7 +17,7 @@ import type {
   WorldUV,
 } from './types';
 
-export const MIN_PERSONAL_DIST = 0.76;
+const MIN_PERSONAL_DIST = 0.76;
 
 function instantiateSlot(
   groupKey: string,
@@ -110,14 +110,14 @@ export function collectStationGroups(rooms: RoomModuleInstance[]): StationGroup[
   return groups;
 }
 
-export function getAgentEffectiveUV(ag: AgentRuntimeState): WorldUV {
+function getAgentEffectiveUV(ag: AgentRuntimeState): WorldUV {
   if (ag.targetStation) {
     return { u: ag.targetStation.u, v: ag.targetStation.v };
   }
   return { u: ag.u, v: ag.v };
 }
 
-export function isSpotClearOfOtherAgents(
+function isSpotClearOfOtherAgents(
   activeAgentIds: AgentId[],
   agents: Partial<Record<AgentId, AgentRuntimeState>>,
   u: number,
@@ -294,7 +294,7 @@ export function getAgentWalkSpeed(loadout: AgentLoadout): number {
   return 3.2;
 }
 
-export function sendAgentToStationMut(
+function sendAgentToStationMut(
   rooms: RoomModuleInstance[],
   agents: Record<AgentId, AgentRuntimeState>,
   agentId: AgentId,
@@ -475,7 +475,7 @@ export function sendAgentToFloorPointMut(
   return { moved: true, adjustedOtherName, goal };
 }
 
-export function relocateEvictedAgentMut(
+function relocateEvictedAgentMut(
   rooms: RoomModuleInstance[],
   activeAgentIds: AgentId[],
   agents: Record<AgentId, AgentRuntimeState>,

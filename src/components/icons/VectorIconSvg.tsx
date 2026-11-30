@@ -1090,5 +1090,3 @@ export const VectorIconSvg: React.FC<VectorIconSvgProps> = ({
     </svg>
   );
 };
-
-export default VectorIconSvg;

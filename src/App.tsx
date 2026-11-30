@@ -52,5 +52,3 @@ export const App: React.FC<{ store?: WorkspaceStore }> = ({ store }) => (
     <WorkspaceShell />
   </WorkspaceProvider>
 );
-
-export default App;

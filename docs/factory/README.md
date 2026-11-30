@@ -38,16 +38,59 @@ flowchart TD
 
 ### Hard Runtime Rules (Orca Stage-1 Host)
 1. **Zero Repo Edits in Bot Homes**: Bots never clone or edit code inside `~/.orca/bots/<slug>/`. All code reads/writes run inside isolated child git worktrees spawned via `orca orchestration worker-start --environment local --worktree new-child` (or on a dedicated `feat/issue-<N>-*` worktree).
-2. **Hub-and-Spoke Handoffs Only**: In `orcad`, child-worktree workers cannot call `orchestration send --to bot:<other> --type handoff` (`BOT_REQUEST_WORKER_HANDOFF_REFUSAL`). Workers report `worker_done` to their owning Role bot; Role bots send structured **Dossiers** back to **`NAS Orchestrator (Ara)`** via `orca orchestration send --to "bot:NAS Orchestrator (Ara)" --item <item_id> --type handoff`.
+2. **Hub-and-Spoke Handoffs Only**: In `orcad`, child-worktree workers cannot call `orchestration send --to bot:<other> --type handoff` (`BOT_REQUEST_WORKER_HANDOFF_REFUSAL`). Workers report `worker_done` to their owning **Role** bot; **Role** bots send structured **Dossiers** back to **`NAS Orchestrator (Ara)`** via `orca orchestration send --to "bot:NAS Orchestrator (Ara)" --item <item_id> --type handoff`.
 3. **Explicit Coordinator Quality Gate**: Because a review worker uncovering P0 bugs still finishes `worker_done --outcome succeeded`, **Ara** must read **Leo**'s **Audit Dossier** `verdict` (`PASS` vs `REVISE`) before advancing to **Gate 2**.
 4. **Single-Flight Queue**: Never run more than **1** `factory:in-flight` ticket/PR simultaneously unless the owner explicitly requests parallel worktrees. This keeps `main` rebases clean and guarantees port `5173` (`http://orca-devcontainer.taila12076.ts.net:5173/neuet-agent-studio/`) points unambiguously to the candidate branch under review.
 5. **Two Mandatory Human Approval Gates**:
    - **Gate 1 — Spec Gate**: Triggered before coding *only* if the issue lacks `ready-for-agent` or *Miro* surfaces an unresolved domain/ADR tradeoff.
    - **Gate 2 — Merge & Live-Preview Gate**: Triggered after *Leo (Auditor)* records `verdict: PASS` on an open PR with green `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`, and live port `5173` preview links. **No bot or worker may ever run `gh pr merge` without explicit owner approval on Gate 2.**
+6. **Scoped Child-Worktree Trust Policy**: On the Stage-1 host, the owner adds `/home/node/orca/workspaces` to `trustedWorkspaces` in `~/.gemini/antigravity-cli/settings.json` so Orca-managed child worktrees are pre-trusted for routine file edits and test runs without per-action prompt interruptions, while `main` push and PR merge remain strictly gated behind **Approval Gate 2** (`NEEDS YOU`). Because `orca orchestration worker-start` has no per-dispatch trust flag today, this directory-scoped boundary serves as the Stage-1 rehearsal for Issue #6's `LiveSseAdapter` / `mcp_sandbox` separation between low-risk per-dispatch tool execution trust and high-leverage human **Approval Gates**.
+7. **Multi-Role Sequential Branch Handoff**: When sequential **Roles** collaborate on one shared feature branch across separate child worktrees (e.g., *Creator* Phase 2A → *Builder* Phase 2B, or revision loops):
+   - The upstream **Role** pushes the remote feature branch (`feat/issue-<N>-...`) to `origin`.
+   - The downstream **Role** **never** runs `git checkout -B <branch>` (the upstream sibling child worktree still holds that local branch checked out and locked). Instead, inside its own child worktree, it runs:
+     1. `git fetch origin`
+     2. `git reset --hard origin/<branch>` (on its own child-worktree local branch)
+     3. `git push -u origin HEAD:<branch>`
+8. **Host Bot Contract Sync (`sync-nas-bots.sh`)**: Any PR modifying `docs/factory/bots/` or `docs/factory/skills/` requires running `bash scripts/sync-nas-bots.sh` post-merge on the host (from fast-forwarded `main`) so `~/.orca/bots/nas-*` stay synchronized with repo-owned **Software Factory** charters and protocols.
+
+### Post-Merge Teardown (Orchestrator)
+
+Executed by **`NAS Orchestrator (Ara)`** **only after Approval Gate 2 merge** (never mid-cycle while **Roles** or *Auditor* may still inspect child worktrees):
+
+1. **Confirm PR merged on GitHub**: Verify `gh pr view <PR> --json state -q .state` returns `MERGED` (do **not** gate on `git branch --merged`, because squash merges rewrite commit SHAs).
+2. **Check child worktree cleanliness**: Verify every cycle child worktree has an empty `git status --porcelain`; if any worktree is dirty, **stop and ask** — never discard uncommitted changes.
+3. **Hand off port `5173` preview back to `main` first**: Fast-forward `/workspaces/projects/experiments/neuet-agent-studio` (`git pull --ff-only`) and restart or re-point the `neuet-studio` port `5173` Orca PTY on `main` *before* deleting the child worktree currently serving the preview.
+4. **Remove cycle child worktrees**: Delete each cycle child worktree via `orca worktree rm --worktree <selector> --delete-branch`.
+5. **Prune squash-merged local branches**: Delete any leftover squash-merged local feature branches (`git branch -D <branch>`) only after step 1 confirmed `MERGED`.
+6. **Verify clean workspace table**: Run `orca worktree ps` and `git worktree list` to confirm no cycle child worktrees remain.
 
 ---
 
-## 3. Experience Backfill Loop (3 Outputs per Ticket)
+## 3. Devcontainer & Preview Ops
+
+- **Playwright Chromium OS Shared Libraries**: After a devcontainer rebuild, cached Playwright browser binaries persist while container OS libraries (`libatk-1.0.so.0`, etc.) reset. Restore them with:
+  ```bash
+  sudo env PATH="$PATH" pnpm exec playwright install-deps chromium
+  ```
+- **Container-Local `.ts.net` Fake-IP DNS Loopback Check**: Inside Docker, container DNS resolves `*.ts.net` hostnames to Tailscale fake-IPs (`198.18.x.x`), causing naive self-curls to fail even while external Tailscale peers reach `0.0.0.0:5173`. Always pin loopback (`127.0.0.1`) when verifying Tailscale `Host`-header routing from inside the container:
+  ```bash
+  curl --resolve orca-devcontainer.taila12076.ts.net:5173:127.0.0.1 -I http://orca-devcontainer.taila12076.ts.net:5173/neuet-agent-studio/
+  ```
+- **Automated Preflight (`pnpm preview:preflight`)**: Run `pnpm preview:preflight` (`bash scripts/preview-preflight.sh`, supporting `PREVIEW_PORT` and `TAILSCALE_HOST` overrides) to verify headless Chromium launch and HTTP `200` responses on both `localhost` and `.ts.net` before opening **Approval Gate 2**.
+
+---
+
+## 4. Keyed-Asset Contract Pattern
+
+All typed visual kits, **Role** emblems, **Loadout** catalogs, **MCP Modules**, **Protocols**, and **Room Module** registries (Issues `#3`–`#5`) must follow the two-layer contract proven by Issue #2's `VectorIconId` kit (`src/engine/icons.ts`, `src/components/icons/VectorIconSvg.tsx`, and `src/engine/__tests__/zeroEmojiGate.test.tsx`):
+
+1. **Exhaustive Compile-Time Maps (`Record<DomainId, AssetKey>`)**: Every domain union (`DomainId`) must map to its typed `AssetKey` through a total `Record<DomainId, AssetKey>` paired with an exhaustive renderer table (`Record<AssetKey, Renderer>`), eliminating untyped string fallbacks.
+2. **Rendered-`<App />` Leaked-Token Assertions**: Pair every keyed-asset migration with a static markup test (`renderToStaticMarkup(<App store={store} />)` with HTML tags stripped) asserting that no raw `AssetKey` token ever leaks into visible UI text via string interpolation.
+3. **Static Unused-Export Guard (`pnpm check:exports`)**: `knip` runs locally and in `.github/workflows/deploy-pages.yml` immediately after `pnpm typecheck` so dead alias exports fail verification automatically.
+
+---
+
+## 5. Experience Backfill Loop (3 Outputs per Ticket)
 
 Every completed ticket must leave behind:
 1. **Role `MEMORY.md` Entry**: One dated, high-signal operational lesson per affected bot (managed with `orca bot memory forget` when superseded).
@@ -56,7 +99,7 @@ Every completed ticket must leave behind:
 
 ---
 
-## 4. Three-Stage Graduation Roadmap
+## 6. Three-Stage Graduation Roadmap
 
 - **Stage 1 — Orca Bot Host Runtime (Active Now, Issues #2–#4)**:
   5 `NAS` Orca Bots execute `docs/factory/` contracts over `orcad`, generating real **Dossiers**, **Field Reports**, and `ADR-0002` JSONL traces.
