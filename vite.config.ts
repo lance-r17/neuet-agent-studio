@@ -7,6 +7,7 @@ import react from '@vitejs/plugin-react';
 const REFERENCE_HTML_FILES = [
   'legacy-workspace-step2.html',
   'role-loadout-blueprints-v3.html',
+  'bot-avatars.html',
 ];
 
 function referenceAssetsPlugin(): Plugin {

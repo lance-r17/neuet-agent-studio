@@ -68,3 +68,12 @@ _Avoid_: Popup, Needs You bubble, modal alert
 A verified, human-approved work product sealed into the workspace archive.
 _Avoid_: Deliverable, result, artifact
 
+**Software Factory**:
+A self-hosting **Squad** of **Agents** operating across the five governing **Roles** to evolve a codebase end-to-end through **Dossiers**, **Approval Gates**, and verified **Outputs**.
+_Avoid_: Bot pipeline, CI workflow, agent swarm
+
+**Field Report**:
+A structured retrospective record captured at the end of a **Software Factory** cycle that distills coordination friction or capability gaps into product improvements.
+_Avoid_: Postmortem, chat log, retro notes
+
+

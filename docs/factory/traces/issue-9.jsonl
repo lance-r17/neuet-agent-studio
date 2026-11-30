@@ -1,0 +1,4 @@
+{"ts":"2026-11-30T03:31:00Z","issue":9,"event":"task.assigned","from":"owner","to":"ara","role":"orchestrator","station":"cmd","summary":"Design self-hosting 5-Role NAS Software Factory over Orca Bots"}
+{"ts":"2026-11-30T03:43:23Z","issue":9,"event":"dossier.relayed","from":"miro","to":"ara","role":"strategist","station":"holo","dossierKind":"spec","summary":"Completed read-only architectural study of stablyai/orca bots, items, and worktree workers"}
+{"ts":"2026-11-30T04:07:22Z","issue":9,"event":"hitl.requested","from":"ara","to":"owner","role":"orchestrator","station":"cmd","gate":"spec_signoff","summary":"Owner approved Q1-Q10 Software Factory design & ADR-0003"}
+{"ts":"2026-11-30T04:11:00Z","issue":9,"event":"qa.completed","from":"leo","to":"ara","role":"auditor","station":"desk","verdict":"PASS","summary":"Recorded Field Report #0000 & verified repo contracts"}
