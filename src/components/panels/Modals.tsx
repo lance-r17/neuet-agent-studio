@@ -8,8 +8,8 @@ import {
   TEAMS,
 } from '../../engine/catalog';
 import { THEMES } from '../../engine/themes';
-import { useWorkspaceSelector, workspaceActions } from '../../store/workspaceStore';
-import { RoomMiniPreviewSvg } from '../stage/RoomFurniture';
+import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
+import { RoomMiniPreviewSvg } from '../furniture/RoomFurnitureRenderer';
 
 export const WorkspaceModals: React.FC = () => {
   const theme = useWorkspaceSelector((s) => s.theme);
@@ -23,6 +23,7 @@ export const WorkspaceModals: React.FC = () => {
   const selectedAgentId = useWorkspaceSelector((s) => s.selectedAgentId);
   const manageTeamModalOpen = useWorkspaceSelector((s) => s.manageTeamModalOpen);
   const synergyDexModalOpen = useWorkspaceSelector((s) => s.synergyDexModalOpen);
+  const workspaceActions = useWorkspaceActions();
 
   const T = THEMES[theme];
   const popRef = useRef<HTMLDivElement | null>(null);

@@ -1,7 +1,7 @@
 import React from 'react';
 import { SYNERGY_RECIPES } from '../../engine/catalog';
 import type { ThemeId } from '../../engine/types';
-import { useWorkspaceSelector, workspaceActions } from '../../store/workspaceStore';
+import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
 
 const THEME_BUTTONS: Array<{ id: ThemeId; icon: string; label: string }> = [
   { id: 'daylight', icon: '☀️', label: '01 Warm Daylight' },
@@ -14,6 +14,7 @@ export const TopHeader: React.FC = () => {
   const unlockedSynergies = useWorkspaceSelector((s) => s.unlockedSynergies);
   const holoTableMode = useWorkspaceSelector((s) => s.propState.holoTableMode);
   const spliceMode = useWorkspaceSelector((s) => s.spliceMode);
+  const workspaceActions = useWorkspaceActions();
 
   return (
     <header

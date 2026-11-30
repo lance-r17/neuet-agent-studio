@@ -1,0 +1,42 @@
+import React from 'react';
+import type { PropKey } from '../../engine/types';
+
+export interface DepthItem {
+  key: string;
+  depth: number;
+  node: React.ReactNode;
+}
+
+export type PropClickCallback = (
+  propKey: PropKey,
+  ev: React.MouseEvent,
+  ru?: number | null,
+  rv?: number | null,
+  subKey?: string,
+) => void;
+
+export type HoverTipCallback = (text: string, ev: React.MouseEvent) => void;
+
+export interface PropEventHandlers {
+  onClick?: (ev: React.MouseEvent) => void;
+  onMouseEnter?: (ev: React.MouseEvent) => void;
+  onMouseLeave?: () => void;
+}
+
+export function bindPropEvents(
+  propKey: PropKey,
+  tip: string,
+  rU: number | null,
+  rV: number | null,
+  subKey?: string,
+  onPropClick?: PropClickCallback,
+  onHoverTip?: HoverTipCallback,
+  onHideTip?: () => void,
+): PropEventHandlers {
+  if (!onPropClick) return {};
+  return {
+    onClick: (ev: React.MouseEvent) => onPropClick(propKey, ev, rU, rV, subKey),
+    onMouseEnter: (ev: React.MouseEvent) => onHoverTip?.(tip, ev),
+    onMouseLeave: onHideTip,
+  };
+}

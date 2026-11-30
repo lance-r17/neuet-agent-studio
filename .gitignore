@@ -5,4 +5,5 @@ coverage
 playwright-report
 test-results
 *.local
+*.tsbuildinfo
 .DS_Store
