@@ -1,9 +1,10 @@
 import React from 'react';
 import { TEAMS } from '../../engine/catalog';
-import { useWorkspaceSelector, workspaceActions } from '../../store/workspaceStore';
+import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
 
 export const LeftSidebar: React.FC = () => {
   const teamId = useWorkspaceSelector((s) => s.teamId);
+  const workspaceActions = useWorkspaceActions();
   const teamIdx = Math.max(
     0,
     TEAMS.findIndex((t) => t.id === teamId),

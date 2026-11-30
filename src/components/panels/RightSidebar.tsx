@@ -8,7 +8,7 @@ import {
   ROLE_CLASSES,
 } from '../../engine/catalog';
 import type { LoadoutItemId, RoleClassId, SlotType } from '../../engine/types';
-import { useWorkspaceSelector, workspaceActions } from '../../store/workspaceStore';
+import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
 
 export const RightSidebar: React.FC = () => {
   const inspectorMode = useWorkspaceSelector((s) => s.inspectorMode);
@@ -21,6 +21,7 @@ export const RightSidebar: React.FC = () => {
   const inspectedPropDesc = useWorkspaceSelector((s) => s.inspectedPropDesc);
   const rooms = useWorkspaceSelector((s) => s.rooms);
   const activeAgentIds = useWorkspaceSelector((s) => s.activeAgentIds);
+  const workspaceActions = useWorkspaceActions();
 
   const meta = AGENT_ROSTER[selectedAgentId] || AGENT_ROSTER.ara;
   const ag = agents[selectedAgentId];

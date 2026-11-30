@@ -1,3 +1,4 @@
+import { ROOM_BLUEPRINTS } from './blueprints/roomBlueprints';
 import { hasRoom, ROOM_S } from './isometric';
 import type { Facing, RoomModuleInstance, WorldUV } from './types';
 
@@ -16,50 +17,14 @@ export function getRoomObstacleBoxes(
 ): Array<[number, number, number, number]> {
   const u0 = room.ru * ROOM_S;
   const v0 = room.rv * ROOM_S;
-  const k = room.kind;
-  if (k === 'cmd') {
-    return [
-      [u0 + 0.45, v0 + 0.45, u0 + 2.80, v0 + 1.65],
-      [u0 + 0.45, v0 + 0.45, u0 + 1.65, v0 + 2.80],
-      [u0 + 4.20, v0 + 0.40, u0 + 4.95, v0 + 1.10],
-    ];
-  }
-  if (k === 'collab') {
-    return [
-      [u0 + 0.45, v0 + 0.55, u0 + 1.65, v0 + 2.70],
-      [u0 + 3.00, v0 + 0.55, u0 + 4.20, v0 + 2.70],
-      [u0 + 0.40, v0 + 4.25, u0 + 1.10, v0 + 4.95],
-    ];
-  }
-  if (k === 'pitch') {
-    return [
-      [u0 + 0.55, v0 + 0.35, u0 + 2.90, v0 + 1.05],
-      [u0 + 2.35, v0 + 2.35, u0 + 4.35, v0 + 4.35],
-    ];
-  }
-  if (k === 'lounge') {
-    return [
-      [u0 + 0.45, v0 + 0.55, u0 + 1.72, v0 + 2.95],
-      [u0 + 0.45, v0 + 3.40, u0 + 1.75, v0 + 5.25],
-      [u0 + 4.30, v0 + 0.45, u0 + 5.00, v0 + 1.15],
-    ];
-  }
-  if (k === 'maker') {
-    return [
-      [u0 + 0.40, v0 + 0.65, u0 + 1.35, v0 + 2.05],
-      [u0 + 0.40, v0 + 2.35, u0 + 1.55, v0 + 3.75],
-      [u0 + 3.20, v0 + 2.85, u0 + 5.10, v0 + 4.95],
-      [u0 + 0.40, v0 + 4.30, u0 + 1.10, v0 + 5.00],
-    ];
-  }
-  if (k === 'focus') {
-    return [
-      [u0 + 0.50, v0 + 0.65, u0 + 1.75, v0 + 2.75],
-      [u0 + 0.50, v0 + 3.55, u0 + 1.82, v0 + 5.00],
-      [u0 + 4.20, v0 + 0.45, u0 + 4.95, v0 + 1.15],
-    ];
-  }
-  return [];
+  const bp = ROOM_BLUEPRINTS[room.kind];
+  if (!bp) return [];
+  return bp.obstacles.map(([lu1, lv1, lu2, lv2]) => [
+    u0 + lu1,
+    v0 + lv1,
+    u0 + lu2,
+    v0 + lv2,
+  ]);
 }
 
 export function isPointWalkable(

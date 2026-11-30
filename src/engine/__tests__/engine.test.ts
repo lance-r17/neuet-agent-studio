@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ROOM_BLUEPRINTS } from '../blueprints/roomBlueprints';
 import {
   createDefaultLoadout,
   evaluateSynergiesForLoadout,
@@ -186,5 +187,35 @@ describe('Roguelike Loadout & Synergy Evaluation', () => {
     };
     expect(evaluateSynergiesForLoadout(calm).map((s) => s.id)).toContain('zen_pm');
     expect(getAgentWalkSpeed(calm)).toBe(3.2);
+  });
+});
+
+describe('Co-located RoomModuleBlueprints Walkability Invariants', () => {
+  it('ensures every Station Slot walkOrigin across all 6 RoomModule blueprints is walkable', () => {
+    const kinds = Object.keys(ROOM_BLUEPRINTS) as Array<keyof typeof ROOM_BLUEPRINTS>;
+    expect(kinds).toHaveLength(6);
+
+    for (const kind of kinds) {
+      const singleRoom = [{ ru: 0, rv: 0, kind }];
+      const groups = collectStationGroups(singleRoom);
+      expect(groups.length).toBeGreaterThan(0);
+
+      for (const grp of groups) {
+        const slots =
+          grp.archetype === 'formation'
+            ? [grp.soloSlot, ...grp.multiSlots]
+            : grp.archetype === 'sofa2'
+              ? [...grp.cushions, grp.sideSlot]
+              : [grp.primarySeat, ...grp.partnerSlots];
+
+        for (const slot of slots) {
+          const walkable = isPointWalkable(singleRoom, slot.walkU, slot.walkV);
+          expect(
+            walkable,
+            `Slot "${slot.key}" in RoomModule "${kind}" has unwalkable walkOrigin (${slot.walkU}, ${slot.walkV})`,
+          ).toBe(true);
+        }
+      }
+    }
   });
 });

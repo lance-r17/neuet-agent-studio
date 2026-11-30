@@ -1,3 +1,4 @@
+import { ROOM_BLUEPRINTS, type LocalSlotBlueprint } from './blueprints/roomBlueprints';
 import { AGENT_ROSTER, evaluateSynergiesForLoadout } from './catalog';
 import { hasRoom, ROOM_S } from './isometric';
 import {
@@ -9,10 +10,7 @@ import {
 import type {
   AgentId,
   AgentLoadout,
-  AgentPose,
   AgentRuntimeState,
-  BubbleKind,
-  Facing,
   RoomModuleInstance,
   StationGroup,
   StationSlot,
@@ -21,42 +19,33 @@ import type {
 
 export const MIN_PERSONAL_DIST = 0.76;
 
-function mkSlot(
+function instantiateSlot(
   groupKey: string,
-  tag: string,
   ru: number,
   rv: number,
-  subKey: string,
-  key: string,
-  u: number,
-  v: number,
-  walkU: number,
-  walkV: number,
-  pose: AgentPose,
-  facing: Facing,
-  chairSlot: string | null,
-  status: string,
-  activity: string,
-  bubble: BubbleKind = null,
+  u0: number,
+  v0: number,
+  rk: string,
+  local: LocalSlotBlueprint,
 ): StationSlot {
   return {
     groupKey,
-    tag,
+    tag: local.tag,
     ru,
     rv,
-    subKey,
-    key,
-    u,
-    v,
+    subKey: local.subKey,
+    key: `${rk}_${local.keySuffix}`,
+    u: u0 + local.lu,
+    v: v0 + local.lv,
     z: 0,
-    walkU,
-    walkV,
-    pose,
-    facing,
-    chairSlot,
-    status,
-    activity,
-    bubble,
+    walkU: u0 + local.walkLu,
+    walkV: v0 + local.walkLv,
+    pose: local.pose,
+    facing: local.facing,
+    chairSlot: local.chairSlotSuffix ? `${rk}_${local.chairSlotSuffix}` : null,
+    status: local.status,
+    activity: local.activity,
+    bubble: local.bubble ?? null,
   };
 }
 
@@ -64,198 +53,57 @@ export function collectStationGroups(rooms: RoomModuleInstance[]): StationGroup[
   const groups: StationGroup[] = [];
 
   for (const { ru, rv, kind } of rooms) {
+    const bp = ROOM_BLUEPRINTS[kind];
+    if (!bp) continue;
     const u0 = ru * ROOM_S;
     const v0 = rv * ROOM_S;
     const rk = `${ru}_${rv}`;
 
-    if (kind === 'cmd') {
-      const gk = `${rk}_cmd_grp`;
-      groups.push({
-        groupKey: gk,
-        archetype: 'seat_with_partners',
-        tag: 'desk',
-        subKey: 'cmd',
-        ru,
-        rv,
-        centerU: u0 + 2.1,
-        centerV: v0 + 2.1,
-        primarySeat: mkSlot(gk, 'desk', ru, rv, 'cmd', `${rk}_cmd_desk`, u0 + 2.1, v0 + 2.1, u0 + 2.75, v0 + 2.75, 'sit_desk', 'NW', `${rk}_cmd`, 'WORKING', 'Coordinating at Command Desk', null),
-        partnerSlots: [
-          mkSlot(gk, 'tablet', ru, rv, 'cmd', `${rk}_cmd_collab1`, u0 + 3.25, v0 + 2.15, u0 + 3.25, v0 + 2.15, 'stand_tablet', 'NW', null, 'PAIRING', 'Co-reviewing at Command Desk', 'dots'),
-          mkSlot(gk, 'tablet', ru, rv, 'cmd', `${rk}_cmd_collab2`, u0 + 2.15, v0 + 3.25, u0 + 2.15, v0 + 3.25, 'point_back', 'NE', null, 'SYNCING', 'Discussing metrics at Command Desk', 'bulb'),
-        ],
-      });
-    } else if (kind === 'collab') {
-      const gk1 = `${rk}_col1_grp`;
-      groups.push({
-        groupKey: gk1,
-        archetype: 'seat_with_partners',
-        tag: 'desk',
-        subKey: 'col1',
-        ru,
-        rv,
-        centerU: u0 + 1.92,
-        centerV: v0 + 1.9,
-        primarySeat: mkSlot(gk1, 'desk', ru, rv, 'col1', `${rk}_col_desk1`, u0 + 1.92, v0 + 1.9, u0 + 2.35, v0 + 2.35, 'sit_desk', 'NE', `${rk}_col1`, 'WORKING', 'Shipping features at Dev Desk A', null),
-        partnerSlots: [
-          mkSlot(gk1, 'tablet', ru, rv, 'col1', `${rk}_col1_partner`, u0 + 2.28, v0 + 2.92, u0 + 2.28, v0 + 2.92, 'stand_tablet', 'NE', null, 'PAIRING', 'Pair-programming at Dev Desk A', 'dots'),
-        ],
-      });
-
-      const gk2 = `${rk}_col2_grp`;
-      groups.push({
-        groupKey: gk2,
-        archetype: 'seat_with_partners',
-        tag: 'desk',
-        subKey: 'col2',
-        ru,
-        rv,
-        centerU: u0 + 4.48,
-        centerV: v0 + 1.9,
-        primarySeat: mkSlot(gk2, 'desk', ru, rv, 'col2', `${rk}_col_desk2`, u0 + 4.48, v0 + 1.9, u0 + 4.78, v0 + 2.45, 'sit_desk', 'NE', `${rk}_col2`, 'WORKING', 'Prototyping at Dev Desk B', null),
-        partnerSlots: [
-          mkSlot(gk2, 'tablet', ru, rv, 'col2', `${rk}_col2_partner`, u0 + 4.72, v0 + 3.02, u0 + 4.72, v0 + 3.02, 'stand_mug', 'NE', null, 'PAIRING', 'Reviewing code at Dev Desk B', 'bulb'),
-        ],
-      });
-    } else if (kind === 'pitch') {
-      const gkBoard = `${rk}_board_grp`;
-      groups.push({
-        groupKey: gkBoard,
-        archetype: 'formation',
-        tag: 'board',
-        subKey: 'board',
-        ru,
-        rv,
-        centerU: u0 + 1.68,
-        centerV: v0 + 1.52,
-        soloSlot: mkSlot(gkBoard, 'board', ru, rv, 'board', `${rk}_board_solo`, u0 + 1.68, v0 + 1.52, u0 + 1.68, v0 + 1.52, 'point_back', 'NW', null, 'PRESENTING', 'Presenting funnel on Pitch Board', 'bulb'),
-        multiSlots: [
-          mkSlot(gkBoard, 'board', ru, rv, 'board', `${rk}_board_left`, u0 + 1.08, v0 + 1.48, u0 + 1.08, v0 + 1.48, 'point_back', 'NW', null, 'CO-PRESENTING', 'Co-presenting on Pitch Board', 'bulb'),
-          mkSlot(gkBoard, 'board', ru, rv, 'board', `${rk}_board_right`, u0 + 2.26, v0 + 1.58, u0 + 2.26, v0 + 1.58, 'stand_tablet', 'NW', null, 'DISCUSSING', 'Discussing charts at Pitch Board', 'dots'),
-          mkSlot(gkBoard, 'board', ru, rv, 'board', `${rk}_board_third`, u0 + 1.52, v0 + 2.18, u0 + 1.52, v0 + 2.18, 'stand_mug', 'NW', null, 'REVIEWING', 'Reviewing slides at Pitch Board', 'dots'),
-        ],
-      });
-
-      const gkHolo = `${rk}_holo_grp`;
-      const holoSlots: StationSlot[] = [
-        mkSlot(gkHolo, 'holo', ru, rv, 'holo', `${rk}_holo_ne`, u0 + 1.98, v0 + 3.35, u0 + 1.98, v0 + 3.35, 'stand_tablet', 'SE', null, 'STRATEGY', 'Reviewing projections at Holo-Table', null),
-        mkSlot(gkHolo, 'holo', ru, rv, 'holo', `${rk}_holo_sw`, u0 + 4.72, v0 + 3.35, u0 + 4.72, v0 + 3.35, 'point_back', 'NW', null, 'STRATEGY', 'Discussing roadmap at Holo-Table', 'dots'),
-        mkSlot(gkHolo, 'holo', ru, rv, 'holo', `${rk}_holo_nw`, u0 + 3.35, v0 + 1.98, u0 + 3.35, v0 + 1.98, 'stand_mug', 'SW', null, 'STRATEGY', 'Syncing KPIs around Holo-Table', null),
-        mkSlot(gkHolo, 'holo', ru, rv, 'holo', `${rk}_holo_se`, u0 + 3.35, v0 + 4.72, u0 + 3.35, v0 + 4.72, 'point_back', 'NE', null, 'STRATEGY', 'Planning sprint at Holo-Table', 'bulb'),
-      ];
-      groups.push({
-        groupKey: gkHolo,
-        archetype: 'formation',
-        tag: 'holo',
-        subKey: 'holo',
-        ru,
-        rv,
-        centerU: u0 + 3.35,
-        centerV: v0 + 3.35,
-        soloSlot: holoSlots[0],
-        multiSlots: holoSlots,
-      });
-    } else if (kind === 'lounge') {
-      const gkSofa = `${rk}_sofa_grp`;
-      groups.push({
-        groupKey: gkSofa,
-        archetype: 'sofa2',
-        tag: 'sofa',
-        subKey: 'lounge_sofa',
-        ru,
-        rv,
-        centerU: u0 + 1.77,
-        centerV: v0 + 1.76,
-        cushions: [
-          mkSlot(gkSofa, 'sofa', ru, rv, 'lounge_sofa', `${rk}_sofa1`, u0 + 1.77, v0 + 1.35, u0 + 2.08, v0 + 1.35, 'sit_sofa', 'SW', null, 'LOUNGING', 'Recharging on Lounge Sofa', 'coffee'),
-          mkSlot(gkSofa, 'sofa', ru, rv, 'lounge_sofa', `${rk}_sofa2`, u0 + 1.77, v0 + 2.18, u0 + 2.08, v0 + 2.18, 'sit_sofa', 'SW', null, 'CHATTING', 'Brainstorming on Lounge Sofa', 'dots'),
-        ],
-        sideSlot: mkSlot(gkSofa, 'sofa_side', ru, rv, 'lounge_sofa', `${rk}_sofa_chat`, u0 + 2.88, v0 + 1.8, u0 + 2.88, v0 + 1.8, 'stand_mug', 'NE', null, 'CHATTING', 'Chatting beside Lounge Sofa', 'dots'),
-      });
-
-      const gkCoffee = `${rk}_coffee_grp`;
-      groups.push({
-        groupKey: gkCoffee,
-        archetype: 'formation',
-        tag: 'coffee',
-        subKey: 'coffee',
-        ru,
-        rv,
-        centerU: u0 + 2.12,
-        centerV: v0 + 4.25,
-        soloSlot: mkSlot(gkCoffee, 'coffee', ru, rv, 'coffee', `${rk}_coffee_solo`, u0 + 2.12, v0 + 4.25, u0 + 2.12, v0 + 4.25, 'stand_mug', 'SW', null, 'COFFEE BREAK', 'Enjoying fresh hot espresso', 'coffee'),
-        multiSlots: [
-          mkSlot(gkCoffee, 'coffee', ru, rv, 'coffee', `${rk}_coffee_side`, u0 + 2.72, v0 + 3.68, u0 + 2.72, v0 + 3.68, 'stand_mug', 'SE', null, 'COFFEE CHAT', 'Sipping espresso & chatting', 'coffee'),
-          mkSlot(gkCoffee, 'coffee', ru, rv, 'coffee', `${rk}_coffee_counter`, u0 + 2.08, v0 + 4.48, u0 + 2.08, v0 + 4.48, 'stand_mug', 'SW', null, 'BREWING', 'Pouring fresh espresso at cart', 'coffee'),
-          mkSlot(gkCoffee, 'coffee', ru, rv, 'coffee', `${rk}_coffee_third`, u0 + 3.12, v0 + 4.35, u0 + 3.12, v0 + 4.35, 'stand_mug', 'NE', null, 'COFFEE CHAT', 'Catching up on coffee break', 'dots'),
-        ],
-      });
-    } else if (kind === 'maker') {
-      const gkArcade = `${rk}_arcade_grp`;
-      groups.push({
-        groupKey: gkArcade,
-        archetype: 'formation',
-        tag: 'arcade',
-        subKey: 'arcade',
-        ru,
-        rv,
-        centerU: u0 + 1.98,
-        centerV: v0 + 3.05,
-        soloSlot: mkSlot(gkArcade, 'arcade', ru, rv, 'arcade', `${rk}_arcade_solo`, u0 + 1.98, v0 + 3.05, u0 + 1.98, v0 + 3.05, 'stand_gamepad', 'SE', null, 'PLAYTESTING', 'Playtesting NEUET Arcade stage', 'dots'),
-        multiSlots: [
-          mkSlot(gkArcade, 'arcade', ru, rv, 'arcade', `${rk}_arcade_p1`, u0 + 1.95, v0 + 2.6, u0 + 1.95, v0 + 2.6, 'stand_gamepad', 'SE', null, 'CO-OP P1', 'Playing 2P co-op on NEUET Arcade', 'dots'),
-          mkSlot(gkArcade, 'arcade', ru, rv, 'arcade', `${rk}_arcade_p2`, u0 + 2.25, v0 + 3.52, u0 + 2.25, v0 + 3.52, 'stand_gamepad', 'NW', null, 'CO-OP P2', 'Challenging high score on Arcade', 'bulb'),
-        ],
-      });
-
-      const gkSnack = `${rk}_snack_grp`;
-      groups.push({
-        groupKey: gkSnack,
-        archetype: 'formation',
-        tag: 'snack',
-        subKey: 'snack',
-        ru,
-        rv,
-        centerU: u0 + 1.85,
-        centerV: v0 + 1.35,
-        soloSlot: mkSlot(gkSnack, 'snack', ru, rv, 'snack', `${rk}_snack_solo`, u0 + 1.85, v0 + 1.35, u0 + 1.85, v0 + 1.35, 'stand_mug', 'SW', null, 'SNACK BREAK', 'Grabbing treats at Snack Rack', null),
-        multiSlots: [
-          mkSlot(gkSnack, 'snack', ru, rv, 'snack', `${rk}_snack_p1`, u0 + 1.82, v0 + 1.08, u0 + 1.82, v0 + 1.08, 'stand_mug', 'SW', null, 'SNACK BREAK', 'Sharing snacks in Supply Room', 'dots'),
-          mkSlot(gkSnack, 'snack', ru, rv, 'snack', `${rk}_snack_p2`, u0 + 2.45, v0 + 1.65, u0 + 2.45, v0 + 1.65, 'stand_mug', 'NE', null, 'SNACK BREAK', 'Chatting by Snack Rack', null),
-        ],
-      });
-    } else if (kind === 'focus') {
-      const gkExec = `${rk}_exec_grp`;
-      groups.push({
-        groupKey: gkExec,
-        archetype: 'seat_with_partners',
-        tag: 'desk',
-        subKey: 'exec',
-        ru,
-        rv,
-        centerU: u0 + 1.98,
-        centerV: v0 + 1.97,
-        primarySeat: mkSlot(gkExec, 'desk', ru, rv, 'exec', `${rk}_exec_desk`, u0 + 1.98, v0 + 1.97, u0 + 2.45, v0 + 2.35, 'sit_desk', 'NE', `${rk}_exec`, 'REVIEWING', 'Signing briefs in Focus Suite', null),
-        partnerSlots: [
-          mkSlot(gkExec, 'tablet', ru, rv, 'exec', `${rk}_exec_partner`, u0 + 2.55, v0 + 2.65, u0 + 2.55, v0 + 2.65, 'stand_tablet', 'NE', null, 'BRIEFING', 'Reviewing executive brief together', 'dots'),
-        ],
-      });
-
-      const gkChair = `${rk}_focus_chair_grp`;
-      groups.push({
-        groupKey: gkChair,
-        archetype: 'seat_with_partners',
-        tag: 'sofa',
-        subKey: 'focus_chair',
-        ru,
-        rv,
-        centerU: u0 + 1.87,
-        centerV: v0 + 4.3,
-        primarySeat: mkSlot(gkChair, 'sofa', ru, rv, 'focus_chair', `${rk}_focus_chair`, u0 + 1.87, v0 + 4.3, u0 + 2.15, v0 + 4.3, 'sit_sofa', 'SW', null, 'DEEP FOCUS', 'Deep reading in Focus Suite', 'bulb'),
-        partnerSlots: [
-          mkSlot(gkChair, 'sofa_side', ru, rv, 'focus_chair', `${rk}_focus_rug`, u0 + 2.98, v0 + 3.85, u0 + 2.98, v0 + 3.85, 'stand_mug', 'NE', null, 'CHATTING', 'Discussing notes in Focus Suite', 'dots'),
-        ],
-      });
+    for (const st of bp.stations) {
+      const gk = `${rk}_${st.groupSuffix}`;
+      if (st.archetype === 'seat_with_partners') {
+        groups.push({
+          groupKey: gk,
+          archetype: 'seat_with_partners',
+          tag: st.tag,
+          subKey: st.subKey,
+          ru,
+          rv,
+          centerU: u0 + st.centerLu,
+          centerV: v0 + st.centerLv,
+          primarySeat: instantiateSlot(gk, ru, rv, u0, v0, rk, st.primarySeat),
+          partnerSlots: st.partnerSlots.map((p) => instantiateSlot(gk, ru, rv, u0, v0, rk, p)),
+        });
+      } else if (st.archetype === 'sofa2') {
+        groups.push({
+          groupKey: gk,
+          archetype: 'sofa2',
+          tag: st.tag,
+          subKey: st.subKey,
+          ru,
+          rv,
+          centerU: u0 + st.centerLu,
+          centerV: v0 + st.centerLv,
+          cushions: [
+            instantiateSlot(gk, ru, rv, u0, v0, rk, st.cushions[0]),
+            instantiateSlot(gk, ru, rv, u0, v0, rk, st.cushions[1]),
+          ],
+          sideSlot: instantiateSlot(gk, ru, rv, u0, v0, rk, st.sideSlot),
+        });
+      } else {
+        groups.push({
+          groupKey: gk,
+          archetype: 'formation',
+          tag: st.tag,
+          subKey: st.subKey,
+          ru,
+          rv,
+          centerU: u0 + st.centerLu,
+          centerV: v0 + st.centerLv,
+          soloSlot: instantiateSlot(gk, ru, rv, u0, v0, rk, st.soloSlot),
+          multiSlots: st.multiSlots.map((m) => instantiateSlot(gk, ru, rv, u0, v0, rk, m)),
+        });
+      }
     }
   }
 

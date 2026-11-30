@@ -1,3 +1,4 @@
+import { ROOM_BLUEPRINTS } from './blueprints/roomBlueprints';
 import type {
   AgentId,
   AgentLoadout,
@@ -24,12 +25,12 @@ export interface ModuleDefinition {
 }
 
 export const MODULE_CATALOG: Record<RoomKind, ModuleDefinition> = {
-  cmd: { id: 'cmd', icon: '🖥️', name: 'Command Pod', desc: 'Triple-monitor desk · Open front aisle' },
-  collab: { id: 'collab', icon: '💻', name: 'Dual Dev Studio', desc: '2 spaced workstations · Wide walkway' },
-  pitch: { id: 'pitch', icon: '📊', name: 'Pitch & Strategy', desc: 'Standing whiteboard · Round holo-table' },
-  lounge: { id: 'lounge', icon: '☕', name: 'Coffee Lounge', desc: '2-seater sofa · Espresso cart · Open hub' },
-  maker: { id: 'maker', icon: '🕹️', name: 'Arcade & Supply', desc: 'Arcade / vending · Snack rack · Parcels' },
-  focus: { id: 'focus', icon: '🔒', name: 'Focus Suite', desc: 'Executive desk · Guest armchair · Rug' },
+  cmd: { id: 'cmd', icon: ROOM_BLUEPRINTS.cmd.icon, name: ROOM_BLUEPRINTS.cmd.name, desc: ROOM_BLUEPRINTS.cmd.desc },
+  collab: { id: 'collab', icon: ROOM_BLUEPRINTS.collab.icon, name: ROOM_BLUEPRINTS.collab.name, desc: ROOM_BLUEPRINTS.collab.desc },
+  pitch: { id: 'pitch', icon: ROOM_BLUEPRINTS.pitch.icon, name: ROOM_BLUEPRINTS.pitch.name, desc: ROOM_BLUEPRINTS.pitch.desc },
+  lounge: { id: 'lounge', icon: ROOM_BLUEPRINTS.lounge.icon, name: ROOM_BLUEPRINTS.lounge.name, desc: ROOM_BLUEPRINTS.lounge.desc },
+  maker: { id: 'maker', icon: ROOM_BLUEPRINTS.maker.icon, name: ROOM_BLUEPRINTS.maker.name, desc: ROOM_BLUEPRINTS.maker.desc },
+  focus: { id: 'focus', icon: ROOM_BLUEPRINTS.focus.icon, name: ROOM_BLUEPRINTS.focus.name, desc: ROOM_BLUEPRINTS.focus.desc },
 };
 
 export const PRESET_LAYOUTS: Record<'lshape' | 'quad' | 'tshape' | 'mega', RoomModuleInstance[]> = {

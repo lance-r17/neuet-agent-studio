@@ -145,28 +145,4 @@ export const THEMES: Record<ThemeId, ThemePalette> = {
   },
 };
 
-export const SKIN_MAP: Record<string, string> = {
-  ara: '#fbd3b6',
-  miro: '#c99372',
-  remi: '#fad2b8',
-  ace: '#b57c5c',
-  zoe: '#fce0cb',
-  kai: '#f0c4a5',
-  luna: '#fae2cc',
-  leo: '#eab999',
-  nia: '#9c6648',
-  finn: '#f7cfb3',
-};
-
-export const SKIN_SHADE_MAP: Record<string, string> = {
-  ara: '#e6b493',
-  miro: '#ad7757',
-  remi: '#e3b296',
-  ace: '#966144',
-  zoe: '#e5bea2',
-  kai: '#d4a382',
-  luna: '#e3c0a3',
-  leo: '#cc9876',
-  nia: '#7d4d34',
-  finn: '#deb090',
-};
+export { SKIN_MAP, SKIN_SHADE_MAP } from './characters';

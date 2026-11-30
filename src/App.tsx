@@ -4,10 +4,16 @@ import { WorkspaceModals } from './components/panels/Modals';
 import { RightSidebar } from './components/panels/RightSidebar';
 import { TopHeader } from './components/panels/TopHeader';
 import { IsometricStage } from './components/stage/IsometricStage';
-import { useWorkspaceSelector, workspaceActions } from './store/workspaceStore';
+import {
+  useWorkspaceActions,
+  useWorkspaceSelector,
+  WorkspaceProvider,
+  type WorkspaceStore,
+} from './store/workspaceStore';
 
-export const App: React.FC = () => {
+const WorkspaceShell: React.FC = () => {
   const theme = useWorkspaceSelector((s) => s.theme);
+  const actions = useWorkspaceActions();
 
   useEffect(() => {
     document.body.setAttribute('data-theme', theme);
@@ -16,12 +22,12 @@ export const App: React.FC = () => {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        workspaceActions.closeAllOverlays();
+        actions.closeAllOverlays();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [actions]);
 
   return (
     <>
@@ -40,5 +46,11 @@ export const App: React.FC = () => {
     </>
   );
 };
+
+export const App: React.FC<{ store?: WorkspaceStore }> = ({ store }) => (
+  <WorkspaceProvider store={store}>
+    <WorkspaceShell />
+  </WorkspaceProvider>
+);
 
 export default App;
