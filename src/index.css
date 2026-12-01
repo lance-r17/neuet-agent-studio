@@ -60,15 +60,26 @@ body[data-theme="watercolor"] {
   user-select: none;
 }
 
+html,
+body {
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
 body {
   margin: 0;
   padding: 0;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   background: var(--bg-outer);
   color: var(--text-main);
   transition: background 0.3s ease, color 0.3s ease;
+}
+
+#stageViewport {
+  touch-action: none;
 }
 
 .ui-card {

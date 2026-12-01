@@ -1,3 +1,10 @@
+import type { MobileTabId } from '../components/mobile/MobileDock';
+import {
+  computeFollowAgentCamera,
+  computePortraitCamera,
+  computeRoomsWorldBounds,
+} from '../components/mobile/portraitFraming';
+import type { SheetDetent } from '../components/mobile/SnapSheet';
 import {
   AGENT_ORDER,
   AGENT_ROSTER,
@@ -19,8 +26,14 @@ import {
   getAgentWalkSpeed,
   sendAgentToFloorPointMut,
 } from '../engine/coordination';
-import { hasRoom } from '../engine/isometric';
 import { THEME_ICON_MAP, type ToastIcon } from '../engine/icons';
+import {
+  computeSnapCandidates,
+  getRoomsCenterUV,
+  hasRoom,
+  ROOM_S,
+  wPt,
+} from '../engine/isometric';
 import { facingFromDelta } from '../engine/pathfinding';
 import { THEMES } from '../engine/themes';
 import type {
@@ -45,6 +58,7 @@ import type {
   TeamId,
   ThemeId,
 } from '../engine/types';
+import type { HarnessParams, LabelsMode } from '../engine/urlHarness';
 
 export interface WorkspaceState {
   theme: ThemeId;
@@ -74,6 +88,14 @@ export interface WorkspaceState {
   manageTeamModalOpen: boolean;
   synergyDexModalOpen: boolean;
 
+  mobileTab: MobileTabId;
+  sheetDetent: SheetDetent;
+  followSelectedAgent: boolean;
+  labelsMode: LabelsMode;
+  freeze: boolean;
+  pinnedClock: string | null;
+  stageViewportSize: { width: number; height: number };
+
   camX: number;
   camY: number;
   camZoom: number;
@@ -89,6 +111,8 @@ export interface WorkspaceStoreOptions {
   initialPreset?: 'lshape' | 'quad' | 'tshape' | 'mega';
   initialSquad?: AgentId[];
   initialTheme?: ThemeId;
+  /** Validated URL query harness parameters parsed once at initialization. */
+  harness?: HarnessParams;
 }
 
 function createInitialLoadouts(): Record<AgentId, AgentLoadout> {
@@ -140,12 +164,24 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
   let animFrameId: number | null = null;
   let lastRafTs = 0;
 
-  const presetKey = options.initialPreset ?? 'quad';
+  const harness = options.harness;
+  const presetKey = harness?.preset ?? options.initialPreset ?? 'quad';
   const initialRooms = PRESET_LAYOUTS[presetKey].map((r) => ({ ...r }));
-  const initialSquad: AgentId[] = options.initialSquad
+  const baseSquad: AgentId[] = options.initialSquad
     ? [...options.initialSquad]
     : ['ara', 'miro', 'remi', 'luna'];
-  const initialTheme: ThemeId = options.initialTheme ?? 'cyber';
+  if (harness?.agent && !baseSquad.includes(harness.agent)) {
+    baseSquad.push(harness.agent);
+  }
+  const initialSquad: AgentId[] = baseSquad;
+  const initialTheme: ThemeId = harness?.theme ?? options.initialTheme ?? 'cyber';
+  const initialSplice = harness?.splice ?? false;
+  const initialTab: MobileTabId = harness?.tab ?? 'stage';
+  const initialDetent: SheetDetent =
+    harness?.detent ?? (initialTab !== 'stage' ? 'half' : 'collapsed');
+  const initialLabels: LabelsMode = harness?.labels ?? 'selected';
+  const initialFreeze = harness?.freeze ?? false;
+  const initialPinnedClock = harness?.clock ?? null;
   const initialLoadouts = createInitialLoadouts();
   const initialAgents = assignAgentsToRooms(
     initialRooms,
@@ -155,13 +191,14 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     arrivalSeq,
   );
   const initialUnlocked = collectUnlockedSynergies([], initialSquad, initialLoadouts);
+  const defaultZoom = initialRooms.length >= 5 ? 0.88 : 1.02;
 
   let state: WorkspaceState = {
     theme: initialTheme,
     teamId: 'mkt',
     presetId: presetKey,
     rooms: initialRooms,
-    spliceMode: false,
+    spliceMode: initialSplice,
     pickerTarget: null,
 
     propState: {
@@ -185,7 +222,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     unlockedSynergies: initialUnlocked,
     openLoadoutSlot: null,
     agents: initialAgents,
-    selectedAgentId: initialSquad[0] ?? 'ara',
+    selectedAgentId: harness?.agent ?? initialSquad[0] ?? 'ara',
     inspectorMode: 'agent',
     lastInspectedProp: 'holo_table',
 
@@ -194,11 +231,19 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     toast: { icon: { kind: 'icon', icon: 'ui_sparkle' }, text: 'Ready', visible: false },
 
     manageTeamModalOpen: false,
-    synergyDexModalOpen: false,
+    synergyDexModalOpen: initialTab === 'dex',
+
+    mobileTab: initialTab,
+    sheetDetent: initialDetent,
+    followSelectedAgent: false,
+    labelsMode: initialLabels,
+    freeze: initialFreeze,
+    pinnedClock: initialPinnedClock,
+    stageViewportSize: { width: 1440, height: 900 },
 
     camX: 0,
     camY: 18,
-    camZoom: initialRooms.length >= 5 ? 0.88 : 1.02,
+    camZoom: initialSplice ? Math.min(defaultZoom, 0.9) : defaultZoom,
   };
 
   const listeners = new Set<() => void>();
@@ -274,10 +319,40 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       nextRipple = null;
     }
 
+    let nextCamX = state.camX;
+    let nextCamY = state.camY;
+    let nextCamZoom = state.camZoom;
+    if (state.followSelectedAgent) {
+      const selAg = nextAgents[state.selectedAgentId];
+      if (selAg) {
+        const center = getRoomsCenterUV(state.rooms);
+        const agentPt = wPt(selAg.u, selAg.v, selAg.z || 0, center);
+        const target = computeFollowAgentCamera(
+          agentPt,
+          state.camZoom,
+          state.stageViewportSize.width,
+          state.stageViewportSize.height,
+          { topInsetPx: 8, bottomInsetPx: 52 },
+        );
+        nextCamZoom = target.zoom;
+        if (anyActive) {
+          const alpha = Math.min(1, Math.max(0.2, clampedDt * 12));
+          nextCamX = +(state.camX + (target.panX - state.camX) * alpha).toFixed(2);
+          nextCamY = +(state.camY + (target.panY - state.camY) * alpha).toFixed(2);
+        } else {
+          nextCamX = target.panX;
+          nextCamY = target.panY;
+        }
+      }
+    }
+
     state = {
       ...state,
       agents: nextAgents,
       walkRipple: nextRipple,
+      camX: nextCamX,
+      camY: nextCamY,
+      camZoom: nextCamZoom,
     };
     emit();
     return anyActive;
@@ -317,7 +392,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     };
     emit();
     if (toastTimer) clearTimeout(toastTimer);
-    if (autoAnimate) {
+    if (autoAnimate && !state.freeze) {
       toastTimer = setTimeout(() => {
         state = {
           ...state,
@@ -346,7 +421,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       floatingFx: [...state.floatingFx, fx],
     };
     emit();
-    if (autoAnimate) {
+    if (autoAnimate && !state.freeze) {
       scheduleTimeout(() => {
         state = {
           ...state,
@@ -996,6 +1071,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         agentLoadouts: nextLoadouts,
         unlockedSynergies: unlocked,
         synergyDexModalOpen: false,
+        mobileTab: state.mobileTab === 'dex' ? 'agent' : state.mobileTab,
       };
       emit();
       spawnAgentFloatingFx(id, { icon: syn.icon, text: `${syn.name}!` });
@@ -1149,7 +1225,13 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     },
 
     setManageTeamModalOpen(open: boolean) {
-      state = { ...state, manageTeamModalOpen: open };
+      state = {
+        ...state,
+        manageTeamModalOpen: open,
+        ...(open
+          ? { mobileTab: 'squads' as MobileTabId, sheetDetent: 'full' as SheetDetent }
+          : {}),
+      };
       emit();
     },
 
@@ -1159,7 +1241,231 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         state.activeAgentIds,
         state.agentLoadouts,
       );
-      state = { ...state, unlockedSynergies: unlocked, synergyDexModalOpen: open };
+      state = {
+        ...state,
+        unlockedSynergies: unlocked,
+        synergyDexModalOpen: open,
+        ...(open
+          ? {
+              mobileTab: 'dex' as MobileTabId,
+              sheetDetent:
+                state.sheetDetent === 'collapsed' || state.sheetDetent === 'peek'
+                  ? ('half' as SheetDetent)
+                  : state.sheetDetent,
+            }
+          : state.mobileTab === 'dex'
+            ? { mobileTab: 'stage' as MobileTabId, sheetDetent: 'collapsed' as SheetDetent }
+            : {}),
+      };
+      emit();
+    },
+
+    selectMobileTab(tab: MobileTabId) {
+      if (tab === 'stage') {
+        if (state.mobileTab === 'stage' && state.sheetDetent === 'collapsed') {
+          const ag = state.agents[state.selectedAgentId];
+          if (ag) {
+            const center = getRoomsCenterUV(state.rooms);
+            const pt = wPt(ag.u, ag.v, ag.z || 0, center);
+            const frame = computeFollowAgentCamera(
+              pt,
+              state.camZoom,
+              state.stageViewportSize.width,
+              state.stageViewportSize.height,
+              { topInsetPx: 8, bottomInsetPx: 52 },
+            );
+            state = {
+              ...state,
+              camX: frame.panX,
+              camY: frame.panY,
+              camZoom: frame.zoom,
+            };
+            emit();
+            showToast(
+              { kind: 'portrait', agentId: state.selectedAgentId },
+              `Centered camera on ${AGENT_ROSTER[state.selectedAgentId].name}`,
+            );
+          }
+          return;
+        }
+        state = {
+          ...state,
+          mobileTab: 'stage',
+          sheetDetent: 'collapsed',
+          pickerTarget: null,
+          manageTeamModalOpen: false,
+          synergyDexModalOpen: false,
+        };
+        emit();
+        return;
+      }
+
+      const nextDetent: SheetDetent =
+        state.mobileTab === tab && (state.sheetDetent === 'half' || state.sheetDetent === 'full')
+          ? state.sheetDetent
+          : 'half';
+
+      state = {
+        ...state,
+        mobileTab: tab,
+        sheetDetent: nextDetent,
+        pickerTarget: tab === 'build' ? state.pickerTarget : null,
+        manageTeamModalOpen: tab === 'squads' ? state.manageTeamModalOpen : false,
+        synergyDexModalOpen: tab === 'dex',
+      };
+      emit();
+    },
+
+    setSheetDetent(detent: SheetDetent) {
+      if (detent === 'collapsed') {
+        state = {
+          ...state,
+          sheetDetent: 'collapsed',
+          mobileTab: 'stage',
+          pickerTarget: null,
+          manageTeamModalOpen: false,
+          synergyDexModalOpen: false,
+        };
+      } else {
+        state = {
+          ...state,
+          sheetDetent: detent,
+          mobileTab: state.mobileTab === 'stage' ? 'agent' : state.mobileTab,
+        };
+      }
+      emit();
+    },
+
+    openMobilePeek() {
+      state = {
+        ...state,
+        mobileTab: 'agent',
+        sheetDetent: 'peek',
+        pickerTarget: null,
+        manageTeamModalOpen: false,
+        synergyDexModalOpen: false,
+      };
+      emit();
+    },
+
+    openMobileRoomPicker(
+      ru: number,
+      rv: number,
+      mode: 'add' | 'replace',
+      anchorX: number,
+      anchorY: number,
+      forceSplice = false,
+    ) {
+      const center = getRoomsCenterUV(state.rooms);
+      const slotPt = wPt(ru * ROOM_S + ROOM_S * 0.5, rv * ROOM_S + ROOM_S * 0.5, 0, center);
+      const sw = Math.max(1, state.stageViewportSize.width);
+      const sh = Math.max(1, state.stageViewportSize.height);
+      const vbScale = Math.min(sw / 1520, sh / 760);
+      const outerH = sh + 108;
+      const sheetH = outerH * 0.5;
+      const upperH = Math.max(110, sh - sheetH);
+      const targetSvgY = 80 + (upperH * 0.5 - sh * 0.5) / vbScale;
+      const zoom = Math.max(0.58, Math.min(1.08, state.camZoom));
+      const panX = +(-slotPt.x * zoom).toFixed(2);
+      const panY = +(targetSvgY - slotPt.y * zoom).toFixed(2);
+
+      state = {
+        ...state,
+        spliceMode: forceSplice ? true : state.spliceMode,
+        pickerTarget: { ru, rv, mode, anchorX, anchorY },
+        mobileTab: 'build',
+        sheetDetent: 'half',
+        followSelectedAgent: false,
+        camX: panX,
+        camY: panY,
+        camZoom: zoom,
+      };
+      emit();
+    },
+
+    toggleFollowSelectedAgent(forceVal?: boolean) {
+      const nextFollow = typeof forceVal === 'boolean' ? forceVal : !state.followSelectedAgent;
+      if (nextFollow) {
+        const ag = state.agents[state.selectedAgentId];
+        if (ag) {
+          const center = getRoomsCenterUV(state.rooms);
+          const pt = wPt(ag.u, ag.v, ag.z || 0, center);
+          const frame = computeFollowAgentCamera(
+            pt,
+            state.camZoom,
+            state.stageViewportSize.width,
+            state.stageViewportSize.height,
+            { topInsetPx: 8, bottomInsetPx: 52 },
+          );
+          state = {
+            ...state,
+            followSelectedAgent: true,
+            camX: frame.panX,
+            camY: frame.panY,
+            camZoom: frame.zoom,
+          };
+          emit();
+          return;
+        }
+      }
+      state = { ...state, followSelectedAgent: nextFollow };
+      emit();
+    },
+
+    setLabelsMode(mode: LabelsMode) {
+      state = { ...state, labelsMode: mode };
+      emit();
+    },
+
+    setStageViewportSize(width: number, height: number) {
+      const w = Math.max(1, Math.round(width));
+      const h = Math.max(1, Math.round(height));
+      if (state.stageViewportSize.width === w && state.stageViewportSize.height === h) {
+        return;
+      }
+      state = {
+        ...state,
+        stageViewportSize: { width: w, height: h },
+      };
+      emit();
+    },
+
+    framePortraitStage(opts?: { width?: number; height?: number; detent?: SheetDetent }) {
+      const sw = Math.max(1, Math.round(opts?.width ?? state.stageViewportSize.width));
+      const sh = Math.max(1, Math.round(opts?.height ?? state.stageViewportSize.height));
+      const detent = opts?.detent ?? state.sheetDetent;
+      const roomsForBounds: RoomModuleInstance[] = state.spliceMode
+        ? [
+            ...state.rooms,
+            ...computeSnapCandidates(state.rooms).map((c) => ({
+              ru: c.ru,
+              rv: c.rv,
+              kind: 'pod_cmd' as RoomKind,
+            })),
+          ]
+        : state.rooms;
+      const bounds = computeRoomsWorldBounds(roomsForBounds);
+      const outerH = sh + 108;
+      const sheetHeightPx =
+        detent === 'half'
+          ? Math.round(outerH * 0.5)
+          : detent === 'full'
+            ? Math.round(outerH * 0.72)
+            : detent === 'peek'
+              ? 110
+              : 0;
+      const frame = computePortraitCamera(bounds, sw, sh, {
+        topInsetPx: 8,
+        bottomInsetPx: sheetHeightPx > 0 ? 8 : 52,
+        sheetHeightPx,
+      });
+      state = {
+        ...state,
+        stageViewportSize: { width: sw, height: sh },
+        camX: frame.panX,
+        camY: frame.panY,
+        camZoom: frame.zoom,
+      };
       emit();
     },
 
@@ -1300,12 +1606,21 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     },
 
     closeAllOverlays() {
-      if (!state.pickerTarget && !state.manageTeamModalOpen && !state.synergyDexModalOpen) return;
+      if (
+        !state.pickerTarget &&
+        !state.manageTeamModalOpen &&
+        !state.synergyDexModalOpen &&
+        state.sheetDetent === 'collapsed'
+      ) {
+        return;
+      }
       state = {
         ...state,
         pickerTarget: null,
         manageTeamModalOpen: false,
         synergyDexModalOpen: false,
+        mobileTab: 'stage',
+        sheetDetent: 'collapsed',
       };
       emit();
     },

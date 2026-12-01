@@ -1,0 +1,378 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../../../App';
+import { AGENT_ORDER } from '../../../engine/catalog';
+import { ALL_VECTOR_ICON_IDS } from '../../../engine/icons';
+import { parseHarnessParams } from '../../../engine/urlHarness';
+import { useViewportMode } from '../../../hooks/useViewportMode';
+import { createWorkspaceStore } from '../../../store/createWorkspaceStore';
+import {
+  computeMidpointPinchCamera,
+  nextPinchZoom,
+  TAP_MAX_TRAVEL_PX,
+} from '../../stage/stageGestures';
+import { PORTRAIT_MAX_ZOOM, PORTRAIT_MIN_ZOOM } from '../portraitFraming';
+
+const ZERO_EMOJI_RE = new RegExp(
+  [
+    '[\\u{1F000}-\\u{1FAFF}]',
+    '[\\u2600-\\u27BF]',
+    '[\\u2B00-\\u2BFF]',
+    '[\\uFE0F\\u200D]',
+    '[\\u2713\\u2715\\u2726\\u25CF\\u25CB\\u2600\\u2615\\u26A0\\u26A1\\u2190\\u2192\\u21BB\\u23F0\\u{1F504}]',
+  ].join('|'),
+  'u',
+);
+
+function collectDuplicateHtmlIds(html: string): string[] {
+  const counts = new Map<string, number>();
+  for (const match of html.matchAll(/\bid="([^"]+)"/g)) {
+    const id = match[1];
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .filter(([, count]) => count > 1)
+    .map(([id, count]) => `${id} (${count}x)`);
+}
+
+function assertNoLeakedVectorIconTokens(html: string) {
+  const visibleText = html.replace(/<[^>]+>/g, ' ');
+  for (const iconId of ALL_VECTOR_ICON_IDS) {
+    expect(
+      visibleText.includes(iconId),
+      `Raw VectorIconId "${iconId}" leaked into visible text`,
+    ).toBe(false);
+  }
+}
+
+describe('URL Query Harness (parseHarnessParams & Store Initialization)', () => {
+  it('parses all 9 query params cleanly and ignores invalid or malformed inputs without throwing', () => {
+    expect(parseHarnessParams('')).toEqual({});
+    expect(parseHarnessParams('???&&&=bad')).toEqual({});
+
+    const full = parseHarnessParams(
+      '?freeze=1&clock=09:42&theme=watercolor&preset=mega&agent=kai&splice=1&tab=build&detent=half&labels=all',
+    );
+    expect(full).toEqual({
+      freeze: true,
+      clock: '09:42',
+      theme: 'watercolor',
+      preset: 'mega',
+      agent: 'kai',
+      splice: true,
+      tab: 'build',
+      detent: 'half',
+      labels: 'all',
+    });
+
+    const explicitFalse = parseHarnessParams('freeze=0&splice=false&clock=23:59&labels=selected');
+    expect(explicitFalse).toEqual({
+      freeze: false,
+      splice: false,
+      clock: '23:59',
+      labels: 'selected',
+    });
+
+    const invalidIgnored = parseHarnessParams(
+      '?freeze=maybe&clock=99:99&theme=sepia&preset=octagon&agent=unknown&splice=2&tab=settings&detent=quarter&labels=none',
+    );
+    expect(invalidIgnored).toEqual({});
+  });
+
+  it('initializes createWorkspaceStore from HarnessParams, suppresses freeze toast timers, and tracks followSelectedAgent', () => {
+    vi.useFakeTimers();
+    try {
+      const harness = parseHarnessParams(
+        '?freeze=1&clock=09:42&theme=cyber&preset=quad&agent=kai&tab=dex&detent=half&labels=all',
+      );
+      const store = createWorkspaceStore({
+        autoAnimate: true,
+        harness,
+      });
+
+      const st = store.getState();
+      expect(st.freeze).toBe(true);
+      expect(st.pinnedClock).toBe('09:42');
+      expect(st.theme).toBe('cyber');
+      expect(st.presetId).toBe('quad');
+      expect(st.selectedAgentId).toBe('kai');
+      expect(st.activeAgentIds).toContain('kai');
+      expect(st.agents.kai).toBeDefined();
+      expect(st.mobileTab).toBe('dex');
+      expect(st.sheetDetent).toBe('half');
+      expect(st.synergyDexModalOpen).toBe(true);
+      expect(st.labelsMode).toBe('all');
+
+      // Under freeze=1, triggered toast remains visible past 2800ms auto-expiry window
+      store.actions.switchTheme('daylight');
+      expect(store.getState().toast.visible).toBe(true);
+      vi.advanceTimersByTime(5000);
+      expect(store.getState().toast.visible).toBe(true);
+
+      store.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('handles mobile dock tab choreography, Stage re-tap recenter, Room Picker upper-half pan, and Follow Agent camera tracking', () => {
+    let clockMs = 1_000;
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      now: () => clockMs,
+      initialPreset: 'quad',
+    });
+
+    try {
+      store.actions.setStageViewportSize(390, 736);
+      store.actions.framePortraitStage({ width: 390, height: 736, detent: 'collapsed' });
+      expect(store.getState().camZoom).toBe(PORTRAIT_MAX_ZOOM);
+
+      // Opening Build tab opens sheet at half detent
+      store.actions.selectMobileTab('build');
+      expect(store.getState().mobileTab).toBe('build');
+      expect(store.getState().sheetDetent).toBe('half');
+
+      // First tap on Stage collapses sheet without recentering toast
+      store.actions.setCamera(220, -140, 1.2);
+      store.actions.selectMobileTab('stage');
+      expect(store.getState().mobileTab).toBe('stage');
+      expect(store.getState().sheetDetent).toBe('collapsed');
+      expect(store.getState().camX).toBe(220);
+
+      // Second tap on Stage (while already on stage + collapsed) recenters camera on selectedAgentId
+      store.actions.selectMobileTab('stage');
+      expect(store.getState().camX).not.toBe(220);
+      expect(store.getState().toast.text).toContain('Centered camera on Ara');
+
+      // Mobile Room Picker opens Build sheet at half detent and pans slot into unobstructed upper half
+      store.actions.openMobileRoomPicker(2, 0, 'add', 0, 0, true);
+      expect(store.getState().spliceMode).toBe(true);
+      expect(store.getState().mobileTab).toBe('build');
+      expect(store.getState().sheetDetent).toBe('half');
+      expect(store.getState().pickerTarget?.ru).toBe(2);
+
+      // Follow Selected Agent tracks agent movement during stepSimulation
+      store.actions.setSheetDetent('collapsed');
+      store.actions.toggleSpliceMode(false);
+      store.actions.toggleFollowSelectedAgent(true);
+      expect(store.getState().followSelectedAgent).toBe(true);
+      const startCamX = store.getState().camX;
+      const startCamY = store.getState().camY;
+
+      store.actions.dispatchSelectedAgentTo('coffee');
+      for (let i = 0; i < 60 && store.hasActiveSimulation(); i++) {
+        clockMs += 100;
+        store.stepSimulation(0.1, clockMs);
+      }
+      expect(
+        store.getState().camX !== startCamX || store.getState().camY !== startCamY,
+      ).toBe(true);
+    } finally {
+      store.dispose();
+    }
+  });
+});
+
+describe('Pinch-Zoom & Pointer Threshold Math (stageGestures.ts)', () => {
+  it('computes pure nextPinchZoom clamped to [0.58, 1.85] and preserves midpoint world anchor', () => {
+    expect(TAP_MAX_TRAVEL_PX).toBe(6);
+
+    expect(nextPinchZoom(1.0, 100, 150)).toBe(1.5);
+    expect(nextPinchZoom(1.0, 100, 300)).toBe(PORTRAIT_MAX_ZOOM);
+    expect(nextPinchZoom(1.0, 200, 50)).toBe(PORTRAIT_MIN_ZOOM);
+    expect(nextPinchZoom(1.2, 0, 140)).toBe(1.2);
+    expect(nextPinchZoom(1.2, 100, -10)).toBe(1.2);
+
+    // Zero jump when curDist === startDist and midpoint is stationary
+    const stationary = computeMidpointPinchCamera({
+      startCamX: 24,
+      startCamY: -18,
+      startZoom: 1.1,
+      startDist: 120,
+      curDist: 120,
+      startMidSvgX: 40,
+      startMidSvgY: 60,
+      curMidSvgX: 40,
+      curMidSvgY: 60,
+    });
+    expect(stationary).toEqual({ camX: 24, camY: -18, zoom: 1.1 });
+
+    // Spreading fingers keeps world point under midpoint invariant
+    const spread = computeMidpointPinchCamera({
+      startCamX: 24,
+      startCamY: -18,
+      startZoom: 1.0,
+      startDist: 100,
+      curDist: 150,
+      startMidSvgX: 50,
+      startMidSvgY: 90,
+      curMidSvgX: 50,
+      curMidSvgY: 90,
+    });
+    expect(spread.zoom).toBe(1.5);
+    const worldBeforeX = (50 - 24) / 1.0;
+    const worldAfterX = (50 - spread.camX) / spread.zoom;
+    expect(worldAfterX).toBeCloseTo(worldBeforeX, 1);
+  });
+});
+
+describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Nameplates', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('resolves useViewportMode safely without window and switches between desktop and mobile via matchMedia', () => {
+    const Probe: React.FC = () => {
+      const mode = useViewportMode();
+      return <span data-mode={mode} />;
+    };
+
+    // Node SSR / missing window fallback -> desktop
+    expect(renderToStaticMarkup(<Probe />)).toContain('data-mode="desktop"');
+
+    // Mock mobile (< 1024px) matchMedia
+    vi.stubGlobal('window', {
+      matchMedia: vi.fn().mockReturnValue({
+        matches: false,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    expect(renderToStaticMarkup(<Probe />)).toContain('data-mode="mobile"');
+
+    // Mock desktop (>= 1024px) matchMedia
+    vi.stubGlobal('window', {
+      matchMedia: vi.fn().mockReturnValue({
+        matches: true,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    expect(renderToStaticMarkup(<Probe />)).toContain('data-mode="desktop"');
+  });
+
+  it('mounts exclusively DesktopShell or MobileShell with zero duplicate HTML IDs and zero leaked icon tokens', () => {
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      initialPreset: 'mega',
+      initialTheme: 'cyber',
+    });
+
+    try {
+      store.actions.deployAllTenAgents();
+      store.actions.toggleSpliceMode(true);
+      store.actions.openRoomPicker(2, 0, 'add', 200, 200, true);
+      store.actions.setManageTeamModalOpen(true);
+      store.actions.setSynergyDexModalOpen(true);
+
+      // 1. Desktop shell check
+      const desktopHtml = renderToStaticMarkup(<App store={store} viewportMode="desktop" />);
+      expect(desktopHtml).toContain('id="stageViewport"');
+      expect(desktopHtml).toContain('data-viewport-mode="desktop"');
+      expect(desktopHtml).not.toContain('data-testid="mobile-shell"');
+      expect(desktopHtml).not.toContain('data-testid="mobile-dock"');
+      expect(collectDuplicateHtmlIds(desktopHtml)).toEqual([]);
+      expect(ZERO_EMOJI_RE.test(desktopHtml)).toBe(false);
+      assertNoLeakedVectorIconTokens(desktopHtml);
+
+      // 2. Mobile shell checks across all 5 tabs & detents
+      const mobileStates: Array<() => void> = [
+        () => {
+          store.actions.selectMobileTab('stage');
+        },
+        () => {
+          store.actions.openMobilePeek();
+        },
+        () => {
+          store.actions.selectMobileTab('agent');
+          store.actions.toggleSlotDrawer('relic');
+        },
+        () => {
+          store.actions.selectMobileTab('squads');
+          store.actions.setManageTeamModalOpen(false);
+        },
+        () => {
+          store.actions.setManageTeamModalOpen(true);
+        },
+        () => {
+          store.actions.closeRoomPicker();
+          store.actions.selectMobileTab('build');
+        },
+        () => {
+          store.actions.openMobileRoomPicker(2, 0, 'add', 0, 0, true);
+        },
+        () => {
+          store.actions.selectMobileTab('dex');
+        },
+      ];
+
+      for (const applyState of mobileStates) {
+        applyState();
+        for (const theme of ['daylight', 'cyber', 'watercolor'] as const) {
+          store.actions.switchTheme(theme);
+          const mobileHtml = renderToStaticMarkup(<App store={store} viewportMode="mobile" />);
+          expect(mobileHtml).toContain('data-testid="mobile-shell"');
+          expect(mobileHtml).toContain('data-testid="mobile-dock"');
+          expect(mobileHtml).toContain('data-viewport-mode="mobile"');
+          expect(mobileHtml).not.toContain('id="exploreHintPill"');
+          expect(collectDuplicateHtmlIds(mobileHtml)).toEqual([]);
+          expect(ZERO_EMOJI_RE.test(mobileHtml)).toBe(false);
+          assertNoLeakedVectorIconTokens(mobileHtml);
+        }
+      }
+    } finally {
+      store.dispose();
+    }
+  });
+
+  it('renders selected-only AgentNamePill by default on both shells and all pills when ?labels=all', () => {
+    const selectedOnlyStore = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?agent=ara&labels=selected'),
+    });
+    const allLabelsStore = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?agent=ara&labels=all'),
+    });
+
+    try {
+      selectedOnlyStore.actions.deployAllTenAgents();
+      allLabelsStore.actions.deployAllTenAgents();
+
+      for (const mode of ['desktop', 'mobile'] as const) {
+        const selHtml = renderToStaticMarkup(
+          <App store={selectedOnlyStore} viewportMode={mode} />,
+        );
+        // Every active agent has a unique stage-agent-<id> node in #agentLabelLayer
+        for (const id of AGENT_ORDER) {
+          expect(selHtml).toContain(`data-testid="stage-agent-${id}"`);
+        }
+        // Selected agent renders pill + selection ring; 9 unselected render r="22" hit targets + floor dots
+        const hitTargetCircles = Array.from(
+          selHtml.matchAll(/<circle[^>]*r="22"[^>]*data-testid="stage-agent-([a-z]+)"/g),
+          (m) => m[1],
+        );
+        expect(hitTargetCircles).toHaveLength(9);
+        expect(hitTargetCircles).not.toContain('ara');
+        expect(selHtml).toContain('data-selection-ring="true"');
+        expect(selHtml).toContain('data-floor-dot="true"');
+
+        // With ?labels=all, zero r="22" hit-target replacements are used (all 10 render full pills)
+        const allHtml = renderToStaticMarkup(<App store={allLabelsStore} viewportMode={mode} />);
+        const allHitCircles = Array.from(
+          allHtml.matchAll(/<circle[^>]*r="22"[^>]*data-testid="stage-agent-([a-z]+)"/g),
+        );
+        expect(allHitCircles).toHaveLength(0);
+      }
+    } finally {
+      selectedOnlyStore.dispose();
+      allLabelsStore.dispose();
+    }
+  });
+});

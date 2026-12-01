@@ -81,6 +81,8 @@ export const HangingPothos: React.FC<{
     <g
       className="iso-prop"
       data-prop="plant"
+      data-testid={onClick ? 'stage-prop-plant' : undefined}
+      aria-label={onClick ? 'Hanging Pothos Plant' : undefined}
       transform={`translate(${p.x}, ${p.y})`}
       onClick={onClick}
     >

@@ -24,10 +24,23 @@ import type {
   RoomModuleInstance,
   ThemePalette,
 } from '../../engine/types';
+import type { LabelsMode } from '../../engine/urlHarness';
+import type { ViewportMode } from '../../hooks/useViewportMode';
 import { buildRoomFurnitureEntries, type DepthItem } from '../furniture/RoomFurnitureRenderer';
 import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
-import { AgentNamePill, AgentSprite, getAgentDepth } from '../sprites/AgentSprite';
+import type { MobileTabId } from '../mobile/MobileDock';
+import type { SheetDetent } from '../mobile/SnapSheet';
+import {
+  AgentNamePill,
+  AgentSprite,
+  getAgentDepth,
+  ROLE_FLOOR_DOT_COLOR,
+} from '../sprites/AgentSprite';
+import {
+  computeMidpointPinchCamera,
+  TAP_MAX_TRAVEL_PX,
+} from './stageGestures';
 
 export interface IsoCanvasProps {
   T: ThemePalette;
@@ -45,7 +58,13 @@ export interface IsoCanvasProps {
   camX: number;
   camY: number;
   camZoom: number;
-  onSetCamera: (camX: number, camY: number) => void;
+  viewportMode?: ViewportMode;
+  mobileTab?: MobileTabId;
+  sheetDetent?: SheetDetent;
+  followSelectedAgent?: boolean;
+  labelsMode?: LabelsMode;
+  onViewportElement?: (el: HTMLDivElement | null) => void;
+  onSetCamera: (camX: number, camY: number, camZoom?: number) => void;
   onStepZoom: (delta: number) => void;
   onFloorClick: (u: number, v: number) => void;
   onPropClick: (
@@ -70,6 +89,40 @@ export interface IsoCanvasProps {
   onRemoveRoom: (ru: number, rv: number) => void;
 }
 
+interface ActivePointerRecord {
+  startX: number;
+  startY: number;
+  curX: number;
+  curY: number;
+}
+
+interface PanOrigin {
+  startX: number;
+  startY: number;
+  startCamX: number;
+  startCamY: number;
+}
+
+interface PinchOrigin {
+  startDist: number;
+  startMidSvgX: number;
+  startMidSvgY: number;
+  startCamX: number;
+  startCamY: number;
+  startZoom: number;
+}
+
+function isInteractiveStageEntity(target: Element | null): boolean {
+  if (!target) return false;
+  return Boolean(
+    target.closest('.iso-prop') ||
+      target.closest('.iso-agent') ||
+      target.closest('.snap-slot') ||
+      target.closest('[data-agent]') ||
+      target.closest('[data-room-badge]'),
+  );
+}
+
 export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   T,
   rooms,
@@ -86,6 +139,12 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   camX,
   camY,
   camZoom,
+  viewportMode = 'desktop',
+  mobileTab = 'stage',
+  sheetDetent = 'collapsed',
+  followSelectedAgent = false,
+  labelsMode = 'selected',
+  onViewportElement,
   onSetCamera,
   onStepZoom,
   onFloorClick,
@@ -100,29 +159,75 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const camGroupRef = useRef<SVGGElement | null>(null);
-  const dragStateRef = useRef({
-    dragging: false,
-    sx: 0,
-    sy: 0,
-    downX: 0,
-    downY: 0,
+
+  const activePointersRef = useRef<Map<number, ActivePointerRecord>>(new Map());
+  const gestureMetaRef = useRef<{
+    maxPointers: number;
+    panOrigin: PanOrigin | null;
+    pinchOrigin: PinchOrigin | null;
+  }>({
+    maxPointers: 0,
+    panOrigin: null,
+    pinchOrigin: null,
   });
+  const latestCamRef = useRef({ camX, camY, camZoom });
+  latestCamRef.current = { camX, camY, camZoom };
+
+  const lastPointerTypeRef = useRef<string>('mouse');
+  const suppressNextClickRef = useRef<boolean>(false);
 
   const [tooltip, setTooltip] = useState<{ text: string; x: number; y: number } | null>(null);
+
+  const setViewportRefs = useCallback(
+    (el: HTMLDivElement | null) => {
+      viewportRef.current = el;
+      onViewportElement?.(el);
+    },
+    [onViewportElement],
+  );
+
+  const clientToSvgViewBox = useCallback((clientX: number, clientY: number) => {
+    const svg = svgRef.current;
+    const ctm = svg?.getScreenCTM?.();
+    if (svg && ctm && ctm.a > 0) {
+      const pt = svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = clientY;
+      const local = pt.matrixTransform(ctm.inverse());
+      return { x: local.x, y: local.y, scalePxPerSvg: ctm.a };
+    }
+
+    const rect = viewportRef.current?.getBoundingClientRect();
+    const w = Math.max(1, rect?.width ?? 1520);
+    const h = Math.max(1, rect?.height ?? 760);
+    const scale = Math.min(w / 1520, h / 760);
+    const cx = (rect?.left ?? 0) + w * 0.5;
+    const cy = (rect?.top ?? 0) + h * 0.5;
+    return {
+      x: (clientX - cx) / scale,
+      y: 80 + (clientY - cy) / scale,
+      scalePxPerSvg: scale,
+    };
+  }, []);
 
   const clientEventToWorldUV = useCallback(
     (clientX: number, clientY: number) => {
       const svg = svgRef.current;
       const camG = camGroupRef.current;
       const ctm = camG && camG.getScreenCTM();
-      if (!svg || !ctm) return null;
-      const pt = svg.createSVGPoint();
-      pt.x = clientX;
-      pt.y = clientY;
-      const localPt = pt.matrixTransform(ctm.inverse());
-      return screenSvgToWorldUV(localPt.x, localPt.y, center);
+      if (svg && ctm && ctm.a > 0) {
+        const pt = svg.createSVGPoint();
+        pt.x = clientX;
+        pt.y = clientY;
+        const localPt = pt.matrixTransform(ctm.inverse());
+        return screenSvgToWorldUV(localPt.x, localPt.y, center);
+      }
+      const vb = clientToSvgViewBox(clientX, clientY);
+      const { camX: cx, camY: cy, camZoom: cz } = latestCamRef.current;
+      const safeZ = cz > 0 ? cz : 1;
+      return screenSvgToWorldUV((vb.x - cx) / safeZ, (vb.y - cy) / safeZ, center);
     },
-    [center],
+    [center, clientToSvgViewBox],
   );
 
   useEffect(() => {
@@ -137,42 +242,122 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   }, [onStepZoom]);
 
   useEffect(() => {
-    const onMove = (e: MouseEvent) => {
-      setTooltip((prev) => (prev ? { ...prev, x: e.clientX + 14, y: e.clientY - 12 } : null));
-      if (!dragStateRef.current.dragging) return;
-      onSetCamera(
-        e.clientX - dragStateRef.current.sx,
-        e.clientY - dragStateRef.current.sy,
-      );
-    };
-    const onUp = (e: MouseEvent) => {
-      const wasDragging = dragStateRef.current.dragging;
-      dragStateRef.current.dragging = false;
-      const moved = Math.hypot(
-        e.clientX - dragStateRef.current.downX,
-        e.clientY - dragStateRef.current.downY,
-      );
-      if (moved > 5 || !viewportRef.current?.contains(e.target as Node)) return;
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType) {
+        lastPointerTypeRef.current = e.pointerType;
+      }
+      if (lastPointerTypeRef.current === 'mouse') {
+        setTooltip((prev) => (prev ? { ...prev, x: e.clientX + 14, y: e.clientY - 12 } : null));
+      } else {
+        setTooltip(null);
+      }
 
-      if (wasDragging && !spliceMode && !pickerTarget && selectedAgentId) {
-        const clickUV = clientEventToWorldUV(e.clientX, e.clientY);
-        if (clickUV) {
-          const ru = Math.floor(clickUV.u / ROOM_S);
-          const rv = Math.floor(clickUV.v / ROOM_S);
-          if (hasRoom(rooms, ru, rv)) {
-            onFloorClick(clickUV.u, clickUV.v);
-          }
+      const pointers = activePointersRef.current;
+      const rec = pointers.get(e.pointerId);
+      if (!rec) return;
+      rec.curX = e.clientX;
+      rec.curY = e.clientY;
+
+      const meta = gestureMetaRef.current;
+      if (pointers.size >= 2 && meta.pinchOrigin) {
+        const [p1, p2] = Array.from(pointers.values());
+        const curDist = Math.hypot(p2.curX - p1.curX, p2.curY - p1.curY);
+        const curMid = clientToSvgViewBox(
+          (p1.curX + p2.curX) * 0.5,
+          (p1.curY + p2.curY) * 0.5,
+        );
+        const next = computeMidpointPinchCamera({
+          ...meta.pinchOrigin,
+          curDist,
+          curMidSvgX: curMid.x,
+          curMidSvgY: curMid.y,
+        });
+        suppressNextClickRef.current = true;
+        onSetCamera(next.camX, next.camY, next.zoom);
+        return;
+      }
+
+      if (pointers.size === 1 && meta.maxPointers === 1 && meta.panOrigin) {
+        const travel = Math.hypot(
+          e.clientX - meta.panOrigin.startX,
+          e.clientY - meta.panOrigin.startY,
+        );
+        if (travel > TAP_MAX_TRAVEL_PX) {
+          suppressNextClickRef.current = true;
+          const { scalePxPerSvg } = clientToSvgViewBox(e.clientX, e.clientY);
+          const safeScale = scalePxPerSvg > 0 ? scalePxPerSvg : 1;
+          const dxSvg = (e.clientX - meta.panOrigin.startX) / safeScale;
+          const dySvg = (e.clientY - meta.panOrigin.startY) / safeScale;
+          onSetCamera(
+            +(meta.panOrigin.startCamX + dxSvg).toFixed(2),
+            +(meta.panOrigin.startCamY + dySvg).toFixed(2),
+          );
         }
       }
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+
+    const finishPointer = (e: PointerEvent, cancelled: boolean) => {
+      const pointers = activePointersRef.current;
+      const rec = pointers.get(e.pointerId);
+      if (!rec) return;
+      pointers.delete(e.pointerId);
+
+      const meta = gestureMetaRef.current;
+      if (!cancelled) {
+        const travel = Math.hypot(e.clientX - rec.startX, e.clientY - rec.startY);
+        const isTap = meta.maxPointers === 1 && travel <= TAP_MAX_TRAVEL_PX;
+        if (isTap && viewportRef.current?.contains(e.target as Node)) {
+          const targetEl = e.target instanceof Element ? e.target : null;
+          if (!isInteractiveStageEntity(targetEl)) {
+            if (!spliceMode && !pickerTarget && selectedAgentId) {
+              const clickUV = clientEventToWorldUV(e.clientX, e.clientY);
+              if (clickUV) {
+                const ru = Math.floor(clickUV.u / ROOM_S);
+                const rv = Math.floor(clickUV.v / ROOM_S);
+                if (hasRoom(rooms, ru, rv)) {
+                  onFloorClick(clickUV.u, clickUV.v);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (pointers.size === 1) {
+        const [rem] = Array.from(pointers.values());
+        meta.pinchOrigin = null;
+        meta.panOrigin = {
+          startX: rem.curX,
+          startY: rem.curY,
+          startCamX: latestCamRef.current.camX,
+          startCamY: latestCamRef.current.camY,
+        };
+      } else if (pointers.size === 0) {
+        meta.maxPointers = 0;
+        meta.panOrigin = null;
+        meta.pinchOrigin = null;
+        if (suppressNextClickRef.current) {
+          setTimeout(() => {
+            suppressNextClickRef.current = false;
+          }, 0);
+        }
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => finishPointer(e, false);
+    const onPointerCancel = (e: PointerEvent) => finishPointer(e, true);
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
     return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
     };
   }, [
     clientEventToWorldUV,
+    clientToSvgViewBox,
     onFloorClick,
     onSetCamera,
     pickerTarget,
@@ -181,30 +366,68 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     spliceMode,
   ]);
 
-  const handleViewportMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    dragStateRef.current.downX = e.clientX;
-    dragStateRef.current.downY = e.clientY;
-    const target = e.target as Element;
-    if (
-      target.closest('.iso-prop') ||
-      target.closest('.iso-agent') ||
-      target.closest('.snap-slot') ||
-      target.closest('[data-agent]') ||
-      target.closest('[data-room-badge]')
-    ) {
-      return;
+  const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType) {
+      lastPointerTypeRef.current = e.pointerType;
+      if (e.pointerType !== 'mouse') {
+        setTooltip(null);
+      }
     }
-    if (pickerTarget) {
-      onCloseRoomPicker();
+
+    const pointers = activePointersRef.current;
+    pointers.set(e.pointerId, {
+      startX: e.clientX,
+      startY: e.clientY,
+      curX: e.clientX,
+      curY: e.clientY,
+    });
+
+    const meta = gestureMetaRef.current;
+    meta.maxPointers = Math.max(meta.maxPointers, pointers.size);
+
+    const targetEl = e.target instanceof Element ? e.target : null;
+    const onEntity = isInteractiveStageEntity(targetEl);
+
+    if (pointers.size === 1) {
+      if (!onEntity && pickerTarget && viewportMode === 'desktop') {
+        onCloseRoomPicker();
+      }
+      meta.panOrigin = {
+        startX: e.clientX,
+        startY: e.clientY,
+        startCamX: camX,
+        startCamY: camY,
+      };
+    } else if (pointers.size === 2) {
+      const [p1, p2] = Array.from(pointers.values());
+      const startDist = Math.hypot(p2.curX - p1.curX, p2.curY - p1.curY);
+      const startMid = clientToSvgViewBox(
+        (p1.curX + p2.curX) * 0.5,
+        (p1.curY + p2.curY) * 0.5,
+      );
+      meta.pinchOrigin = {
+        startDist,
+        startMidSvgX: startMid.x,
+        startMidSvgY: startMid.y,
+        startCamX: camX,
+        startCamY: camY,
+        startZoom: camZoom,
+      };
+      suppressNextClickRef.current = true;
     }
-    dragStateRef.current.dragging = true;
-    dragStateRef.current.sx = e.clientX - camX;
-    dragStateRef.current.sy = e.clientY - camY;
+  };
+
+  const handleViewportClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (suppressNextClickRef.current) {
+      e.stopPropagation();
+      e.preventDefault();
+      suppressNextClickRef.current = false;
+    }
   };
 
   const handleHoverTip = useCallback(
     (text: string, ev: React.MouseEvent) => {
-      if (pickerTarget) return;
+      if (pickerTarget || lastPointerTypeRef.current !== 'mouse') return;
       setTooltip({ text, x: ev.clientX + 14, y: ev.clientY - 12 });
     },
     [pickerTarget],
@@ -467,24 +690,31 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     sortedRooms,
   ]);
 
+  const showAllLabels = labelsMode === 'all';
+
   const depthSortedAll = useMemo(() => {
     const combined: DepthItem[] = [...wallAndFurnitureQueue];
     for (const id of activeAgentIds) {
       const ag = agents[id];
       if (!ag) continue;
+      const isSelected = selectedAgentId === id;
+      const ld = agentLoadouts[id];
       combined.push({
         key: `agent_${id}`,
         depth: getAgentDepth(ag),
         node: (
           <AgentSprite
             ag={ag}
-            loadout={agentLoadouts[id]}
+            loadout={ld}
             T={T}
             center={center}
-            isSelected={selectedAgentId === id}
+            isSelected={isSelected}
             onSelect={handleSelectAgentInternal}
             onHoverTip={handleHoverTip}
             onHideTip={handleHideTip}
+            showSelectionRing={isSelected}
+            showFloorDot={!isSelected && !showAllLabels}
+            floorDotColor={ROLE_FLOOR_DOT_COLOR[ld.roleClass]}
           />
         ),
       });
@@ -501,6 +731,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     handleHoverTip,
     handleSelectAgentInternal,
     selectedAgentId,
+    showAllLabels,
     wallAndFurnitureQueue,
   ]);
 
@@ -509,11 +740,24 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     [rooms, spliceMode],
   );
 
+  const isAgentMoving = useMemo(
+    () => activeAgentIds.some((id) => Boolean(agents[id]?.path?.length)),
+    [activeAgentIds, agents],
+  );
+
   return (
     <div
-      id="isoViewport"
-      ref={viewportRef}
-      onMouseDown={handleViewportMouseDown}
+      id="stageViewport"
+      ref={setViewportRefs}
+      data-viewport-mode={viewportMode}
+      data-mobile-tab={mobileTab}
+      data-sheet-detent={sheetDetent}
+      data-selected-agent={selectedAgentId}
+      data-follow-agent={followSelectedAgent ? 'true' : 'false'}
+      data-agent-moving={isAgentMoving ? 'true' : 'false'}
+      onPointerDown={handleViewportPointerDown}
+      onClickCapture={handleViewportClickCapture}
+      style={{ touchAction: 'none' }}
       className="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing"
     >
       <svg
@@ -608,7 +852,11 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
               const b01_sw = wPt(u0, v0 + ROOM_S, -SLAB_H, center);
 
               return (
-                <g key={`slab_${ru}_${rv}`}>
+                <g
+                  key={`slab_${ru}_${rv}`}
+                  data-testid={`stage-room-${ru}-${rv}`}
+                  data-room={`${ru},${rv}`}
+                >
                   <polygon
                     points={pStr([f00, f01, f11, f10])}
                     fill={tileFill}
@@ -733,6 +981,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                 <g
                   key={`snap_${ru}_${rv}`}
                   className="snap-slot"
+                  data-testid={`stage-snap-${ru}-${rv}`}
+                  aria-label={`Add room at slot (${ru}, ${rv})`}
                   onClick={(ev) => {
                     ev.stopPropagation();
                     onOpenRoomPicker(ru, rv, 'add', ev.clientX, ev.clientY);
@@ -780,7 +1030,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             ))}
           </g>
 
-          {/* Agent Name Pills */}
+          {/* Agent Name Pills / Unselected Hit Targets */}
           <g id="agentLabelLayer">
             {activeAgentIds.map((id) => {
               const ag = agents[id];
@@ -793,6 +1043,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                   T={T}
                   center={center}
                   isSelected={selectedAgentId === id}
+                  selectedOnly={!showAllLabels}
                   onSelect={handleSelectAgentInternal}
                 />
               );
@@ -820,6 +1071,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                       data-room-badge={`${ru},${rv}`}
                     >
                       <g
+                        data-testid={`stage-swap-${ru}-${rv}`}
+                        aria-label={`Swap module at (${ru}, ${rv})`}
                         onClick={(ev) => {
                           ev.stopPropagation();
                           onOpenRoomPicker(ru, rv, 'replace', ev.clientX, ev.clientY);
@@ -862,6 +1115,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                       </g>
                       {rooms.length > 1 ? (
                         <g
+                          data-testid={`stage-remove-${ru}-${rv}`}
+                          aria-label={`Remove module at (${ru}, ${rv})`}
                           onClick={(ev) => {
                             ev.stopPropagation();
                             onRemoveRoom(ru, rv);
@@ -932,7 +1187,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         </g>
       </svg>
 
-      {/* Hover Prop Tooltip */}
+      {/* Hover Prop Tooltip (desktop mouse only) */}
       {tooltip && !pickerTarget ? (
         <div
           id="propTooltip"

@@ -7,6 +7,7 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 import type { ThemeId } from '../engine/types';
+import { parseHarnessParams } from '../engine/urlHarness';
 import {
   createWorkspaceStore,
   type WorkspaceActions,
@@ -28,7 +29,15 @@ export const WorkspaceProvider: React.FC<{
 }> = ({ store: externalStore, options, children }) => {
   const internalStoreRef = useRef<WorkspaceStore | null>(null);
   if (!externalStore && !internalStoreRef.current) {
-    internalStoreRef.current = createWorkspaceStore({ autoAnimate: true, ...options });
+    const urlHarness =
+      typeof window !== 'undefined' && window.location
+        ? parseHarnessParams(window.location.search)
+        : undefined;
+    internalStoreRef.current = createWorkspaceStore({
+      autoAnimate: true,
+      harness: urlHarness,
+      ...options,
+    });
   }
   const activeStore = externalStore ?? internalStoreRef.current!;
 
