@@ -18,10 +18,12 @@ import type {
   AgentLoadout,
   AgentRuntimeState,
   FloatingFx,
+  MobileTabId,
   PickerTarget,
   PropInteractionState,
   PropKey,
   RoomModuleInstance,
+  SheetDetent,
   ThemePalette,
 } from '../../engine/types';
 import type { LabelsMode } from '../../engine/urlHarness';
@@ -29,8 +31,6 @@ import type { ViewportMode } from '../../hooks/useViewportMode';
 import { buildRoomFurnitureEntries, type DepthItem } from '../furniture/RoomFurnitureRenderer';
 import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
-import type { MobileTabId } from '../mobile/MobileDock';
-import type { SheetDetent } from '../mobile/SnapSheet';
 import {
   AgentNamePill,
   AgentSprite,

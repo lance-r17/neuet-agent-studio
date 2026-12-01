@@ -52,7 +52,8 @@ flowchart TD
      2. `git reset --hard origin/<branch>` (on its own child-worktree local branch)
      3. `git push -u origin HEAD:<branch>`
 8. **Host Bot Contract Sync (`sync-nas-bots.sh`)**: Any PR modifying `docs/factory/bots/` or `docs/factory/skills/` requires running `bash scripts/sync-nas-bots.sh` post-merge on the host (from fast-forwarded `main`) so `~/.orca/bots/nas-*` stay synchronized with repo-owned **Software Factory** charters and protocols.
-9. **Deterministic Desktop + Mobile Visual PR Evidence (`pnpm ui:evidence`)**: Every UI-touching PR must run `pnpm ui:evidence --publish-pr <PR#>` to capture the canonical 8-shot Desktop (`1440x900`) + Mobile (`390x844`) Before (`origin/main`) vs. After (`HEAD`) matrix with `?freeze=1&clock=09:42`, push binary PNGs exclusively to the unmerged orphan branch `ui-evidence/pr-<PR#>` (keeping `main` 100% free of screenshot bloat), and embed the `Before | After | Pixel Diff %` Markdown table matching the PR's current `HEAD` SHA before advancing to **Approval Gate 2**.
+9. **Deterministic Desktop + Mobile Visual PR Evidence (`pnpm ui:evidence`)**: Every UI-touching PR must run `pnpm ui:evidence --publish-pr <PR#>` to capture the canonical 8-shot Desktop (`1440x900`) + Mobile (`390x844`) Before (`origin/main`) vs. After (`HEAD`) matrix with `?freeze=1&clock=09:42`, push binary PNGs exclusively to the unmerged orphan branch `ui-evidence/pr-<PR#>` (keeping `main` 100% free of screenshot bloat), and embed the `Before | After | Pixel Diff %` Markdown table matching the PR's current `HEAD` SHA before advancing to **Approval Gate 2**. Every evidence matrix must include **≥1 same-theme control scene** whose URL parameters resolve identically on `origin/main` (e.g., `inspector-cyber`), and whenever URL-harness param shifts inflate Before-vs-After baseline diffs (~86–89%), revision loops must also pixel-diff **consecutive After shots** (`old-After` vs `new-After`) to verify incremental visual deltas.
+10. **Retained-Session Revision Reuse**: Mid-cycle *Auditor* (`REVISE`) and **Approval Gate 2** revision loops default to follow-up dispatches on the still-open child-worktree worker session (`orca orchestration send --to dispatch:<id>`) instead of spawning a fresh `worker-start` session (0 manual approval prompts on retained follow-up sessions vs. 71 across fresh Phase 1+2 sessions even with `trustedWorkspaces` + `agentMode: auto`); spawn a fresh worker only if the retained session has closed.
 
 ### Post-Merge Teardown (Orchestrator)
 
@@ -78,6 +79,7 @@ Executed by **`NAS Orchestrator (Ara)`** **only after Approval Gate 2 merge** (n
   curl --resolve orca-devcontainer.taila12076.ts.net:5173:127.0.0.1 -I http://orca-devcontainer.taila12076.ts.net:5173/neuet-agent-studio/
   ```
 - **Automated Preflight (`pnpm preview:preflight`)**: Run `pnpm preview:preflight` (`bash scripts/preview-preflight.sh`, supporting `PREVIEW_PORT` and `TAILSCALE_HOST` overrides) to verify headless Chromium launch and HTTP `200` responses on both `localhost` and `.ts.net` before opening **Approval Gate 2**.
+- **Fixed Mobile Shell `100dvh` Probe Pattern (`useVisualViewportCssVars`)**: Never size fixed mobile shells with `100vh` or `100lvh` (iOS Safari browser chrome traps them at the large layout viewport and clips bottom controls); pair `window.visualViewport` with a hidden `100dvh` `ResizeObserver` probe plus an accessibility pinch-zoom scale guard (`|scale - 1| <= 0.02`, see `src/hooks/useViewportMode.ts`) driving `--app-height` — mandated for all Issues `#5` and `#6` fixed overlays.
 
 ---
 
@@ -88,6 +90,7 @@ All typed visual kits, **Role** emblems, **Loadout** catalogs, **MCP Modules**, 
 1. **Exhaustive Compile-Time Maps (`Record<DomainId, AssetKey>`)**: Every domain union (`DomainId`) must map to its typed `AssetKey` through a total `Record<DomainId, AssetKey>` paired with an exhaustive renderer table (`Record<AssetKey, Renderer>`), eliminating untyped string fallbacks.
 2. **Rendered-`<App />` Leaked-Token Assertions**: Pair every keyed-asset migration with a static markup test (`renderToStaticMarkup(<App store={store} />)` with HTML tags stripped) asserting that no raw `AssetKey` token ever leaks into visible UI text via string interpolation.
 3. **Static Unused-Export Guard (`pnpm check:exports`)**: `knip` runs locally and in `.github/workflows/deploy-pages.yml` immediately after `pnpm typecheck` so dead alias exports fail verification automatically.
+4. **Shared State/UI Contract Unions (`src/engine/types.ts`)**: Shared state/UI contract unions (`MobileTabId`, `SheetDetent`, etc.) belong in `src/engine/types.ts` from day one so `store/` and `engine/` never import upward from `components/`.
 
 ---
 

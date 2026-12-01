@@ -5,8 +5,8 @@ import {
   WALL_H,
   WALL_T,
   wPt,
-} from '../../engine/isometric';
-import type { Point2D, RoomModuleInstance } from '../../engine/types';
+} from './isometric';
+import type { Point2D, RoomModuleInstance } from './types';
 
 export const PORTRAIT_MIN_ZOOM = 0.58;
 export const PORTRAIT_AUTO_FIT_MAX_ZOOM = 2.4;

@@ -29,7 +29,8 @@ Every `NAS <Role> (<Persona>)` bot operates on `/workspaces/projects/experiments
    1. `git fetch origin`
    2. `git reset --hard origin/<branch>` (on its own child-worktree local branch)
    3. `git push -u origin HEAD:<branch>`
-8. **Post-Merge Teardown & Contract Sync (Orchestrator Only, After Gate 2 Merge)**:
+8. **Retained-Session Revision Reuse**: Route *Auditor* (`REVISE`) and **Approval Gate 2** revision loops as follow-up dispatches to the still-open child-worktree worker session via `"${ORCA_CLI_COMMAND:-/home/node/.config/orca/cli/bin/orca}" orchestration send --to dispatch:<id>` by default (0 approval prompts on retained sessions vs. 71 across fresh Phase 1+2 sessions); only spawn a fresh `worker-start` session if the retained session is gone.
+9. **Post-Merge Teardown & Contract Sync (Orchestrator Only, After Gate 2 Merge)**:
    - Never delete child worktrees mid-cycle. Only after `gh pr view <PR> --json state -q .state` == `MERGED` (do **not** use `git branch --merged` because squash merges rewrite commit SHAs):
      1. Confirm PR state is `MERGED`.
      2. Verify every cycle child worktree has empty `git status --porcelain` (if dirty, **stop and ask**).
@@ -38,4 +39,4 @@ Every `NAS <Role> (<Persona>)` bot operates on `/workspaces/projects/experiments
      5. Prune leftover squash-merged local branches (`git branch -D <branch>`) after step 1 confirmed `MERGED`.
      6. Verify via `"${ORCA_CLI_COMMAND:-/home/node/.config/orca/cli/bin/orca}" worktree ps` and `git worktree list` that no cycle child worktrees remain.
    - If the merged PR modified `docs/factory/bots/` or `docs/factory/skills/`, run `bash scripts/sync-nas-bots.sh` from `main` so `~/.orca/bots/nas-*` stay in sync.
-9. **Post-Ticket Field Report**: After owner merge sign-off and teardown, record `docs/factory/field-reports/NNNN-<slug>.md`, append `ADR-0002` JSONL events to `docs/factory/traces/issue-<N>.jsonl`, and backfill any discovered multi-agent gaps into `MEMORY.md` and `factory-backfill` GitHub issues.
+10. **Post-Ticket Field Report**: After owner merge sign-off and teardown, record `docs/factory/field-reports/NNNN-<slug>.md`, append `ADR-0002` JSONL events to `docs/factory/traces/issue-<N>.jsonl`, and backfill any discovered multi-agent gaps into `MEMORY.md` and `factory-backfill` GitHub issues.
