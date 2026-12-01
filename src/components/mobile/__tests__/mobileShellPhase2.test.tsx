@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -5,7 +8,10 @@ import { App } from '../../../App';
 import { AGENT_ORDER } from '../../../engine/catalog';
 import { ALL_VECTOR_ICON_IDS } from '../../../engine/icons';
 import { parseHarnessParams } from '../../../engine/urlHarness';
-import { useViewportMode } from '../../../hooks/useViewportMode';
+import {
+  resolveVisibleAppHeight,
+  useViewportMode,
+} from '../../../hooks/useViewportMode';
 import { createWorkspaceStore } from '../../../store/createWorkspaceStore';
 import {
   computeMidpointPinchCamera,
@@ -374,5 +380,64 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
       selectedOnlyStore.dispose();
       allLabelsStore.dispose();
     }
+  });
+
+  it('eliminates 100vh/h-screen shell traps and resolves live visualViewport height accurately across single and dual screens', () => {
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const repoRoot = path.resolve(currentDir, '../../../..');
+
+    const indexHtml = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
+    const indexCss = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+    const appSource = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
+    const mobileShellSource = fs.readFileSync(
+      path.join(repoRoot, 'src/components/mobile/MobileShell.tsx'),
+      'utf8',
+    );
+    const modalsSource = fs.readFileSync(
+      path.join(repoRoot, 'src/components/panels/Modals.tsx'),
+      'utf8',
+    );
+
+    // index.html and shell components never use h-screen or raw vh max-heights
+    expect(indexHtml).not.toContain('h-screen');
+    expect(indexHtml).toContain('class="app-root-shell"');
+    expect(appSource).not.toContain('h-screen');
+    expect(mobileShellSource).not.toContain('h-screen');
+    expect(modalsSource).not.toMatch(/max-h-\[\d+vh\]/);
+
+    // index.css locks #root to fixed live visible viewport height (--app-height -> 100dvh fallback)
+    expect(indexCss).toContain('--app-height: 100dvh;');
+    expect(indexCss).toContain('height: var(--app-height, 100dvh);');
+    expect(indexCss).toContain('overscroll-behavior: none;');
+
+    // Pure visualViewport height resolver tests
+    expect(resolveVisibleAppHeight(0, null)).toBeNull();
+    expect(resolveVisibleAppHeight(664, null)).toEqual({ heightPx: 664, offsetTopPx: 0 });
+    expect(resolveVisibleAppHeight(844, { height: 844, offsetTop: 0, scale: 1 })).toEqual({
+      heightPx: 844,
+      offsetTopPx: 0,
+    });
+
+    // iOS Safari bottom toolbar / dual-screen chrome: floors fractional Retina height and clamps below 100lvh
+    expect(resolveVisibleAppHeight(852, { height: 718.67, offsetTop: 0, scale: 1 })).toEqual({
+      heightPx: 718,
+      offsetTopPx: 0,
+    });
+    expect(resolveVisibleAppHeight(852, { height: 704.4, offsetTop: 44.8, scale: 1 })).toEqual({
+      heightPx: 704,
+      offsetTopPx: 44,
+    });
+
+    // Unfolding to taller dual-screen viewport grows cleanly
+    expect(resolveVisibleAppHeight(900, { height: 900, offsetTop: 0, scale: 1 })).toEqual({
+      heightPx: 900,
+      offsetTopPx: 0,
+    });
+
+    // Browser accessibility pinch-zoom (scale > 1.02) preserves layout viewport height
+    expect(resolveVisibleAppHeight(844, { height: 422, offsetTop: 120, scale: 2 })).toEqual({
+      heightPx: 844,
+      offsetTopPx: 0,
+    });
   });
 });

@@ -294,7 +294,10 @@ export const StageBottomHud: React.FC = () => {
   const actions = useWorkspaceActions();
 
   return (
-    <div className="absolute bottom-0 left-0 right-0 px-6 pb-4 pt-1 flex flex-col gap-2.5 z-20 pointer-events-none">
+    <div
+      className="absolute bottom-0 left-0 right-0 px-6 pt-1 flex flex-col gap-2.5 z-20 pointer-events-none"
+      style={{ paddingBottom: 'max(1rem, calc(0.5rem + env(safe-area-inset-bottom, 0px)))' }}
+    >
       <div className="flex items-center justify-between">
         <div className="pointer-events-auto flex items-center gap-2">
           <button

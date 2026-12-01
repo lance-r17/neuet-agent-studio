@@ -124,7 +124,7 @@ export const LeftSidebar: React.FC = () => {
     <>
       {/* 1. Leftmost Icon Rail */}
       <aside
-        className="w-14 shrink-0 flex flex-col items-center py-4 gap-5 border-r z-20"
+        className="w-14 shrink-0 min-h-0 overflow-y-auto flex flex-col items-center py-4 gap-5 border-r z-20"
         style={{ borderColor: 'var(--border-col)' }}
       >
         <div
@@ -185,7 +185,7 @@ export const LeftSidebar: React.FC = () => {
 
       {/* 2. Left Sidebar: Chat Rooms & Roadmap Progress */}
       <aside
-        className="w-60 lg:w-64 shrink-0 p-3.5 flex flex-col gap-3 overflow-y-auto border-r z-20 hidden md:flex"
+        className="w-60 lg:w-64 shrink-0 min-h-0 p-3.5 flex flex-col gap-3 overflow-y-auto border-r z-20 hidden md:flex"
         style={{ borderColor: 'var(--border-col)' }}
       >
         <div className="flex items-center gap-2.5 px-1 py-0.5">

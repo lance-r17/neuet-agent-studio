@@ -5,7 +5,11 @@ import { WorkspaceModals } from './components/panels/Modals';
 import { RightSidebar } from './components/panels/RightSidebar';
 import { TopHeader } from './components/panels/TopHeader';
 import { IsometricStage } from './components/stage/IsometricStage';
-import { useViewportMode, type ViewportMode } from './hooks/useViewportMode';
+import {
+  useViewportMode,
+  useVisualViewportCssVars,
+  type ViewportMode,
+} from './hooks/useViewportMode';
 import {
   useWorkspaceActions,
   useWorkspaceSelector,
@@ -14,11 +18,19 @@ import {
 } from './store/workspaceStore';
 
 const DesktopShell: React.FC = () => (
-  <>
+  <div
+    data-testid="desktop-shell"
+    className="flex-1 min-h-0 w-full max-w-full flex flex-col overflow-hidden"
+  >
     <TopHeader />
-    <div className="flex-1 p-2.5 sm:p-3.5 overflow-hidden flex">
+    <div
+      className="flex-1 min-h-0 p-2.5 sm:p-3.5 overflow-hidden flex safe-area-x"
+      style={{
+        paddingBottom: 'max(0.625rem, calc(0.5rem + env(safe-area-inset-bottom, 0px)))',
+      }}
+    >
       <div
-        className="w-full h-full rounded-[24px] flex overflow-hidden border relative shadow-inner"
+        className="w-full h-full min-h-0 rounded-[24px] flex overflow-hidden border relative shadow-inner"
         style={{ background: 'var(--bg-shell)', borderColor: 'var(--border-col)' }}
       >
         <LeftSidebar />
@@ -27,7 +39,7 @@ const DesktopShell: React.FC = () => (
       </div>
     </div>
     <WorkspaceModals viewportMode="desktop" />
-  </>
+  </div>
 );
 
 const WorkspaceShell: React.FC<{ viewportModeOverride?: ViewportMode }> = ({
@@ -36,6 +48,7 @@ const WorkspaceShell: React.FC<{ viewportModeOverride?: ViewportMode }> = ({
   const theme = useWorkspaceSelector((s) => s.theme);
   const freeze = useWorkspaceSelector((s) => s.freeze);
   const actions = useWorkspaceActions();
+  useVisualViewportCssVars();
   const detectedMode = useViewportMode();
   const viewportMode = viewportModeOverride ?? detectedMode;
 

@@ -54,7 +54,7 @@ export const IsometricStage: React.FC = () => {
 
   return (
     <main
-      className="flex-1 relative flex flex-col overflow-hidden"
+      className="flex-1 min-w-0 min-h-0 relative flex flex-col overflow-hidden"
       style={{ background: 'var(--bg-stage)' }}
     >
       <StageTopHud />

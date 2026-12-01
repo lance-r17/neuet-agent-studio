@@ -84,7 +84,7 @@ export const RoomPickerContent: React.FC<{
 
       <div
         id="pickerGrid"
-        className={`grid grid-cols-2 gap-2.5 mt-2.5 ${embedded ? '' : 'max-h-[62vh] overflow-y-auto'} pr-0.5`}
+        className={`grid grid-cols-2 gap-2.5 mt-2.5 ${embedded ? '' : 'max-h-[min(62dvh,calc(var(--app-height,100dvh)-180px))] overflow-y-auto'} pr-0.5`}
       >
         {Object.values(MODULE_CATALOG).map((mod) => {
           const isCurrent = existingPickerRoom && existingPickerRoom.kind === mod.id;
@@ -199,7 +199,7 @@ export const ManageTeamContent: React.FC<{
 
       <div
         id="manageRosterGrid"
-        className={`grid grid-cols-1 sm:grid-cols-2 gap-2.5 ${embedded ? '' : 'max-h-[58vh] overflow-y-auto'} pr-1`}
+        className={`grid grid-cols-1 sm:grid-cols-2 gap-2.5 ${embedded ? '' : 'max-h-[min(58dvh,calc(var(--app-height,100dvh)-210px))] overflow-y-auto'} pr-1`}
       >
         {AGENT_ORDER.map((id) => {
           const meta = AGENT_ROSTER[id];
@@ -347,7 +347,7 @@ export const SynergyDexContent: React.FC<{
 
       <div
         id="synergyDexGrid"
-        className={`grid grid-cols-1 sm:grid-cols-2 ${embedded ? '' : 'lg:grid-cols-3 max-h-[58vh] overflow-y-auto'} gap-2.5 pr-1`}
+        className={`grid grid-cols-1 sm:grid-cols-2 ${embedded ? '' : 'lg:grid-cols-3 max-h-[min(58dvh,calc(var(--app-height,100dvh)-210px))] overflow-y-auto'} gap-2.5 pr-1`}
       >
         {SYNERGY_RECIPES.map((syn) => {
           const unlocked = unlockedSynergies.includes(syn.id);
@@ -472,8 +472,14 @@ export const WorkspaceModals: React.FC<{
     const popW = popEl?.offsetWidth || 392;
     const popH = popEl?.offsetHeight || 380;
     const margin = 16;
-    const winW = typeof window !== 'undefined' ? window.innerWidth : 1280;
-    const winH = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const winW =
+      typeof window !== 'undefined'
+        ? Math.floor(window.visualViewport?.width ?? window.innerWidth)
+        : 1280;
+    const winH =
+      typeof window !== 'undefined'
+        ? Math.floor(window.visualViewport?.height ?? window.innerHeight)
+        : 800;
 
     let left = pickerTarget.anchorX + 18;
     if (left + popW > winW - margin) {

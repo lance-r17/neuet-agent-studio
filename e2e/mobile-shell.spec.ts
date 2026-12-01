@@ -339,4 +339,111 @@ test.describe('Mobile Responsive Shell (< 1024px), Touch Stage & Deterministic H
     expect(afterPinch.scale).toBeGreaterThan(beforePinch.scale);
     expect(afterPinch.scale).toBeLessThanOrEqual(1.85);
   });
+
+  test('keeps bottom dock and desktop bottom HUD 100% unclipped across iPhone single-screen, Safari toolbar, and dual-screen viewports', async ({
+    page,
+  }) => {
+    const viewportsToVerify = [
+      { label: 'standard iPhone portrait (390x844)', width: 390, height: 844, expectedMode: 'mobile' },
+      { label: 'short iOS Safari toolbar (390x664)', width: 390, height: 664, expectedMode: 'mobile' },
+      { label: 'unfolded dual-screen mobile (780x844)', width: 780, height: 844, expectedMode: 'mobile' },
+      { label: 'short dual/landscape mobile (844x390)', width: 844, height: 390, expectedMode: 'mobile' },
+      { label: 'unfolded dual-screen desktop breakpoint (1024x664)', width: 1024, height: 664, expectedMode: 'desktop' },
+    ] as const;
+
+    await page.goto('./?freeze=1&clock=09:42');
+
+    for (const vp of viewportsToVerify) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await expect(page.locator('#stageViewport')).toHaveAttribute(
+        'data-viewport-mode',
+        vp.expectedMode,
+      );
+      await expect
+        .poll(
+          () => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')),
+          { message: `--app-height synced on ${vp.label}` },
+        )
+        .toBe(`${vp.height}px`);
+
+      // Verify document has zero vertical or horizontal overflow
+      const layoutCheck = await page.evaluate(() => ({
+        innerW: window.innerWidth,
+        innerH: window.innerHeight,
+        docScrollW: document.documentElement.scrollWidth,
+        docScrollH: document.documentElement.scrollHeight,
+        bodyScrollW: document.body.scrollWidth,
+        bodyScrollH: document.body.scrollHeight,
+      }));
+
+      expect(
+        layoutCheck.docScrollH,
+        `Zero vertical document overflow on ${vp.label}`,
+      ).toBeLessThanOrEqual(layoutCheck.innerH);
+      expect(
+        layoutCheck.bodyScrollH,
+        `Zero vertical body overflow on ${vp.label}`,
+      ).toBeLessThanOrEqual(layoutCheck.innerH);
+      expect(
+        layoutCheck.docScrollW,
+        `Zero horizontal document overflow on ${vp.label}`,
+      ).toBeLessThanOrEqual(layoutCheck.innerW);
+      expect(
+        layoutCheck.bodyScrollW,
+        `Zero horizontal body overflow on ${vp.label}`,
+      ).toBeLessThanOrEqual(layoutCheck.innerW);
+
+      if (vp.expectedMode === 'mobile') {
+        const dock = page.getByTestId('mobile-dock');
+        const stageHeroBtn = page.getByTestId('dock-stage');
+        await expect(dock).toBeVisible();
+        await expect(stageHeroBtn).toBeVisible();
+
+        const dockBox = await dock.boundingBox();
+        const heroBox = await stageHeroBtn.boundingBox();
+        expect(dockBox, `MobileDock bounding box exists on ${vp.label}`).not.toBeNull();
+        expect(heroBox, `Stage hero button bounding box exists on ${vp.label}`).not.toBeNull();
+
+        expect(dockBox!.y).toBeGreaterThanOrEqual(0);
+        expect(
+          dockBox!.y + dockBox!.height,
+          `MobileDock bottom (${dockBox!.y + dockBox!.height}) <= innerHeight (${vp.height}) on ${vp.label}`,
+        ).toBeLessThanOrEqual(vp.height);
+
+        expect(heroBox!.y).toBeGreaterThanOrEqual(0);
+        expect(
+          heroBox!.y + heroBox!.height,
+          `Stage hero button unclipped on ${vp.label}`,
+        ).toBeLessThanOrEqual(vp.height);
+
+        // Verify opening full-detent sheet on short/dual viewports still keeps MobileDock 100% visible & unclipped
+        await page.getByTestId('dock-build').tap();
+        await page.getByTestId('sheet-detent-toggle').tap();
+        const dockBoxWithFullSheet = await dock.boundingBox();
+        expect(dockBoxWithFullSheet).not.toBeNull();
+        expect(dockBoxWithFullSheet!.y + dockBoxWithFullSheet!.height).toBeLessThanOrEqual(
+          vp.height,
+        );
+        await page.getByTestId('dock-stage').tap();
+      } else {
+        const bottomDispatchBar = page.getByTestId('quick-dispatch-bar');
+        const bottomAgentLabel = page.locator('#bottomAgentName');
+        await expect(bottomDispatchBar).toBeVisible();
+        await expect(bottomAgentLabel).toBeVisible();
+
+        const barBox = await bottomDispatchBar.boundingBox();
+        const agentBox = await bottomAgentLabel.boundingBox();
+        expect(barBox, `Desktop quick-dispatch bar exists on ${vp.label}`).not.toBeNull();
+        expect(agentBox, `#bottomAgentName exists on ${vp.label}`).not.toBeNull();
+
+        expect(barBox!.y).toBeGreaterThanOrEqual(0);
+        expect(
+          barBox!.y + barBox!.height,
+          `Desktop bottom bar (${barBox!.y + barBox!.height}) <= innerHeight (${vp.height}) on ${vp.label}`,
+        ).toBeLessThanOrEqual(vp.height);
+        expect(agentBox!.y).toBeGreaterThanOrEqual(0);
+        expect(agentBox!.y + agentBox!.height).toBeLessThanOrEqual(vp.height);
+      }
+    }
+  });
 });

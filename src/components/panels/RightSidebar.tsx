@@ -676,7 +676,7 @@ export const RightSidebar: React.FC = () => {
 
   return (
     <aside
-      className="w-72 lg:w-80 shrink-0 p-3.5 flex flex-col gap-3 overflow-y-auto border-l z-20 hidden lg:flex"
+      className="w-72 lg:w-80 shrink-0 min-h-0 p-3.5 flex flex-col gap-3 overflow-y-auto border-l z-20 hidden lg:flex"
       style={{ borderColor: 'var(--border-col)' }}
     >
       <div className="flex items-center justify-between">

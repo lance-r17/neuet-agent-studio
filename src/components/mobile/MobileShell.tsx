@@ -55,10 +55,13 @@ export const MobileShell: React.FC = () => {
 
   const measureStageDimensions = useCallback(() => {
     const el = stageElRef.current;
-    const winW = typeof window !== 'undefined' ? window.innerWidth : 390;
-    const winH = typeof window !== 'undefined' ? window.innerHeight : 844;
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    const rawWinW = typeof window !== 'undefined' ? window.innerWidth : 390;
+    const rawWinH = typeof window !== 'undefined' ? window.innerHeight : 844;
+    const winW = vv && vv.width > 0 ? Math.min(rawWinW, Math.floor(vv.width)) : rawWinW;
+    const winH = vv && vv.height > 0 ? Math.min(rawWinH, Math.floor(vv.height)) : rawWinH;
     const w = el?.clientWidth || winW;
-    const h = el?.clientHeight || Math.max(240, winH - 108);
+    const h = el?.clientHeight || Math.max(180, winH - 108);
     return { width: w, height: h, winW, winH };
   }, []);
 
@@ -243,7 +246,7 @@ export const MobileShell: React.FC = () => {
   return (
     <div
       data-testid="mobile-shell"
-      className="relative flex flex-col w-full h-full max-w-full overflow-hidden"
+      className="relative flex-1 min-h-0 flex flex-col w-full h-full max-w-full overflow-hidden"
       style={{ background: 'var(--bg-stage)' }}
     >
       <MobileTopBar
