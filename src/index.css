@@ -629,3 +629,533 @@ body[data-freeze="true"] *::after {
   overflow-x: hidden;
   padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
 }
+
+/* ================= Desktop Ligne Claire Floating Glass Islands ================= */
+:root,
+[data-theme="daylight"] {
+  --ink: #2a2421;
+  --island-bg: rgba(252, 250, 245, 0.86);
+  --island-drawer-bg: rgba(254, 253, 250, 0.94);
+  --island-pill-bg: rgba(238, 242, 247, 0.9);
+  --island-divider: rgba(42, 36, 33, 0.16);
+  --island-shadow: 0 2px 0 rgba(42, 36, 33, 0.14), 0 12px 28px rgba(15, 23, 42, 0.1);
+}
+
+[data-theme="cyber"] {
+  --ink: rgba(34, 211, 238, 0.56);
+  --island-bg: rgba(18, 15, 36, 0.84);
+  --island-drawer-bg: rgba(20, 17, 40, 0.93);
+  --island-pill-bg: rgba(38, 33, 71, 0.88);
+  --island-divider: rgba(34, 211, 238, 0.24);
+  --island-shadow: 0 2px 0 rgba(9, 8, 20, 0.78), 0 14px 32px rgba(0, 0, 0, 0.58);
+}
+
+[data-theme="watercolor"] {
+  --ink: #3b2e26;
+  --island-bg: rgba(252, 247, 237, 0.87);
+  --island-drawer-bg: rgba(254, 250, 242, 0.95);
+  --island-pill-bg: rgba(242, 234, 217, 0.9);
+  --island-divider: rgba(59, 46, 38, 0.18);
+  --island-shadow: 0 2px 0 rgba(59, 46, 38, 0.14), 2px 10px 24px rgba(74, 56, 38, 0.1);
+}
+
+.desktop-island {
+  position: relative;
+  pointer-events: auto;
+  background: var(--island-bg);
+  color: var(--chrome-text, var(--text-main));
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: var(--island-shadow);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.18s ease;
+}
+
+.desktop-island-drawer {
+  pointer-events: auto;
+  background: var(--island-drawer-bg);
+  color: var(--chrome-text, var(--text-main));
+  border: 1.5px solid var(--ink);
+  border-radius: 20px;
+  box-shadow: var(--island-shadow);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, border-color 0.2s ease;
+}
+
+.desktop-island__bar {
+  min-height: 40px;
+  padding: 4px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.desktop-island__divider {
+  width: 1px;
+  height: 20px;
+  background: var(--island-divider);
+  flex-shrink: 0;
+}
+
+.desktop-island__badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--chrome-accent-soft, var(--accent-soft));
+  color: var(--chrome-accent, var(--accent));
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.desktop-kbd-hint {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 5px;
+  border: 1px solid var(--island-divider);
+  background: var(--island-pill-bg);
+  color: var(--chrome-sub, var(--text-sub));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Zone 1: Top-Left Studio & Squad Island */
+.desktop-brand-cluster {
+  padding: 0 4px 0 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.desktop-brand-wordmark {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+.desktop-squad-toggle {
+  height: 32px;
+  padding: 0 7px 0 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--island-pill-bg);
+  color: var(--chrome-text, var(--text-main));
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.desktop-squad-toggle:hover,
+.desktop-squad-toggle[aria-expanded="true"] {
+  border-color: var(--chrome-accent, var(--accent));
+}
+
+.desktop-squad-title {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-clock-cluster {
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--chrome-sub, var(--text-sub));
+  white-space: nowrap;
+}
+
+.desktop-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #10b981;
+  flex-shrink: 0;
+}
+
+.desktop-squad-drawer {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 288px;
+  max-height: calc(100dvh - 148px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  padding: 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  z-index: 32;
+}
+
+/* Zone 2: Top-Right Environment Island */
+.desktop-theme-group {
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--island-pill-bg);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.desktop-theme-btn {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--chrome-text, var(--text-main));
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.desktop-theme-btn[data-active="true"] {
+  background: var(--chrome-accent, var(--accent));
+  color: #ffffff;
+}
+
+.desktop-action-pill {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--island-divider);
+  background: var(--island-pill-bg);
+  color: var(--chrome-text, var(--text-main));
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.desktop-action-pill[data-active="true"] {
+  background: var(--chrome-accent, var(--accent));
+  border-color: var(--chrome-accent, var(--accent));
+  color: #ffffff;
+}
+
+.desktop-action-pill--accent {
+  background: var(--chrome-accent-soft, var(--accent-soft));
+  border-color: var(--chrome-accent, var(--accent));
+  color: var(--chrome-accent, var(--accent));
+}
+
+.desktop-icon-pill {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--island-divider);
+  background: var(--island-pill-bg);
+  color: var(--chrome-text, var(--text-main));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.16s ease, background 0.16s ease, opacity 0.16s ease;
+}
+
+.desktop-icon-pill[data-active="true"] {
+  background: var(--chrome-accent-soft, var(--accent-soft));
+  border-color: var(--chrome-accent, var(--accent));
+}
+
+.desktop-icon-pill:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.desktop-environment-island__drawers {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 32;
+}
+
+.desktop-help-popover {
+  width: 286px;
+  padding: 11px 13px;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.desktop-help-popover__title {
+  margin-bottom: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--chrome-sub, var(--text-sub));
+}
+
+.desktop-help-popover__list {
+  margin: 0;
+  padding-left: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.desktop-build-panel {
+  width: 336px;
+  max-height: calc(100dvh - 148px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.desktop-edit-banner {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--island-divider);
+  background: var(--chrome-accent-soft, var(--accent-soft));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.desktop-edit-banner__status {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 1.35;
+}
+
+.desktop-edit-banner__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--chrome-accent, var(--accent));
+  flex-shrink: 0;
+}
+
+.desktop-edit-banner__done {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: none;
+  background: var(--chrome-accent, var(--accent));
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.desktop-build-panel__body {
+  padding: 12px;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Zone 3: Right Collapsible Floating Inspector Dock */
+.desktop-inspector-dock {
+  pointer-events: none;
+  min-height: 0;
+  max-height: calc(100dvh - 136px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  z-index: 26;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+}
+
+.desktop-inspector-dock__expand {
+  height: 38px;
+  padding: 0 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.desktop-inspector-dock__card {
+  width: clamp(288px, 24vw, 324px);
+  max-height: 100%;
+  min-height: 0;
+  border-radius: 22px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.desktop-inspector-dock__header {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--island-divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.desktop-inspector-dock__tabs {
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--island-pill-bg);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.desktop-inspector-dock__tab {
+  min-width: 0;
+  flex: 1 1 0%;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--chrome-sub, var(--text-sub));
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.desktop-inspector-dock__tab[data-active="true"] {
+  background: var(--chrome-accent, var(--accent));
+  color: #ffffff;
+}
+
+.desktop-inspector-dock__body {
+  padding: 10px 12px 12px;
+}
+
+/* Zone 4: Unified Bottom-Center Command & Camera Dock */
+.desktop-bottom-dock {
+  min-height: 44px;
+  max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  padding: 5px 8px;
+  margin-bottom: env(safe-area-inset-bottom, 0px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  z-index: 28;
+}
+
+.desktop-bottom-dock__dispatch {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.desktop-bottom-dock__dispatch [data-testid="quick-dispatch-bar"] {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  padding: 0 2px;
+  margin: 0;
+  max-width: none;
+  width: auto;
+}
+
+.desktop-bottom-dock__camera {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.desktop-zoom-cluster {
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--island-divider);
+  background: var(--island-pill-bg);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.desktop-zoom-step {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--chrome-text, var(--text-main));
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.desktop-zoom-step:hover,
+.desktop-zoom-detail:hover {
+  background: var(--chrome-accent-soft, var(--accent-soft));
+}
+
+.desktop-zoom-detail {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--chrome-text, var(--text-main));
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+body[data-freeze="true"] .desktop-island,
+body[data-freeze="true"] .desktop-island-drawer,
+body[data-freeze="true"] .desktop-inspector-dock,
+body[data-freeze="true"] .desktop-bottom-dock {
+  animation: none !important;
+  transition: none !important;
+}

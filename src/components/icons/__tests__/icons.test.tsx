@@ -52,7 +52,7 @@ const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../..');
 
 describe('Zero-Emoji Vector Icon Taxonomy (src/engine/icons.ts)', () => {
   it('exports a duplicate-free tuple covering every domain category and catalog key', () => {
-    expect(ALL_VECTOR_ICON_IDS.length).toBe(85);
+    expect(ALL_VECTOR_ICON_IDS.length).toBe(89);
     expect(new Set(ALL_VECTOR_ICON_IDS).size).toBe(ALL_VECTOR_ICON_IDS.length);
 
     const mobileKitIcons: VectorIconId[] = [
@@ -64,6 +64,16 @@ describe('Zero-Emoji Vector Icon Taxonomy (src/engine/icons.ts)', () => {
     ];
     for (const mobileIcon of mobileKitIcons) {
       expect(isVectorIconId(mobileIcon)).toBe(true);
+    }
+
+    const desktopIslandIcons: VectorIconId[] = [
+      'brand_neuet_studio',
+      'ui_help',
+      'ui_chevron_left',
+      'ui_chevron_right',
+    ];
+    for (const desktopIcon of desktopIslandIcons) {
+      expect(isVectorIconId(desktopIcon)).toBe(true);
     }
 
     for (const id of ALL_VECTOR_ICON_IDS) {

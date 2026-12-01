@@ -1111,6 +1111,76 @@ const ICON_RENDERERS: Record<VectorIconId, (p: IconPalette) => React.ReactNode> 
       <line x1={12.5} y1={10.5} x2={19.5} y2={10.5} stroke={p.blue} strokeWidth={1.8} />
     </>
   ),
+
+  // 11. Desktop floating islands kit (4)
+  brand_neuet_studio: (p) => (
+    <>
+      <rect
+        x={3.5}
+        y={3.5}
+        width={25}
+        height={25}
+        rx={7}
+        fill={p.paper}
+        stroke={p.ink}
+        strokeWidth={1.9}
+      />
+      <polygon
+        points="16,6.8 25.2,12 16,17.2 6.8,12"
+        fill={p.amber}
+        stroke={p.ink}
+        strokeWidth={1.8}
+      />
+      <polygon
+        points="6.8,12 16,17.2 16,25.2 6.8,20"
+        fill={p.surf}
+        stroke={p.ink}
+        strokeWidth={1.8}
+      />
+      <polygon
+        points="25.2,12 16,17.2 16,25.2 25.2,20"
+        fill={p.blue}
+        stroke={p.ink}
+        strokeWidth={1.8}
+      />
+      <polygon
+        points="16,9.8 20.4,12.2 16,14.6 11.6,12.2"
+        fill={p.pink}
+        stroke={p.ink}
+        strokeWidth={1.6}
+      />
+    </>
+  ),
+
+  ui_help: (p) => (
+    <>
+      <circle cx={16} cy={16} r={11.2} fill={p.surf} stroke={p.ink} strokeWidth={1.9} />
+      <circle cx={16} cy={16} r={8.4} fill={p.blue} fillOpacity={0.16} />
+      <path
+        d="M12.6 12.2C12.6 10.1 14.2 8.8 16.3 8.8C18.3 8.8 19.8 10 19.8 11.8C19.8 13.3 18.9 14.1 17.5 14.9C16.5 15.5 16 16.2 16 17.6"
+        fill="none"
+        stroke={p.ink}
+        strokeWidth={2.1}
+      />
+      <circle cx={16} cy={21.8} r={1.5} fill={p.amber} stroke={p.ink} strokeWidth={1.6} />
+    </>
+  ),
+
+  ui_chevron_left: (p) => (
+    <>
+      <rect x={5.5} y={5.5} width={21} height={21} rx={6.5} fill={p.surf} stroke={p.ink} strokeWidth={1.8} />
+      <polyline points="18.5,10.2 12.5,16 18.5,21.8" fill="none" stroke={p.ink} strokeWidth={2.2} />
+      <line x1={21.5} y1={12.5} x2={21.5} y2={19.5} stroke={p.blue} strokeWidth={1.8} />
+    </>
+  ),
+
+  ui_chevron_right: (p) => (
+    <>
+      <rect x={5.5} y={5.5} width={21} height={21} rx={6.5} fill={p.surf} stroke={p.ink} strokeWidth={1.8} />
+      <polyline points="13.5,10.2 19.5,16 13.5,21.8" fill="none" stroke={p.ink} strokeWidth={2.2} />
+      <line x1={10.5} y1={12.5} x2={10.5} y2={19.5} stroke={p.blue} strokeWidth={1.8} />
+    </>
+  ),
 };
 
 export const VectorIconSvg: React.FC<VectorIconSvgProps> = ({
