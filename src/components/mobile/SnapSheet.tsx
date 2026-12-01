@@ -1,8 +1,6 @@
 import React from 'react';
-import type { ThemeId } from '../../engine/types';
+import type { SheetDetent, ThemeId } from '../../engine/types';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
-
-export type SheetDetent = 'collapsed' | 'peek' | 'half' | 'full';
 
 export const SHEET_DETENT_ORDER: readonly SheetDetent[] = [
   'collapsed',

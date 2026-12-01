@@ -1,4 +1,4 @@
-import { PORTRAIT_MAX_ZOOM, PORTRAIT_MIN_ZOOM } from '../mobile/portraitFraming';
+import { PORTRAIT_MAX_ZOOM, PORTRAIT_MIN_ZOOM } from '../../engine/portraitFraming';
 
 export const TAP_MAX_TRAVEL_PX = 6;
 

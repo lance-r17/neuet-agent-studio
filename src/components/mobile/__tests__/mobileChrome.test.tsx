@@ -8,24 +8,6 @@ import { createDefaultLoadout, PRESET_LAYOUTS } from '../../../engine/catalog';
 import { TEAM_ICON_MAP } from '../../../engine/icons';
 import { getRoomsCenterUV, wPt } from '../../../engine/isometric';
 import { THEMES } from '../../../engine/themes';
-import type { AgentPose, AgentRuntimeState, ThemeId } from '../../../engine/types';
-import {
-  AgentHitTarget,
-  type AgentHitTargetProps,
-  AgentNamePill,
-  type AgentNamePillProps,
-  AgentSprite,
-  type AgentSpriteProps,
-  getAgentDepth,
-  ROLE_FLOOR_DOT_COLOR,
-} from '../../sprites/AgentSprite';
-import {
-  MOBILE_TAB_ORDER,
-  MobileDock,
-  type MobileDockProps,
-  type MobileTabId,
-} from '../MobileDock';
-import { MobileTopBar, type MobileTopBarProps } from '../MobileTopBar';
 import {
   computeFollowAgentCamera,
   computePortraitCamera,
@@ -40,12 +22,34 @@ import {
   PORTRAIT_TOP_BAR_HEIGHT,
   type PortraitCameraFrame,
   type PortraitFramingOptions,
-} from '../portraitFraming';
+} from '../../../engine/portraitFraming';
+import type {
+  AgentPose,
+  AgentRuntimeState,
+  MobileTabId,
+  SheetDetent,
+  ThemeId,
+} from '../../../engine/types';
+import {
+  AgentHitTarget,
+  type AgentHitTargetProps,
+  AgentNamePill,
+  type AgentNamePillProps,
+  AgentSprite,
+  type AgentSpriteProps,
+  getAgentDepth,
+  ROLE_FLOOR_DOT_COLOR,
+} from '../../sprites/AgentSprite';
+import {
+  MOBILE_TAB_ORDER,
+  MobileDock,
+  type MobileDockProps,
+} from '../MobileDock';
+import { MobileTopBar, type MobileTopBarProps } from '../MobileTopBar';
 import {
   resolveSwipeDetent,
   SHEET_DETENT_ORDER,
   SHEET_SWIPE_THRESHOLD_PX,
-  type SheetDetent,
   SnapSheet,
   type SnapSheetProps,
   stepSheetDetent,
@@ -637,7 +641,7 @@ describe('CSS Freeze Gate, Safe-Area Rules & Zero-Store Presentational Isolation
       'src/components/mobile/MobileTopBar.tsx',
       'src/components/mobile/MobileDock.tsx',
       'src/components/mobile/SnapSheet.tsx',
-      'src/components/mobile/portraitFraming.ts',
+      'src/engine/portraitFraming.ts',
     ];
 
     for (const relPath of mobileFiles) {

@@ -2,6 +2,10 @@ import type { VectorIconId } from './icons';
 
 export type ThemeId = 'daylight' | 'cyber' | 'watercolor';
 
+export type MobileTabId = 'squads' | 'build' | 'stage' | 'agent' | 'dex';
+
+export type SheetDetent = 'collapsed' | 'peek' | 'half' | 'full';
+
 export type RoomKind = 'cmd' | 'collab' | 'pitch' | 'lounge' | 'maker' | 'focus';
 
 export type PresetId = 'lshape' | 'quad' | 'tshape' | 'mega' | 'custom';

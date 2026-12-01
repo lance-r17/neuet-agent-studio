@@ -1,12 +1,3 @@
-import type { MobileTabId } from '../components/mobile/MobileDock';
-import {
-  computeFollowAgentCamera,
-  computePortraitCamera,
-  computeRoomsWorldBounds,
-  PORTRAIT_MAX_ZOOM,
-  PORTRAIT_MIN_ZOOM,
-} from '../components/mobile/portraitFraming';
-import type { SheetDetent } from '../components/mobile/SnapSheet';
 import {
   AGENT_ORDER,
   AGENT_ROSTER,
@@ -37,6 +28,13 @@ import {
   wPt,
 } from '../engine/isometric';
 import { facingFromDelta } from '../engine/pathfinding';
+import {
+  computeFollowAgentCamera,
+  computePortraitCamera,
+  computeRoomsWorldBounds,
+  PORTRAIT_MAX_ZOOM,
+  PORTRAIT_MIN_ZOOM,
+} from '../engine/portraitFraming';
 import { THEMES } from '../engine/themes';
 import type {
   AgentId,
@@ -46,6 +44,7 @@ import type {
   FloatingFxPayload,
   GearItemId,
   LoadoutItemId,
+  MobileTabId,
   PickerTarget,
   PresetId,
   PrimaryItemId,
@@ -55,6 +54,7 @@ import type {
   RoleClassId,
   RoomKind,
   RoomModuleInstance,
+  SheetDetent,
   SlotType,
   SynergyId,
   TeamId,

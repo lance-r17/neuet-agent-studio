@@ -7,6 +7,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../../App';
 import { AGENT_ORDER } from '../../../engine/catalog';
 import { ALL_VECTOR_ICON_IDS } from '../../../engine/icons';
+import {
+  PORTRAIT_AUTO_FIT_MAX_ZOOM,
+  PORTRAIT_MAX_ZOOM,
+  PORTRAIT_MIN_ZOOM,
+} from '../../../engine/portraitFraming';
 import { parseHarnessParams } from '../../../engine/urlHarness';
 import {
   resolveVisibleAppHeight,
@@ -18,11 +23,6 @@ import {
   nextPinchZoom,
   TAP_MAX_TRAVEL_PX,
 } from '../../stage/stageGestures';
-import {
-  PORTRAIT_AUTO_FIT_MAX_ZOOM,
-  PORTRAIT_MAX_ZOOM,
-  PORTRAIT_MIN_ZOOM,
-} from '../portraitFraming';
 
 const ZERO_EMOJI_RE = new RegExp(
   [

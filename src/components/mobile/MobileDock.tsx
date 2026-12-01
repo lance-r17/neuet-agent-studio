@@ -1,10 +1,8 @@
 import React from 'react';
 import type { VectorIconId } from '../../engine/icons';
-import type { AgentId, ThemeId } from '../../engine/types';
+import type { AgentId, MobileTabId, ThemeId } from '../../engine/types';
 import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
-
-export type MobileTabId = 'squads' | 'build' | 'stage' | 'agent' | 'dex';
 
 export const MOBILE_TAB_ORDER: readonly MobileTabId[] = [
   'squads',

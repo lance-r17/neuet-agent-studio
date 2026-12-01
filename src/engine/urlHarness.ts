@@ -1,7 +1,5 @@
 import { AGENT_ORDER } from './catalog';
-import type { MobileTabId } from '../components/mobile/MobileDock';
-import type { SheetDetent } from '../components/mobile/SnapSheet';
-import type { AgentId, ThemeId } from './types';
+import type { AgentId, MobileTabId, SheetDetent, ThemeId } from './types';
 
 type HarnessPresetId = 'lshape' | 'quad' | 'tshape' | 'mega';
 export type LabelsMode = 'selected' | 'all';
