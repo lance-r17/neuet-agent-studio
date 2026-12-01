@@ -6,6 +6,10 @@ export type MobileTabId = 'squads' | 'build' | 'stage' | 'agent' | 'dex';
 
 export type SheetDetent = 'collapsed' | 'peek' | 'half' | 'full';
 
+export type DesktopInspectorTab = 'inspector' | 'roster';
+
+export type HarnessInspectorParam = 'open' | 'collapsed';
+
 export type RoomKind = 'cmd' | 'collab' | 'pitch' | 'lounge' | 'maker' | 'focus';
 
 export type PresetId = 'lshape' | 'quad' | 'tshape' | 'mega' | 'custom';

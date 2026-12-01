@@ -3,7 +3,7 @@ import type { ThemeId, ThemePalette } from './types';
 export const THEMES: Record<ThemeId, ThemePalette> = {
   daylight: {
     id: 'daylight',
-    name: '01 Warm Daylight',
+    name: 'Warm Daylight',
     ink: '#2a2421',
     swOuter: 2.15,
     wallNW: '#9fc0df',
@@ -50,7 +50,7 @@ export const THEMES: Record<ThemeId, ThemePalette> = {
   },
   cyber: {
     id: 'cyber',
-    name: '03 Cyber Neon',
+    name: 'Cyber Neon',
     ink: '#141122',
     swOuter: 2.25,
     wallNW: '#2c284a',
@@ -98,7 +98,7 @@ export const THEMES: Record<ThemeId, ThemePalette> = {
   },
   watercolor: {
     id: 'watercolor',
-    name: '04 Botanical Watercolor',
+    name: 'Botanical Watercolor',
     ink: '#3b2e26',
     swOuter: 2.05,
     wallNW: '#c7d6c3',

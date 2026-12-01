@@ -3,6 +3,16 @@ import { expect, test, type Page } from '@playwright/test';
 const FORBIDDEN_EMOJI_PATTERN =
   '[\\u{1F000}-\\u{1FAFF}\\u2600-\\u27BF\\u2B00-\\u2BFF\\uFE0F\\u200D\\u2713\\u2715\\u2726\\u25CF\\u25CB\\u2600\\u2615\\u26A0\\u26A1\\u2190\\u2192\\u21BB\\u23F0\\u{1F504}]';
 
+const FORBIDDEN_PROTOTYPE_COPY = [
+  'Step 2+',
+  'Build Roadmap',
+  '2.5D',
+  '01 Warm Daylight',
+  '03 Cyber Neon',
+  '04 Botanical Watercolor',
+  'Chat Rooms',
+] as const;
+
 async function assertZeroEmojiInRenderedDom(page: Page, contextLabel: string) {
   const violations = await page.evaluate((pattern) => {
     const re = new RegExp(pattern, 'gu');
@@ -20,7 +30,90 @@ async function assertZeroEmojiInRenderedDom(page: Page, contextLabel: string) {
   ).toEqual([]);
 }
 
-test.describe('Step 2+ Structural Parity, Zero-Emoji UI & 3-Theme Lockstep Verification', () => {
+const DESKTOP_FLOATING_SURFACE_TEST_IDS = [
+  'desktop-studio-island',
+  'desktop-squad-drawer',
+  'desktop-environment-bar',
+  'desktop-help-popover',
+  'desktop-build-panel',
+  'desktop-inspector-dock',
+  'desktop-bottom-dock',
+] as const;
+
+interface SurfaceRect {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function rectsOverlap(a: SurfaceRect, b: SurfaceRect): boolean {
+  return (
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y
+  );
+}
+
+async function assertZeroDesktopSurfaceOverlap(page: Page, contextLabel: string) {
+  const vp = page.viewportSize() || { width: 1440, height: 900 };
+  const rects: SurfaceRect[] = [];
+
+  for (const testId of DESKTOP_FLOATING_SURFACE_TEST_IDS) {
+    const loc = page.getByTestId(testId);
+    if ((await loc.count()) === 0) continue;
+    if (!(await loc.isVisible())) continue;
+    const box = await loc.boundingBox();
+    expect(box, `Visible surface ${testId} has boundingBox (${contextLabel})`).not.toBeNull();
+    expect(box!.x, `${testId} left >= 0 (${contextLabel})`).toBeGreaterThanOrEqual(0);
+    expect(box!.y, `${testId} top >= 0 (${contextLabel})`).toBeGreaterThanOrEqual(0);
+    expect(
+      box!.x + box!.width,
+      `${testId} right <= ${vp.width} (${contextLabel})`,
+    ).toBeLessThanOrEqual(vp.width);
+    expect(
+      box!.y + box!.height,
+      `${testId} bottom <= ${vp.height} (${contextLabel})`,
+    ).toBeLessThanOrEqual(vp.height);
+    rects.push({ id: testId, ...box! });
+  }
+
+  const overlaps: string[] = [];
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) {
+      if (rectsOverlap(rects[i], rects[j])) {
+        overlaps.push(
+          `${rects[i].id} (${Math.round(rects[i].x)},${Math.round(rects[i].y)} ${Math.round(rects[i].width)}x${Math.round(rects[i].height)}) overlaps ${rects[j].id} (${Math.round(rects[j].x)},${Math.round(rects[j].y)} ${Math.round(rects[j].width)}x${Math.round(rects[j].height)})`,
+        );
+      }
+    }
+  }
+
+  expect(overlaps, `Zero pairwise floating-island overlap (${contextLabel})`).toEqual([]);
+}
+
+async function assertZeroDuplicateIdsAndPrototypeCopy(page: Page, contextLabel: string) {
+  const audit = await page.evaluate((bannedList) => {
+    const seen = new Map<string, number>();
+    for (const el of Array.from(document.querySelectorAll('[id]'))) {
+      seen.set(el.id, (seen.get(el.id) ?? 0) + 1);
+    }
+    const duplicateIds = Array.from(seen.entries())
+      .filter(([, count]) => count > 1)
+      .map(([id, count]) => `${id}:${count}`);
+
+    const text = `${document.body.innerText || ''}\n${document.body.textContent || ''}`;
+    const foundBanned = bannedList.filter((token) => text.includes(token));
+    return { duplicateIds, foundBanned };
+  }, FORBIDDEN_PROTOTYPE_COPY);
+
+  expect(audit.duplicateIds, `Zero duplicate HTML IDs (${contextLabel})`).toEqual([]);
+  expect(audit.foundBanned, `Zero legacy prototype copy (${contextLabel})`).toEqual([]);
+}
+
+test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme Lockstep Verification', () => {
   test('serves persisted reference HTML prototypes cleanly with zero runtime errors', async ({
     page,
   }) => {
@@ -39,51 +132,201 @@ test.describe('Step 2+ Structural Parity, Zero-Emoji UI & 3-Theme Lockstep Verif
     expect(errors).toEqual([]);
   });
 
-  test('matches initial structural DOM state & metrics against legacy-workspace-step2.html', async ({
-    browser,
+  test('renders full-bleed 1440x900 desktop stage, asymmetric floating glass islands, keyboard shortcuts, and deterministic URL harness states', async ({
+    page,
   }) => {
-    // NOTE: Following Issue #2 (Zero-Emoji Ligne Claire Vector SVG Kit & 10 Front Portraits),
-    // parity against `legacy-workspace-step2.html` is structural parity, not glyph parity:
-    // legacy Unicode emoji glyphs (e.g. inside `#bottomAgentName` and `#inspIcon`) are
-    // intentionally replaced by declarative `<FrontPortraitSvg>` and `<VectorIconSvg>` SVGs.
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    const reactPage = await ctx.newPage();
-    const legacyPage = await ctx.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
 
-    const reactErrors: string[] = [];
-    reactPage.on('pageerror', (err) => reactErrors.push(err.message));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42');
 
-    await Promise.all([
-      reactPage.goto('./'),
-      legacyPage.goto('reference/legacy-workspace-step2.html'),
-    ]);
+    // 1. Full-bleed edge-to-edge #stageViewport (zero picture-frame padding or TopHeader)
+    const stageViewport = page.locator('#stageViewport');
+    await expect(stageViewport).toHaveAttribute('data-viewport-mode', 'desktop');
+    const stageBox = await stageViewport.boundingBox();
+    expect(stageBox).not.toBeNull();
+    expect(stageBox!.x).toBe(0);
+    expect(stageBox!.y).toBe(0);
+    expect(stageBox!.width).toBe(1440);
+    expect(stageBox!.height).toBe(900);
+    await expect(page.locator('#exploreHintPill')).toHaveCount(0);
 
-    const structuralSelectors = [
-      '#stageTeamTitle',
-      '#stageSubtitle',
-      '#activeAgentCountPill',
-      '#activeRoomCountTag',
-      '#synergyDexBtnLabel',
-      '#holoModeLabel',
-      '#inspTitle',
-      '#inspStateBadge',
-    ];
+    // 2. Asymmetric defaults: Zone-1 Squad drawer collapsed, Zone-3 Inspector open on Inspector tab
+    const studioIsland = page.getByTestId('desktop-studio-island');
+    const envIsland = page.getByTestId('desktop-environment-island');
+    const inspectorDock = page.getByTestId('desktop-inspector-dock');
+    const bottomDock = page.getByTestId('desktop-bottom-dock');
 
-    for (const sel of structuralSelectors) {
-      const reactTxt = (await reactPage.locator(sel).textContent())?.trim();
-      const legacyTxt = (await legacyPage.locator(sel).textContent())?.trim();
-      expect(reactTxt, `Selector ${sel} should match legacy structural copy`).toBe(legacyTxt);
-    }
+    await expect(studioIsland).toHaveAttribute('data-drawer-open', 'false');
+    await expect(page.getByTestId('desktop-squad-drawer')).toHaveCount(0);
+    await expect(page.locator('#stageTeamTitle')).toHaveText('Marketing team');
+    await expect(page.locator('#activeAgentCountPill')).toHaveText('4 / 10');
+    await expect(page.locator('#liveClock')).toHaveText('09:42');
 
-    // `#bottomAgentName` preserves the `@Ara` handle while accompanying identity/role via SVG nodes
-    await expect(reactPage.locator('#bottomAgentName')).toHaveText('@Ara');
-    await expect(reactPage.locator('#inspIcon svg[data-portrait-agent="ara"]')).toBeVisible();
+    await expect(envIsland).toHaveAttribute('data-build-open', 'false');
+    await expect(inspectorDock).toHaveAttribute('data-inspector-open', 'true');
+    await expect(inspectorDock).toHaveAttribute('data-inspector-tab', 'inspector');
+    await expect(page.locator('#inspTitle')).toHaveText('Ara · AGENT 1');
+    await expect(page.locator('#inspIcon svg[data-portrait-agent="ara"]')).toBeVisible();
+    await expect(bottomDock).toBeVisible();
+    await expect(page.getByTestId('quick-dispatch-bar')).toBeVisible();
+    await expect(page.locator('#bottomAgentName')).toHaveText('@Ara');
 
-    expect(await reactPage.locator('body').getAttribute('data-theme')).toBe('cyber');
-    expect(await legacyPage.locator('body').getAttribute('data-theme')).toBe('cyber');
-    expect(reactErrors).toEqual([]);
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'initial desktop shell');
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 default state');
+    await assertZeroEmojiInRenderedDom(page, 'initial desktop shell');
 
-    await ctx.close();
+    // 3. Keyboard shortcuts `[` (Squad drawer) and `]` (Inspector dock), plus Help popover & Escape
+    await page.keyboard.press('[');
+    await expect(studioIsland).toHaveAttribute('data-drawer-open', 'true');
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await expect(page.locator('#teamRoomsList')).toBeVisible();
+
+    await page.keyboard.press(']');
+    await expect(inspectorDock).toHaveAttribute('data-inspector-open', 'false');
+    await expect(page.getByTestId('desktop-inspector-expand')).toBeVisible();
+
+    await page.keyboard.press(']');
+    await expect(inspectorDock).toHaveAttribute('data-inspector-open', 'true');
+
+    // Verify `[` / `]` are ignored when typing inside editable elements or with modifiers
+    await page.evaluate(() => {
+      const input = document.createElement('input');
+      document.body.appendChild(input);
+      input.focus();
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: ']', bubbles: true }));
+      input.remove();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ']', ctrlKey: true, bubbles: true }));
+    });
+    await expect(studioIsland).toHaveAttribute('data-drawer-open', 'true');
+    await expect(inspectorDock).toHaveAttribute('data-inspector-open', 'true');
+
+    await page.getByTestId('desktop-help-toggle').click();
+    await expect(page.getByTestId('desktop-help-popover')).toBeVisible();
+    await expect(inspectorDock).toBeVisible();
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'squad drawer + help + inspector open');
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 helpOpen + squadDrawer + inspectorOpen');
+
+    await page.keyboard.press('Escape');
+    await expect(studioIsland).toHaveAttribute('data-drawer-open', 'false');
+    await expect(page.getByTestId('desktop-help-popover')).toHaveCount(0);
+
+    // 4. Inspector <-> Roster segmented tab switching
+    await page.getByTestId('desktop-tab-roster').click();
+    await expect(inspectorDock).toHaveAttribute('data-inspector-tab', 'roster');
+    await expect(page.locator('#activeRosterSidebar')).toBeVisible();
+    await expect(page.getByTestId('open-manage-team-btn')).toBeVisible();
+
+    await page.getByTestId('desktop-tab-inspector').click();
+    await expect(inspectorDock).toHaveAttribute('data-inspector-tab', 'inspector');
+    await expect(page.locator('#loadoutSlotsGrid')).toBeVisible();
+
+    // 5. Top-Right Space Edit + auto-yielding Inspector + Presets + Connected Modules + #roomPickerPopover splicing
+    await page.getByTestId('desktop-space-edit-toggle').click();
+    await expect(envIsland).toHaveAttribute('data-build-open', 'true');
+    await expect(page.getByTestId('desktop-build-panel')).toBeVisible();
+    await expect(page.locator('#editModeBanner')).toBeVisible();
+    await expect(inspectorDock).toHaveCount(0);
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'space edit build panel open');
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 buildOpen');
+
+    // Also verify Help + Build simultaneously open in right column never overlap
+    await page.getByTestId('desktop-help-toggle').click();
+    await expect(page.getByTestId('desktop-help-popover')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 buildOpen + helpOpen');
+    await page.getByTestId('desktop-help-toggle').click();
+
+    await page.locator('#preset-lshape').click();
+    await expect(page.locator('#activeRoomCountTag')).toHaveText('3 ROOMS');
+
+    await page.getByTestId('module-swap-0-0').click();
+    await expect(page.locator('#roomPickerPopover')).toBeVisible();
+    await page.getByTestId('picker-room-focus').click();
+    await expect(page.locator('#roomPickerPopover')).toHaveCount(0);
+    await page.getByTestId('desktop-space-edit-done').click();
+    await expect(envIsland).toHaveAttribute('data-build-open', 'false');
+    await expect(inspectorDock).toBeVisible();
+    await expect(inspectorDock).toHaveAttribute('data-inspector-open', 'true');
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 restored after Space Edit Done');
+
+    // 6. Unified Bottom Command & Camera/Follow controls
+    await page.getByTestId('desktop-follow-toggle').click();
+    await expect(stageViewport).toHaveAttribute('data-follow-agent', 'true');
+    await page.getByTestId('desktop-follow-toggle').click();
+    await expect(stageViewport).toHaveAttribute('data-follow-agent', 'false');
+
+    await page.getByTestId('desktop-zoom-detail').click();
+    await expect(page.getByTestId('desktop-zoom-detail')).toContainText('140%');
+    await page.getByTestId('desktop-zoom-in').click();
+    await expect(page.getByTestId('desktop-zoom-detail')).toContainText('154%');
+    await page.getByTestId('desktop-camera-reset').click();
+    await expect(page.getByTestId('desktop-zoom-detail')).toContainText('102%');
+
+    // 7. Deterministic URL harness states (?inspector=collapsed & ?tab=squads|build|agent|dex)
+    await page.goto('./?freeze=1&clock=09:42&inspector=collapsed');
+    await expect(inspectorDock).toHaveAttribute('data-inspector-open', 'false');
+    await expect(page.getByTestId('desktop-inspector-expand')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 ?inspector=collapsed');
+
+    await page.goto('./?freeze=1&clock=09:42&tab=squads');
+    await expect(studioIsland).toHaveAttribute('data-drawer-open', 'true');
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 ?tab=squads');
+
+    await page.goto('./?freeze=1&clock=09:42&splice=1&tab=build');
+    await expect(envIsland).toHaveAttribute('data-build-open', 'true');
+    await expect(page.getByTestId('desktop-build-panel')).toBeVisible();
+    await expect(inspectorDock).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 ?splice=1&tab=build');
+
+    await page.goto('./?freeze=1&clock=09:42&agent=kai&tab=agent');
+    await expect(inspectorDock).toHaveAttribute('data-inspector-open', 'true');
+    await expect(inspectorDock).toHaveAttribute('data-inspector-tab', 'inspector');
+    await expect(page.locator('#inspTitle')).toHaveText('Kai · AGENT 6');
+
+    await page.goto('./?freeze=1&clock=09:42&tab=dex');
+    await expect(page.locator('#synergyDexModal')).toBeVisible();
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'url harness tab=dex');
+    await assertZeroEmojiInRenderedDom(page, 'url harness tab=dex');
+
+    // 8. Repeat pairwise non-overlap checks at compact 1024x664 desktop breakpoint across all 3 states
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await page.goto('./?freeze=1&clock=09:42');
+    await expect(stageViewport).toHaveAttribute('data-viewport-mode', 'desktop');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 default state');
+
+    await page.getByTestId('desktop-help-toggle').click();
+    await expect(page.getByTestId('desktop-help-popover')).toBeVisible();
+    await expect(inspectorDock).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 helpOpen=true + inspectorOpen=true');
+
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 squadDrawer + helpOpen + inspectorOpen');
+    await page.keyboard.press('Escape');
+
+    await page.getByTestId('desktop-space-edit-toggle').click();
+    await expect(page.getByTestId('desktop-build-panel')).toBeVisible();
+    await expect(inspectorDock).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 buildOpen=true');
+
+    await page.getByTestId('desktop-help-toggle').click();
+    await expect(page.getByTestId('desktop-help-popover')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 buildOpen=true + helpOpen=true');
+
+    await page.getByTestId('desktop-space-edit-done').click();
+    await expect(inspectorDock).toBeVisible();
+    await expect(inspectorDock).toHaveAttribute('data-inspector-open', 'true');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 restored after Space Edit Done');
+
+    await page.goto('./?freeze=1&clock=09:42&splice=1&tab=build');
+    await expect(page.getByTestId('desktop-build-panel')).toBeVisible();
+    await expect(inspectorDock).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 ?splice=1&tab=build');
+
+    expect(errors).toEqual([]);
   });
 
   test('supports theme switching, presets, Space Edit room splicing, modals, and click-stable walking', async ({
@@ -91,6 +334,10 @@ test.describe('Step 2+ Structural Parity, Zero-Emoji UI & 3-Theme Lockstep Verif
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('./');
+
+    // Open Space Edit panel on Top-Right island so Table Mode & Presets are visible
+    await page.locator('#topSpliceBtnText').click();
+    await expect(page.locator('#editModeBanner')).toBeVisible();
 
     // 1. Theme switching updates body[data-theme] and table mode
     await page.locator('#themeBtn-daylight').click();
@@ -109,8 +356,6 @@ test.describe('Step 2+ Structural Parity, Zero-Emoji UI & 3-Theme Lockstep Verif
     await expect(page.locator('#activeRoomCountTag')).toHaveText('6 ROOMS');
 
     // 3. Space Edit Mode: open visual Room Picker & snap a 7th module
-    await page.locator('#topSpliceBtnText').click();
-    await expect(page.locator('#editModeBanner')).toBeVisible();
     await page.locator('#snapGhostLayer .snap-slot').first().click();
     await expect(page.locator('#roomPickerPopover')).toBeVisible();
     await expect(page.locator('#pickerGrid button')).toHaveCount(6);
@@ -118,12 +363,14 @@ test.describe('Step 2+ Structural Parity, Zero-Emoji UI & 3-Theme Lockstep Verif
     await expect(page.locator('#activeRoomCountTag')).toHaveText('7 ROOMS');
     await page.locator('#topSpliceBtnText').click();
 
-    // 4. Manage Team Modal: deploy all 10 Ligne Claire agents
-    await page.getByRole('button', { name: 'Manage team' }).click();
+    // 4. Manage Team Modal (opened from Roster tab in FloatingInspectorDock): deploy all 10 Ligne Claire agents
+    await page.getByTestId('desktop-tab-roster').click();
+    await page.getByTestId('open-manage-team-btn').click();
     await expect(page.locator('#manageTeamModal')).toBeVisible();
     await page.getByRole('button', { name: /Deploy All 10 Agents/ }).click();
     await expect(page.locator('#activeAgentCountPill')).toHaveText('10 / 10');
     await page.locator('#manageTeamModal').getByRole('button', { name: 'Done' }).click();
+    await page.getByTestId('desktop-tab-inspector').click();
 
     // 5. Synergy Dex Modal: equip Bug Whisperer onto selected agent
     await page.locator('#synergyDexBtnLabel').click();
@@ -147,12 +394,14 @@ test.describe('Step 2+ Structural Parity, Zero-Emoji UI & 3-Theme Lockstep Verif
     await assertZeroEmojiInRenderedDom(page, 'initial main view');
 
     // Verify Manage Team modal renders all 10 2D portraits and zero emojis, then deploy all 10 agents
-    await page.getByRole('button', { name: 'Manage team' }).click();
+    await page.getByTestId('desktop-tab-roster').click();
+    await page.getByTestId('open-manage-team-btn').click();
     await expect(page.locator('#manageTeamModal')).toBeVisible();
     await expect(page.locator('#manageRosterGrid svg[data-portrait-agent]')).toHaveCount(10);
     await assertZeroEmojiInRenderedDom(page, 'Manage Team modal');
     await page.getByRole('button', { name: /Deploy All 10 Agents/ }).click();
     await page.locator('#manageTeamModal').getByRole('button', { name: 'Done' }).click();
+    await page.getByTestId('desktop-tab-inspector').click();
 
     // Verify Synergy Dex modal & Space Edit Room Picker popover contain zero emojis
     await page.locator('#synergyDexBtnLabel').click();
@@ -201,10 +450,12 @@ test.describe('Step 2+ Structural Parity, Zero-Emoji UI & 3-Theme Lockstep Verif
       await page.locator(`#themeBtn-${exp.theme}`).click();
       await expect(page.locator('body')).toHaveAttribute('data-theme', exp.theme);
 
-      // 1. 2D FrontPortraitSvg in Inspector + Active Roster + Bottom @Agent pill update in lockstep
+      // 1. 2D FrontPortraitSvg in Inspector + Bottom @Agent pill + Active Roster tab update in lockstep
       const inspPortrait = page.locator('#inspIcon svg[data-portrait-agent="ara"]');
       await expect(inspPortrait).toHaveAttribute('data-theme', exp.theme);
-      await expect(inspPortrait.locator(`rect[fill="${exp.ringBg}"][stroke="${exp.ink}"]`)).toHaveCount(1);
+      await expect(
+        inspPortrait.locator(`rect[fill="${exp.ringBg}"][stroke="${exp.ink}"]`),
+      ).toHaveCount(1);
       await expect(inspPortrait.locator(`path[fill="${exp.araHair}"]`)).toHaveCount(1);
       await expect(inspPortrait.locator('rect[fill="#22d3ee"]')).toHaveCount(
         exp.expectHeadphones ? 2 : 0,
@@ -213,11 +464,17 @@ test.describe('Step 2+ Structural Parity, Zero-Emoji UI & 3-Theme Lockstep Verif
         exp.expectBeret ? 1 : 0,
       );
 
+      await expect(
+        page.locator('[data-testid="desktop-bottom-dock"] svg[data-portrait-agent="ara"]'),
+      ).toHaveAttribute('data-theme', exp.theme);
+
+      await page.getByTestId('desktop-tab-roster').click();
       const rosterPortraits = page.locator('#activeRosterSidebar svg[data-portrait-agent]');
       await expect(rosterPortraits).toHaveCount(10);
       await expect(
         page.locator(`#activeRosterSidebar svg[data-portrait-agent][data-theme="${exp.theme}"]`),
       ).toHaveCount(10);
+      await page.getByTestId('desktop-tab-inspector').click();
 
       // 2. 2.5D Isometric AgentSprite on stage updates palette, ink & theme accessories in lockstep
       const araIsoSprite = page.locator('#depthSortedLayer .iso-agent[data-agent="ara"]');

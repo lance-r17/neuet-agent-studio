@@ -1,5 +1,11 @@
 import { AGENT_ORDER } from './catalog';
-import type { AgentId, MobileTabId, SheetDetent, ThemeId } from './types';
+import type {
+  AgentId,
+  HarnessInspectorParam,
+  MobileTabId,
+  SheetDetent,
+  ThemeId,
+} from './types';
 
 type HarnessPresetId = 'lshape' | 'quad' | 'tshape' | 'mega';
 export type LabelsMode = 'selected' | 'all';
@@ -21,6 +27,7 @@ export interface HarnessParams {
   tab?: MobileTabId;
   detent?: SheetDetent;
   labels?: LabelsMode;
+  inspector?: HarnessInspectorParam;
 }
 
 const VALID_THEMES: ReadonlySet<ThemeId> = new Set(['daylight', 'cyber', 'watercolor']);
@@ -29,6 +36,7 @@ const VALID_AGENTS: ReadonlySet<AgentId> = new Set(AGENT_ORDER);
 const VALID_TABS: ReadonlySet<MobileTabId> = new Set(['squads', 'build', 'stage', 'agent', 'dex']);
 const VALID_DETENTS: ReadonlySet<SheetDetent> = new Set(['collapsed', 'peek', 'half', 'full']);
 const VALID_LABELS: ReadonlySet<LabelsMode> = new Set(['selected', 'all']);
+const VALID_INSPECTOR: ReadonlySet<HarnessInspectorParam> = new Set(['open', 'collapsed']);
 const CLOCK_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 function parseBooleanFlag(raw: string | null): boolean | undefined {
@@ -38,8 +46,8 @@ function parseBooleanFlag(raw: string | null): boolean | undefined {
 }
 
 /**
- * Pure parser for the 9 deterministic URL harness query parameters:
- * `freeze`, `clock`, `theme`, `preset`, `agent`, `splice`, `tab`, `detent`, and `labels`.
+ * Pure parser for the 10 deterministic URL harness query parameters:
+ * `freeze`, `clock`, `theme`, `preset`, `agent`, `splice`, `tab`, `detent`, `labels`, and `inspector`.
  *
  * Invalid or unrecognized parameter values are ignored cleanly without throwing.
  * When `freeze=1` is parsed, `body[data-freeze="true"]` disables CSS animations/transitions
@@ -102,6 +110,11 @@ export function parseHarnessParams(search: string): HarnessParams {
   const rawLabels = params.get('labels')?.trim() as LabelsMode | undefined;
   if (rawLabels && VALID_LABELS.has(rawLabels)) {
     result.labels = rawLabels;
+  }
+
+  const rawInspector = params.get('inspector')?.trim() as HarnessInspectorParam | undefined;
+  if (rawInspector && VALID_INSPECTOR.has(rawInspector)) {
+    result.inspector = rawInspector;
   }
 
   return result;

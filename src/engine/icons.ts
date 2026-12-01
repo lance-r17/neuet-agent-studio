@@ -117,6 +117,12 @@ export const ALL_VECTOR_ICON_IDS = [
   'ui_follow',
   'ui_chevron_up',
   'ui_chevron_down',
+
+  // 11. Desktop floating islands kit (4)
+  'brand_neuet_studio',
+  'ui_help',
+  'ui_chevron_left',
+  'ui_chevron_right',
 ] as const;
 
 export type VectorIconId = (typeof ALL_VECTOR_ICON_IDS)[number];
