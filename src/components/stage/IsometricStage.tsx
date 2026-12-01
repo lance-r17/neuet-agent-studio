@@ -2,7 +2,6 @@ import React, { useCallback, useLayoutEffect, useRef } from 'react';
 import { THEMES } from '../../engine/themes';
 import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
 import { IsoCanvas } from './IsoCanvas';
-import { StageBottomHud, StageTopHud } from './StageHud';
 
 export const IsometricStage: React.FC = () => {
   const theme = useWorkspaceSelector((s) => s.theme);
@@ -54,10 +53,9 @@ export const IsometricStage: React.FC = () => {
 
   return (
     <main
-      className="flex-1 min-w-0 min-h-0 relative flex flex-col overflow-hidden"
+      className="flex-1 min-w-0 min-h-0 w-full h-full relative flex flex-col overflow-hidden"
       style={{ background: 'var(--bg-stage)' }}
     >
-      <StageTopHud />
       <IsoCanvas
         T={THEMES[theme]}
         rooms={rooms}
@@ -91,7 +89,6 @@ export const IsometricStage: React.FC = () => {
         onCloseRoomPicker={actions.closeRoomPicker}
         onRemoveRoom={actions.removeRoomAt}
       />
-      <StageBottomHud />
     </main>
   );
 };

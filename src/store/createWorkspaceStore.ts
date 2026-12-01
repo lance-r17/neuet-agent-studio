@@ -40,6 +40,7 @@ import type {
   AgentId,
   AgentLoadout,
   AgentRuntimeState,
+  DesktopInspectorTab,
   FloatingFx,
   FloatingFxPayload,
   GearItemId,
@@ -92,6 +93,10 @@ export interface WorkspaceState {
 
   mobileTab: MobileTabId;
   sheetDetent: SheetDetent;
+  inspectorOpen: boolean;
+  desktopInspectorTab: DesktopInspectorTab;
+  squadDrawerOpen: boolean;
+  desktopHelpOpen: boolean;
   followSelectedAgent: boolean;
   labelsMode: LabelsMode;
   freeze: boolean;
@@ -177,10 +182,16 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
   }
   const initialSquad: AgentId[] = baseSquad;
   const initialTheme: ThemeId = harness?.theme ?? options.initialTheme ?? 'cyber';
-  const initialSplice = harness?.splice ?? false;
   const initialTab: MobileTabId = harness?.tab ?? 'stage';
+  const initialSplice = harness?.splice ?? initialTab === 'build';
   const initialDetent: SheetDetent =
     harness?.detent ?? (initialTab !== 'stage' ? 'half' : 'collapsed');
+  const initialInspectorOpen: boolean = harness?.inspector
+    ? harness.inspector === 'open'
+    : true;
+  const initialDesktopInspectorTab: DesktopInspectorTab =
+    initialTab === 'agent' ? 'inspector' : 'inspector';
+  const initialSquadDrawerOpen: boolean = initialTab === 'squads';
   const initialLabels: LabelsMode = harness?.labels ?? 'selected';
   const initialFreeze = harness?.freeze ?? false;
   const initialPinnedClock = harness?.clock ?? null;
@@ -237,6 +248,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
 
     mobileTab: initialTab,
     sheetDetent: initialDetent,
+    inspectorOpen: initialInspectorOpen,
+    desktopInspectorTab: initialDesktopInspectorTab,
+    squadDrawerOpen: initialSquadDrawerOpen,
+    desktopHelpOpen: false,
     followSelectedAgent: false,
     labelsMode: initialLabels,
     freeze: initialFreeze,
@@ -1614,11 +1629,56 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       emit();
     },
 
+    setInspectorOpen(open: boolean) {
+      if (state.inspectorOpen === open) return;
+      state = { ...state, inspectorOpen: open };
+      emit();
+    },
+
+    toggleInspectorOpen() {
+      state = { ...state, inspectorOpen: !state.inspectorOpen };
+      emit();
+    },
+
+    setDesktopInspectorTab(tab: DesktopInspectorTab) {
+      if (state.desktopInspectorTab === tab && state.inspectorOpen) return;
+      state = {
+        ...state,
+        desktopInspectorTab: tab,
+        inspectorOpen: true,
+      };
+      emit();
+    },
+
+    setSquadDrawerOpen(open: boolean) {
+      if (state.squadDrawerOpen === open) return;
+      state = { ...state, squadDrawerOpen: open };
+      emit();
+    },
+
+    toggleSquadDrawer() {
+      state = { ...state, squadDrawerOpen: !state.squadDrawerOpen };
+      emit();
+    },
+
+    setDesktopHelpOpen(open: boolean) {
+      if (state.desktopHelpOpen === open) return;
+      state = { ...state, desktopHelpOpen: open };
+      emit();
+    },
+
+    toggleDesktopHelpOpen() {
+      state = { ...state, desktopHelpOpen: !state.desktopHelpOpen };
+      emit();
+    },
+
     closeAllOverlays() {
       if (
         !state.pickerTarget &&
         !state.manageTeamModalOpen &&
         !state.synergyDexModalOpen &&
+        !state.squadDrawerOpen &&
+        !state.desktopHelpOpen &&
         state.sheetDetent === 'collapsed'
       ) {
         return;
@@ -1628,6 +1688,8 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         pickerTarget: null,
         manageTeamModalOpen: false,
         synergyDexModalOpen: false,
+        squadDrawerOpen: false,
+        desktopHelpOpen: false,
         mobileTab: 'stage',
         sheetDetent: 'collapsed',
       };

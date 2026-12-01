@@ -115,7 +115,7 @@ body {
   transition: background 0.25s ease, border-color 0.25s ease, transform 0.18s ease;
 }
 
-/* 2.5D 清线家具悬停高亮与微交互动画 */
+/* Ligne Claire furniture hover & micro-interaction animations */
 .iso-prop {
   cursor: pointer;
   transition: filter 0.16s ease;
@@ -797,7 +797,7 @@ body[data-freeze="true"] *::after {
   top: calc(100% + 8px);
   left: 0;
   width: 288px;
-  max-height: calc(100dvh - 148px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(var(--app-height, 100dvh) - 148px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   padding: 12px;
   overflow-y: auto;
   overflow-x: hidden;
@@ -929,7 +929,7 @@ body[data-freeze="true"] *::after {
 
 .desktop-build-panel {
   width: 336px;
-  max-height: calc(100dvh - 148px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(var(--app-height, 100dvh) - 148px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -991,7 +991,7 @@ body[data-freeze="true"] *::after {
 .desktop-inspector-dock {
   pointer-events: none;
   min-height: 0;
-  max-height: calc(100dvh - 136px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(var(--app-height, 100dvh) - 136px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -1012,7 +1012,7 @@ body[data-freeze="true"] *::after {
 
 .desktop-inspector-dock__card {
   width: clamp(288px, 24vw, 324px);
-  max-height: 100%;
+  max-height: calc(var(--app-height, 100dvh) - 136px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   min-height: 0;
   border-radius: 22px;
   display: flex;

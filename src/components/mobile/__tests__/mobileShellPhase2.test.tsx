@@ -57,12 +57,12 @@ function assertNoLeakedVectorIconTokens(html: string) {
 }
 
 describe('URL Query Harness (parseHarnessParams & Store Initialization)', () => {
-  it('parses all 9 query params cleanly and ignores invalid or malformed inputs without throwing', () => {
+  it('parses all 10 query params cleanly and ignores invalid or malformed inputs without throwing', () => {
     expect(parseHarnessParams('')).toEqual({});
     expect(parseHarnessParams('???&&&=bad')).toEqual({});
 
     const full = parseHarnessParams(
-      '?freeze=1&clock=09:42&theme=watercolor&preset=mega&agent=kai&splice=1&tab=build&detent=half&labels=all',
+      '?freeze=1&clock=09:42&theme=watercolor&preset=mega&agent=kai&splice=1&tab=build&detent=half&labels=all&inspector=collapsed',
     );
     expect(full).toEqual({
       freeze: true,
@@ -74,20 +74,108 @@ describe('URL Query Harness (parseHarnessParams & Store Initialization)', () => 
       tab: 'build',
       detent: 'half',
       labels: 'all',
+      inspector: 'collapsed',
     });
 
-    const explicitFalse = parseHarnessParams('freeze=0&splice=false&clock=23:59&labels=selected');
+    const explicitFalse = parseHarnessParams(
+      'freeze=0&splice=false&clock=23:59&labels=selected&inspector=open',
+    );
     expect(explicitFalse).toEqual({
       freeze: false,
       splice: false,
       clock: '23:59',
       labels: 'selected',
+      inspector: 'open',
     });
 
     const invalidIgnored = parseHarnessParams(
-      '?freeze=maybe&clock=99:99&theme=sepia&preset=octagon&agent=unknown&splice=2&tab=settings&detent=quarter&labels=none',
+      '?freeze=maybe&clock=99:99&theme=sepia&preset=octagon&agent=unknown&splice=2&tab=settings&detent=quarter&labels=none&inspector=half',
     );
     expect(invalidIgnored).toEqual({});
+  });
+
+  it('maps Desktop floating-island state and URL harness params cleanly while keeping Mobile mappings intact', () => {
+    const defaultStore = createWorkspaceStore({ autoAnimate: false });
+    try {
+      const st = defaultStore.getState();
+      expect(st.inspectorOpen).toBe(true);
+      expect(st.desktopInspectorTab).toBe('inspector');
+      expect(st.squadDrawerOpen).toBe(false);
+      expect(st.desktopHelpOpen).toBe(false);
+      expect(st.mobileTab).toBe('stage');
+      expect(st.sheetDetent).toBe('collapsed');
+
+      defaultStore.actions.toggleSquadDrawer();
+      expect(defaultStore.getState().squadDrawerOpen).toBe(true);
+      defaultStore.actions.setSquadDrawerOpen(false);
+      expect(defaultStore.getState().squadDrawerOpen).toBe(false);
+
+      defaultStore.actions.toggleInspectorOpen();
+      expect(defaultStore.getState().inspectorOpen).toBe(false);
+      defaultStore.actions.setDesktopInspectorTab('roster');
+      expect(defaultStore.getState().desktopInspectorTab).toBe('roster');
+      expect(defaultStore.getState().inspectorOpen).toBe(true);
+      defaultStore.actions.setInspectorOpen(false);
+      expect(defaultStore.getState().inspectorOpen).toBe(false);
+
+      defaultStore.actions.toggleDesktopHelpOpen();
+      expect(defaultStore.getState().desktopHelpOpen).toBe(true);
+      defaultStore.actions.setSquadDrawerOpen(true);
+      defaultStore.actions.closeAllOverlays();
+      expect(defaultStore.getState().desktopHelpOpen).toBe(false);
+      expect(defaultStore.getState().squadDrawerOpen).toBe(false);
+    } finally {
+      defaultStore.dispose();
+    }
+
+    const collapsedStore = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?inspector=collapsed'),
+    });
+    const squadsStore = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?tab=squads'),
+    });
+    const buildStore = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?tab=build'),
+    });
+    const buildExplicitNoSpliceStore = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?tab=build&splice=0'),
+    });
+    const agentStore = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?agent=kai&tab=agent'),
+    });
+
+    try {
+      expect(collapsedStore.getState().inspectorOpen).toBe(false);
+      expect(collapsedStore.getState().mobileTab).toBe('stage');
+      expect(collapsedStore.getState().sheetDetent).toBe('collapsed');
+
+      expect(squadsStore.getState().squadDrawerOpen).toBe(true);
+      expect(squadsStore.getState().mobileTab).toBe('squads');
+      expect(squadsStore.getState().sheetDetent).toBe('half');
+
+      expect(buildStore.getState().spliceMode).toBe(true);
+      expect(buildStore.getState().mobileTab).toBe('build');
+      expect(buildStore.getState().sheetDetent).toBe('half');
+
+      expect(buildExplicitNoSpliceStore.getState().spliceMode).toBe(false);
+
+      expect(agentStore.getState().selectedAgentId).toBe('kai');
+      expect(agentStore.getState().inspectorOpen).toBe(true);
+      expect(agentStore.getState().desktopInspectorTab).toBe('inspector');
+      expect(agentStore.getState().mobileTab).toBe('agent');
+      expect(agentStore.getState().sheetDetent).toBe('half');
+    } finally {
+      collapsedStore.dispose();
+      squadsStore.dispose();
+      buildStore.dispose();
+      buildExplicitNoSpliceStore.dispose();
+      agentStore.dispose();
+    }
   });
 
   it('initializes createWorkspaceStore from HarnessParams, suppresses freeze toast timers, and tracks followSelectedAgent', () => {
@@ -294,15 +382,62 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
       store.actions.setManageTeamModalOpen(true);
       store.actions.setSynergyDexModalOpen(true);
 
-      // 1. Desktop shell check
-      const desktopHtml = renderToStaticMarkup(<App store={store} viewportMode="desktop" />);
-      expect(desktopHtml).toContain('id="stageViewport"');
-      expect(desktopHtml).toContain('data-viewport-mode="desktop"');
-      expect(desktopHtml).not.toContain('data-testid="mobile-shell"');
-      expect(desktopHtml).not.toContain('data-testid="mobile-dock"');
-      expect(collectDuplicateHtmlIds(desktopHtml)).toEqual([]);
-      expect(ZERO_EMOJI_RE.test(desktopHtml)).toBe(false);
-      assertNoLeakedVectorIconTokens(desktopHtml);
+      // 1. Desktop shell check across all open floating-island drawers, tabs, and themes
+      //    (specifically exercising drawerOpen=true, buildOpen=true, helpOpen=true, inspectorOpen=true)
+      store.actions.setSquadDrawerOpen(true);
+      store.actions.setDesktopHelpOpen(true);
+      store.actions.setInspectorOpen(true);
+      store.actions.toggleSlotDrawer('relic');
+
+      const bannedLegacyCopy = [
+        'Step 2+',
+        'Build Roadmap',
+        '2.5D',
+        '01 Warm Daylight',
+        '03 Cyber Neon',
+        '04 Botanical Watercolor',
+        'Chat Rooms',
+      ];
+
+      for (const tab of ['inspector', 'roster'] as const) {
+        store.actions.setDesktopInspectorTab(tab);
+        for (const theme of ['daylight', 'cyber', 'watercolor'] as const) {
+          store.actions.switchTheme(theme);
+          const desktopHtml = renderToStaticMarkup(<App store={store} viewportMode="desktop" />);
+          expect(desktopHtml).toContain('id="stageViewport"');
+          expect(desktopHtml).toContain('data-viewport-mode="desktop"');
+          expect(desktopHtml).toContain('data-testid="desktop-studio-island"');
+          expect(desktopHtml).toContain('data-drawer-open="true"');
+          expect(desktopHtml).toContain('data-testid="desktop-environment-island"');
+          expect(desktopHtml).toContain('data-build-open="true"');
+          expect(desktopHtml).toContain('data-help-open="true"');
+          expect(desktopHtml).toContain('data-testid="desktop-inspector-dock"');
+          expect(desktopHtml).toContain('data-inspector-open="true"');
+          expect(desktopHtml).toContain(`data-inspector-tab="${tab}"`);
+          expect(desktopHtml).toContain('data-testid="desktop-bottom-dock"');
+          expect(desktopHtml).not.toContain('id="exploreHintPill"');
+          expect(desktopHtml).not.toContain('data-testid="mobile-shell"');
+          expect(desktopHtml).not.toContain('data-testid="mobile-dock"');
+          for (const banned of bannedLegacyCopy) {
+            expect(desktopHtml).not.toContain(banned);
+          }
+          expect(collectDuplicateHtmlIds(desktopHtml)).toEqual([]);
+          expect(ZERO_EMOJI_RE.test(desktopHtml)).toBe(false);
+          assertNoLeakedVectorIconTokens(desktopHtml);
+        }
+      }
+
+      // Also verify collapsed inspector state produces zero duplicate IDs
+      store.actions.setInspectorOpen(false);
+      const collapsedDesktopHtml = renderToStaticMarkup(
+        <App store={store} viewportMode="desktop" />,
+      );
+      expect(collapsedDesktopHtml).toContain('data-inspector-open="false"');
+      expect(collapsedDesktopHtml).toContain('data-testid="desktop-inspector-expand"');
+      expect(collectDuplicateHtmlIds(collapsedDesktopHtml)).toEqual([]);
+      store.actions.setInspectorOpen(true);
+      store.actions.setSquadDrawerOpen(false);
+      store.actions.setDesktopHelpOpen(false);
 
       // 2. Mobile shell checks across all 5 tabs & detents
       const mobileStates: Array<() => void> = [
