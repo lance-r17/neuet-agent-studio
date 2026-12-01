@@ -804,7 +804,51 @@ body[data-freeze="true"] *::after {
   z-index: 32;
 }
 
+/* Coordinated Left & Right Floating Island Columns */
+.desktop-left-column {
+  position: fixed;
+  top: calc(var(--app-offset-top, 0px) + 12px + env(safe-area-inset-top, 0px));
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  pointer-events: none;
+  z-index: 30;
+}
+
+.desktop-right-column {
+  position: fixed;
+  top: calc(var(--app-offset-top, 0px) + 12px + env(safe-area-inset-top, 0px));
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 30;
+}
+
 /* Zone 2: Top-Right Environment Island */
+.desktop-environment-island {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+
+.desktop-environment-island[data-build-open="true"] {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 100%;
+}
+
+.desktop-environment-island > .desktop-island__bar {
+  flex-shrink: 0;
+}
+
 .desktop-theme-group {
   padding: 2px;
   border-radius: 999px;
@@ -892,15 +936,14 @@ body[data-freeze="true"] *::after {
 }
 
 .desktop-environment-island__drawers {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 100%;
   pointer-events: none;
-  z-index: 32;
 }
 
 .desktop-help-popover {
@@ -908,6 +951,7 @@ body[data-freeze="true"] *::after {
   padding: 11px 13px;
   font-size: 11.5px;
   line-height: 1.45;
+  flex-shrink: 0;
 }
 
 .desktop-help-popover__title {
@@ -929,7 +973,9 @@ body[data-freeze="true"] *::after {
 
 .desktop-build-panel {
   width: 336px;
-  max-height: calc(var(--app-height, 100dvh) - 148px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -990,8 +1036,9 @@ body[data-freeze="true"] *::after {
 /* Zone 3: Right Collapsible Floating Inspector Dock */
 .desktop-inspector-dock {
   pointer-events: none;
+  flex: 0 1 auto;
   min-height: 0;
-  max-height: calc(var(--app-height, 100dvh) - 136px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: 100%;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -1008,11 +1055,13 @@ body[data-freeze="true"] *::after {
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .desktop-inspector-dock__card {
   width: clamp(288px, 24vw, 324px);
-  max-height: calc(var(--app-height, 100dvh) - 136px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  flex: 0 1 auto;
+  max-height: 100%;
   min-height: 0;
   border-radius: 22px;
   display: flex;

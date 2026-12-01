@@ -30,6 +30,70 @@ async function assertZeroEmojiInRenderedDom(page: Page, contextLabel: string) {
   ).toEqual([]);
 }
 
+const DESKTOP_FLOATING_SURFACE_TEST_IDS = [
+  'desktop-studio-island',
+  'desktop-squad-drawer',
+  'desktop-environment-bar',
+  'desktop-help-popover',
+  'desktop-build-panel',
+  'desktop-inspector-dock',
+  'desktop-bottom-dock',
+] as const;
+
+interface SurfaceRect {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function rectsOverlap(a: SurfaceRect, b: SurfaceRect): boolean {
+  return (
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y
+  );
+}
+
+async function assertZeroDesktopSurfaceOverlap(page: Page, contextLabel: string) {
+  const vp = page.viewportSize() || { width: 1440, height: 900 };
+  const rects: SurfaceRect[] = [];
+
+  for (const testId of DESKTOP_FLOATING_SURFACE_TEST_IDS) {
+    const loc = page.getByTestId(testId);
+    if ((await loc.count()) === 0) continue;
+    if (!(await loc.isVisible())) continue;
+    const box = await loc.boundingBox();
+    expect(box, `Visible surface ${testId} has boundingBox (${contextLabel})`).not.toBeNull();
+    expect(box!.x, `${testId} left >= 0 (${contextLabel})`).toBeGreaterThanOrEqual(0);
+    expect(box!.y, `${testId} top >= 0 (${contextLabel})`).toBeGreaterThanOrEqual(0);
+    expect(
+      box!.x + box!.width,
+      `${testId} right <= ${vp.width} (${contextLabel})`,
+    ).toBeLessThanOrEqual(vp.width);
+    expect(
+      box!.y + box!.height,
+      `${testId} bottom <= ${vp.height} (${contextLabel})`,
+    ).toBeLessThanOrEqual(vp.height);
+    rects.push({ id: testId, ...box! });
+  }
+
+  const overlaps: string[] = [];
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) {
+      if (rectsOverlap(rects[i], rects[j])) {
+        overlaps.push(
+          `${rects[i].id} (${Math.round(rects[i].x)},${Math.round(rects[i].y)} ${Math.round(rects[i].width)}x${Math.round(rects[i].height)}) overlaps ${rects[j].id} (${Math.round(rects[j].x)},${Math.round(rects[j].y)} ${Math.round(rects[j].width)}x${Math.round(rects[j].height)})`,
+        );
+      }
+    }
+  }
+
+  expect(overlaps, `Zero pairwise floating-island overlap (${contextLabel})`).toEqual([]);
+}
+
 async function assertZeroDuplicateIdsAndPrototypeCopy(page: Page, contextLabel: string) {
   const audit = await page.evaluate((bannedList) => {
     const seen = new Map<string, number>();
@@ -110,6 +174,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.locator('#bottomAgentName')).toHaveText('@Ara');
 
     await assertZeroDuplicateIdsAndPrototypeCopy(page, 'initial desktop shell');
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 default state');
     await assertZeroEmojiInRenderedDom(page, 'initial desktop shell');
 
     // 3. Keyboard shortcuts `[` (Squad drawer) and `]` (Inspector dock), plus Help popover & Escape
@@ -140,7 +205,9 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
 
     await page.getByTestId('desktop-help-toggle').click();
     await expect(page.getByTestId('desktop-help-popover')).toBeVisible();
+    await expect(inspectorDock).toBeVisible();
     await assertZeroDuplicateIdsAndPrototypeCopy(page, 'squad drawer + help + inspector open');
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 helpOpen + squadDrawer + inspectorOpen');
 
     await page.keyboard.press('Escape');
     await expect(studioIsland).toHaveAttribute('data-drawer-open', 'false');
@@ -156,12 +223,20 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(inspectorDock).toHaveAttribute('data-inspector-tab', 'inspector');
     await expect(page.locator('#loadoutSlotsGrid')).toBeVisible();
 
-    // 5. Top-Right Space Edit + Presets + Connected Modules + #roomPickerPopover splicing
+    // 5. Top-Right Space Edit + auto-yielding Inspector + Presets + Connected Modules + #roomPickerPopover splicing
     await page.getByTestId('desktop-space-edit-toggle').click();
     await expect(envIsland).toHaveAttribute('data-build-open', 'true');
     await expect(page.getByTestId('desktop-build-panel')).toBeVisible();
     await expect(page.locator('#editModeBanner')).toBeVisible();
+    await expect(inspectorDock).toHaveCount(0);
     await assertZeroDuplicateIdsAndPrototypeCopy(page, 'space edit build panel open');
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 buildOpen');
+
+    // Also verify Help + Build simultaneously open in right column never overlap
+    await page.getByTestId('desktop-help-toggle').click();
+    await expect(page.getByTestId('desktop-help-popover')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 buildOpen + helpOpen');
+    await page.getByTestId('desktop-help-toggle').click();
 
     await page.locator('#preset-lshape').click();
     await expect(page.locator('#activeRoomCountTag')).toHaveText('3 ROOMS');
@@ -172,6 +247,9 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.locator('#roomPickerPopover')).toHaveCount(0);
     await page.getByTestId('desktop-space-edit-done').click();
     await expect(envIsland).toHaveAttribute('data-build-open', 'false');
+    await expect(inspectorDock).toBeVisible();
+    await expect(inspectorDock).toHaveAttribute('data-inspector-open', 'true');
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 restored after Space Edit Done');
 
     // 6. Unified Bottom Command & Camera/Follow controls
     await page.getByTestId('desktop-follow-toggle').click();
@@ -190,14 +268,18 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await page.goto('./?freeze=1&clock=09:42&inspector=collapsed');
     await expect(inspectorDock).toHaveAttribute('data-inspector-open', 'false');
     await expect(page.getByTestId('desktop-inspector-expand')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 ?inspector=collapsed');
 
     await page.goto('./?freeze=1&clock=09:42&tab=squads');
     await expect(studioIsland).toHaveAttribute('data-drawer-open', 'true');
     await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 ?tab=squads');
 
-    await page.goto('./?freeze=1&clock=09:42&tab=build');
+    await page.goto('./?freeze=1&clock=09:42&splice=1&tab=build');
     await expect(envIsland).toHaveAttribute('data-build-open', 'true');
     await expect(page.getByTestId('desktop-build-panel')).toBeVisible();
+    await expect(inspectorDock).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 ?splice=1&tab=build');
 
     await page.goto('./?freeze=1&clock=09:42&agent=kai&tab=agent');
     await expect(inspectorDock).toHaveAttribute('data-inspector-open', 'true');
@@ -208,6 +290,41 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.locator('#synergyDexModal')).toBeVisible();
     await assertZeroDuplicateIdsAndPrototypeCopy(page, 'url harness tab=dex');
     await assertZeroEmojiInRenderedDom(page, 'url harness tab=dex');
+
+    // 8. Repeat pairwise non-overlap checks at compact 1024x664 desktop breakpoint across all 3 states
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await page.goto('./?freeze=1&clock=09:42');
+    await expect(stageViewport).toHaveAttribute('data-viewport-mode', 'desktop');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 default state');
+
+    await page.getByTestId('desktop-help-toggle').click();
+    await expect(page.getByTestId('desktop-help-popover')).toBeVisible();
+    await expect(inspectorDock).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 helpOpen=true + inspectorOpen=true');
+
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 squadDrawer + helpOpen + inspectorOpen');
+    await page.keyboard.press('Escape');
+
+    await page.getByTestId('desktop-space-edit-toggle').click();
+    await expect(page.getByTestId('desktop-build-panel')).toBeVisible();
+    await expect(inspectorDock).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 buildOpen=true');
+
+    await page.getByTestId('desktop-help-toggle').click();
+    await expect(page.getByTestId('desktop-help-popover')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 buildOpen=true + helpOpen=true');
+
+    await page.getByTestId('desktop-space-edit-done').click();
+    await expect(inspectorDock).toBeVisible();
+    await expect(inspectorDock).toHaveAttribute('data-inspector-open', 'true');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 restored after Space Edit Done');
+
+    await page.goto('./?freeze=1&clock=09:42&splice=1&tab=build');
+    await expect(page.getByTestId('desktop-build-panel')).toBeVisible();
+    await expect(inspectorDock).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 ?splice=1&tab=build');
 
     expect(errors).toEqual([]);
   });

@@ -382,8 +382,7 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
       store.actions.setManageTeamModalOpen(true);
       store.actions.setSynergyDexModalOpen(true);
 
-      // 1. Desktop shell check across all open floating-island drawers, tabs, and themes
-      //    (specifically exercising drawerOpen=true, buildOpen=true, helpOpen=true, inspectorOpen=true)
+      // 1. Desktop shell check across open floating-island drawers, auto-yielding Space Edit, tabs, and themes
       store.actions.setSquadDrawerOpen(true);
       store.actions.setDesktopHelpOpen(true);
       store.actions.setInspectorOpen(true);
@@ -399,6 +398,38 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
         'Chat Rooms',
       ];
 
+      // 1a. When Space Edit (buildOpen / spliceMode) is active on Desktop, FloatingInspectorDock yields cleanly
+      for (const theme of ['daylight', 'cyber', 'watercolor'] as const) {
+        store.actions.switchTheme(theme);
+        const buildDesktopHtml = renderToStaticMarkup(
+          <App store={store} viewportMode="desktop" />,
+        );
+        expect(buildDesktopHtml).toContain('id="stageViewport"');
+        expect(buildDesktopHtml).toContain('data-viewport-mode="desktop"');
+        expect(buildDesktopHtml).toContain('data-testid="desktop-right-column"');
+        expect(buildDesktopHtml).toContain('data-testid="desktop-studio-island"');
+        expect(buildDesktopHtml).toContain('data-drawer-open="true"');
+        expect(buildDesktopHtml).toContain('data-testid="desktop-environment-island"');
+        expect(buildDesktopHtml).toContain('data-testid="desktop-environment-bar"');
+        expect(buildDesktopHtml).toContain('data-build-open="true"');
+        expect(buildDesktopHtml).toContain('data-help-open="true"');
+        expect(buildDesktopHtml).toContain('data-testid="desktop-build-panel"');
+        expect(buildDesktopHtml).toContain('data-testid="desktop-help-popover"');
+        expect(buildDesktopHtml).not.toContain('data-testid="desktop-inspector-dock"');
+        expect(store.getState().inspectorOpen).toBe(true);
+        expect(buildDesktopHtml).toContain('data-testid="desktop-bottom-dock"');
+        expect(buildDesktopHtml).not.toContain('id="exploreHintPill"');
+        for (const banned of bannedLegacyCopy) {
+          expect(buildDesktopHtml).not.toContain(banned);
+        }
+        expect(collectDuplicateHtmlIds(buildDesktopHtml)).toEqual([]);
+        expect(ZERO_EMOJI_RE.test(buildDesktopHtml)).toBe(false);
+        assertNoLeakedVectorIconTokens(buildDesktopHtml);
+      }
+
+      // 1b. Exiting Space Edit restores FloatingInspectorDock cleanly alongside Help popover & Squad drawer
+      store.actions.closeRoomPicker();
+      store.actions.toggleSpliceMode(false);
       for (const tab of ['inspector', 'roster'] as const) {
         store.actions.setDesktopInspectorTab(tab);
         for (const theme of ['daylight', 'cyber', 'watercolor'] as const) {
@@ -409,7 +440,7 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
           expect(desktopHtml).toContain('data-testid="desktop-studio-island"');
           expect(desktopHtml).toContain('data-drawer-open="true"');
           expect(desktopHtml).toContain('data-testid="desktop-environment-island"');
-          expect(desktopHtml).toContain('data-build-open="true"');
+          expect(desktopHtml).toContain('data-build-open="false"');
           expect(desktopHtml).toContain('data-help-open="true"');
           expect(desktopHtml).toContain('data-testid="desktop-inspector-dock"');
           expect(desktopHtml).toContain('data-inspector-open="true"');
@@ -427,7 +458,7 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
         }
       }
 
-      // Also verify collapsed inspector state produces zero duplicate IDs
+      // 1c. Collapsed inspector state produces zero duplicate IDs
       store.actions.setInspectorOpen(false);
       const collapsedDesktopHtml = renderToStaticMarkup(
         <App store={store} viewportMode="desktop" />,
@@ -438,6 +469,7 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
       store.actions.setInspectorOpen(true);
       store.actions.setSquadDrawerOpen(false);
       store.actions.setDesktopHelpOpen(false);
+      store.actions.toggleSpliceMode(true);
 
       // 2. Mobile shell checks across all 5 tabs & detents
       const mobileStates: Array<() => void> = [

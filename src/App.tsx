@@ -85,11 +85,8 @@ const DesktopShell: React.FC = () => {
     >
       <IsometricStage />
 
-      {/* Zones 1 & 2: Top-Left Studio/Squad Island + Top-Right Environment Island */}
-      <div
-        className="pointer-events-none absolute top-3 inset-x-3 z-30 flex items-start justify-between gap-3 safe-area-x"
-        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
-      >
+      {/* Zone 1: Top-Left Studio & Squad Island */}
+      <div className="desktop-left-column">
         <StudioSquadIsland
           theme={theme}
           squadTitle={curTeam.name}
@@ -108,7 +105,10 @@ const DesktopShell: React.FC = () => {
             }}
           />
         </StudioSquadIsland>
+      </div>
 
+      {/* Zones 2 & 3: Coordinated Right-Hand Column (Environment Island + Auto-Yielding Inspector Dock) */}
+      <div data-testid="desktop-right-column" className="desktop-right-column">
         <EnvironmentIsland
           theme={theme}
           buildOpen={spliceMode}
@@ -123,31 +123,24 @@ const DesktopShell: React.FC = () => {
           buildControlsSlot={<BuildControlsContent showSpliceToggle={false} />}
           connectedModulesSlot={<ConnectedModulesContent maxHeightClass="max-h-44" />}
         />
-      </div>
 
-      {/* Zone 3: Right Collapsible Floating Inspector & Roster Dock */}
-      <div
-        className="pointer-events-none absolute z-[26] flex flex-col items-end"
-        style={{
-          top: 'calc(4rem + env(safe-area-inset-top, 0px))',
-          right: 'calc(0.75rem + env(safe-area-inset-right, 0px))',
-        }}
-      >
-        <FloatingInspectorDock
-          theme={theme}
-          open={inspectorOpen}
-          activeTab={desktopInspectorTab}
-          activeAgentCount={activeAgentIds.length}
-          maxAgentCount={AGENT_ORDER.length}
-          onOpenChange={(nextOpen) => actions.setInspectorOpen(nextOpen)}
-          onTabChange={(nextTab) => actions.setDesktopInspectorTab(nextTab)}
-          inspectorSlot={<InspectorPanelContent />}
-          rosterSlot={<ActiveRosterContent />}
-        />
+        {!spliceMode ? (
+          <FloatingInspectorDock
+            theme={theme}
+            open={inspectorOpen}
+            activeTab={desktopInspectorTab}
+            activeAgentCount={activeAgentIds.length}
+            maxAgentCount={AGENT_ORDER.length}
+            onOpenChange={(nextOpen) => actions.setInspectorOpen(nextOpen)}
+            onTabChange={(nextTab) => actions.setDesktopInspectorTab(nextTab)}
+            inspectorSlot={<InspectorPanelContent />}
+            rosterSlot={<ActiveRosterContent />}
+          />
+        ) : null}
       </div>
 
       {/* Zone 4: Unified Bottom-Center Command & Camera Dock */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-3 z-[28] flex justify-center px-3 safe-area-x">
+      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-[28] flex justify-center px-3 safe-area-x">
         <BottomCommandDock
           theme={theme}
           dispatchSlot={<QuickDispatchBar alwaysShowArcade />}

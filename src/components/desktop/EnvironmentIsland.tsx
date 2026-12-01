@@ -51,8 +51,8 @@ export function EnvironmentIsland({
   className,
 }: EnvironmentIslandProps): ReactElement {
   const rootClassName = className
-    ? `desktop-island desktop-environment-island ${className}`
-    : 'desktop-island desktop-environment-island';
+    ? `desktop-environment-island ${className}`
+    : 'desktop-environment-island';
   const resolvedSpaceEditLabel = spaceEditLabel ?? (buildOpen ? 'Done' : 'Edit Space');
   const resolvedDexLabel =
     dexLabel ??
@@ -72,7 +72,7 @@ export function EnvironmentIsland({
       aria-label="Environment and Floorplan controls"
       className={rootClassName}
     >
-      <div className="desktop-island__bar">
+      <div data-testid="desktop-environment-bar" className="desktop-island desktop-island__bar">
         <div className="desktop-theme-group" role="group" aria-label="Visual theme">
           {DESKTOP_THEME_OPTIONS.map((opt) => {
             const active = theme === opt.id;

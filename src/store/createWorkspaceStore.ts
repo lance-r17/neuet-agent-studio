@@ -189,8 +189,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
   const initialInspectorOpen: boolean = harness?.inspector
     ? harness.inspector === 'open'
     : true;
-  const initialDesktopInspectorTab: DesktopInspectorTab =
-    initialTab === 'agent' ? 'inspector' : 'inspector';
+  const initialDesktopInspectorTab: DesktopInspectorTab = 'inspector';
   const initialSquadDrawerOpen: boolean = initialTab === 'squads';
   const initialLabels: LabelsMode = harness?.labels ?? 'selected';
   const initialFreeze = harness?.freeze ?? false;

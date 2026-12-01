@@ -169,6 +169,7 @@ describe('EnvironmentIsland (Zone 2 - Top-Right)', () => {
 
       const closedHtml = renderToStaticMarkup(<EnvironmentIsland {...closedProps} />);
       expect(closedHtml).toContain('data-testid="desktop-environment-island"');
+      expect(closedHtml).toContain('data-testid="desktop-environment-bar"');
       expect(closedHtml).toContain('data-build-open="false"');
       expect(closedHtml).toContain(`data-theme="${theme}"`);
       expect(closedHtml).toContain('desktop-island');
@@ -610,6 +611,7 @@ describe('Composite Uniqueness, Glossary Cleanliness, Zero-Store & CSS Audit', (
 
     expect(css).toContain('.desktop-island');
     expect(css).toContain('.desktop-island-drawer');
+    expect(css).toContain('.desktop-right-column');
     expect(css).toContain('.desktop-inspector-dock');
     expect(css).toContain('.desktop-bottom-dock');
     expect(css).toContain('backdrop-filter: blur(12px)');
