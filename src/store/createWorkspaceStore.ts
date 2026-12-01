@@ -3,6 +3,8 @@ import {
   computeFollowAgentCamera,
   computePortraitCamera,
   computeRoomsWorldBounds,
+  PORTRAIT_MAX_ZOOM,
+  PORTRAIT_MIN_ZOOM,
 } from '../components/mobile/portraitFraming';
 import type { SheetDetent } from '../components/mobile/SnapSheet';
 import {
@@ -1365,7 +1367,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       const sheetH = outerH * 0.5;
       const upperH = Math.max(110, sh - sheetH);
       const targetSvgY = 80 + (upperH * 0.5 - sh * 0.5) / vbScale;
-      const zoom = Math.max(0.58, Math.min(1.08, state.camZoom));
+      const zoom = Math.max(PORTRAIT_MIN_ZOOM, Math.min(1.6, state.camZoom));
       const panX = +(-slotPt.x * zoom).toFixed(2);
       const panY = +(targetSvgY - slotPt.y * zoom).toFixed(2);
 
@@ -1571,17 +1573,24 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     },
 
     setCamera(camX: number, camY: number, camZoom?: number) {
+      const resolvedZoom =
+        camZoom !== undefined
+          ? Math.max(PORTRAIT_MIN_ZOOM, Math.min(PORTRAIT_MAX_ZOOM, +camZoom.toFixed(2)))
+          : state.camZoom;
       state = {
         ...state,
         camX,
         camY,
-        camZoom: camZoom !== undefined ? camZoom : state.camZoom,
+        camZoom: resolvedZoom,
       };
       emit();
     },
 
     stepZoom(delta: number) {
-      const nextZoom = Math.max(0.58, Math.min(1.85, +(state.camZoom + delta).toFixed(2)));
+      const nextZoom = Math.max(
+        PORTRAIT_MIN_ZOOM,
+        Math.min(PORTRAIT_MAX_ZOOM, +(state.camZoom + delta).toFixed(2)),
+      );
       state = { ...state, camZoom: nextZoom };
       emit();
     },

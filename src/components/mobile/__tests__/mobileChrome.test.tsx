@@ -31,6 +31,7 @@ import {
   computePortraitCamera,
   computeRoomsWorldBounds,
   type IsoStageBounds,
+  PORTRAIT_AUTO_FIT_MAX_ZOOM,
   PORTRAIT_BREAKPOINT_PX,
   PORTRAIT_DOCK_HEIGHT,
   PORTRAIT_MAX_ZOOM,
@@ -423,27 +424,29 @@ describe('SnapSheet 3-Detent Bottom Sheet & Swipe Stepping', () => {
 });
 
 describe('Portrait Isometric Camera Framing (portraitFraming.ts)', () => {
-  it('computes 390x844 portrait framing and strictly clamps zoom to [0.58, 1.85]', () => {
+  it('computes 390x844 portrait framing capped at 2.4x auto-fit and clamps manual/follow zoom to [0.58, 4.0]', () => {
     expect(PORTRAIT_MIN_ZOOM).toBe(0.58);
-    expect(PORTRAIT_MAX_ZOOM).toBe(1.85);
+    expect(PORTRAIT_AUTO_FIT_MAX_ZOOM).toBe(2.4);
+    expect(PORTRAIT_MAX_ZOOM).toBe(4.0);
     expect(PORTRAIT_TOP_BAR_HEIGHT).toBe(44);
     expect(PORTRAIT_DOCK_HEIGHT).toBe(64);
     expect(PORTRAIT_PEEK_SHEET_HEIGHT).toBe(110);
     expect(PORTRAIT_BREAKPOINT_PX).toBe(768);
 
-    // 2x2 Quad layout on 390x844 clamps cleanly to maxZoom 1.85 to fill phone width
+    // 2x2 Quad layout on 390x844 frames naturally > 1.85x and <= PORTRAIT_AUTO_FIT_MAX_ZOOM (2.4)
     const quadBounds = computeRoomsWorldBounds(PRESET_LAYOUTS.quad);
     expect(quadBounds.maxX - quadBounds.minX).toBeGreaterThan(680);
     const quadFrame: PortraitCameraFrame = computePortraitCamera(quadBounds, 390, 844);
-    expect(quadFrame.zoom).toBe(PORTRAIT_MAX_ZOOM);
+    expect(quadFrame.zoom).toBeGreaterThan(1.85);
+    expect(quadFrame.zoom).toBeLessThanOrEqual(PORTRAIT_AUTO_FIT_MAX_ZOOM);
     expect(Number.isFinite(quadFrame.panX)).toBe(true);
     expect(Number.isFinite(quadFrame.panY)).toBe(true);
 
-    // 6-room Campus (mega) layout fits cleanly between [0.58, 1.85]
+    // 6-room Campus (mega) layout fits cleanly between [0.58, 2.4]
     const megaBounds = computeRoomsWorldBounds(PRESET_LAYOUTS.mega);
     const megaFrame = computePortraitCamera(megaBounds, 390, 844);
     expect(megaFrame.zoom).toBeGreaterThanOrEqual(PORTRAIT_MIN_ZOOM);
-    expect(megaFrame.zoom).toBeLessThan(PORTRAIT_MAX_ZOOM);
+    expect(megaFrame.zoom).toBeLessThan(PORTRAIT_AUTO_FIT_MAX_ZOOM);
 
     // Sheet open in peek / half shifts panY upward so room stays framed above sheet
     const optsWithSheet: PortraitFramingOptions = {
@@ -457,15 +460,19 @@ describe('Portrait Isometric Camera Framing (portraitFraming.ts)', () => {
     const minClamped = computePortraitCamera(hugeBounds, 390, 844);
     expect(minClamped.zoom).toBe(PORTRAIT_MIN_ZOOM);
 
-    // Tiny / empty bounds clamp at PORTRAIT_MAX_ZOOM (1.85)
+    // Tiny / empty bounds clamp at PORTRAIT_AUTO_FIT_MAX_ZOOM (2.4) rather than over-zooming to 4.0
     const emptyBounds = computeRoomsWorldBounds([]);
     const maxClamped = computePortraitCamera(emptyBounds, 390, 844);
-    expect(maxClamped.zoom).toBe(PORTRAIT_MAX_ZOOM);
+    expect(maxClamped.zoom).toBe(PORTRAIT_AUTO_FIT_MAX_ZOOM);
 
-    // Follow-Agent camera helper centers agent coordinates and clamps zoom
+    // Follow-Agent camera helper preserves manual zoom up to 4.0 and clamps [0.58, 4.0]
     const center = getRoomsCenterUV(PRESET_LAYOUTS.quad);
     const agentPt = wPt(3.0, 4.5, 0, center);
-    const followHigh = computeFollowAgentCamera(agentPt, 2.4, 390, 844);
+    const followClose = computeFollowAgentCamera(agentPt, 3.2, 390, 844);
+    expect(followClose.zoom).toBe(3.2);
+    expect(followClose.panX).toBeCloseTo(-agentPt.x * 3.2, 1);
+
+    const followHigh = computeFollowAgentCamera(agentPt, 5.2, 390, 844);
     expect(followHigh.zoom).toBe(PORTRAIT_MAX_ZOOM);
     expect(followHigh.panX).toBeCloseTo(-agentPt.x * PORTRAIT_MAX_ZOOM, 1);
 

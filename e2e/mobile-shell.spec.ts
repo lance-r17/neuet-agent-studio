@@ -265,23 +265,20 @@ test.describe('Mobile Responsive Shell (< 1024px), Touch Stage & Deterministic H
     await page.getByTestId('mobile-follow-toggle').tap();
     await expect(page.locator('#stageViewport')).toHaveAttribute('data-follow-agent', 'false');
 
-    // Step zoom down first so upward pinch has headroom below PORTRAIT_MAX_ZOOM (1.85)
-    await page.getByTestId('mobile-zoom-out').tap();
-    await page.getByTestId('mobile-zoom-out').tap();
-    await page.getByTestId('mobile-zoom-out').tap();
-
-    const beforePinch = parseCameraTransform(
+    const initialPinchBase = parseCameraTransform(
       await page.locator('#cameraGroup').getAttribute('transform'),
     );
+    expect(initialPinchBase.scale).toBeGreaterThan(1.85);
+    expect(initialPinchBase.scale).toBeLessThanOrEqual(2.4);
 
-    // Synthetic 2-pointer pinch spread on #stageViewport
+    // 1. Synthetic 2-pointer pinch spread zooms smoothly beyond 2.0x (above legacy 1.85x cap)
     await page.evaluate(() => {
       const vp = document.getElementById('stageViewport')!;
       vp.dispatchEvent(
         new PointerEvent('pointerdown', {
           pointerId: 11,
           pointerType: 'touch',
-          clientX: 155,
+          clientX: 165,
           clientY: 360,
           bubbles: true,
         }),
@@ -290,7 +287,7 @@ test.describe('Mobile Responsive Shell (< 1024px), Touch Stage & Deterministic H
         new PointerEvent('pointerdown', {
           pointerId: 12,
           pointerType: 'touch',
-          clientX: 235,
+          clientX: 225,
           clientY: 360,
           bubbles: true,
         }),
@@ -299,7 +296,7 @@ test.describe('Mobile Responsive Shell (< 1024px), Touch Stage & Deterministic H
         new PointerEvent('pointermove', {
           pointerId: 11,
           pointerType: 'touch',
-          clientX: 110,
+          clientX: 140,
           clientY: 360,
           bubbles: true,
         }),
@@ -308,7 +305,7 @@ test.describe('Mobile Responsive Shell (< 1024px), Touch Stage & Deterministic H
         new PointerEvent('pointermove', {
           pointerId: 12,
           pointerType: 'touch',
-          clientX: 280,
+          clientX: 250,
           clientY: 360,
           bubbles: true,
         }),
@@ -317,7 +314,7 @@ test.describe('Mobile Responsive Shell (< 1024px), Touch Stage & Deterministic H
         new PointerEvent('pointerup', {
           pointerId: 11,
           pointerType: 'touch',
-          clientX: 110,
+          clientX: 140,
           clientY: 360,
           bubbles: true,
         }),
@@ -326,18 +323,84 @@ test.describe('Mobile Responsive Shell (< 1024px), Touch Stage & Deterministic H
         new PointerEvent('pointerup', {
           pointerId: 12,
           pointerType: 'touch',
-          clientX: 280,
+          clientX: 250,
           clientY: 360,
           bubbles: true,
         }),
       );
     });
 
-    const afterPinch = parseCameraTransform(
+    const midPinch = parseCameraTransform(
       await page.locator('#cameraGroup').getAttribute('transform'),
     );
-    expect(afterPinch.scale).toBeGreaterThan(beforePinch.scale);
-    expect(afterPinch.scale).toBeLessThanOrEqual(1.85);
+    expect(midPinch.scale).toBeGreaterThan(initialPinchBase.scale);
+    expect(midPinch.scale).toBeGreaterThan(2.4);
+    expect(midPinch.scale).toBeLessThanOrEqual(4.0);
+
+    // 2. Wide 2-pointer pinch clamps cleanly at PORTRAIT_MAX_ZOOM (4.0) with zero overflow
+    await page.evaluate(() => {
+      const vp = document.getElementById('stageViewport')!;
+      vp.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 21,
+          pointerType: 'touch',
+          clientX: 180,
+          clientY: 360,
+          bubbles: true,
+        }),
+      );
+      vp.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 22,
+          pointerType: 'touch',
+          clientX: 210,
+          clientY: 360,
+          bubbles: true,
+        }),
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          pointerId: 21,
+          pointerType: 'touch',
+          clientX: 40,
+          clientY: 360,
+          bubbles: true,
+        }),
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          pointerId: 22,
+          pointerType: 'touch',
+          clientX: 350,
+          clientY: 360,
+          bubbles: true,
+        }),
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          pointerId: 21,
+          pointerType: 'touch',
+          clientX: 40,
+          clientY: 360,
+          bubbles: true,
+        }),
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          pointerId: 22,
+          pointerType: 'touch',
+          clientX: 350,
+          clientY: 360,
+          bubbles: true,
+        }),
+      );
+    });
+
+    const maxPinch = parseCameraTransform(
+      await page.locator('#cameraGroup').getAttribute('transform'),
+    );
+    expect(maxPinch.scale).toBe(4.0);
+    await assertNoHorizontalOverflowAndUniqueIds(page, '4.0x max pinch zoom');
   });
 
   test('keeps bottom dock and desktop bottom HUD 100% unclipped across iPhone single-screen, Safari toolbar, and dual-screen viewports', async ({

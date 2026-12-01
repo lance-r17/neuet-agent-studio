@@ -18,7 +18,11 @@ import {
   nextPinchZoom,
   TAP_MAX_TRAVEL_PX,
 } from '../../stage/stageGestures';
-import { PORTRAIT_MAX_ZOOM, PORTRAIT_MIN_ZOOM } from '../portraitFraming';
+import {
+  PORTRAIT_AUTO_FIT_MAX_ZOOM,
+  PORTRAIT_MAX_ZOOM,
+  PORTRAIT_MIN_ZOOM,
+} from '../portraitFraming';
 
 const ZERO_EMOJI_RE = new RegExp(
   [
@@ -133,7 +137,17 @@ describe('URL Query Harness (parseHarnessParams & Store Initialization)', () => 
     try {
       store.actions.setStageViewportSize(390, 736);
       store.actions.framePortraitStage({ width: 390, height: 736, detent: 'collapsed' });
+      expect(store.getState().camZoom).toBeGreaterThan(1.85);
+      expect(store.getState().camZoom).toBeLessThanOrEqual(PORTRAIT_AUTO_FIT_MAX_ZOOM);
+
+      // Store zoom actions clamp within [0.58, 4.0]
+      store.actions.setCamera(0, 0, 5.5);
       expect(store.getState().camZoom).toBe(PORTRAIT_MAX_ZOOM);
+      store.actions.stepZoom(0.5);
+      expect(store.getState().camZoom).toBe(PORTRAIT_MAX_ZOOM);
+      store.actions.setCamera(0, 0, 0.2);
+      expect(store.getState().camZoom).toBe(PORTRAIT_MIN_ZOOM);
+      store.actions.setCamera(0, 0, 2.2);
 
       // Opening Build tab opens sheet at half detent
       store.actions.selectMobileTab('build');
@@ -141,23 +155,25 @@ describe('URL Query Harness (parseHarnessParams & Store Initialization)', () => 
       expect(store.getState().sheetDetent).toBe('half');
 
       // First tap on Stage collapses sheet without recentering toast
-      store.actions.setCamera(220, -140, 1.2);
+      store.actions.setCamera(220, -140, 2.8);
       store.actions.selectMobileTab('stage');
       expect(store.getState().mobileTab).toBe('stage');
       expect(store.getState().sheetDetent).toBe('collapsed');
       expect(store.getState().camX).toBe(220);
 
-      // Second tap on Stage (while already on stage + collapsed) recenters camera on selectedAgentId
+      // Second tap on Stage (while already on stage + collapsed) recenters camera on selectedAgentId and preserves 2.8x zoom
       store.actions.selectMobileTab('stage');
       expect(store.getState().camX).not.toBe(220);
+      expect(store.getState().camZoom).toBe(2.8);
       expect(store.getState().toast.text).toContain('Centered camera on Ara');
 
-      // Mobile Room Picker opens Build sheet at half detent and pans slot into unobstructed upper half
+      // Mobile Room Picker opens Build sheet at half detent and clamps zoom to [0.58, 1.6]
       store.actions.openMobileRoomPicker(2, 0, 'add', 0, 0, true);
       expect(store.getState().spliceMode).toBe(true);
       expect(store.getState().mobileTab).toBe('build');
       expect(store.getState().sheetDetent).toBe('half');
       expect(store.getState().pickerTarget?.ru).toBe(2);
+      expect(store.getState().camZoom).toBe(1.6);
 
       // Follow Selected Agent tracks agent movement during stepSimulation
       store.actions.setSheetDetent('collapsed');
@@ -182,11 +198,12 @@ describe('URL Query Harness (parseHarnessParams & Store Initialization)', () => 
 });
 
 describe('Pinch-Zoom & Pointer Threshold Math (stageGestures.ts)', () => {
-  it('computes pure nextPinchZoom clamped to [0.58, 1.85] and preserves midpoint world anchor', () => {
+  it('computes pure nextPinchZoom clamped to [0.58, 4.0] and preserves midpoint world anchor', () => {
     expect(TAP_MAX_TRAVEL_PX).toBe(6);
 
     expect(nextPinchZoom(1.0, 100, 150)).toBe(1.5);
-    expect(nextPinchZoom(1.0, 100, 300)).toBe(PORTRAIT_MAX_ZOOM);
+    expect(nextPinchZoom(1.5, 100, 200)).toBe(3.0);
+    expect(nextPinchZoom(2.0, 100, 300)).toBe(PORTRAIT_MAX_ZOOM);
     expect(nextPinchZoom(1.0, 200, 50)).toBe(PORTRAIT_MIN_ZOOM);
     expect(nextPinchZoom(1.2, 0, 140)).toBe(1.2);
     expect(nextPinchZoom(1.2, 100, -10)).toBe(1.2);

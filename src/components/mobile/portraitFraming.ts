@@ -9,7 +9,8 @@ import {
 import type { Point2D, RoomModuleInstance } from '../../engine/types';
 
 export const PORTRAIT_MIN_ZOOM = 0.58;
-export const PORTRAIT_MAX_ZOOM = 1.85;
+export const PORTRAIT_AUTO_FIT_MAX_ZOOM = 2.4;
+export const PORTRAIT_MAX_ZOOM = 4.0;
 export const PORTRAIT_TOP_BAR_HEIGHT = 44;
 export const PORTRAIT_DOCK_HEIGHT = 64;
 export const PORTRAIT_PEEK_SHEET_HEIGHT = 110;
@@ -97,7 +98,7 @@ export function computePortraitCamera(
   options: PortraitFramingOptions = {},
 ): PortraitCameraFrame {
   const minZoom = options.minZoom ?? PORTRAIT_MIN_ZOOM;
-  const maxZoom = options.maxZoom ?? PORTRAIT_MAX_ZOOM;
+  const maxZoom = options.maxZoom ?? PORTRAIT_AUTO_FIT_MAX_ZOOM;
   const topInset = options.topInsetPx ?? PORTRAIT_TOP_BAR_HEIGHT;
   const bottomInset =
     (options.bottomInsetPx ?? PORTRAIT_DOCK_HEIGHT) + (options.sheetHeightPx ?? 0);
