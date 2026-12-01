@@ -817,7 +817,7 @@ const ICON_RENDERERS: Record<VectorIconId, (p: IconPalette) => React.ReactNode> 
     </>
   ),
 
-  // 10. UI utility icons (23)
+  // 10. UI utility icons (28)
   ui_lock: (p) => (
     <>
       <rect x={8} y={14} width={16} height={12} rx={2.8} fill={p.metal} stroke={p.ink} strokeWidth={1.8} />
@@ -1048,6 +1048,67 @@ const ICON_RENDERERS: Record<VectorIconId, (p: IconPalette) => React.ReactNode> 
       <path d="M24.5 18.5A9 9 0 0 1 8.5 21" fill="none" stroke={p.green} strokeWidth={2} />
       <polyline points="11.8,24.4 8.2,20.8 12.4,19.5" fill="none" stroke={p.ink} strokeWidth={1.8} />
       <circle cx={16} cy={16} r={1.8} fill={p.amber} stroke={p.ink} strokeWidth={1.6} />
+    </>
+  ),
+
+  ui_stage: (p) => (
+    <>
+      <polygon
+        points="4.5,15.5 16,21.5 27.5,15.5 27.5,19.5 16,25.5 4.5,19.5"
+        fill={p.surfAlt}
+        stroke={p.ink}
+        strokeWidth={1.8}
+      />
+      <polygon
+        points="16,7.5 27.5,13.5 16,19.5 4.5,13.5"
+        fill={p.surf}
+        stroke={p.ink}
+        strokeWidth={1.9}
+      />
+      <polygon
+        points="16,10.2 21.8,13.5 16,16.8 10.2,13.5"
+        fill={p.blue}
+        stroke={p.ink}
+        strokeWidth={1.6}
+      />
+      <line x1={16} y1={19.5} x2={16} y2={25.5} stroke={p.ink} strokeWidth={1.6} />
+      <circle cx={16} cy={4.8} r={1.6} fill={p.amber} stroke={p.ink} strokeWidth={1.6} />
+    </>
+  ),
+
+  ui_dex: (p) => (
+    <>
+      <rect x={5.5} y={4.5} width={21} height={23} rx={3.5} fill={p.paper} stroke={p.ink} strokeWidth={1.9} />
+      <line x1={10} y1={4.5} x2={10} y2={27.5} stroke={p.ink} strokeWidth={1.7} />
+      <rect x={13} y={8.5} width={4.4} height={4.4} rx={1} fill={p.blue} stroke={p.ink} strokeWidth={1.6} />
+      <rect x={19.2} y={8.5} width={4.4} height={4.4} rx={1} fill={p.pink} stroke={p.ink} strokeWidth={1.6} />
+      <rect x={13} y={14.8} width={4.4} height={4.4} rx={1} fill={p.amber} stroke={p.ink} strokeWidth={1.6} />
+      <rect x={19.2} y={14.8} width={4.4} height={4.4} rx={1} fill={p.green} stroke={p.ink} strokeWidth={1.6} />
+      <line x1={13} y1={22.8} x2={23.6} y2={22.8} stroke={p.ink} strokeWidth={1.7} />
+    </>
+  ),
+
+  ui_follow: (p) => (
+    <>
+      <circle cx={16} cy={16} r={9.5} fill={p.blue} fillOpacity={0.18} stroke={p.ink} strokeWidth={1.9} />
+      <path d="M16 3.8V8.5M16 23.5V28.2M3.8 16H8.5M23.5 16H28.2" stroke={p.ink} strokeWidth={2} />
+      <circle cx={16} cy={16} r={3} fill={p.amber} stroke={p.ink} strokeWidth={1.7} />
+    </>
+  ),
+
+  ui_chevron_up: (p) => (
+    <>
+      <rect x={5.5} y={5.5} width={21} height={21} rx={6.5} fill={p.surf} stroke={p.ink} strokeWidth={1.8} />
+      <polyline points="10.2,18.5 16,12.5 21.8,18.5" fill="none" stroke={p.ink} strokeWidth={2.2} />
+      <line x1={12.5} y1={21.5} x2={19.5} y2={21.5} stroke={p.blue} strokeWidth={1.8} />
+    </>
+  ),
+
+  ui_chevron_down: (p) => (
+    <>
+      <rect x={5.5} y={5.5} width={21} height={21} rx={6.5} fill={p.surf} stroke={p.ink} strokeWidth={1.8} />
+      <polyline points="10.2,13.5 16,19.5 21.8,13.5" fill="none" stroke={p.ink} strokeWidth={2.2} />
+      <line x1={12.5} y1={10.5} x2={19.5} y2={10.5} stroke={p.blue} strokeWidth={1.8} />
     </>
   ),
 };
