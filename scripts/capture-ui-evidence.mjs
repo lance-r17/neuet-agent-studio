@@ -1,0 +1,558 @@
+#!/usr/bin/env node
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from '@playwright/test';
+import pixelmatch from 'pixelmatch';
+import { PNG } from 'pngjs';
+
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(SCRIPT_DIR, '..');
+
+const CANONICAL_SCENES = [
+  { name: 'stage-daylight', query: 'theme=daylight' },
+  { name: 'inspector-cyber', query: 'theme=cyber&agent=kai&tab=agent&detent=half' },
+  { name: 'space-edit-watercolor', query: 'theme=watercolor&splice=1&tab=build&detent=half' },
+  { name: 'squads-synergy-dex', query: 'theme=daylight&tab=dex&detent=half' },
+];
+
+const VIEWPORTS = [
+  {
+    id: 'desktop',
+    label: 'Desktop (1440x900)',
+    width: 1440,
+    height: 900,
+    isMobile: false,
+    hasTouch: false,
+    thumbWidth: 320,
+  },
+  {
+    id: 'mobile',
+    label: 'Mobile (390x844)',
+    width: 390,
+    height: 844,
+    isMobile: true,
+    hasTouch: true,
+    thumbWidth: 160,
+  },
+];
+
+function parseCliArgs(argv) {
+  const opts = {
+    baseRef: 'origin/main',
+    outDir: path.join(REPO_ROOT, '.ui-evidence'),
+    basePort: 4174,
+    headPort: 4175,
+    publishPr: null,
+    customScenes: [],
+  };
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--base-ref' && argv[i + 1]) {
+      opts.baseRef = argv[++i];
+    } else if (arg === '--out-dir' && argv[i + 1]) {
+      opts.outDir = path.resolve(REPO_ROOT, argv[++i]);
+    } else if (arg === '--base-port' && argv[i + 1]) {
+      opts.basePort = Number(argv[++i]);
+    } else if (arg === '--head-port' && argv[i + 1]) {
+      opts.headPort = Number(argv[++i]);
+    } else if (arg === '--publish-pr' && argv[i + 1]) {
+      const rawPr = argv[++i].replace(/^#/, '');
+      if (!/^\d+$/.test(rawPr)) {
+        throw new Error(`Invalid --publish-pr value "${rawPr}" (expected integer PR number)`);
+      }
+      opts.publishPr = rawPr;
+    } else if (arg === '--scene' && argv[i + 1]) {
+      const spec = argv[++i];
+      const eqIdx = spec.indexOf('=');
+      if (eqIdx <= 0) {
+        throw new Error(`Invalid --scene "${spec}" (expected <name>=<query>)`);
+      }
+      const name = spec
+        .slice(0, eqIdx)
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '-');
+      const query = spec.slice(eqIdx + 1).trim().replace(/^\?/, '');
+      opts.customScenes.push({ name, query });
+    }
+  }
+
+  return opts;
+}
+
+function buildDeterministicQuery(rawQuery) {
+  const params = new URLSearchParams(rawQuery);
+  if (!params.has('freeze')) {
+    params.set('freeze', '1');
+  }
+  if (!params.has('clock')) {
+    params.set('clock', '09:42');
+  }
+  return params.toString();
+}
+
+function gitOutput(args, cwd = REPO_ROOT) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+}
+
+function resolveGitHubRepoSlug(remoteUrl) {
+  const httpsMatch = remoteUrl.match(/github\.com[/:]([^/]+\/[^/.]+?)(?:\.git)?$/);
+  return httpsMatch ? httpsMatch[1] : 'lance-r17/neuet-agent-studio';
+}
+
+async function waitForHttpOk(url, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return true;
+    } catch {
+      // Server still booting
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return false;
+}
+
+function startVitePreviewServer(cwd, port) {
+  const child = spawn(
+    'pnpm',
+    ['exec', 'vite', 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
+    {
+      cwd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: false,
+    },
+  );
+  return child;
+}
+
+function stopProcess(child) {
+  if (!child || child.killed) return;
+  try {
+    child.kill('SIGTERM');
+  } catch {
+    // Process already exited
+  }
+}
+
+function computePngDiff(beforePath, afterPath, diffPath) {
+  const beforePng = PNG.sync.read(fs.readFileSync(beforePath));
+  const afterPng = PNG.sync.read(fs.readFileSync(afterPath));
+
+  if (beforePng.width !== afterPng.width || beforePng.height !== afterPng.height) {
+    return null;
+  }
+
+  const { width, height } = afterPng;
+  const diffPng = new PNG({ width, height });
+  const diffPixels = pixelmatch(
+    beforePng.data,
+    afterPng.data,
+    diffPng.data,
+    width,
+    height,
+    { threshold: 0.1 },
+  );
+  fs.writeFileSync(diffPath, PNG.sync.write(diffPng));
+  return +((diffPixels / (width * height)) * 100).toFixed(2);
+}
+
+async function captureShot(browser, baseUrl, queryString, viewport, outputPath) {
+  const context = await browser.newContext({
+    viewport: { width: viewport.width, height: viewport.height },
+    isMobile: viewport.isMobile,
+    hasTouch: viewport.hasTouch,
+  });
+  const page = await context.newPage();
+  try {
+    const targetUrl = `${baseUrl}?${queryString}`;
+    const response = await page.goto(targetUrl, { waitUntil: 'networkidle', timeout: 25_000 });
+    if (!response || response.status() >= 400) {
+      return false;
+    }
+    await page.locator('#isoSvg').waitFor({ state: 'visible', timeout: 15_000 });
+    await page.evaluate(async () => {
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+    });
+    await page.screenshot({
+      path: outputPath,
+      animations: 'disabled',
+    });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await context.close();
+  }
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderHtmlReport({ baseRef, baseSha, headSha, rows }) {
+  const cardsHtml = rows
+    .map((r) => {
+      const beforeCell = r.beforeRel
+        ? `<img src="${escapeHtml(r.beforeRel)}" alt="Before ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />`
+        : `<div class="na">N/A (baseline)</div>`;
+      const diffCell = r.diffRel
+        ? `<img src="${escapeHtml(r.diffRel)}" alt="Diff ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />`
+        : `<div class="na">N/A</div>`;
+      const badgeText = r.diffPct !== null ? `${r.diffPct.toFixed(2)}% diff` : 'N/A (baseline)';
+      return `
+      <article class="shot-card" data-viewport="${escapeHtml(r.viewportId)}">
+        <header class="shot-header">
+          <div>
+            <strong>${escapeHtml(r.scene)}</strong>
+            <span class="vp-pill">${escapeHtml(r.viewportLabel)}</span>
+            <code>?${escapeHtml(r.query)}</code>
+          </div>
+          <span class="diff-pill">${escapeHtml(badgeText)}</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (${escapeHtml(baseRef)} @ ${escapeHtml(baseSha)})</figcaption>
+            ${beforeCell}
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ ${escapeHtml(headSha)})</figcaption>
+            <img src="${escapeHtml(r.afterRel)}" alt="After ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            ${diffCell}
+          </figure>
+        </div>
+      </article>`;
+    })
+    .join('\n');
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neuet Agent Studio - UI Visual Evidence (${escapeHtml(headSha)})</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; }
+    body { margin: 0; padding: 20px; background: #0f172a; color: #f1f5f9; }
+    header.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .filters { display: flex; gap: 8px; }
+    .filters button { padding: 6px 12px; border-radius: 999px; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; cursor: pointer; font-weight: 600; font-size: 12px; }
+    .filters button[aria-pressed="true"] { background: #06b6d4; color: #090814; border-color: #06b6d4; }
+    .shot-card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 14px; margin-bottom: 16px; }
+    .shot-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; }
+    .vp-pill, .diff-pill { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #334155; margin-left: 6px; }
+    .diff-pill { background: rgba(6, 182, 212, 0.18); color: #22d3ee; }
+    code { font-size: 11px; color: #94a3b8; margin-left: 8px; }
+    .shot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    figure { margin: 0; background: #0f172a; border-radius: 12px; padding: 8px; border: 1px solid #1e293b; }
+    figcaption { font-size: 11px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; }
+    img { width: 100%; height: auto; border-radius: 8px; display: block; }
+    .na { padding: 36px 12px; text-align: center; color: #64748b; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1 style="margin:0;font-size:18px;">UI Visual Evidence Comparison</h1>
+      <p style="margin:4px 0 0;font-size:12px;color:#94a3b8;">
+        Before: <code>${escapeHtml(baseRef)} (${escapeHtml(baseSha)})</code> vs After: <code>HEAD (${escapeHtml(headSha)})</code>
+      </p>
+    </div>
+    <div class="filters">
+      <button type="button" data-filter="all" aria-pressed="true">All (${rows.length})</button>
+      <button type="button" data-filter="desktop" aria-pressed="false">Desktop</button>
+      <button type="button" data-filter="mobile" aria-pressed="false">Mobile</button>
+    </div>
+  </header>
+  <main id="cards">${cardsHtml}</main>
+  <script>
+    document.querySelectorAll('[data-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const f = btn.getAttribute('data-filter');
+        document.querySelectorAll('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        document.querySelectorAll('.shot-card').forEach((card) => {
+          card.style.display = f === 'all' || card.getAttribute('data-viewport') === f ? '' : 'none';
+        });
+      });
+    });
+  </script>
+</body>
+</html>`;
+}
+
+function renderMarkdownTable({ baseRef, baseSha, headSha, rows, rawBaseUrl }) {
+  const lines = [
+    `### Visual Evidence (\`${baseRef}\` @ \`${baseSha}\` -> \`HEAD\` @ \`${headSha}\`)`,
+    '',
+    '| Scene | Viewport | Before (`origin/main`) | After (`HEAD`) | Pixel Diff % |',
+    '| :--- | :--- | :---: | :---: | :---: |',
+  ];
+
+  for (const r of rows) {
+    const beforeUrl = rawBaseUrl && r.beforeRel ? `${rawBaseUrl}/${r.beforeRel}` : r.beforeRel;
+    const afterUrl = rawBaseUrl ? `${rawBaseUrl}/${r.afterRel}` : r.afterRel;
+    const beforeMd = beforeUrl
+      ? `<img src="${beforeUrl}" alt="Before ${r.scene} ${r.viewportId}" width="${r.thumbWidth}" />`
+      : '`N/A (baseline)`';
+    const afterMd = `<img src="${afterUrl}" alt="After ${r.scene} ${r.viewportId}" width="${r.thumbWidth}" />`;
+    const diffText = r.diffPct !== null ? `\`${r.diffPct.toFixed(2)}%\`` : '`N/A (baseline)`';
+    lines.push(`| \`${r.scene}\` | ${r.viewportLabel} | ${beforeMd} | ${afterMd} | ${diffText} |`);
+  }
+
+  return lines.join('\n');
+}
+
+function publishToOrphanBranch({ outDir, prNumber, headSha, remoteUrl }) {
+  const branchName = `ui-evidence/pr-${prNumber}`;
+  const tmpPubDir = fs.mkdtempSync(path.join(os.tmpdir(), `nas-ui-pub-pr-${prNumber}-`));
+  try {
+    const shaDir = path.join(tmpPubDir, headSha);
+    fs.mkdirSync(shaDir, { recursive: true });
+    fs.cpSync(path.join(outDir, 'before'), path.join(shaDir, 'before'), { recursive: true });
+    fs.cpSync(path.join(outDir, 'after'), path.join(shaDir, 'after'), { recursive: true });
+    fs.cpSync(path.join(outDir, 'diff'), path.join(shaDir, 'diff'), { recursive: true });
+    fs.copyFileSync(path.join(outDir, 'index.html'), path.join(shaDir, 'index.html'));
+    fs.copyFileSync(path.join(outDir, 'index.html'), path.join(tmpPubDir, 'index.html'));
+    fs.copyFileSync(path.join(outDir, 'summary.md'), path.join(tmpPubDir, 'summary.md'));
+
+    let gitName = 'NAS Builder (Kai)';
+    let gitEmail = 'kai-builder@neuet.local';
+    try {
+      gitName = gitOutput(['config', 'user.name']) || gitName;
+      gitEmail = gitOutput(['config', 'user.email']) || gitEmail;
+    } catch {
+      // Use fallback identity
+    }
+
+    execFileSync('git', ['init', '-b', branchName], { cwd: tmpPubDir, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.name', gitName], { cwd: tmpPubDir, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email', gitEmail], { cwd: tmpPubDir, stdio: 'ignore' });
+    execFileSync('git', ['add', '.'], { cwd: tmpPubDir, stdio: 'ignore' });
+    execFileSync(
+      'git',
+      ['commit', '-m', `chore(ui-evidence): publish PR #${prNumber} screenshots (${headSha})`],
+      { cwd: tmpPubDir, stdio: 'ignore' },
+    );
+    execFileSync(
+      'git',
+      ['push', '--force', remoteUrl, `HEAD:refs/heads/${branchName}`],
+      { cwd: tmpPubDir, stdio: 'inherit' },
+    );
+    return branchName;
+  } finally {
+    fs.rmSync(tmpPubDir, { recursive: true, force: true });
+  }
+}
+
+async function main() {
+  const opts = parseCliArgs(process.argv.slice(2));
+  const scenes = [...CANONICAL_SCENES, ...opts.customScenes];
+  const headSha = gitOutput(['rev-parse', '--short=7', 'HEAD']);
+  let baseSha = 'unavailable';
+  try {
+    baseSha = gitOutput(['rev-parse', '--short=7', opts.baseRef]);
+  } catch {
+    baseSha = 'missing';
+  }
+
+  fs.rmSync(opts.outDir, { recursive: true, force: true });
+  fs.mkdirSync(path.join(opts.outDir, 'before'), { recursive: true });
+  fs.mkdirSync(path.join(opts.outDir, 'after'), { recursive: true });
+  fs.mkdirSync(path.join(opts.outDir, 'diff'), { recursive: true });
+
+  const tmpBaseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nas-ui-evidence-base-'));
+  let baseWorktreeAdded = false;
+  let baseServer = null;
+  let headServer = null;
+  let browser = null;
+
+  try {
+    let baseReady = false;
+    if (baseSha !== 'missing') {
+      try {
+        execFileSync('git', ['worktree', 'add', '--detach', tmpBaseDir, opts.baseRef], {
+          cwd: REPO_ROOT,
+          stdio: 'ignore',
+        });
+        baseWorktreeAdded = true;
+
+        const baseNodeModules = path.join(tmpBaseDir, 'node_modules');
+        if (!fs.existsSync(baseNodeModules)) {
+          fs.symlinkSync(path.join(REPO_ROOT, 'node_modules'), baseNodeModules, 'dir');
+        }
+
+        console.log(`[ui:evidence] Building baseline (${opts.baseRef} @ ${baseSha})...`);
+        execFileSync('pnpm', ['build'], { cwd: tmpBaseDir, stdio: 'inherit' });
+        baseServer = startVitePreviewServer(tmpBaseDir, opts.basePort);
+        baseReady = await waitForHttpOk(
+          `http://127.0.0.1:${opts.basePort}/neuet-agent-studio/`,
+        );
+      } catch (err) {
+        console.warn(
+          `[ui:evidence] Baseline ${opts.baseRef} build/serve unavailable (${err.message}); marking Before as N/A (baseline).`,
+        );
+        baseReady = false;
+      }
+    }
+
+    console.log(`[ui:evidence] Building candidate (HEAD @ ${headSha})...`);
+    execFileSync('pnpm', ['build'], { cwd: REPO_ROOT, stdio: 'inherit' });
+    headServer = startVitePreviewServer(REPO_ROOT, opts.headPort);
+    const headReady = await waitForHttpOk(
+      `http://127.0.0.1:${opts.headPort}/neuet-agent-studio/`,
+    );
+    if (!headReady) {
+      throw new Error(`Candidate preview server failed to respond on port ${opts.headPort}`);
+    }
+
+    browser = await chromium.launch();
+    const rows = [];
+
+    for (const scene of scenes) {
+      const fullQuery = buildDeterministicQuery(scene.query);
+      for (const vp of VIEWPORTS) {
+        const fileName = `${scene.name}-${vp.id}.png`;
+        const beforeAbs = path.join(opts.outDir, 'before', fileName);
+        const afterAbs = path.join(opts.outDir, 'after', fileName);
+        const diffAbs = path.join(opts.outDir, 'diff', fileName);
+
+        let hasBefore = false;
+        if (baseReady) {
+          hasBefore = await captureShot(
+            browser,
+            `http://127.0.0.1:${opts.basePort}/neuet-agent-studio/`,
+            fullQuery,
+            vp,
+            beforeAbs,
+          );
+        }
+
+        const hasAfter = await captureShot(
+          browser,
+          `http://127.0.0.1:${opts.headPort}/neuet-agent-studio/`,
+          fullQuery,
+          vp,
+          afterAbs,
+        );
+        if (!hasAfter) {
+          throw new Error(`Failed to capture candidate shot ${scene.name} (${vp.id})`);
+        }
+
+        let diffPct = null;
+        let diffRel = null;
+        if (hasBefore && fs.existsSync(beforeAbs)) {
+          diffPct = computePngDiff(beforeAbs, afterAbs, diffAbs);
+          if (diffPct !== null) {
+            diffRel = `diff/${fileName}`;
+          }
+        }
+
+        console.log(
+          `[ui:evidence] Captured ${scene.name} [${vp.id}] -> ${diffPct !== null ? `${diffPct.toFixed(2)}% diff` : 'N/A (baseline)'}`,
+        );
+
+        rows.push({
+          scene: scene.name,
+          query: fullQuery,
+          viewportId: vp.id,
+          viewportLabel: vp.label,
+          thumbWidth: vp.thumbWidth,
+          beforeRel: hasBefore ? `before/${fileName}` : null,
+          afterRel: `after/${fileName}`,
+          diffRel,
+          diffPct,
+        });
+      }
+    }
+
+    const htmlReport = renderHtmlReport({
+      baseRef: opts.baseRef,
+      baseSha,
+      headSha,
+      rows,
+    });
+    fs.writeFileSync(path.join(opts.outDir, 'index.html'), htmlReport, 'utf8');
+
+    const localMarkdown = renderMarkdownTable({
+      baseRef: opts.baseRef,
+      baseSha,
+      headSha,
+      rows,
+      rawBaseUrl: null,
+    });
+    fs.writeFileSync(path.join(opts.outDir, 'summary.md'), `${localMarkdown}\n`, 'utf8');
+
+    if (opts.publishPr) {
+      const remoteUrl = gitOutput(['remote', 'get-url', 'origin']);
+      const repoSlug = resolveGitHubRepoSlug(remoteUrl);
+      const branchName = publishToOrphanBranch({
+        outDir: opts.outDir,
+        prNumber: opts.publishPr,
+        headSha,
+        remoteUrl,
+      });
+      const rawBaseUrl = `https://raw.githubusercontent.com/${repoSlug}/${branchName}/${headSha}`;
+      const publishedMarkdown = renderMarkdownTable({
+        baseRef: opts.baseRef,
+        baseSha,
+        headSha,
+        rows,
+        rawBaseUrl,
+      });
+      fs.writeFileSync(path.join(opts.outDir, 'summary.md'), `${publishedMarkdown}\n`, 'utf8');
+      console.log(`\n[ui:evidence] Published ${rows.length} shots to orphan branch ${branchName}:\n`);
+      console.log(publishedMarkdown);
+    } else {
+      console.log(`\n[ui:evidence] Wrote ${rows.length} shots to ${opts.outDir}/index.html\n`);
+      console.log(localMarkdown);
+    }
+  } finally {
+    if (browser) {
+      await browser.close();
+    }
+    stopProcess(baseServer);
+    stopProcess(headServer);
+    const symlinkedModules = path.join(tmpBaseDir, 'node_modules');
+    try {
+      if (fs.lstatSync(symlinkedModules).isSymbolicLink()) {
+        fs.unlinkSync(symlinkedModules);
+      }
+    } catch {
+      // Not present
+    }
+    if (baseWorktreeAdded) {
+      try {
+        execFileSync('git', ['worktree', 'remove', '--force', tmpBaseDir], {
+          cwd: REPO_ROOT,
+          stdio: 'ignore',
+        });
+      } catch {
+        // Fallback cleanup below
+      }
+    }
+    fs.rmSync(tmpBaseDir, { recursive: true, force: true });
+    try {
+      execFileSync('git', ['worktree', 'prune'], { cwd: REPO_ROOT, stdio: 'ignore' });
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+main().catch((err) => {
+  console.error(`[ui:evidence] ERROR: ${err.message}`);
+  process.exit(1);
+});

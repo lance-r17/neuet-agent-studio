@@ -52,8 +52,19 @@ const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../..');
 
 describe('Zero-Emoji Vector Icon Taxonomy (src/engine/icons.ts)', () => {
   it('exports a duplicate-free tuple covering every domain category and catalog key', () => {
-    expect(ALL_VECTOR_ICON_IDS.length).toBe(80);
+    expect(ALL_VECTOR_ICON_IDS.length).toBe(85);
     expect(new Set(ALL_VECTOR_ICON_IDS).size).toBe(ALL_VECTOR_ICON_IDS.length);
+
+    const mobileKitIcons: VectorIconId[] = [
+      'ui_stage',
+      'ui_dex',
+      'ui_follow',
+      'ui_chevron_up',
+      'ui_chevron_down',
+    ];
+    for (const mobileIcon of mobileKitIcons) {
+      expect(isVectorIconId(mobileIcon)).toBe(true);
+    }
 
     for (const id of ALL_VECTOR_ICON_IDS) {
       expect(isVectorIconId(id)).toBe(true);

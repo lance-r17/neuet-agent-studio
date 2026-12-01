@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useLayoutEffect, useRef } from 'react';
 import { THEMES } from '../../engine/themes';
 import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
 import { IsoCanvas } from './IsoCanvas';
@@ -20,7 +20,30 @@ export const IsometricStage: React.FC = () => {
   const camX = useWorkspaceSelector((s) => s.camX);
   const camY = useWorkspaceSelector((s) => s.camY);
   const camZoom = useWorkspaceSelector((s) => s.camZoom);
+  const mobileTab = useWorkspaceSelector((s) => s.mobileTab);
+  const sheetDetent = useWorkspaceSelector((s) => s.sheetDetent);
+  const followSelectedAgent = useWorkspaceSelector((s) => s.followSelectedAgent);
+  const labelsMode = useWorkspaceSelector((s) => s.labelsMode);
   const actions = useWorkspaceActions();
+
+  const stageElRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    const el = stageElRef.current;
+    if (!el) return;
+    const syncSize = () => {
+      const w = el.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1440);
+      const h = el.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 900);
+      actions.setStageViewportSize(w, h);
+    };
+    syncSize();
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(syncSize);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    return undefined;
+  }, [actions]);
 
   const handleFloorClick = useCallback(
     (u: number, v: number) => {
@@ -31,7 +54,7 @@ export const IsometricStage: React.FC = () => {
 
   return (
     <main
-      className="flex-1 relative flex flex-col overflow-hidden"
+      className="flex-1 min-w-0 min-h-0 relative flex flex-col overflow-hidden"
       style={{ background: 'var(--bg-stage)' }}
     >
       <StageTopHud />
@@ -51,6 +74,14 @@ export const IsometricStage: React.FC = () => {
         camX={camX}
         camY={camY}
         camZoom={camZoom}
+        viewportMode="desktop"
+        mobileTab={mobileTab}
+        sheetDetent={sheetDetent}
+        followSelectedAgent={followSelectedAgent}
+        labelsMode={labelsMode}
+        onViewportElement={(el) => {
+          stageElRef.current = el;
+        }}
         onSetCamera={actions.setCamera}
         onStepZoom={actions.stepZoom}
         onFloorClick={handleFloorClick}

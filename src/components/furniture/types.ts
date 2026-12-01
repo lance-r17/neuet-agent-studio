@@ -18,6 +18,8 @@ export type PropClickCallback = (
 export type HoverTipCallback = (text: string, ev: React.MouseEvent) => void;
 
 export interface PropEventHandlers {
+  'data-testid'?: string;
+  'aria-label'?: string;
   onClick?: (ev: React.MouseEvent) => void;
   onMouseEnter?: (ev: React.MouseEvent) => void;
   onMouseLeave?: () => void;
@@ -35,6 +37,8 @@ export function bindPropEvents(
 ): PropEventHandlers {
   if (!onPropClick) return {};
   return {
+    'data-testid': `stage-prop-${propKey}`,
+    'aria-label': tip,
     onClick: (ev: React.MouseEvent) => onPropClick(propKey, ev, rU, rV, subKey),
     onMouseEnter: (ev: React.MouseEvent) => onHoverTip?.(tip, ev),
     onMouseLeave: onHideTip,

@@ -52,6 +52,7 @@ flowchart TD
      2. `git reset --hard origin/<branch>` (on its own child-worktree local branch)
      3. `git push -u origin HEAD:<branch>`
 8. **Host Bot Contract Sync (`sync-nas-bots.sh`)**: Any PR modifying `docs/factory/bots/` or `docs/factory/skills/` requires running `bash scripts/sync-nas-bots.sh` post-merge on the host (from fast-forwarded `main`) so `~/.orca/bots/nas-*` stay synchronized with repo-owned **Software Factory** charters and protocols.
+9. **Deterministic Desktop + Mobile Visual PR Evidence (`pnpm ui:evidence`)**: Every UI-touching PR must run `pnpm ui:evidence --publish-pr <PR#>` to capture the canonical 8-shot Desktop (`1440x900`) + Mobile (`390x844`) Before (`origin/main`) vs. After (`HEAD`) matrix with `?freeze=1&clock=09:42`, push binary PNGs exclusively to the unmerged orphan branch `ui-evidence/pr-<PR#>` (keeping `main` 100% free of screenshot bloat), and embed the `Before | After | Pixel Diff %` Markdown table matching the PR's current `HEAD` SHA before advancing to **Approval Gate 2**.
 
 ### Post-Merge Teardown (Orchestrator)
 
@@ -61,7 +62,7 @@ Executed by **`NAS Orchestrator (Ara)`** **only after Approval Gate 2 merge** (n
 2. **Check child worktree cleanliness**: Verify every cycle child worktree has an empty `git status --porcelain`; if any worktree is dirty, **stop and ask** — never discard uncommitted changes.
 3. **Hand off port `5173` preview back to `main` first**: Fast-forward `/workspaces/projects/experiments/neuet-agent-studio` (`git pull --ff-only`) and restart or re-point the `neuet-studio` port `5173` Orca PTY on `main` *before* deleting the child worktree currently serving the preview.
 4. **Remove cycle child worktrees**: Delete each cycle child worktree via `orca worktree rm --worktree <selector> --delete-branch`.
-5. **Prune squash-merged local branches**: Delete any leftover squash-merged local feature branches (`git branch -D <branch>`) only after step 1 confirmed `MERGED`.
+5. **Prune squash-merged local & visual-evidence orphan branches**: Delete any leftover squash-merged local feature branches (`git branch -D <branch>`) and prune any `ui-evidence/pr-<PR>` orphan branches both locally (`git branch -D ui-evidence/pr-<PR>`) and on `origin` (`git push origin --delete ui-evidence/pr-<PR>`) only after step 1 confirmed `MERGED`.
 6. **Verify clean workspace table**: Run `orca worktree ps` and `git worktree list` to confirm no cycle child worktrees remain.
 
 ---

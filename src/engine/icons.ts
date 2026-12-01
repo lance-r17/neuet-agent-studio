@@ -88,7 +88,7 @@ export const ALL_VECTOR_ICON_IDS = [
   'theme_cyber',
   'theme_watercolor',
 
-  // 10. UI utility icons (23)
+  // 10. UI utility icons (28)
   'ui_lock',
   'ui_check',
   'ui_room_focus',
@@ -112,6 +112,11 @@ export const ALL_VECTOR_ICON_IDS = [
   'ui_status_planned',
   'ui_clock',
   'ui_swap',
+  'ui_stage',
+  'ui_dex',
+  'ui_follow',
+  'ui_chevron_up',
+  'ui_chevron_down',
 ] as const;
 
 export type VectorIconId = (typeof ALL_VECTOR_ICON_IDS)[number];

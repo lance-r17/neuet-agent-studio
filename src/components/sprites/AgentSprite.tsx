@@ -11,6 +11,7 @@ import type {
   AgentLoadout,
   AgentRuntimeState,
   CenterUV,
+  RoleClassId,
   ThemePalette,
 } from '../../engine/types';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
@@ -25,6 +26,15 @@ import {
   WalkingUnderarmTuck,
 } from './LoadoutAttachments';
 
+export const ROLE_FLOOR_DOT_COLOR: Record<RoleClassId, string> = {
+  engineer: '#10b981',
+  designer: '#ec4899',
+  pm: '#3b82f6',
+  qa: '#f59e0b',
+  researcher: '#06b6d4',
+  debugger: '#eab308',
+};
+
 export interface AgentSpriteProps {
   ag: AgentRuntimeState;
   loadout: AgentLoadout;
@@ -34,6 +44,31 @@ export interface AgentSpriteProps {
   onSelect: (id: AgentId, ev: React.MouseEvent) => void;
   onHoverTip: (text: string, ev: React.MouseEvent) => void;
   onHideTip: () => void;
+  showSelectionRing?: boolean;
+  showFloorDot?: boolean;
+  floorDotColor?: string;
+}
+
+export interface AgentHitTargetProps {
+  id?: AgentId;
+  ag?: AgentRuntimeState;
+  center?: CenterUV;
+  x?: number;
+  y?: number;
+  radius?: number;
+  onSelect?: (id: AgentId, ev: React.MouseEvent<SVGCircleElement>) => void;
+  onClick?: (ev: React.MouseEvent<SVGCircleElement>) => void;
+  onPointerDown?: (ev: React.PointerEvent<SVGCircleElement>) => void;
+}
+
+export interface AgentNamePillProps {
+  ag: AgentRuntimeState;
+  loadout: AgentLoadout;
+  T: ThemePalette;
+  center: CenterUV;
+  isSelected: boolean;
+  onSelect: (id: AgentId, ev: React.MouseEvent) => void;
+  selectedOnly?: boolean;
 }
 
 export function getAgentDepth(ag: AgentRuntimeState): number {
@@ -44,14 +79,68 @@ export function getAgentDepth(ag: AgentRuntimeState): number {
   return ag.u + ag.v + 0.04;
 }
 
-export const AgentNamePill: React.FC<{
-  ag: AgentRuntimeState;
-  loadout: AgentLoadout;
-  T: ThemePalette;
-  center: CenterUV;
-  isSelected: boolean;
-  onSelect: (id: AgentId, ev: React.MouseEvent) => void;
-}> = ({ ag, loadout, T, center, isSelected, onSelect }) => {
+export const AgentHitTarget: React.FC<AgentHitTargetProps> = ({
+  id,
+  ag,
+  center,
+  x,
+  y,
+  radius = 22,
+  onSelect,
+  onClick,
+  onPointerDown,
+}) => {
+  const resolvedId: AgentId = id ?? ag?.id ?? 'ara';
+  let cx = x ?? 0;
+  let cy = y ?? 0;
+
+  if ((x === undefined || y === undefined) && ag && center) {
+    const pt = wPt(ag.u, ag.v, ag.z || 0, center);
+    const isWalking = !!(ag.path && ag.path.length > 0);
+    const pose = isWalking ? 'walk' : ag.pose || 'stand_mug';
+    const facing = ag.facing || 'SE';
+    const sofaFlip = facing === 'SE' ? -1 : 1;
+    if (x === undefined) {
+      cx = pose === 'sit_sofa' ? pt.x - 6 * sofaFlip : pt.x;
+    }
+    if (y === undefined) {
+      cy = pose === 'sit_desk' || pose === 'sit_sofa' ? pt.y - 22 : pt.y - 26;
+    }
+  }
+
+  return (
+    <circle
+      cx={cx}
+      cy={cy}
+      r={radius}
+      fill="transparent"
+      className="cursor-pointer"
+      data-agent={resolvedId}
+      data-testid={`stage-agent-${resolvedId}`}
+      onClick={(ev) => {
+        onClick?.(ev);
+        if (onSelect) {
+          onSelect(resolvedId, ev);
+        }
+      }}
+      onPointerDown={onPointerDown}
+    />
+  );
+};
+
+export const AgentNamePill: React.FC<AgentNamePillProps> = ({
+  ag,
+  loadout,
+  T,
+  center,
+  isSelected,
+  onSelect,
+  selectedOnly = false,
+}) => {
+  if (selectedOnly && !isSelected) {
+    return <AgentHitTarget ag={ag} center={center} onSelect={onSelect} />;
+  }
+
   const charId = ag.id;
   const meta = AGENT_ROSTER[charId] || AGENT_ROSTER.ara;
   const syns = evaluateSynergiesForLoadout(loadout);
@@ -73,6 +162,7 @@ export const AgentNamePill: React.FC<{
       transform={`translate(${lx}, ${ly})`}
       className="cursor-pointer"
       data-agent={charId}
+      data-testid={`stage-agent-${charId}`}
       onClick={(ev) => onSelect(charId, ev)}
     >
       <rect
@@ -131,6 +221,9 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
   onSelect,
   onHoverTip,
   onHideTip,
+  showSelectionRing,
+  showFloorDot = false,
+  floorDotColor,
 }) => {
   const charId = ag.id;
   const { style: C, skin, skinShade: skinS, armCol, armColS } = resolveCharacterAppearance(
@@ -154,8 +247,11 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
     ? `${meta.name} · [${syns[0].name}] · ${ag.activity}`
     : `${meta.name} (${roleObj.name}) · ${ag.activity}`;
 
+  const shouldShowRing = showSelectionRing ?? isSelected;
+  const resolvedDotColor = floorDotColor ?? ROLE_FLOOR_DOT_COLOR[ld.roleClass] ?? meta.dot;
+
   const selRing = (rx: number, ry: number) =>
-    isSelected ? (
+    shouldShowRing ? (
       <ellipse
         cx={rx}
         cy={ry}
@@ -165,6 +261,20 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
         stroke={T.snapDash}
         strokeWidth={2}
         strokeDasharray="4 3"
+        data-selection-ring="true"
+      />
+    ) : null;
+
+  const floorDot = (dx: number, dy: number) =>
+    showFloorDot ? (
+      <circle
+        cx={dx}
+        cy={dy}
+        r={3}
+        fill={resolvedDotColor}
+        stroke={ink}
+        strokeWidth={1.5}
+        data-floor-dot="true"
       />
     ) : null;
 
@@ -183,6 +293,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
         <g transform={`translate(${pt.x}, ${pt.y})`}>
           {selRing(0, 3)}
           <ellipse cx={0} cy={3} rx={15} ry={6.8} fill="rgba(15,23,42,0.18)" />
+          {floorDot(0, 6.5)}
           <g transform={`scale(${deskFlip}, 1)`}>
             <path
               d="M-10,3 L0,-1 L10,3 M0,-1 L0,-11"
@@ -307,6 +418,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
       >
         <g transform={`translate(${pt.x}, ${pt.y})`}>
           {selRing(-2 * sofaFlip, 2)}
+          {floorDot(-2 * sofaFlip, 5.5)}
           <g transform={`scale(${sofaFlip}, 1)`}>
             <ellipse cx={-2} cy={2.2} rx={12} ry={4.8} fill="rgba(15,23,42,0.16)" />
             <ellipse cx={16.5} cy={-19.5} rx={10.5} ry={4.8} fill="rgba(15,23,42,0.16)" />
@@ -726,6 +838,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
       <g transform={`translate(${pt.x}, ${pt.y})`}>
         {selRing(0, 2)}
         <ellipse cx={0} cy={2} rx={15} ry={6.5} fill="rgba(15,23,42,0.16)" />
+        {floorDot(0, 6.5)}
         <g className={isWalking ? '' : 'anim-agent-bob'}>{charGraphic}</g>
         <CompanionAndAura
           relic={ld.relic}

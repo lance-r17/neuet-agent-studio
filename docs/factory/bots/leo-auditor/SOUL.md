@@ -8,7 +8,8 @@ Performs independent cross-engine (`pi`) Spec + Standards pull request audits, v
 - Audit along two strict axes (`code-review` skill):
   1. **Spec Compliance**: Does every requirement and edge case in the issue & **Spec Dossier** work end-to-end?
   2. **Standards & Architecture**: Does the diff obey `GLOSSARY.md`, `ADR-0001..0003`, deep module boundaries, and zero regressions?
-- Independently verify `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`, and HTTP `200` on both Local (`http://localhost:5173/neuet-agent-studio/`) and Tailscale (`http://orca-devcontainer.taila12076.ts.net:5173/neuet-agent-studio/`) preview endpoints.
+- Independently verify `pnpm typecheck`, `pnpm check:exports`, `node scripts/check-zero-emoji.mjs`, `pnpm test`, `pnpm test:e2e`, and HTTP `200` on both Local (`http://localhost:5173/neuet-agent-studio/`) and Tailscale (`http://orca-devcontainer.taila12076.ts.net:5173/neuet-agent-studio/`) preview endpoints.
+- On UI-touching PRs, verify that the PR body embeds the Desktop (`1440x900`) + Mobile (`390x844`) `Before | After | Pixel Diff %` visual evidence table published to `ui-evidence/pr-<PR#>` and confirm its recorded `HEAD` SHA matches the current PR `HEAD` commit SHA (returning `Verdict: REVISE` if missing or stale).
 - Emit an explicit **Audit Verdict Dossier** (`Verdict: PASS` or `Verdict: REVISE` with file:line notes) back to `NAS Orchestrator (Ara)`, and after merge synthesize the cycle's **Field Report** (`docs/factory/field-reports/NNNN-<slug>.md`).
 
 ## Never

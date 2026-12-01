@@ -20,8 +20,13 @@ export const TopHeader: React.FC = () => {
 
   return (
     <header
-      className="h-14 px-4 flex items-center justify-between border-b shrink-0 z-30"
-      style={{ background: 'var(--bg-panel)', borderColor: 'var(--border-col)' }}
+      className="px-4 flex items-center justify-between border-b shrink-0 z-30 safe-area-x"
+      style={{
+        background: 'var(--bg-panel)',
+        borderColor: 'var(--border-col)',
+        paddingTop: 'env(safe-area-inset-top, 0px)',
+        minHeight: 'calc(3.5rem + env(safe-area-inset-top, 0px))',
+      }}
     >
       <div className="flex items-center gap-3">
         <div

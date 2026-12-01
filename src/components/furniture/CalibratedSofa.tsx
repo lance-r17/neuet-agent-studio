@@ -213,6 +213,7 @@ export function buildCalibratedSofaItems(
   );
 
   if (opts.splitForeground) {
+    const { 'data-testid': _omitDuplicateTestId, ...frontInteractiveProps } = interactiveProps;
     const backDepth =
       facing === 'SE'
         ? u0 + W * 0.45 + (v0 + 0.55)
@@ -252,7 +253,7 @@ export function buildCalibratedSofaItems(
             data-room={roomAttr}
             data-sub={subKey}
             filter="url(#softDrop)"
-            {...interactiveProps}
+            {...frontInteractiveProps}
           >
             {frontNearLeg}
             {nearArmPart}
