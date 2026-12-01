@@ -1,7 +1,7 @@
 import type { CenterUV, Point2D, RoomModuleInstance, WorldUV } from './types';
 
-export const UW = 32;
-export const UH = 16;
+const UW = 32;
+const UH = 16;
 export const ROOM_S = 5.5;
 export const WALL_H = 42;
 export const WALL_T = 0.26;

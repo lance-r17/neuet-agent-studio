@@ -38,6 +38,9 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      - name: Check unused exports
+        run: pnpm check:exports
+
       - name: Run Vitest engine unit tests
         run: pnpm test
 

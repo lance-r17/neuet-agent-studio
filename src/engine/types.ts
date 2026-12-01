@@ -228,7 +228,7 @@ export type StationGroup =
       multiSlots: StationSlot[];
     };
 
-export interface TargetStationDestination {
+interface TargetStationDestination {
   u: number;
   v: number;
   z: number;

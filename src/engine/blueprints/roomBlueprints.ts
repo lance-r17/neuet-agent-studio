@@ -17,7 +17,7 @@ export interface LocalSlotBlueprint {
   bubble?: BubbleKind;
 }
 
-export type LocalStationBlueprint =
+type LocalStationBlueprint =
   | {
       groupSuffix: string;
       archetype: 'seat_with_partners';
@@ -49,7 +49,7 @@ export type LocalStationBlueprint =
       multiSlots: LocalSlotBlueprint[];
     };
 
-export type FurniturePlacement =
+type FurniturePlacement =
   | {
       keySuffix: string;
       kind: 'command_desk';

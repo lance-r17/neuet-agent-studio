@@ -88,8 +88,6 @@ export const TEAMS: SquadPreset[] = [
   { id: 'ops', icon: TEAM_ICON_MAP.ops, name: 'Ops & Admin team', sub: '4 agents · 4 outputs', dot: true, preset: 'quad', squad: ['ace', 'ara', 'kai', 'leo'] },
 ];
 
-export const TEAM_PRESETS = TEAMS;
-
 export interface AgentMetadata {
   id: AgentId;
   num: string;
@@ -204,8 +202,6 @@ export const SYNERGY_RECIPES: SynergyRecipe[] = [
   { id: 'cozy_artisan', icon: SYNERGY_ICON_MAP.cozy_artisan, name: 'Cozy Artisan', needs: ['tablet', 'boba'], color: '#d97706', perk: 'Lo-Fi Flow State · Sweet Boba & Stylus Setup', actionLabel: 'Polish UI' },
   { id: 'zen_pm', icon: SYNERGY_ICON_MAP.zen_pm, name: 'Zen Master PM', needs: ['clipboard', 'succulent'], color: '#22c55e', perk: 'Calm Focus Aura · Auto-Stamped Executive Briefs', actionLabel: 'Align Roadmap' },
 ];
-
-export const SYNERGIES = SYNERGY_RECIPES;
 
 export interface PropMetadataEntry {
   icon: VectorIconId;

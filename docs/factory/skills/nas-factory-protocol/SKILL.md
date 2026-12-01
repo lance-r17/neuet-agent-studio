@@ -23,5 +23,19 @@ Every `NAS <Role> (<Persona>)` bot operates on `/workspaces/projects/experiments
 4. **Single-Flight Queue**: At most **1** `factory:in-flight` PR may be open at a time unless the owner explicitly asks for parallel branches, keeping port `5173` Tailscale preview unambiguous.
 5. **Two Human Approval Gates**:
    - **Gate 1 (Spec Gate)**: `orca bot item set <n> --status needs-you` if an issue lacks `ready-for-agent` or surfaces an ADR tradeoff.
-   - **Gate 2 (Merge & Live-Preview Gate)**: Opened by `NAS Orchestrator (Ara)` **only after** `NAS Auditor (Leo)` returns `Verdict: PASS`, `pnpm typecheck && pnpm test && pnpm test:e2e` are green, and `neuet-studio` is serving the candidate branch on port `5173` (`http://localhost:5173/neuet-agent-studio/` & `http://orca-devcontainer.taila12076.ts.net:5173/neuet-agent-studio/`). **Never run `gh pr merge` without explicit owner approval.**
-6. **Post-Ticket Field Report**: After owner merge sign-off, record `docs/factory/field-reports/NNNN-<slug>.md`, append `ADR-0002` JSONL events to `docs/factory/traces/issue-<N>.jsonl`, and backfill any discovered multi-agent gaps into `MEMORY.md` and `factory-backfill` GitHub issues.
+   - **Gate 2 (Merge & Live-Preview Gate)**: Opened by `NAS Orchestrator (Ara)` **only after** `NAS Auditor (Leo)` returns `Verdict: PASS`, `pnpm typecheck && pnpm check:exports && pnpm test && pnpm test:e2e` are green, and `neuet-studio` is serving the candidate branch on port `5173` (`http://localhost:5173/neuet-agent-studio/` & `http://orca-devcontainer.taila12076.ts.net:5173/neuet-agent-studio/`, verified via `pnpm preview:preflight`). **Never run `gh pr merge` without explicit owner approval.**
+6. **Scoped Child-Worktree Trust Policy**: Stage-1 child worktrees under `/home/node/orca/workspaces` are pre-trusted via `trustedWorkspaces` in `~/.gemini/antigravity-cli/settings.json` for routine file edits and test runs while `main` push/merge stays behind **Approval Gate 2**. (`orca orchestration worker-start` has no per-dispatch trust flag today; this boundary rehearses Issue #6's `LiveSseAdapter` / `mcp_sandbox` per-dispatch trust vs. human **Approval Gate** split.)
+7. **Multi-Role Sequential Branch Handoffs**: When an upstream **Role** pushes a shared feature branch (`feat/issue-<N>-...`), any downstream **Role** working in its own child worktree **must never** run `git checkout -B <branch>` (the sibling child worktree still holds that local branch locked). Instead run:
+   1. `git fetch origin`
+   2. `git reset --hard origin/<branch>` (on its own child-worktree local branch)
+   3. `git push -u origin HEAD:<branch>`
+8. **Post-Merge Teardown & Contract Sync (Orchestrator Only, After Gate 2 Merge)**:
+   - Never delete child worktrees mid-cycle. Only after `gh pr view <PR> --json state -q .state` == `MERGED` (do **not** use `git branch --merged` because squash merges rewrite commit SHAs):
+     1. Confirm PR state is `MERGED`.
+     2. Verify every cycle child worktree has empty `git status --porcelain` (if dirty, **stop and ask**).
+     3. Fast-forward `/workspaces/projects/experiments/neuet-agent-studio` (`git pull --ff-only`) and re-point/restart the port `5173` `neuet-studio` PTY on `main` *before* removing the preview worktree.
+     4. Remove each cycle child worktree via `"${ORCA_CLI_COMMAND:-/home/node/.config/orca/cli/bin/orca}" worktree rm --worktree <selector> --delete-branch`.
+     5. Prune leftover squash-merged local branches (`git branch -D <branch>`) after step 1 confirmed `MERGED`.
+     6. Verify via `"${ORCA_CLI_COMMAND:-/home/node/.config/orca/cli/bin/orca}" worktree ps` and `git worktree list` that no cycle child worktrees remain.
+   - If the merged PR modified `docs/factory/bots/` or `docs/factory/skills/`, run `bash scripts/sync-nas-bots.sh` from `main` so `~/.orca/bots/nas-*` stay in sync.
+9. **Post-Ticket Field Report**: After owner merge sign-off and teardown, record `docs/factory/field-reports/NNNN-<slug>.md`, append `ADR-0002` JSONL events to `docs/factory/traces/issue-<N>.jsonl`, and backfill any discovered multi-agent gaps into `MEMORY.md` and `factory-backfill` GitHub issues.

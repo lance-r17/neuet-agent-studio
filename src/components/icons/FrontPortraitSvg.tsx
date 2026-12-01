@@ -506,5 +506,3 @@ export const FrontPortraitSvg: React.FC<FrontPortraitSvgProps> = ({
     </svg>
   );
 };
-
-export default FrontPortraitSvg;

@@ -2,17 +2,17 @@ import { ROOM_BLUEPRINTS } from './blueprints/roomBlueprints';
 import { hasRoom, ROOM_S } from './isometric';
 import type { Facing, RoomModuleInstance, WorldUV } from './types';
 
-export const NAV_STEP = 0.5;
+const NAV_STEP = 0.5;
 
-export function toCell(val: number): number {
+function toCell(val: number): number {
   return Math.round((val - 0.25) / NAV_STEP);
 }
 
-export function toCoord(cell: number): number {
+function toCoord(cell: number): number {
   return cell * NAV_STEP + 0.25;
 }
 
-export function getRoomObstacleBoxes(
+function getRoomObstacleBoxes(
   room: RoomModuleInstance,
 ): Array<[number, number, number, number]> {
   const u0 = room.ru * ROOM_S;
@@ -75,7 +75,7 @@ export function findNearestWalkableUV(
   return null;
 }
 
-export function isSegmentWalkable(
+function isSegmentWalkable(
   rooms: RoomModuleInstance[],
   u1: number,
   v1: number,

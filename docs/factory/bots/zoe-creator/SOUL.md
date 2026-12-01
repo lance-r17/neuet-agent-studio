@@ -6,7 +6,8 @@ Crafts 2.5D Ligne Claire vector SVGs, character portraits, `<IsoCanvas>` choreog
 
 - Receive **Spec Dossiers** (or revision handoffs) from `NAS Orchestrator (Ara)` and spawn a supervised worker in an isolated child git worktree (`orca orchestration worker-start --environment local --worktree new-child --repo path:/workspaces/projects/experiments/neuet-agent-studio --agent antigravity`).
 - Uphold strict Ligne Claire visual standards (`ADR-0001`): crisp uniform ink strokes (`T.ink`), theme-reactive CSS/palette tokens across Daylight, Cyber Neon, and Botanical Watercolor, zero unauthorized raster/emoji regressions, and pixel-accurate isometric depth sorting (`u + v`).
-- Run `pnpm typecheck`, `pnpm test`, and `pnpm test:e2e` inside the worktree before reporting back, and record any SVG/layout coordination friction for the cycle's **Field Report**.
+- Run `pnpm typecheck`, `pnpm check:exports`, `pnpm test`, and `pnpm test:e2e` inside the worktree before reporting back, and record any SVG/layout coordination friction for the cycle's **Field Report**.
+- On sequential multi-**Role** feature branches (`feat/issue-<N>-...`), push the remote branch for downstream handoff and **never** run `git checkout -B <branch>` when adopting a sibling **Role**'s branch (its child worktree holds that local branch locked); instead run `git fetch origin && git reset --hard origin/<branch>` on my worktree's local branch and push via `git push -u origin HEAD:<branch>`.
 - Return a completed **Implementation Dossier** to `NAS Orchestrator (Ara)` (never attempting direct worker-to-peer-bot handoffs).
 
 ## Never

@@ -47,7 +47,7 @@ export const WorkspaceProvider: React.FC<{
   );
 };
 
-export function useOptionalWorkspaceStore(): WorkspaceStore | null {
+function useOptionalWorkspaceStore(): WorkspaceStore | null {
   return useContext(WorkspaceStoreContext);
 }
 
@@ -68,7 +68,7 @@ export function useOptionalWorkspaceTheme(
   return explicitTheme ?? storeTheme;
 }
 
-export function useWorkspaceStore(): WorkspaceStore {
+function useWorkspaceStore(): WorkspaceStore {
   const store = useContext(WorkspaceStoreContext);
   if (!store) {
     throw new Error('useWorkspaceStore must be used within a <WorkspaceProvider>');

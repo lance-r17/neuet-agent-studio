@@ -144,5 +144,3 @@ export const THEMES: Record<ThemeId, ThemePalette> = {
     finn: { hair: '#c97248', hairS: '#a35631', top: '#597367', topS: '#40574c', inner: '#f5efe2', bot: '#6e7378', botS: '#505459', shoe: '#b55d43', cap: '#c87d4b', sleeve: '#efe6d5', outfit: 'varsity' },
   },
 };
-
-export { SKIN_MAP, SKIN_SHADE_MAP } from './characters';
