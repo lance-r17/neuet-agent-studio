@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { ViewportDebugPill } from './components/debug/ViewportDebugPill';
 import { BottomCommandDock } from './components/desktop/BottomCommandDock';
 import { EnvironmentIsland } from './components/desktop/EnvironmentIsland';
 import { FloatingInspectorDock } from './components/desktop/FloatingInspectorDock';
@@ -79,7 +80,7 @@ const DesktopShell: React.FC = () => {
   return (
     <div
       data-testid="desktop-shell"
-      className="relative flex-1 min-h-0 w-full h-full max-w-full flex flex-col overflow-hidden"
+      className="desktop-shell relative flex-1 min-h-0 min-w-0 w-full h-full max-w-full flex flex-col overflow-hidden"
       style={{ background: 'var(--bg-stage)' }}
     >
       <IsometricStage />
@@ -137,10 +138,10 @@ const DesktopShell: React.FC = () => {
       </div>
 
       {/* Zone 4: Unified Bottom-Center Command & Camera Dock */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-[28] flex justify-center px-3 safe-area-x">
+      <div className="desktop-bottom-dock-wrap pointer-events-none absolute inset-x-0 bottom-3 z-[28] flex justify-center">
         <BottomCommandDock
           theme={theme}
-          dispatchSlot={<QuickDispatchBar alwaysShowArcade />}
+          dispatchSlot={<QuickDispatchBar alwaysShowArcade showDispatchLabel />}
           onResetCamera={() => actions.resetCamera()}
           followSelected={followSelectedAgent}
           canFollow={Boolean(selectedAgentId && agents[selectedAgentId])}
@@ -192,11 +193,24 @@ const WorkspaceShell: React.FC<{ viewportModeOverride?: ViewportMode }> = ({
   return viewportMode === 'mobile' ? <MobileShell /> : <DesktopShell />;
 };
 
+const ViewportDebugOverlay: React.FC<{ viewportModeOverride?: ViewportMode }> = ({
+  viewportModeOverride,
+}) => {
+  const debugViewport = useWorkspaceSelector((s) => s.debugViewport);
+  const detectedMode = useViewportMode();
+  if (!debugViewport) {
+    return null;
+  }
+  const viewportMode = viewportModeOverride ?? detectedMode;
+  return <ViewportDebugPill viewportMode={viewportMode} />;
+};
+
 export const App: React.FC<{
   store?: WorkspaceStore;
   viewportMode?: ViewportMode;
 }> = ({ store, viewportMode }) => (
   <WorkspaceProvider store={store}>
     <WorkspaceShell viewportModeOverride={viewportMode} />
+    <ViewportDebugOverlay viewportModeOverride={viewportMode} />
   </WorkspaceProvider>
 );

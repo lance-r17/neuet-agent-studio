@@ -30,6 +30,7 @@ export interface HarnessParams {
   labels?: LabelsMode;
   inspector?: HarnessInspectorParam;
   slot?: EditableLoadoutSlotId;
+  debugViewport?: boolean;
 }
 
 const VALID_THEMES: ReadonlySet<ThemeId> = new Set(['daylight', 'cyber', 'watercolor']);
@@ -49,8 +50,9 @@ function parseBooleanFlag(raw: string | null): boolean | undefined {
 }
 
 /**
- * Pure parser for the 11 deterministic URL harness query parameters:
- * `freeze`, `clock`, `theme`, `preset`, `agent`, `splice`, `tab`, `detent`, `labels`, `inspector`, and `slot`.
+ * Pure parser for the 12 deterministic URL harness query parameters:
+ * `freeze`, `clock`, `theme`, `preset`, `agent`, `splice`, `tab`, `detent`, `labels`, `inspector`,
+ * `slot`, and `debugViewport`.
  *
  * Invalid or unrecognized parameter values are ignored cleanly without throwing.
  * When `freeze=1` is parsed, `body[data-freeze="true"]` disables CSS animations/transitions
@@ -123,6 +125,11 @@ export function parseHarnessParams(search: string): HarnessParams {
   const rawSlot = params.get('slot')?.trim() as EditableLoadoutSlotId | undefined;
   if (rawSlot && VALID_SLOTS.has(rawSlot)) {
     result.slot = rawSlot;
+  }
+
+  const debugViewport = parseBooleanFlag(params.get('debugViewport'));
+  if (debugViewport !== undefined) {
+    result.debugViewport = debugViewport;
   }
 
   return result;

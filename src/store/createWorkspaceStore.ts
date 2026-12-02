@@ -99,6 +99,7 @@ export interface WorkspaceState {
   followSelectedAgent: boolean;
   labelsMode: LabelsMode;
   freeze: boolean;
+  debugViewport: boolean;
   pinnedClock: string | null;
   stageViewportSize: { width: number; height: number };
 
@@ -175,6 +176,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
   const initialSquadDrawerOpen: boolean = initialTab === 'squads';
   const initialLabels: LabelsMode = harness?.labels ?? 'selected';
   const initialFreeze = harness?.freeze ?? false;
+  const initialDebugViewport = harness?.debugViewport ?? false;
   const initialPinnedClock = harness?.clock ?? null;
   const initialOpenSlot: EditableLoadoutSlotId | null = harness?.slot ?? null;
   const initialLoadouts = createInitialLoadouts();
@@ -235,6 +237,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     followSelectedAgent: false,
     labelsMode: initialLabels,
     freeze: initialFreeze,
+    debugViewport: initialDebugViewport,
     pinnedClock: initialPinnedClock,
     stageViewportSize: { width: 1440, height: 900 },
 

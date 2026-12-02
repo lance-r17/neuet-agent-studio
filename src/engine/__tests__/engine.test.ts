@@ -183,6 +183,15 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
     expect(parseHarnessParams('?slot=relic')).toEqual({});
     expect(parseHarnessParams('?slot=gear')).toEqual({});
   });
+
+  it('parses ?debugViewport=1|true|0|false and ignores invalid debugViewport values', () => {
+    expect(parseHarnessParams('?debugViewport=1')).toEqual({ debugViewport: true });
+    expect(parseHarnessParams('?debugViewport=true')).toEqual({ debugViewport: true });
+    expect(parseHarnessParams('?debugViewport=0')).toEqual({ debugViewport: false });
+    expect(parseHarnessParams('?debugViewport=false')).toEqual({ debugViewport: false });
+    expect(parseHarnessParams('?debugViewport=invalid')).toEqual({});
+    expect(parseHarnessParams('?debugViewport=2')).toEqual({});
+  });
 });
 
 describe('Co-located RoomModuleBlueprints Walkability Invariants', () => {

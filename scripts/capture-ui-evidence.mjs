@@ -27,6 +27,8 @@ const VIEWPORTS = [
     isMobile: false,
     hasTouch: false,
     thumbWidth: 320,
+    visualViewport: null,
+    safeAreaInsetX: 0,
   },
   {
     id: 'mobile',
@@ -36,8 +38,115 @@ const VIEWPORTS = [
     isMobile: true,
     hasTouch: true,
     thumbWidth: 160,
+    visualViewport: null,
+    safeAreaInsetX: 0,
   },
 ];
+
+/**
+ * Parses `--viewport <id>=<W>x<H>[,vv=<w>x<h>[+<offX>[+<offY>]]][,mobile][,inset=<px>][,scene=<name>][,query=<qs>]`.
+ * When `query=` or `scene=` is present on a `--viewport` flag, it captures a single targeted shot
+ * rather than cross-multiplying across every canonical scene.
+ */
+function parseViewportSpec(spec) {
+  const eqIdx = spec.indexOf('=');
+  if (eqIdx <= 0) {
+    throw new Error(
+      `Invalid --viewport "${spec}" (expected <id>=<W>x<H>[,vv=<w>x<h>[+<offX>]][,mobile][,inset=<px>][,query=<qs>])`,
+    );
+  }
+  const id = spec
+    .slice(0, eqIdx)
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '-');
+  const tokens = spec
+    .slice(eqIdx + 1)
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  if (tokens.length === 0) {
+    throw new Error(`Invalid --viewport "${spec}": missing <W>x<H> dimensions`);
+  }
+
+  const dimMatch = tokens[0].match(/^(\d+)x(\d+)$/i);
+  if (!dimMatch) {
+    throw new Error(`Invalid --viewport dimensions "${tokens[0]}" in "${spec}" (expected <W>x<H>)`);
+  }
+
+  const width = Number(dimMatch[1]);
+  const height = Number(dimMatch[2]);
+  let isMobile = false;
+  let safeAreaInsetX = 0;
+  let visualViewport = null;
+  let sceneName = null;
+  let query = null;
+
+  for (const tok of tokens.slice(1)) {
+    if (tok === 'mobile') {
+      isMobile = true;
+    } else if (tok.startsWith('vv=')) {
+      const vvMatch = tok
+        .slice(3)
+        .match(/^(\d+)x(\d+)(?:\+(\d+))?(?:\+(\d+))?$/i);
+      if (!vvMatch) {
+        throw new Error(`Invalid vv= spec "${tok}" in --viewport "${spec}"`);
+      }
+      visualViewport = {
+        width: Number(vvMatch[1]),
+        height: Number(vvMatch[2]),
+        offsetLeft: vvMatch[3] ? Number(vvMatch[3]) : 0,
+        offsetTop: vvMatch[4] ? Number(vvMatch[4]) : 0,
+        scale: 1,
+      };
+    } else if (tok.startsWith('inset=')) {
+      const px = Number(tok.slice(6));
+      if (!Number.isFinite(px) || px < 0) {
+        throw new Error(`Invalid inset= spec "${tok}" in --viewport "${spec}"`);
+      }
+      safeAreaInsetX = px;
+    } else if (tok.startsWith('scene=')) {
+      sceneName = tok
+        .slice(6)
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '-');
+    } else if (tok.startsWith('query=')) {
+      query = tok.slice(6).trim().replace(/^\?/, '');
+    } else {
+      throw new Error(`Unrecognized --viewport option "${tok}" in "${spec}"`);
+    }
+  }
+
+  const labelParts = [`${width}x${height}`];
+  if (visualViewport) {
+    const offSuffix =
+      visualViewport.offsetLeft || visualViewport.offsetTop
+        ? `+${visualViewport.offsetLeft}${visualViewport.offsetTop ? `+${visualViewport.offsetTop}` : ''}`
+        : '';
+    labelParts.push(`vv ${visualViewport.width}x${visualViewport.height}${offSuffix}`);
+  }
+  if (safeAreaInsetX > 0) {
+    labelParts.push(`inset ${safeAreaInsetX}px`);
+  }
+  const rolePrefix = isMobile ? 'Mobile' : 'Desktop';
+  const label = `${rolePrefix} (${labelParts.join(', ')})`;
+
+  return {
+    viewport: {
+      id,
+      label,
+      width,
+      height,
+      isMobile,
+      hasTouch: isMobile,
+      thumbWidth: isMobile && width <= 500 ? 160 : 280,
+      visualViewport,
+      safeAreaInsetX,
+    },
+    sceneName,
+    query,
+  };
+}
 
 function parseCliArgs(argv) {
   const opts = {
@@ -47,6 +156,8 @@ function parseCliArgs(argv) {
     headPort: 4175,
     publishPr: null,
     customScenes: [],
+    extraViewports: [],
+    targetedShots: [],
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -77,6 +188,17 @@ function parseCliArgs(argv) {
         .replace(/[^a-zA-Z0-9_-]/g, '-');
       const query = spec.slice(eqIdx + 1).trim().replace(/^\?/, '');
       opts.customScenes.push({ name, query });
+    } else if (arg === '--viewport' && argv[i + 1]) {
+      const parsed = parseViewportSpec(argv[++i]);
+      if (parsed.query !== null || parsed.sceneName !== null) {
+        opts.targetedShots.push({
+          sceneName: parsed.sceneName || parsed.viewport.id,
+          query: parsed.query || 'theme=daylight',
+          viewport: parsed.viewport,
+        });
+      } else {
+        opts.extraViewports.push(parsed.viewport);
+      }
     }
   }
 
@@ -161,12 +283,80 @@ function computePngDiff(beforePath, afterPath, diffPath) {
   return +((diffPixels / (width * height)) * 100).toFixed(2);
 }
 
+/**
+ * Note: This `.mjs` Node CLI script runs directly under `node` without a TypeScript loader,
+ * so it inline-mirrors the `EventTarget`-backed `window.visualViewport` init script from
+ * `e2e/support/simulateWkWebView.ts` when `--viewport ...,vv=<w>x<h>` is supplied.
+ */
+async function installVisualViewportInitScript(context, vvSpec) {
+  await context.addInitScript((init) => {
+    const target = new EventTarget();
+    const state = {
+      width: init.width,
+      height: init.height,
+      offsetLeft: init.offsetLeft ?? 0,
+      offsetTop: init.offsetTop ?? 0,
+      pageLeft: init.offsetLeft ?? 0,
+      pageTop: init.offsetTop ?? 0,
+      scale: init.scale ?? 1,
+      onresize: null,
+      onscroll: null,
+    };
+    const fakeVv = {
+      get width() {
+        return state.width;
+      },
+      get height() {
+        return state.height;
+      },
+      get offsetLeft() {
+        return state.offsetLeft;
+      },
+      get offsetTop() {
+        return state.offsetTop;
+      },
+      get pageLeft() {
+        return state.pageLeft;
+      },
+      get pageTop() {
+        return state.pageTop;
+      },
+      get scale() {
+        return state.scale;
+      },
+      get onresize() {
+        return state.onresize;
+      },
+      set onresize(fn) {
+        state.onresize = fn;
+      },
+      get onscroll() {
+        return state.onscroll;
+      },
+      set onscroll(fn) {
+        state.onscroll = fn;
+      },
+      addEventListener: target.addEventListener.bind(target),
+      removeEventListener: target.removeEventListener.bind(target),
+      dispatchEvent: target.dispatchEvent.bind(target),
+    };
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      enumerable: true,
+      get: () => fakeVv,
+    });
+  }, vvSpec);
+}
+
 async function captureShot(browser, baseUrl, queryString, viewport, outputPath) {
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
     isMobile: viewport.isMobile,
     hasTouch: viewport.hasTouch,
   });
+  if (viewport.visualViewport) {
+    await installVisualViewportInitScript(context, viewport.visualViewport);
+  }
   const page = await context.newPage();
   try {
     const targetUrl = `${baseUrl}?${queryString}`;
@@ -175,6 +365,19 @@ async function captureShot(browser, baseUrl, queryString, viewport, outputPath) 
       return false;
     }
     await page.locator('#isoSvg').waitFor({ state: 'visible', timeout: 15_000 });
+    if (viewport.safeAreaInsetX > 0) {
+      const inset = viewport.safeAreaInsetX;
+      // Inject both CSS custom properties (HEAD) and direct left/right safe-area rules so
+      // `origin/main` (which predates `--safe-area-left/right`) renders the exact same 59px landscape inset.
+      await page.addStyleTag({
+        content: [
+          `:root { --safe-area-left: ${inset}px !important; --safe-area-right: ${inset}px !important; }`,
+          `.desktop-left-column { left: ${12 + inset}px !important; }`,
+          `.desktop-right-column { right: ${12 + inset}px !important; }`,
+          `.safe-area-x { padding-left: ${inset}px !important; padding-right: ${inset}px !important; }`,
+        ].join('\n'),
+      });
+    }
     await page.evaluate(async () => {
       if (document.fonts && document.fonts.ready) {
         await document.fonts.ready;
@@ -210,8 +413,9 @@ function renderHtmlReport({ baseRef, baseSha, headSha, rows }) {
         ? `<img src="${escapeHtml(r.diffRel)}" alt="Diff ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />`
         : `<div class="na">N/A</div>`;
       const badgeText = r.diffPct !== null ? `${r.diffPct.toFixed(2)}% diff` : 'N/A (baseline)';
+      const filterGroup = r.isMobile ? 'mobile' : 'desktop';
       return `
-      <article class="shot-card" data-viewport="${escapeHtml(r.viewportId)}">
+      <article class="shot-card" data-viewport="${escapeHtml(filterGroup)}">
         <header class="shot-header">
           <div>
             <strong>${escapeHtml(r.scene)}</strong>
@@ -351,7 +555,8 @@ function publishToOrphanBranch({ outDir, prNumber, headSha, remoteUrl }) {
       ['push', '--force', remoteUrl, `HEAD:refs/heads/${branchName}`],
       { cwd: tmpPubDir, stdio: 'inherit' },
     );
-    return branchName;
+    const orphanSha = gitOutput(['rev-parse', '--short=7', 'HEAD'], tmpPubDir);
+    return { branchName, orphanSha };
   } finally {
     fs.rmSync(tmpPubDir, { recursive: true, force: true });
   }
@@ -360,6 +565,7 @@ function publishToOrphanBranch({ outDir, prNumber, headSha, remoteUrl }) {
 async function main() {
   const opts = parseCliArgs(process.argv.slice(2));
   const scenes = [...CANONICAL_SCENES, ...opts.customScenes];
+  const matrixViewports = [...VIEWPORTS, ...opts.extraViewports];
   const headSha = gitOutput(['rev-parse', '--short=7', 'HEAD']);
   let baseSha = 'unavailable';
   try {
@@ -419,63 +625,89 @@ async function main() {
     }
 
     browser = await chromium.launch();
-    const rows = [];
+    const shotPlan = [];
 
     for (const scene of scenes) {
       const fullQuery = buildDeterministicQuery(scene.query);
-      for (const vp of VIEWPORTS) {
-        const fileName = `${scene.name}-${vp.id}.png`;
-        const beforeAbs = path.join(opts.outDir, 'before', fileName);
-        const afterAbs = path.join(opts.outDir, 'after', fileName);
-        const diffAbs = path.join(opts.outDir, 'diff', fileName);
-
-        let hasBefore = false;
-        if (baseReady) {
-          hasBefore = await captureShot(
-            browser,
-            `http://127.0.0.1:${opts.basePort}/neuet-agent-studio/`,
-            fullQuery,
-            vp,
-            beforeAbs,
-          );
-        }
-
-        const hasAfter = await captureShot(
-          browser,
-          `http://127.0.0.1:${opts.headPort}/neuet-agent-studio/`,
+      for (const vp of matrixViewports) {
+        shotPlan.push({
+          sceneName: scene.name,
           fullQuery,
           vp,
-          afterAbs,
-        );
-        if (!hasAfter) {
-          throw new Error(`Failed to capture candidate shot ${scene.name} (${vp.id})`);
-        }
-
-        let diffPct = null;
-        let diffRel = null;
-        if (hasBefore && fs.existsSync(beforeAbs)) {
-          diffPct = computePngDiff(beforeAbs, afterAbs, diffAbs);
-          if (diffPct !== null) {
-            diffRel = `diff/${fileName}`;
-          }
-        }
-
-        console.log(
-          `[ui:evidence] Captured ${scene.name} [${vp.id}] -> ${diffPct !== null ? `${diffPct.toFixed(2)}% diff` : 'N/A (baseline)'}`,
-        );
-
-        rows.push({
-          scene: scene.name,
-          query: fullQuery,
-          viewportId: vp.id,
-          viewportLabel: vp.label,
-          thumbWidth: vp.thumbWidth,
-          beforeRel: hasBefore ? `before/${fileName}` : null,
-          afterRel: `after/${fileName}`,
-          diffRel,
-          diffPct,
+          fileName: `${scene.name}-${vp.id}.png`,
         });
       }
+    }
+
+    for (const targeted of opts.targetedShots) {
+      const fullQuery = buildDeterministicQuery(targeted.query);
+      const fileStem =
+        targeted.sceneName === targeted.viewport.id
+          ? targeted.viewport.id
+          : `${targeted.sceneName}-${targeted.viewport.id}`;
+      shotPlan.push({
+        sceneName: targeted.sceneName,
+        fullQuery,
+        vp: targeted.viewport,
+        fileName: `${fileStem}.png`,
+      });
+    }
+
+    const rows = [];
+
+    for (const item of shotPlan) {
+      const { sceneName, fullQuery, vp, fileName } = item;
+      const beforeAbs = path.join(opts.outDir, 'before', fileName);
+      const afterAbs = path.join(opts.outDir, 'after', fileName);
+      const diffAbs = path.join(opts.outDir, 'diff', fileName);
+
+      let hasBefore = false;
+      if (baseReady) {
+        hasBefore = await captureShot(
+          browser,
+          `http://127.0.0.1:${opts.basePort}/neuet-agent-studio/`,
+          fullQuery,
+          vp,
+          beforeAbs,
+        );
+      }
+
+      const hasAfter = await captureShot(
+        browser,
+        `http://127.0.0.1:${opts.headPort}/neuet-agent-studio/`,
+        fullQuery,
+        vp,
+        afterAbs,
+      );
+      if (!hasAfter) {
+        throw new Error(`Failed to capture candidate shot ${sceneName} (${vp.id})`);
+      }
+
+      let diffPct = null;
+      let diffRel = null;
+      if (hasBefore && fs.existsSync(beforeAbs)) {
+        diffPct = computePngDiff(beforeAbs, afterAbs, diffAbs);
+        if (diffPct !== null) {
+          diffRel = `diff/${fileName}`;
+        }
+      }
+
+      console.log(
+        `[ui:evidence] Captured ${sceneName} [${vp.id}] -> ${diffPct !== null ? `${diffPct.toFixed(2)}% diff` : 'N/A (baseline)'}`,
+      );
+
+      rows.push({
+        scene: sceneName,
+        query: fullQuery,
+        viewportId: vp.id,
+        viewportLabel: vp.label,
+        isMobile: vp.isMobile,
+        thumbWidth: vp.thumbWidth,
+        beforeRel: hasBefore ? `before/${fileName}` : null,
+        afterRel: `after/${fileName}`,
+        diffRel,
+        diffPct,
+      });
     }
 
     const htmlReport = renderHtmlReport({
@@ -498,7 +730,7 @@ async function main() {
     if (opts.publishPr) {
       const remoteUrl = gitOutput(['remote', 'get-url', 'origin']);
       const repoSlug = resolveGitHubRepoSlug(remoteUrl);
-      const branchName = publishToOrphanBranch({
+      const { branchName, orphanSha } = publishToOrphanBranch({
         outDir: opts.outDir,
         prNumber: opts.publishPr,
         headSha,
@@ -513,7 +745,9 @@ async function main() {
         rawBaseUrl,
       });
       fs.writeFileSync(path.join(opts.outDir, 'summary.md'), `${publishedMarkdown}\n`, 'utf8');
-      console.log(`\n[ui:evidence] Published ${rows.length} shots to orphan branch ${branchName}:\n`);
+      console.log(
+        `\n[ui:evidence] Published ${rows.length} shots to orphan branch ${branchName} (${orphanSha}):\n`,
+      );
       console.log(publishedMarkdown);
     } else {
       console.log(`\n[ui:evidence] Wrote ${rows.length} shots to ${opts.outDir}/index.html\n`);

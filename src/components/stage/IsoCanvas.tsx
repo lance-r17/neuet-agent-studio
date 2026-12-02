@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MODULE_CATALOG } from '../../engine/catalog';
 import type { ToastIcon } from '../../engine/icons';
 import {
@@ -175,8 +175,45 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
 
   const lastPointerTypeRef = useRef<string>('mouse');
   const suppressNextClickRef = useRef<boolean>(false);
+  const tooltipRef = useRef<HTMLDivElement | null>(null);
 
-  const [tooltip, setTooltip] = useState<{ text: string; x: number; y: number } | null>(null);
+  const [tooltip, setTooltip] = useState<{
+    text: string;
+    clientX: number;
+    clientY: number;
+    x: number;
+    y: number;
+  } | null>(null);
+
+  const computeStageTooltipPos = useCallback((clientX: number, clientY: number) => {
+    const stageEl = viewportRef.current;
+    if (!stageEl) {
+      return { x: Math.round(clientX + 14), y: Math.round(clientY - 12) };
+    }
+    const stageRect = stageEl.getBoundingClientRect();
+    const stageW = stageEl.clientWidth || Math.round(stageRect.width);
+    const stageH = stageEl.clientHeight || Math.round(stageRect.height);
+    const tipEl = tooltipRef.current;
+    const tipW = tipEl?.offsetWidth || 180;
+    const tipH = tipEl?.offsetHeight || 32;
+
+    const rawX = clientX - stageRect.left + 14;
+    const rawY = clientY - stageRect.top - 12;
+    const maxX = Math.max(8, stageW - tipW - 8);
+    const maxY = Math.max(8, stageH - tipH - 8);
+    return {
+      x: Math.round(Math.max(8, Math.min(maxX, rawX))),
+      y: Math.round(Math.max(8, Math.min(maxY, rawY))),
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!tooltip || !tooltipRef.current || !viewportRef.current) return;
+    const clamped = computeStageTooltipPos(tooltip.clientX, tooltip.clientY);
+    if (clamped.x !== tooltip.x || clamped.y !== tooltip.y) {
+      setTooltip((prev) => (prev ? { ...prev, ...clamped } : null));
+    }
+  }, [computeStageTooltipPos, tooltip]);
 
   const setViewportRefs = useCallback(
     (el: HTMLDivElement | null) => {
@@ -247,7 +284,16 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         lastPointerTypeRef.current = e.pointerType;
       }
       if (lastPointerTypeRef.current === 'mouse') {
-        setTooltip((prev) => (prev ? { ...prev, x: e.clientX + 14, y: e.clientY - 12 } : null));
+        setTooltip((prev) => {
+          if (!prev) return null;
+          const pos = computeStageTooltipPos(e.clientX, e.clientY);
+          return {
+            ...prev,
+            clientX: e.clientX,
+            clientY: e.clientY,
+            ...pos,
+          };
+        });
       } else {
         setTooltip(null);
       }
@@ -358,6 +404,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   }, [
     clientEventToWorldUV,
     clientToSvgViewBox,
+    computeStageTooltipPos,
     onFloorClick,
     onSetCamera,
     pickerTarget,
@@ -428,9 +475,10 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   const handleHoverTip = useCallback(
     (text: string, ev: React.MouseEvent) => {
       if (pickerTarget || lastPointerTypeRef.current !== 'mouse') return;
-      setTooltip({ text, x: ev.clientX + 14, y: ev.clientY - 12 });
+      const pos = computeStageTooltipPos(ev.clientX, ev.clientY);
+      setTooltip({ text, clientX: ev.clientX, clientY: ev.clientY, ...pos });
     },
-    [pickerTarget],
+    [computeStageTooltipPos, pickerTarget],
   );
 
   const handleHideTip = useCallback(() => {
@@ -758,7 +806,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       onPointerDown={handleViewportPointerDown}
       onClickCapture={handleViewportClickCapture}
       style={{ touchAction: 'none' }}
-      className="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing"
+      className="flex-1 min-w-0 relative overflow-hidden cursor-grab active:cursor-grabbing"
     >
       <svg
         id="isoSvg"
@@ -1191,7 +1239,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       {tooltip && !pickerTarget ? (
         <div
           id="propTooltip"
-          className="fixed z-40 pointer-events-none px-3 py-1.5 rounded-xl text-xs font-semibold shadow-xl border"
+          ref={tooltipRef}
+          className="absolute z-40 pointer-events-none max-w-[calc(100%-16px)] px-3 py-1.5 rounded-xl text-xs font-semibold shadow-xl border"
           style={{
             left: `${tooltip.x}px`,
             top: `${tooltip.y}px`,

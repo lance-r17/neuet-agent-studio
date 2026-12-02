@@ -1,91 +1,169 @@
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 
 export type ViewportMode = 'desktop' | 'mobile';
+export type ViewportOrientation = 'portrait' | 'landscape';
 
-interface VisualViewportLike {
+export interface VisibleAppInnerInput {
+  width: number;
   height: number;
+  clientWidth?: number;
+  probeHeight?: number;
+}
+
+export interface VisualViewportLike {
+  width?: number;
+  height?: number;
+  offsetLeft?: number;
   offsetTop?: number;
   scale?: number;
 }
 
-interface VisibleAppBox {
+export interface VisibleAppBox {
+  widthPx: number;
   heightPx: number;
+  offsetLeftPx: number;
   offsetTopPx: number;
 }
 
-const DESKTOP_MEDIA_QUERY = '(min-width: 1024px)';
+const DESKTOP_MIN_WIDTH_PX = 1024;
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
-function getViewportSnapshot(): ViewportMode {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return 'desktop';
+function minPositive(values: ReadonlyArray<number | undefined>): number {
+  let best = 0;
+  for (const val of values) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+      best = best > 0 ? Math.min(best, val) : val;
+    }
   }
-  return window.matchMedia(DESKTOP_MEDIA_QUERY).matches ? 'desktop' : 'mobile';
+  return best;
 }
 
-function subscribeViewportMode(onChange: () => void): () => void {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return () => {};
-  }
-  const mql = window.matchMedia(DESKTOP_MEDIA_QUERY);
-  if (typeof mql.addEventListener === 'function') {
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }
-  if (typeof mql.addListener === 'function') {
-    mql.addListener(onChange);
-    return () => mql.removeListener(onChange);
-  }
-  return () => {};
-}
-
-export function useViewportMode(): ViewportMode {
-  return useSyncExternalStore(
-    subscribeViewportMode,
-    getViewportSnapshot,
-    getViewportSnapshot,
-  );
+function isUnscaledVisualViewport(scale: number | undefined): boolean {
+  return scale === undefined || !Number.isFinite(scale) || Math.abs(scale - 1) <= 0.02;
 }
 
 /**
- * Resolves the live visible browser viewport height so iOS Safari / dual-screen
- * chrome (`100vh` == `100lvh` traps, floating address/tab bars, or split-screen bars)
- * never clip bottom docks or HUD controls.
+ * Resolves the live 2D visible browser viewport box (`widthPx`, `heightPx`, `offsetLeftPx`,
+ * `offsetTopPx`) so iOS Chrome (`WKWebView`) dual-monitor layout-vs-visual viewport divergence
+ * and iOS Safari dynamic toolbars (`100dvh` probe) stay strictly contained inside the visible pane,
+ * while preserving layout dimensions during accessibility pinch-zoom (`|scale - 1| > 0.02`).
  */
-export function resolveVisibleAppHeight(
-  innerHeight: number,
-  visualViewport?: VisualViewportLike | null,
+export function resolveVisibleAppBox(
+  inner: VisibleAppInnerInput,
+  vv?: VisualViewportLike | null,
 ): VisibleAppBox | null {
-  const validInner = Number.isFinite(innerHeight) && innerHeight > 0 ? innerHeight : 0;
-  const vvHeight =
-    visualViewport && Number.isFinite(visualViewport.height) && visualViewport.height > 0
-      ? visualViewport.height
-      : 0;
+  const unscaled = isUnscaledVisualViewport(vv?.scale);
 
-  if (validInner <= 0 && vvHeight <= 0) {
-    return null;
-  }
-
-  const scale = visualViewport?.scale ?? 1;
-  const isUnscaledLayout = !Number.isFinite(scale) || Math.abs(scale - 1) <= 0.02;
-
-  if (vvHeight > 0 && isUnscaledLayout) {
-    const clampedHeight = validInner > 0 ? Math.min(validInner, vvHeight) : vvHeight;
-    const rawOffsetTop = visualViewport?.offsetTop ?? 0;
+  if (unscaled) {
+    const rawW = minPositive([inner.width, inner.clientWidth, vv?.width]);
+    const rawH = minPositive([inner.height, inner.probeHeight, vv?.height]);
+    if (rawW <= 0 || rawH <= 0) {
+      return null;
+    }
+    const rawOffsetLeft = vv?.offsetLeft ?? 0;
+    const rawOffsetTop = vv?.offsetTop ?? 0;
+    const offsetLeftPx =
+      Number.isFinite(rawOffsetLeft) && rawOffsetLeft > 0 ? Math.floor(rawOffsetLeft) : 0;
     const offsetTopPx =
       Number.isFinite(rawOffsetTop) && rawOffsetTop > 0 ? Math.floor(rawOffsetTop) : 0;
     return {
-      heightPx: Math.max(1, Math.floor(clampedHeight)),
+      widthPx: Math.max(1, Math.floor(rawW)),
+      heightPx: Math.max(1, Math.floor(rawH)),
+      offsetLeftPx,
       offsetTopPx,
     };
   }
 
+  const pinchedW = minPositive([inner.width, inner.clientWidth]) || minPositive([vv?.width]);
+  const pinchedH = minPositive([inner.height, inner.probeHeight]) || minPositive([vv?.height]);
+  if (pinchedW <= 0 || pinchedH <= 0) {
+    return null;
+  }
+
   return {
-    heightPx: Math.max(1, Math.floor(validInner || vvHeight)),
+    widthPx: Math.max(1, Math.floor(pinchedW)),
+    heightPx: Math.max(1, Math.floor(pinchedH)),
+    offsetLeftPx: 0,
     offsetTopPx: 0,
   };
+}
+
+function readLiveVisibleAppBox(probeHeight?: number): VisibleAppBox | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  const clientWidth =
+    typeof document !== 'undefined' && document.documentElement
+      ? document.documentElement.clientWidth
+      : undefined;
+  return resolveVisibleAppBox(
+    {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      clientWidth,
+      probeHeight,
+    },
+    window.visualViewport,
+  );
+}
+
+function subscribeViewportEvents(onChange: () => void): () => void {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+  const vv = window.visualViewport;
+  window.addEventListener?.('resize', onChange);
+  window.addEventListener?.('orientationchange', onChange);
+  vv?.addEventListener?.('resize', onChange);
+  vv?.addEventListener?.('scroll', onChange);
+  return () => {
+    window.removeEventListener?.('resize', onChange);
+    window.removeEventListener?.('orientationchange', onChange);
+    vv?.removeEventListener?.('resize', onChange);
+    vv?.removeEventListener?.('scroll', onChange);
+  };
+}
+
+function getViewportModeSnapshot(): ViewportMode {
+  const box = readLiveVisibleAppBox();
+  if (!box) {
+    return 'desktop';
+  }
+  return box.widthPx >= DESKTOP_MIN_WIDTH_PX ? 'desktop' : 'mobile';
+}
+
+function getServerViewportModeSnapshot(): ViewportMode {
+  return 'desktop';
+}
+
+export function useViewportMode(): ViewportMode {
+  return useSyncExternalStore(
+    subscribeViewportEvents,
+    getViewportModeSnapshot,
+    getServerViewportModeSnapshot,
+  );
+}
+
+function getViewportOrientationSnapshot(): ViewportOrientation {
+  const box = readLiveVisibleAppBox();
+  if (!box) {
+    return 'landscape';
+  }
+  return box.widthPx < box.heightPx ? 'portrait' : 'landscape';
+}
+
+function getServerViewportOrientationSnapshot(): ViewportOrientation {
+  return 'landscape';
+}
+
+export function useViewportOrientation(): ViewportOrientation {
+  return useSyncExternalStore(
+    subscribeViewportEvents,
+    getViewportOrientationSnapshot,
+    getServerViewportOrientationSnapshot,
+  );
 }
 
 export function useVisualViewportCssVars(): void {
@@ -96,18 +174,40 @@ export function useVisualViewportCssVars(): void {
 
     let dvhProbe: HTMLDivElement | null = null;
     let probeObserver: ResizeObserver | null = null;
+    let resettingScroll = false;
+
+    const resetScrollIfUnpinched = () => {
+      if (resettingScroll) return;
+      if (!isUnscaledVisualViewport(window.visualViewport?.scale)) return;
+      const scrollingEl = document.scrollingElement;
+      const hasWinScroll = (window.scrollX || 0) !== 0 || (window.scrollY || 0) !== 0;
+      const hasDocScroll =
+        Boolean(scrollingEl) && (scrollingEl!.scrollLeft !== 0 || scrollingEl!.scrollTop !== 0);
+      if (!hasWinScroll && !hasDocScroll) return;
+      resettingScroll = true;
+      try {
+        if (typeof window.scrollTo === 'function') {
+          window.scrollTo(0, 0);
+        }
+        if (scrollingEl) {
+          scrollingEl.scrollLeft = 0;
+          scrollingEl.scrollTop = 0;
+        }
+      } finally {
+        resettingScroll = false;
+      }
+    };
 
     const syncVars = () => {
       const probeHeight = dvhProbe?.clientHeight ?? 0;
-      const effectiveInnerH =
-        probeHeight > 0 && window.innerHeight > 0
-          ? Math.min(window.innerHeight, probeHeight)
-          : window.innerHeight || probeHeight;
-      const box = resolveVisibleAppHeight(effectiveInnerH, window.visualViewport);
+      const box = readLiveVisibleAppBox(probeHeight);
       if (!box) return;
       const rootStyle = document.documentElement.style;
+      rootStyle.setProperty('--app-width', `${box.widthPx}px`);
       rootStyle.setProperty('--app-height', `${box.heightPx}px`);
+      rootStyle.setProperty('--app-offset-left', `${box.offsetLeftPx}px`);
       rootStyle.setProperty('--app-offset-top', `${box.offsetTopPx}px`);
+      resetScrollIfUnpinched();
     };
 
     if (typeof ResizeObserver === 'function' && document.body) {
@@ -123,16 +223,18 @@ export function useVisualViewportCssVars(): void {
     syncVars();
 
     const vv = window.visualViewport;
-    window.addEventListener('resize', syncVars);
-    window.addEventListener('orientationchange', syncVars);
-    vv?.addEventListener('resize', syncVars);
-    vv?.addEventListener('scroll', syncVars);
+    window.addEventListener?.('resize', syncVars);
+    window.addEventListener?.('orientationchange', syncVars);
+    window.addEventListener?.('scroll', resetScrollIfUnpinched, { passive: true });
+    vv?.addEventListener?.('resize', syncVars);
+    vv?.addEventListener?.('scroll', syncVars);
 
     return () => {
-      window.removeEventListener('resize', syncVars);
-      window.removeEventListener('orientationchange', syncVars);
-      vv?.removeEventListener('resize', syncVars);
-      vv?.removeEventListener('scroll', syncVars);
+      window.removeEventListener?.('resize', syncVars);
+      window.removeEventListener?.('orientationchange', syncVars);
+      window.removeEventListener?.('scroll', resetScrollIfUnpinched);
+      vv?.removeEventListener?.('resize', syncVars);
+      vv?.removeEventListener?.('scroll', syncVars);
       probeObserver?.disconnect();
       dvhProbe?.remove();
     };

@@ -183,7 +183,9 @@ export const ManageTeamContent: React.FC<{
             >
               TEAM ROSTER
             </span>
-            <h3 className="text-sm sm:text-base font-bold">Manage Active Office Agents</h3>
+            <h3 className={`${embedded ? 'text-sm' : 'text-base'} font-bold`}>
+              Manage Active Office Agents
+            </h3>
           </div>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-sub)' }}>
             Toggle any of the 10 calibrated Ligne Claire agents in or out of{' '}
@@ -205,7 +207,7 @@ export const ManageTeamContent: React.FC<{
 
       <div
         id="manageRosterGrid"
-        className={`grid grid-cols-1 sm:grid-cols-2 gap-2.5 ${embedded ? '' : 'max-h-[min(58dvh,calc(var(--app-height,100dvh)-210px))] overflow-y-auto'} pr-1`}
+        className={`grid ${embedded ? 'grid-cols-1' : 'grid-cols-2 max-h-[min(58dvh,calc(var(--app-height,100dvh)-210px))] overflow-y-auto'} gap-2.5 pr-1`}
       >
         {AGENT_ORDER.map((id) => {
           const meta = AGENT_ROSTER[id];
@@ -338,7 +340,7 @@ export const RoleCodexContent: React.FC<{
             >
               5-ROLE GOVERNANCE
             </span>
-            <h3 className="text-sm sm:text-base font-bold">Role Loadouts</h3>
+            <h3 className={`${embedded ? 'text-sm' : 'text-base'} font-bold`}>Role Loadouts</h3>
             <span
               className="text-[11px] font-mono px-2 py-0.5 rounded-full"
               style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
@@ -390,15 +392,15 @@ export const RoleCodexContent: React.FC<{
 
       <div
         id="roleCodexGrid"
-        className={`grid grid-cols-1 ${
+        className={`grid ${
           embedded
-            ? 'gap-3'
-            : 'lg:grid-cols-12 gap-3 max-h-[min(58dvh,calc(var(--app-height,100dvh)-230px))] overflow-y-auto pr-1'
+            ? 'grid-cols-1 gap-3'
+            : 'grid-cols-12 gap-3 max-h-[min(58dvh,calc(var(--app-height,100dvh)-230px))] overflow-y-auto pr-1'
         }`}
       >
         {/* Column 1: Slot 01 Locked Terminal & Station Affinity */}
         <div
-          className={`${embedded ? '' : 'lg:col-span-4'} p-3.5 rounded-2xl border flex flex-col justify-between gap-3`}
+          className={`${embedded ? '' : 'col-span-4'} p-3.5 rounded-2xl border flex flex-col justify-between gap-3`}
           style={{ borderColor: 'var(--border-col)', background: 'rgba(128,128,128,0.04)' }}
         >
           <div>
@@ -473,7 +475,7 @@ export const RoleCodexContent: React.FC<{
 
         {/* Column 2: Slot 02 Whitelisted & Blocked MCP Modules */}
         <div
-          className={`${embedded ? '' : 'lg:col-span-5'} p-3.5 rounded-2xl border flex flex-col justify-between gap-3`}
+          className={`${embedded ? '' : 'col-span-5'} p-3.5 rounded-2xl border flex flex-col justify-between gap-3`}
           style={{ borderColor: 'var(--border-col)', background: 'rgba(128,128,128,0.04)' }}
         >
           <div>
@@ -541,7 +543,7 @@ export const RoleCodexContent: React.FC<{
             >
               Permission-Isolated Cross-Role Modules
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <div className={`grid ${embedded ? 'grid-cols-1' : 'grid-cols-2'} gap-1.5`}>
               {blockedMcpIds.map((modId) => {
                 const mod = MCP_MODULES[modId];
                 const access = R.mcpAccess[modId];
@@ -576,7 +578,7 @@ export const RoleCodexContent: React.FC<{
 
         {/* Column 3: Slot 03 Collaboration & Approval Gate Protocols */}
         <div
-          className={`${embedded ? '' : 'lg:col-span-3'} p-3.5 rounded-2xl border flex flex-col justify-between gap-3`}
+          className={`${embedded ? '' : 'col-span-3'} p-3.5 rounded-2xl border flex flex-col justify-between gap-3`}
           style={{ borderColor: 'var(--border-col)', background: 'rgba(128,128,128,0.04)' }}
         >
           <div>
@@ -655,29 +657,53 @@ export const WorkspaceModals: React.FC<{
 
   useLayoutEffect(() => {
     if (viewportMode !== 'desktop' || !pickerTarget) return;
-    const popEl = popRef.current;
-    const popW = popEl?.offsetWidth || 392;
-    const popH = popEl?.offsetHeight || 380;
-    const margin = 16;
-    const winW =
-      typeof window !== 'undefined'
-        ? Math.floor(window.visualViewport?.width ?? window.innerWidth)
-        : 1280;
-    const winH =
-      typeof window !== 'undefined'
-        ? Math.floor(window.visualViewport?.height ?? window.innerHeight)
-        : 800;
 
-    let left = pickerTarget.anchorX + 18;
-    if (left + popW > winW - margin) {
-      left = pickerTarget.anchorX - popW - 18;
-    }
-    left = Math.max(margin, Math.min(winW - popW - margin, left));
+    const updatePopoverPosition = () => {
+      const popEl = popRef.current;
+      const shellEl =
+        (popEl?.closest('[data-testid="desktop-shell"]') as HTMLElement | null) ??
+        (typeof document !== 'undefined'
+          ? (document.querySelector('[data-testid="desktop-shell"]') as HTMLElement | null)
+          : null);
+      const shellRect = shellEl?.getBoundingClientRect();
+      const shellLeft = shellRect?.left ?? 0;
+      const shellTop = shellRect?.top ?? 0;
+      const shellW = shellEl?.clientWidth || Math.round(shellRect?.width ?? 1280);
+      const shellH = shellEl?.clientHeight || Math.round(shellRect?.height ?? 800);
 
-    let top = pickerTarget.anchorY - popH * 0.35;
-    top = Math.max(66, Math.min(winH - popH - margin, top));
+      const margin = 12;
+      const popW = Math.min(popEl?.offsetWidth || 392, Math.max(1, shellW - margin * 2));
+      const popH = popEl?.offsetHeight || 380;
 
-    setPopPos({ left: Math.round(left), top: Math.round(top) });
+      const relAnchorX = pickerTarget.anchorX - shellLeft;
+      const relAnchorY = pickerTarget.anchorY - shellTop;
+
+      let left = relAnchorX + 18;
+      if (left + popW > shellW - margin) {
+        left = relAnchorX - popW - 18;
+      }
+      left = Math.max(margin, Math.min(Math.max(margin, shellW - popW - margin), left));
+
+      const maxTop = Math.max(margin, shellH - popH - margin);
+      const minTop = Math.min(66, maxTop);
+      let top = relAnchorY - popH * 0.35;
+      top = Math.max(minTop, Math.min(maxTop, top));
+
+      setPopPos({ left: Math.round(left), top: Math.round(top) });
+    };
+
+    updatePopoverPosition();
+
+    if (typeof window === 'undefined') return undefined;
+    const vv = window.visualViewport;
+    window.addEventListener?.('resize', updatePopoverPosition);
+    vv?.addEventListener?.('resize', updatePopoverPosition);
+    vv?.addEventListener?.('scroll', updatePopoverPosition);
+    return () => {
+      window.removeEventListener?.('resize', updatePopoverPosition);
+      vv?.removeEventListener?.('resize', updatePopoverPosition);
+      vv?.removeEventListener?.('scroll', updatePopoverPosition);
+    };
   }, [pickerTarget, viewportMode]);
 
   if (viewportMode === 'mobile') {
@@ -690,7 +716,7 @@ export const WorkspaceModals: React.FC<{
         <div
           id="roomPickerPopover"
           ref={popRef}
-          className="fixed z-50 w-[392px] max-w-[calc(100vw-24px)] ui-card p-3.5 shadow-2xl room-picker-pop"
+          className="absolute z-50 w-[392px] max-w-[calc(100%-24px)] ui-card p-3.5 shadow-2xl room-picker-pop"
           style={{
             borderColor: 'var(--accent)',
             left: `${popPos.left}px`,
@@ -704,7 +730,7 @@ export const WorkspaceModals: React.FC<{
       {manageTeamModalOpen ? (
         <div
           id="manageTeamModal"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm"
+          className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) workspaceActions.setManageTeamModalOpen(false);
           }}
@@ -721,7 +747,7 @@ export const WorkspaceModals: React.FC<{
       {roleCodexModalOpen ? (
         <div
           id="roleCodexModal"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm"
+          className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) workspaceActions.setRoleCodexModalOpen(false);
           }}

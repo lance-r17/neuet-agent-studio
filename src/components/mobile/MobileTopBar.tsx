@@ -80,7 +80,12 @@ export const MobileTopBar: React.FC<MobileTopBarProps> = ({
             <VectorIconSvg icon="ui_follow" size={14} theme={theme} className="pointer-events-none" />
           </button>
 
-          <div className="mobile-theme-switcher" role="group" aria-label="Visual theme">
+          <div
+            data-testid="mobile-theme-switcher"
+            className="mobile-theme-switcher"
+            role="group"
+            aria-label="Visual theme"
+          >
             {MOBILE_THEME_OPTIONS.map((tb) => {
               const active = theme === tb.id;
               return (
@@ -101,7 +106,11 @@ export const MobileTopBar: React.FC<MobileTopBarProps> = ({
             })}
           </div>
 
-          <div className="mobile-clock-pill" aria-label="Workspace live clock">
+          <div
+            data-testid="mobile-clock-pill"
+            className="mobile-clock-pill"
+            aria-label="Workspace live clock"
+          >
             <span className="mobile-live-dot" aria-hidden="true" />
             <span id="liveClock">{clockText}</span>
           </div>

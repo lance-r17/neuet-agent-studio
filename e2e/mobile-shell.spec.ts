@@ -1,4 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import {
+  installSimulatedVisualViewport,
+  setVisualViewport,
+} from './support/simulateWkWebView';
 
 const FORBIDDEN_EMOJI_PATTERN =
   '[\\u{1F000}-\\u{1FAFF}\\u2600-\\u27BF\\u2B00-\\u2BFF\\uFE0F\\u200D\\u2713\\u2715\\u2726\\u25CF\\u25CB\\u2600\\u2615\\u26A0\\u26A1\\u2190\\u2192\\u21BB\\u23F0\\u{1F504}]';
@@ -31,6 +35,9 @@ async function assertNoHorizontalOverflowAndUniqueIds(page: Page, label: string)
   const metrics = await page.evaluate(() => {
     const docOverflow = document.documentElement.scrollWidth - window.innerWidth;
     const bodyOverflow = document.body.scrollWidth - window.innerWidth;
+    const rootEl = document.getElementById('root');
+    const rootWidth = rootEl ? rootEl.getBoundingClientRect().width : 0;
+    const vvWidth = window.visualViewport?.width ?? window.innerWidth;
     const seen = new Map<string, number>();
     for (const el of Array.from(document.querySelectorAll('[id]'))) {
       seen.set(el.id, (seen.get(el.id) ?? 0) + 1);
@@ -38,11 +45,15 @@ async function assertNoHorizontalOverflowAndUniqueIds(page: Page, label: string)
     const duplicateIds = Array.from(seen.entries())
       .filter(([, count]) => count > 1)
       .map(([id, count]) => `${id}:${count}`);
-    return { docOverflow, bodyOverflow, duplicateIds };
+    return { docOverflow, bodyOverflow, rootWidth, vvWidth, duplicateIds };
   });
 
   expect(metrics.docOverflow, `Zero document horizontal overflow (${label})`).toBeLessThanOrEqual(0);
   expect(metrics.bodyOverflow, `Zero body horizontal overflow (${label})`).toBeLessThanOrEqual(0);
+  expect(
+    metrics.rootWidth,
+    `#root width <= visualViewport.width + 1 (${label})`,
+  ).toBeLessThanOrEqual(metrics.vvWidth + 1);
   expect(metrics.duplicateIds, `Zero duplicate HTML IDs (${label})`).toEqual([]);
 }
 
@@ -611,6 +622,247 @@ test.describe('Mobile Responsive Shell (< 1024px), Touch Stage & Deterministic H
         expect(agentBox!.y).toBeGreaterThanOrEqual(0);
         expect(agentBox!.y + agentBox!.height).toBeLessThanOrEqual(vp.height);
       }
+    }
+  });
+});
+
+test.describe('WKWebView dual-monitor divergence', () => {
+  test('contains MobileShell strictly inside visualViewport across 780->390, 980->390, 980->664x390, and 1120->780 (+44 offsetLeft) without horizontal scroll', async ({
+    page,
+  }) => {
+    const scenarios = [
+      {
+        label: '780x844 layout -> 390x844 vv (portrait)',
+        layoutW: 780,
+        layoutH: 844,
+        vvW: 390,
+        vvH: 844,
+        offsetLeft: 0,
+        expectedOrientation: 'portrait',
+      },
+      {
+        label: '980x844 layout -> 390x844 vv (Chrome iOS 980px portrait)',
+        layoutW: 980,
+        layoutH: 844,
+        vvW: 390,
+        vvH: 844,
+        offsetLeft: 0,
+        expectedOrientation: 'portrait',
+      },
+      {
+        label: '980x844 layout -> 664x390 vv (non-portrait)',
+        layoutW: 980,
+        layoutH: 844,
+        vvW: 664,
+        vvH: 390,
+        offsetLeft: 0,
+        expectedOrientation: 'landscape',
+      },
+      {
+        label: '1120x664 layout -> 780x664 vv (+44 offsetLeft)',
+        layoutW: 1120,
+        layoutH: 664,
+        vvW: 780,
+        vvH: 664,
+        offsetLeft: 44,
+        expectedOrientation: 'landscape',
+      },
+    ] as const;
+
+    await installSimulatedVisualViewport(page, {
+      width: scenarios[0].vvW,
+      height: scenarios[0].vvH,
+      offsetLeft: scenarios[0].offsetLeft,
+      offsetTop: 0,
+      scale: 1,
+    });
+    await page.setViewportSize({ width: scenarios[0].layoutW, height: scenarios[0].layoutH });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight');
+
+    for (const sc of scenarios) {
+      await page.setViewportSize({ width: sc.layoutW, height: sc.layoutH });
+      await setVisualViewport(page, {
+        width: sc.vvW,
+        height: sc.vvH,
+        offsetLeft: sc.offsetLeft,
+        offsetTop: 0,
+        scale: 1,
+      });
+
+      // (1) --app-width & --app-offset-left match expected visible pane px
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => ({
+              appWidth: document.documentElement.style.getPropertyValue('--app-width'),
+              appOffsetLeft: document.documentElement.style.getPropertyValue('--app-offset-left'),
+            })),
+          { message: `CSS vars synced for ${sc.label}` },
+        )
+        .toEqual({
+          appWidth: `${sc.vvW}px`,
+          appOffsetLeft: `${sc.offsetLeft}px`,
+        });
+
+      // (2) mobile-shell mounted (never desktop-shell, even when layoutW is 1120 >= 1024)
+      const mobileShell = page.getByTestId('mobile-shell');
+      await expect(mobileShell, `mobile-shell mounted (${sc.label})`).toBeVisible();
+      await expect(page.getByTestId('desktop-shell'), `no desktop-shell (${sc.label})`).toHaveCount(
+        0,
+      );
+      await expect(mobileShell).toHaveAttribute('data-mobile-orientation', sc.expectedOrientation);
+      await assertNoHorizontalOverflowAndUniqueIds(page, sc.label);
+
+      // Mobile QuickDispatchBar never renders "Dispatch to:" even when layoutW is 980 or 1120
+      await expect(page.getByTestId('quick-dispatch-bar')).not.toContainText('Dispatch to:');
+
+      // (3) Key chrome surfaces stay strictly within [offsetLeft - 1, offsetLeft + vv.width + 1]
+      const boundedTestIds = [
+        'mobile-top-bar',
+        'mobile-clock-pill',
+        'mobile-theme-switcher',
+        'quick-dispatch-bar',
+        'mobile-dock',
+        'dock-dex',
+      ] as const;
+
+      for (const testId of boundedTestIds) {
+        const box = await page.getByTestId(testId).boundingBox();
+        expect(box, `${testId} visible (${sc.label})`).not.toBeNull();
+        expect(
+          box!.x,
+          `${testId} left >= ${sc.offsetLeft - 1} (${sc.label})`,
+        ).toBeGreaterThanOrEqual(sc.offsetLeft - 1);
+        expect(
+          box!.x + box!.width,
+          `${testId} right <= ${sc.offsetLeft + sc.vvW + 1} (${sc.label})`,
+        ).toBeLessThanOrEqual(sc.offsetLeft + sc.vvW + 1);
+      }
+
+      // (4) Zero internal bar horizontal overflow when vv.width >= 540
+      if (sc.vvW >= 540) {
+        const barMetrics = await page.evaluate(() => {
+          const ids = ['quick-dispatch-bar', 'mobile-top-bar', 'mobile-dock'];
+          return ids.map((id) => {
+            const el = document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+            return {
+              id,
+              scrollWidth: el?.scrollWidth ?? 0,
+              clientWidth: el?.clientWidth ?? 0,
+            };
+          });
+        });
+
+        for (const m of barMetrics) {
+          expect(
+            m.scrollWidth,
+            `${m.id} scrollWidth (${m.scrollWidth}) <= clientWidth + 1 (${m.clientWidth + 1}) on ${sc.label}`,
+          ).toBeLessThanOrEqual(m.clientWidth + 1);
+        }
+      }
+
+      // (5) Programmatic window.scrollTo(200, 0) stays locked at scrollLeft === 0
+      const scrollLeftAfterAttempt = await page.evaluate(() => {
+        window.scrollTo(200, 0);
+        return document.scrollingElement?.scrollLeft ?? 0;
+      });
+      expect(scrollLeftAfterAttempt, `scrollLeft locked to 0 (${sc.label})`).toBe(0);
+    }
+  });
+
+  test('reframes camera cleanly on 390x844 <-> 844x390 orientation rotation without stranding portrait zoom', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?freeze=1&clock=09:42');
+
+    const mobileShell = page.getByTestId('mobile-shell');
+    await expect(mobileShell).toHaveAttribute('data-mobile-orientation', 'portrait');
+    const portraitCam = parseCameraTransform(
+      await page.locator('#cameraGroup').getAttribute('transform'),
+    );
+    expect(portraitCam.scale).toBeGreaterThan(1.85);
+
+    // Rotate into landscape (844x390) -> camera resets to 1.02x instead of stranding ~2.02x portrait zoom
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(mobileShell).toHaveAttribute('data-mobile-orientation', 'landscape');
+    await expect
+      .poll(async () =>
+        parseCameraTransform(await page.locator('#cameraGroup').getAttribute('transform')).scale,
+      )
+      .toBe(1.02);
+
+    // Rotate back into portrait (390x844) -> reframes portrait stage zoom > 1.85x
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(mobileShell).toHaveAttribute('data-mobile-orientation', 'portrait');
+    await expect
+      .poll(async () =>
+        parseCameraTransform(await page.locator('#cameraGroup').getAttribute('transform')).scale,
+      )
+      .toBeGreaterThan(1.85);
+  });
+
+  test('renders ?debugViewport=1 diagnostic pill inside visible Mobile bounds at 390x844 and 980->390 divergence with zero chrome overlap', async ({
+    page,
+  }) => {
+    const rectsOverlap = (
+      a: { x: number; y: number; width: number; height: number },
+      b: { x: number; y: number; width: number; height: number },
+    ) =>
+      a.x < b.x + b.width &&
+      a.x + a.width > b.x &&
+      a.y < b.y + b.height &&
+      a.y + a.height > b.y;
+
+    await installSimulatedVisualViewport(page, {
+      width: 390,
+      height: 844,
+      offsetLeft: 0,
+      offsetTop: 0,
+      scale: 1,
+    });
+
+    for (const layoutW of [390, 980]) {
+      await page.setViewportSize({ width: layoutW, height: 844 });
+      await page.goto('./?freeze=1&clock=09:42&debugViewport=1');
+
+      const pill = page.getByTestId('viewport-debug-pill');
+      await expect(pill).toBeVisible();
+      await expect(pill).toContainText('mode: mobile');
+      await expect(pill).toContainText(`inner: ${layoutW}x844`);
+      await expect(pill).toContainText('vv: 390x844@1.00 (+0,0)');
+      await expect(pill).toContainText('app: 390x844 (+0,0)');
+      await assertZeroEmojiInDom(page, `debugViewport mobile ${layoutW}->390`);
+
+      const pillBoxCollapsed = await pill.boundingBox();
+      const topBarBox = await page.getByTestId('mobile-top-bar').boundingBox();
+      const dispatchBox = await page.getByTestId('quick-dispatch-bar').boundingBox();
+      const dockBox = await page.getByTestId('mobile-dock').boundingBox();
+
+      expect(pillBoxCollapsed).not.toBeNull();
+      expect(topBarBox).not.toBeNull();
+      expect(dispatchBox).not.toBeNull();
+      expect(dockBox).not.toBeNull();
+
+      expect(pillBoxCollapsed!.x).toBeGreaterThanOrEqual(0);
+      expect(pillBoxCollapsed!.x + pillBoxCollapsed!.width).toBeLessThanOrEqual(390);
+      expect(pillBoxCollapsed!.y).toBeGreaterThanOrEqual(0);
+      expect(pillBoxCollapsed!.y + pillBoxCollapsed!.height).toBeLessThanOrEqual(844);
+
+      expect(rectsOverlap(pillBoxCollapsed!, topBarBox!)).toBe(false);
+      expect(rectsOverlap(pillBoxCollapsed!, dispatchBox!)).toBe(false);
+      expect(rectsOverlap(pillBoxCollapsed!, dockBox!)).toBe(false);
+
+      // Open peek sheet by tapping stage Agent and verify zero overlap with peek snap-sheet
+      await page.getByTestId('stage-agent-miro').dispatchEvent('click');
+      await expect(page.locator('#stageViewport')).toHaveAttribute('data-sheet-detent', 'peek');
+      const sheetPeekBox = await page.getByTestId('snap-sheet').boundingBox();
+      const pillBoxPeek = await pill.boundingBox();
+      expect(sheetPeekBox).not.toBeNull();
+      expect(pillBoxPeek).not.toBeNull();
+      expect(rectsOverlap(pillBoxPeek!, sheetPeekBox!)).toBe(false);
+      expect(rectsOverlap(pillBoxPeek!, topBarBox!)).toBe(false);
+      expect(rectsOverlap(pillBoxPeek!, dockBox!)).toBe(false);
     }
   });
 });
