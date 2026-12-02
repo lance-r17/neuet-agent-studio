@@ -27,7 +27,7 @@ const TAB_LABELS: Record<MobileTabId, string> = {
   build: 'Build',
   stage: 'Stage',
   agent: 'Agent',
-  dex: 'Dex',
+  dex: 'Roles',
 };
 
 export const MobileDock: React.FC<MobileDockProps> = ({

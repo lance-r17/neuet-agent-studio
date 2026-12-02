@@ -1,21 +1,27 @@
 import React from 'react';
+import { AGENT_ROSTER, MODULE_CATALOG, PROP_METADATA } from '../../engine/catalog';
 import {
-  AGENT_ROSTER,
-  evaluateSynergiesForLoadout,
-  LOADOUT_ITEMS,
-  MODULE_CATALOG,
-  PROP_METADATA,
-  ROLE_CLASSES,
-} from '../../engine/catalog';
-import type { LoadoutItemId, RoleClassId, SlotType } from '../../engine/types';
+  getOrderedMcpModulesForRole,
+  MCP_MODULES,
+  PROTOCOLS,
+  ROLE_ORDER,
+  ROLES_SPEC,
+} from '../../engine/roles';
 import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
 import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
+import {
+  LoadoutSlotTile,
+  McpModuleOption,
+  ProtocolOption,
+  RoleTabButton,
+} from './loadout/LoadoutPrimitives';
 
 export const InspectorPanelContent: React.FC<{
   compactPeek?: boolean;
   onExpandFromPeek?: () => void;
 }> = ({ compactPeek = false, onExpandFromPeek }) => {
+  const theme = useWorkspaceSelector((s) => s.theme);
   const inspectorMode = useWorkspaceSelector((s) => s.inspectorMode);
   const selectedAgentId = useWorkspaceSelector((s) => s.selectedAgentId);
   const agents = useWorkspaceSelector((s) => s.agents);
@@ -29,8 +35,10 @@ export const InspectorPanelContent: React.FC<{
   const meta = AGENT_ROSTER[selectedAgentId] || AGENT_ROSTER.ara;
   const ag = agents[selectedAgentId];
   const ld = agentLoadouts[selectedAgentId];
-  const roleObj = ROLE_CLASSES[ld.roleClass] || ROLE_CLASSES.engineer;
-  const syns = evaluateSynergiesForLoadout(ld);
+  const roleSpec = ROLES_SPEC[ld.role];
+  const activeMcp = MCP_MODULES[ld.mcp];
+  const activeProto =
+    roleSpec.protocols.find((p) => p.id === ld.protocol) ?? roleSpec.protocols[0];
 
   const propInfo = PROP_METADATA[lastInspectedProp];
 
@@ -40,7 +48,7 @@ export const InspectorPanelContent: React.FC<{
     inspectorMode === 'agent' ? ag?.status || 'READY' : inspectedPropBadge;
   const inspDesc =
     inspectorMode === 'agent'
-      ? `${ag?.activity || 'Standing by'}. Seated items automatically deploy onto ${meta.name}'s desk!`
+      ? `${ag?.activity || 'Standing by'}. Seated equipment deploys onto ${meta.name}'s Station.`
       : inspectedPropDesc;
 
   if (compactPeek) {
@@ -87,9 +95,7 @@ export const InspectorPanelContent: React.FC<{
                 style={{ color: 'var(--text-sub)' }}
               >
                 {inspectorMode === 'agent'
-                  ? syns.length
-                    ? syns[0].name
-                    : roleObj.name
+                  ? `${roleSpec.name} · ${meta.title}`
                   : propInfo.mod}
               </span>
             </div>
@@ -100,22 +106,16 @@ export const InspectorPanelContent: React.FC<{
           <button
             type="button"
             data-testid="peek-primary-action"
-            onClick={() => {
-              if (syns.length > 0) {
-                workspaceActions.triggerActiveSynergyPerk(syns[0].id);
-              } else {
-                workspaceActions.dispatchSelectedAgentTo('coffee');
-              }
-            }}
+            onClick={() => workspaceActions.dispatchSelectedAgentTo('coffee')}
             className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-white shrink-0 inline-flex items-center gap-1"
-            style={{ background: syns.length > 0 ? syns[0].color : 'var(--accent)' }}
+            style={{ background: 'var(--accent)' }}
           >
             <VectorIconSvg
-              icon={syns.length > 0 ? syns[0].icon : 'relic_espresso'}
+              icon="prop_coffee_cart"
               size={13}
               className="pointer-events-none"
             />
-            <span>{syns.length > 0 ? 'Perk' : 'Coffee'}</span>
+            <span>Coffee</span>
           </button>
         ) : (
           <button
@@ -134,15 +134,7 @@ export const InspectorPanelContent: React.FC<{
     );
   }
 
-  const slotsMeta: Array<{ key: SlotType; label: string; itemId: LoadoutItemId }> = [
-    { key: 'primary', label: 'Main Tool', itemId: ld.primary },
-    { key: 'gear', label: 'Gear/Pack', itemId: ld.gear },
-    { key: 'relic', label: 'Relic/Desk', itemId: ld.relic },
-  ];
-
-  const slotChoices = openLoadoutSlot
-    ? Object.values(LOADOUT_ITEMS).filter((i) => i.slot === openLoadoutSlot)
-    : [];
+  const orderedMcpIds = getOrderedMcpModulesForRole(ld.role);
 
   return (
     <div className="ui-card p-3.5">
@@ -177,15 +169,11 @@ export const InspectorPanelContent: React.FC<{
               {inspectorMode === 'agent' ? (
                 <>
                   <VectorIconSvg
-                    icon={syns.length ? syns[0].icon : roleObj.icon}
+                    icon={roleSpec.icon}
                     size={14}
                     className="pointer-events-none"
                   />
-                  <span className="truncate">
-                    {syns.length
-                      ? `${syns[0].name} (${roleObj.name})`
-                      : `${roleObj.name} · ${meta.role}`}
-                  </span>
+                  <span className="truncate">{`${roleSpec.name} · ${meta.title}`}</span>
                 </>
               ) : (
                 <span className="truncate">{`${propInfo.mod} · Interactive Asset`}</span>
@@ -220,201 +208,170 @@ export const InspectorPanelContent: React.FC<{
                 className="text-[10px] font-bold uppercase tracking-wider"
                 style={{ color: 'var(--text-sub)' }}
               >
-                Role Class &amp; Build
+                Governing Role
               </span>
-              <button
-                type="button"
-                onClick={() => workspaceActions.rerollAgentLoadout()}
-                className="px-2 py-0.5 rounded-md text-[10px] font-bold text-white hover:opacity-90 transition flex items-center gap-1"
-                style={{ background: 'linear-gradient(135deg, #ec4899, #8b5cf6)' }}
+              <span
+                className="text-[9.5px] font-mono font-semibold"
+                style={{ color: roleSpec.color }}
               >
-                <VectorIconSvg icon="ui_dice" size={13} className="pointer-events-none" />
-                <span>Roll Build</span>
-              </button>
+                5-Role Governance
+              </span>
             </div>
 
-            <div id="roleClassPills" className="grid grid-cols-3 gap-1 mb-2">
-              {Object.values(ROLE_CLASSES).map((rc) => {
-                const active = ld.roleClass === rc.id;
+            <div id="roleSelectorPills" className="flex flex-wrap gap-1.5 mb-2.5">
+              {ROLE_ORDER.map((rId) => {
+                const rSpec = ROLES_SPEC[rId];
                 return (
-                  <button
-                    key={rc.id}
-                    type="button"
-                    onClick={() => workspaceActions.assignRoleClassToSelected(rc.id as RoleClassId)}
-                    className="px-1.5 py-1 rounded-lg text-[10px] font-semibold border truncate transition flex items-center justify-center gap-1"
-                    style={
-                      active
-                        ? {
-                            background: 'var(--accent)',
-                            color: '#ffffff',
-                            borderColor: 'var(--accent)',
-                          }
-                        : {
-                            borderColor: 'var(--border-col)',
-                            color: 'var(--text-main)',
-                          }
-                    }
-                  >
-                    <VectorIconSvg icon={rc.icon} size={13} className="pointer-events-none" />
-                    <span className="truncate">{rc.name}</span>
-                  </button>
+                  <RoleTabButton
+                    key={rId}
+                    roleId={rId}
+                    name={rSpec.name}
+                    accentColor={rSpec.color}
+                    active={ld.role === rId}
+                    role="button"
+                    theme={theme}
+                    onClick={(nextRole) => workspaceActions.assignRoleToSelected(nextRole)}
+                  />
                 );
               })}
             </div>
 
             <div
-              className="text-[10px] font-bold uppercase tracking-wider mb-1 flex items-center justify-between"
+              className="text-[10px] font-bold uppercase tracking-wider mb-1.5 flex items-center justify-between"
               style={{ color: 'var(--text-sub)' }}
             >
               <span>3-Slot Loadout</span>
-              <span className="font-normal opacity-75">Click slot to customize</span>
+              <span className="font-normal opacity-75">Slot 1 locked · Tap 2 or 3</span>
             </div>
 
             <div id="loadoutSlotsGrid" className="grid grid-cols-3 gap-1.5">
-              {slotsMeta.map((s) => {
-                const item = LOADOUT_ITEMS[s.itemId];
-                const isOpen = openLoadoutSlot === s.key;
-                return (
-                  <button
-                    key={s.key}
-                    type="button"
-                    data-testid={`loadout-slot-${s.key}`}
-                    onClick={() => workspaceActions.toggleSlotDrawer(s.key)}
-                    className="p-1.5 rounded-xl border text-left flex flex-col items-center justify-center gap-0.5 transition hover:scale-[1.02]"
-                    style={{
-                      borderColor: isOpen ? 'var(--accent)' : 'var(--border-col)',
-                      background: isOpen ? 'var(--accent-soft)' : 'var(--bg-panel)',
-                    }}
-                  >
-                    <VectorIconSvg icon={item.icon} size={20} className="pointer-events-none" />
-                    <span className="text-[9.5px] font-bold truncate w-full text-center">
-                      {item.name}
-                    </span>
-                    <span className="text-[8.5px] uppercase tracking-wider opacity-60">
-                      {s.label}
-                    </span>
-                  </button>
-                );
-              })}
+              <LoadoutSlotTile
+                slot="primary"
+                icon={roleSpec.lockedPrimary.icon}
+                label={roleSpec.lockedPrimary.name}
+                locked
+                accentColor={roleSpec.color}
+                theme={theme}
+              />
+              <LoadoutSlotTile
+                slot="mcp"
+                icon={activeMcp.icon}
+                label={activeMcp.name}
+                active={openLoadoutSlot === 'mcp'}
+                accentColor={roleSpec.color}
+                theme={theme}
+                onClick={() => workspaceActions.toggleSlotDrawer('mcp')}
+              />
+              <LoadoutSlotTile
+                slot="protocol"
+                icon={PROTOCOLS[ld.protocol].icon}
+                label={activeProto.name}
+                active={openLoadoutSlot === 'protocol'}
+                accentColor={roleSpec.color}
+                theme={theme}
+                onClick={() => workspaceActions.toggleSlotDrawer('protocol')}
+              />
             </div>
 
-            {openLoadoutSlot ? (
+            {openLoadoutSlot === 'mcp' ? (
               <div
                 id="slotItemPickerDrawer"
-                className="mt-2 pt-2 border-t"
+                data-testid="loadout-drawer-mcp"
+                className="mt-2.5 pt-2.5 border-t"
                 style={{ borderColor: 'var(--border-col)' }}
               >
                 <div className="text-[10px] font-bold mb-1.5 flex items-center justify-between">
-                  <span>Select {openLoadoutSlot.toUpperCase()} Item:</span>
+                  <span>Slot 2 · Role-Whitelisted MCP Modules</span>
                   <button
                     type="button"
                     onClick={() => workspaceActions.toggleSlotDrawer(null)}
-                    className="text-[10px] opacity-65 hover:opacity-100 inline-flex items-center gap-1"
+                    className="text-[10px] opacity-70 hover:opacity-100 inline-flex items-center gap-1"
                   >
                     <VectorIconSvg icon="ui_close" size={12} className="pointer-events-none" />
                     <span>Close</span>
                   </button>
                 </div>
-                <div className="grid grid-cols-2 gap-1">
-                  {slotChoices.map((ch) => {
-                    const eq = ld[openLoadoutSlot] === ch.id;
+                <div className="flex flex-col gap-1.5">
+                  {orderedMcpIds.map((modId) => {
+                    const mod = MCP_MODULES[modId];
+                    const access = roleSpec.mcpAccess[modId];
                     return (
-                      <button
-                        key={ch.id}
-                        type="button"
-                        onClick={() => workspaceActions.equipItemInSlot(openLoadoutSlot, ch.id)}
-                        className="p-1.5 rounded-lg border text-left flex items-center gap-1.5 transition hover:opacity-90"
-                        style={
-                          eq
-                            ? {
-                                borderColor: 'var(--accent)',
-                                background: 'var(--accent-soft)',
-                              }
-                            : { borderColor: 'var(--border-col)' }
-                        }
-                      >
-                        <VectorIconSvg icon={ch.icon} size={18} className="pointer-events-none" />
-                        <div className="min-w-0">
-                          <div className="text-[10px] font-bold truncate">{ch.name}</div>
-                          <div
-                            className="text-[9px] truncate"
-                            style={{ color: 'var(--text-sub)' }}
-                          >
-                            {ch.tag}
-                          </div>
-                        </div>
-                      </button>
+                      <McpModuleOption
+                        key={modId}
+                        moduleId={modId}
+                        name={mod.name}
+                        icon={mod.icon}
+                        tag={access.allowed ? access.tag : undefined}
+                        effect={access.allowed ? access.effect : undefined}
+                        active={ld.mcp === modId}
+                        locked={!access.allowed}
+                        lockReason={!access.allowed ? access.reason : undefined}
+                        theme={theme}
+                        onSelect={(nextModId) => workspaceActions.equipMcpModule(nextModId)}
+                      />
                     );
                   })}
                 </div>
               </div>
             ) : null}
 
-            <div id="activeSynergyBox" className="mt-2">
-              {syns.length > 0 ? (
-                <div
-                  className="p-2 rounded-xl border"
-                  style={{
-                    borderColor: syns[0].color,
-                    background: 'rgba(16, 185, 129, 0.08)',
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-1 mb-0.5">
-                    <div className="text-[11px] font-bold flex items-center gap-1.5">
-                      <VectorIconSvg
-                        icon={syns[0].icon}
-                        size={15}
-                        className="pointer-events-none"
-                      />
-                      <span>{syns[0].name}</span>
-                    </div>
-                    {syns.length > 1 ? (
-                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-400">
-                        +{syns.length - 1} Combo
-                      </span>
-                    ) : null}
-                  </div>
-                  <div
-                    className="text-[10px] leading-snug mb-1.5"
-                    style={{ color: 'var(--text-sub)' }}
-                  >
-                    {syns[0].perk}
-                  </div>
+            {openLoadoutSlot === 'protocol' ? (
+              <div
+                id="slotItemPickerDrawer"
+                data-testid="loadout-drawer-protocol"
+                className="mt-2.5 pt-2.5 border-t"
+                style={{ borderColor: 'var(--border-col)' }}
+              >
+                <div className="text-[10px] font-bold mb-1.5 flex items-center justify-between">
+                  <span>Slot 3 · Collaboration &amp; Gate Protocols</span>
                   <button
                     type="button"
-                    onClick={() => workspaceActions.triggerActiveSynergyPerk(syns[0].id)}
-                    className="w-full py-1 rounded-lg text-[10px] font-bold text-white transition hover:opacity-90 flex items-center justify-center gap-1.5"
-                    style={{ background: syns[0].color }}
+                    onClick={() => workspaceActions.toggleSlotDrawer(null)}
+                    className="text-[10px] opacity-70 hover:opacity-100 inline-flex items-center gap-1"
                   >
-                    <VectorIconSvg
-                      icon={syns[0].icon}
-                      size={13}
-                      className="pointer-events-none"
-                    />
-                    <span>{syns[0].actionLabel}</span>
+                    <VectorIconSvg icon="ui_close" size={12} className="pointer-events-none" />
+                    <span>Close</span>
                   </button>
                 </div>
-              ) : (
-                <div
-                  onClick={() => workspaceActions.setSynergyDexModalOpen(true)}
-                  className="p-2 rounded-xl border border-dashed text-[10px] cursor-pointer hover:opacity-85 transition flex items-center justify-between gap-1.5"
-                  style={{ borderColor: 'var(--border-col)', color: 'var(--text-sub)' }}
-                >
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    <VectorIconSvg
-                      icon="team_dev"
-                      size={14}
-                      className="pointer-events-none"
+                <div className="flex flex-col gap-1.5">
+                  {roleSpec.protocols.map((proto) => (
+                    <ProtocolOption
+                      key={proto.id}
+                      protocolId={proto.id}
+                      name={proto.name}
+                      description={proto.desc}
+                      icon={proto.icon}
+                      active={ld.protocol === proto.id}
+                      theme={theme}
+                      onSelect={(nextProtoId) => workspaceActions.equipProtocol(nextProtoId)}
                     />
-                    <span className="truncate">
-                      No combo active — mix items or check recipes!
-                    </span>
-                  </span>
-                  <span className="font-bold shrink-0" style={{ color: 'var(--accent)' }}>
-                    Dex ›
-                  </span>
+                  ))}
                 </div>
-              )}
+              </div>
+            ) : null}
+
+            <div
+              data-testid="inspector-station-affinity"
+              className="mt-2.5 p-2 rounded-xl border flex items-center justify-between gap-2 text-[10.5px]"
+              style={{ background: 'var(--accent-soft)', borderColor: 'var(--border-col)' }}
+            >
+              <div className="flex items-center gap-1.5 min-w-0">
+                <VectorIconSvg
+                  icon="ui_room_focus"
+                  size={15}
+                  theme={theme}
+                  className="pointer-events-none"
+                />
+                <span className="font-semibold truncate">
+                  Station: {roleSpec.stationAffinity}
+                </span>
+              </div>
+              <span
+                className="text-[9.5px] font-mono font-bold shrink-0"
+                style={{ color: 'var(--accent)' }}
+              >
+                {ag?.chairSlot ? 'DOCKED' : 'MOBILE'}
+              </span>
             </div>
           </div>
 
@@ -436,7 +393,7 @@ export const InspectorPanelContent: React.FC<{
               style={{ borderColor: 'var(--border-col)' }}
               title="Grab Coffee"
             >
-              <VectorIconSvg icon="relic_espresso" size={13} className="pointer-events-none" />
+              <VectorIconSvg icon="prop_coffee_cart" size={13} className="pointer-events-none" />
               <span>Coffee</span>
             </button>
             <button
@@ -598,8 +555,7 @@ export const ActiveRosterContent: React.FC<{
           const agMeta = AGENT_ROSTER[id];
           const agState = agents[id];
           const agLd = agentLoadouts[id];
-          const agRole = ROLE_CLASSES[agLd.roleClass] || ROLE_CLASSES.engineer;
-          const agSyns = evaluateSynergiesForLoadout(agLd);
+          const agRole = ROLES_SPEC[agLd.role];
           const isSel = selectedAgentId === id;
 
           return (
@@ -620,19 +576,17 @@ export const ActiveRosterContent: React.FC<{
                     <span>{agMeta.name}</span>
                     <span className="inline-flex items-center gap-0.5 opacity-85">
                       <VectorIconSvg
-                        icon={LOADOUT_ITEMS[agLd.primary].icon}
+                        icon={agRole.lockedPrimary.icon}
                         size={12}
                         className="pointer-events-none"
                       />
-                      {agLd.gear !== 'none' ? (
-                        <VectorIconSvg
-                          icon={LOADOUT_ITEMS[agLd.gear].icon}
-                          size={12}
-                          className="pointer-events-none"
-                        />
-                      ) : null}
                       <VectorIconSvg
-                        icon={LOADOUT_ITEMS[agLd.relic].icon}
+                        icon={MCP_MODULES[agLd.mcp].icon}
+                        size={12}
+                        className="pointer-events-none"
+                      />
+                      <VectorIconSvg
+                        icon={PROTOCOLS[agLd.protocol].icon}
                         size={12}
                         className="pointer-events-none"
                       />
@@ -642,18 +596,14 @@ export const ActiveRosterContent: React.FC<{
                     className="text-[10px] truncate flex items-center gap-1"
                     style={{ color: 'var(--text-sub)' }}
                   >
-                    {agSyns.length ? (
-                      <>
-                        <VectorIconSvg
-                          icon={agSyns[0].icon}
-                          size={11}
-                          className="pointer-events-none"
-                        />
-                        <span className="truncate">{agSyns[0].name}</span>
-                      </>
-                    ) : (
-                      <span className="truncate">{agState ? agState.activity : agRole.name}</span>
-                    )}
+                    <VectorIconSvg
+                      icon={agRole.icon}
+                      size={11}
+                      className="pointer-events-none"
+                    />
+                    <span className="truncate">
+                      {`${agRole.name} · ${agState ? agState.activity : agMeta.title}`}
+                    </span>
                   </div>
                 </div>
               </div>

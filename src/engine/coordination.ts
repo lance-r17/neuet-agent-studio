@@ -1,5 +1,5 @@
 import { ROOM_BLUEPRINTS, type LocalSlotBlueprint } from './blueprints/roomBlueprints';
-import { AGENT_ROSTER, evaluateSynergiesForLoadout } from './catalog';
+import { AGENT_ROSTER } from './catalog';
 import { hasRoom, ROOM_S } from './isometric';
 import {
   computeAStarPath,
@@ -135,7 +135,7 @@ function isSpotClearOfOtherAgents(
   return true;
 }
 
-export function findFreeWalkableSpotNear(
+function findFreeWalkableSpotNear(
   rooms: RoomModuleInstance[],
   activeAgentIds: AgentId[],
   agents: Partial<Record<AgentId, AgentRuntimeState>>,
@@ -286,11 +286,7 @@ export function assignAgentsToRooms(
   return nextAgents as Record<AgentId, AgentRuntimeState>;
 }
 
-export function getAgentWalkSpeed(loadout: AgentLoadout): number {
-  const syns = evaluateSynergiesForLoadout(loadout);
-  if (syns.some((s) => s.id === 'overclocked_hacker')) return 4.5;
-  if (syns.some((s) => s.id === 'chaos_qa')) return 4.3;
-  if (loadout.relic === 'espresso' || loadout.relic === 'energy_soda') return 3.9;
+export function getAgentWalkSpeed(_loadout?: AgentLoadout): number {
   return 3.2;
 }
 

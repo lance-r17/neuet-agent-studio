@@ -8,24 +8,23 @@ import { ROOM_BLUEPRINTS } from '../blueprints/roomBlueprints';
 import {
   AGENT_ORDER,
   AGENT_ROSTER,
-  LOADOUT_ITEMS,
   MODULE_CATALOG,
   PROP_METADATA,
-  ROLE_CLASSES,
-  SYNERGY_RECIPES,
   TEAMS,
 } from '../catalog';
 import {
   ALL_VECTOR_ICON_IDS,
   isVectorIconId,
-  LOADOUT_ITEM_ICON_MAP,
+  MCP_MODULE_ICON_MAP,
+  PRIMARY_TERMINAL_ICON_MAP,
   PROP_ICON_MAP,
-  ROLE_CLASS_ICON_MAP,
+  PROTOCOL_ICON_MAP,
+  ROLE_ICON_MAP,
   ROOM_ICON_MAP,
-  SYNERGY_ICON_MAP,
   TEAM_ICON_MAP,
   type ToastIcon,
 } from '../icons';
+import { MCP_MODULE_ORDER, MCP_MODULES, PROTOCOLS, ROLE_ORDER, ROLES_SPEC } from '../roles';
 import type { ThemeId } from '../types';
 import { createWorkspaceStore } from '../../store/createWorkspaceStore';
 
@@ -43,6 +42,9 @@ const ZERO_EMOJI_RE = new RegExp(
   ].join('|'),
   'u',
 );
+
+const LEAKED_DOMAIN_PREFIX_RE = /\b(?:term|mcp|proto|role)_[a-z0-9_]+\b/;
+const LEAKED_RAW_ROLE_ID_RE = /\b(?:orchestrator|builder|strategist|creator|auditor)\b/;
 
 function collectNonTestSourceFiles(dir: string): string[] {
   const results: string[] = [];
@@ -78,6 +80,24 @@ function assertValidToastIcon(toastIcon: ToastIcon) {
   }
 }
 
+function assertZeroLeakedTokensInVisibleText(html: string, context: string) {
+  const visibleText = html.replace(/<[^>]+>/g, ' ');
+  for (const iconId of ALL_VECTOR_ICON_IDS) {
+    expect(
+      visibleText.includes(iconId),
+      `Raw VectorIconId "${iconId}" leaked into visible text (${context})`,
+    ).toBe(false);
+  }
+  expect(
+    LEAKED_DOMAIN_PREFIX_RE.test(visibleText),
+    `Raw term_/mcp_/proto_/role_ key leaked into visible text (${context})`,
+  ).toBe(false);
+  expect(
+    LEAKED_RAW_ROLE_ID_RE.test(visibleText),
+    `Raw lowercase RoleId leaked into visible text (${context})`,
+  ).toBe(false);
+}
+
 describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Payloads', () => {
   it('scans every non-test src/**/*.{ts,tsx} file with zero emoji or banned symbol hits', () => {
     const files = collectNonTestSourceFiles(SRC_DIR);
@@ -97,7 +117,7 @@ describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Pa
     expect(violations).toEqual([]);
   });
 
-  it('enforces valid VectorIconId icons, zero emoji strings, and no Agent emoji field across catalog & blueprints', () => {
+  it('enforces valid VectorIconId icons, zero emoji strings, and no Agent emoji field across catalog, roles & blueprints', () => {
     for (const team of TEAMS) {
       expect(isVectorIconId(team.icon)).toBe(true);
       expect(team.icon).toBe(TEAM_ICON_MAP[team.id]);
@@ -105,28 +125,26 @@ describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Pa
       expect(ZERO_EMOJI_RE.test(team.sub)).toBe(false);
     }
 
-    for (const [roleId, roleDef] of Object.entries(ROLE_CLASSES)) {
+    for (const roleId of ROLE_ORDER) {
+      const roleDef = ROLES_SPEC[roleId];
       expect(isVectorIconId(roleDef.icon)).toBe(true);
-      expect(roleDef.icon).toBe(ROLE_CLASS_ICON_MAP[roleId as keyof typeof ROLE_CLASS_ICON_MAP]);
+      expect(roleDef.icon).toBe(ROLE_ICON_MAP[roleId]);
+      expect(roleDef.lockedPrimary.icon).toBe(PRIMARY_TERMINAL_ICON_MAP[roleDef.lockedPrimary.id]);
       expect(ZERO_EMOJI_RE.test(roleDef.name)).toBe(false);
+      expect(ZERO_EMOJI_RE.test(roleDef.lockedPrimary.name)).toBe(false);
+      expect(ZERO_EMOJI_RE.test(roleDef.lockedPrimary.desc)).toBe(false);
     }
 
-    for (const [itemId, itemDef] of Object.entries(LOADOUT_ITEMS)) {
-      expect(isVectorIconId(itemDef.icon)).toBe(true);
-      expect(itemDef.icon).toBe(
-        LOADOUT_ITEM_ICON_MAP[itemId as keyof typeof LOADOUT_ITEM_ICON_MAP],
-      );
-      expect(ZERO_EMOJI_RE.test(itemDef.name)).toBe(false);
-      expect(ZERO_EMOJI_RE.test(itemDef.tag)).toBe(false);
-      expect(ZERO_EMOJI_RE.test(itemDef.desc)).toBe(false);
+    for (const modId of MCP_MODULE_ORDER) {
+      const modDef = MCP_MODULES[modId];
+      expect(isVectorIconId(modDef.icon)).toBe(true);
+      expect(modDef.icon).toBe(MCP_MODULE_ICON_MAP[modId]);
+      expect(ZERO_EMOJI_RE.test(modDef.name)).toBe(false);
     }
 
-    for (const syn of SYNERGY_RECIPES) {
-      expect(isVectorIconId(syn.icon)).toBe(true);
-      expect(syn.icon).toBe(SYNERGY_ICON_MAP[syn.id]);
-      expect(ZERO_EMOJI_RE.test(syn.name)).toBe(false);
-      expect(ZERO_EMOJI_RE.test(syn.perk)).toBe(false);
-      expect(ZERO_EMOJI_RE.test(syn.actionLabel)).toBe(false);
+    for (const [protoId, protoDef] of Object.entries(PROTOCOLS)) {
+      expect(isVectorIconId(protoDef.icon)).toBe(true);
+      expect(protoDef.icon).toBe(PROTOCOL_ICON_MAP[protoId as keyof typeof PROTOCOL_ICON_MAP]);
     }
 
     for (const [propKey, propDef] of Object.entries(PROP_METADATA)) {
@@ -140,7 +158,7 @@ describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Pa
       const meta = AGENT_ROSTER[agentId];
       expect('emoji' in (meta as unknown as Record<string, unknown>)).toBe(false);
       expect(ZERO_EMOJI_RE.test(meta.name)).toBe(false);
-      expect(ZERO_EMOJI_RE.test(meta.role)).toBe(false);
+      expect(ZERO_EMOJI_RE.test(meta.title)).toBe(false);
       expect(ZERO_EMOJI_RE.test(meta.bio)).toBe(false);
     }
 
@@ -158,16 +176,18 @@ describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Pa
       autoAnimate: false,
       initialTheme: 'cyber',
       initialPreset: 'quad',
-      random: () => 0.25,
     });
 
     const checkCurrentStorePayloads = () => {
       const st = store.getState();
       assertValidToastIcon(st.toast.icon);
       expect(ZERO_EMOJI_RE.test(st.toast.text)).toBe(false);
+      expect(LEAKED_DOMAIN_PREFIX_RE.test(st.toast.text)).toBe(false);
+      expect(LEAKED_RAW_ROLE_ID_RE.test(st.toast.text)).toBe(false);
       for (const fx of st.floatingFx) {
         expect(typeof fx.text).toBe('string');
         expect(ZERO_EMOJI_RE.test(fx.text)).toBe(false);
+        expect(LEAKED_DOMAIN_PREFIX_RE.test(fx.text)).toBe(false);
         if (fx.icon !== undefined) {
           expect(isVectorIconId(fx.icon)).toBe(true);
         }
@@ -177,7 +197,6 @@ describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Pa
     try {
       checkCurrentStorePayloads();
 
-      // Agent selection, dispatch, join/leave -> portrait ToastIcon
       store.actions.selectAgent('miro');
       expect(store.getState().toast.icon).toEqual({ kind: 'portrait', agentId: 'miro' });
       checkCurrentStorePayloads();
@@ -194,7 +213,6 @@ describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Pa
       expect(store.getState().toast.icon).toEqual({ kind: 'portrait', agentId: 'kai' });
       checkCurrentStorePayloads();
 
-      // System, theme, prop, loadout, synergy & reroll actions -> icon ToastIcon + structured FloatingFx
       store.actions.switchTheme('daylight');
       checkCurrentStorePayloads();
 
@@ -207,23 +225,24 @@ describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Pa
       store.actions.handlePropClick('coffee_cart');
       checkCurrentStorePayloads();
 
-      store.actions.assignRoleClassToSelected('debugger');
+      store.actions.selectAgent('miro');
+      store.actions.equipMcpModule('mcp_sandbox'); // blocked -> lock reason toast
       checkCurrentStorePayloads();
 
-      store.actions.equipItemInSlot('relic', 'espresso');
+      store.actions.equipMcpModule('mcp_stylus_bridge'); // allowed dual-spec
       checkCurrentStorePayloads();
 
-      store.actions.rerollAgentLoadout('miro');
+      store.actions.assignRoleToSelected('builder'); // migration
       checkCurrentStorePayloads();
 
-      store.actions.rerollEntireSquadLoadouts();
+      store.actions.equipProtocol('proto_hitl'); // blocked on builder
       checkCurrentStorePayloads();
 
-      store.actions.equipSynergyRecipeFromDex('overclocked_hacker');
+      store.actions.equipProtocol('proto_pair'); // allowed on builder
       checkCurrentStorePayloads();
 
-      for (const syn of SYNERGY_RECIPES) {
-        store.actions.triggerActiveSynergyPerk(syn.id);
+      for (const roleId of ROLE_ORDER) {
+        store.actions.assignRoleToSelected(roleId);
         checkCurrentStorePayloads();
       }
 
@@ -242,7 +261,7 @@ describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Pa
     }
   });
 
-  it('renders full App across all 3 themes, modals, Space Edit badges, toasts & floating FX with zero emoji and zero leaked icon IDs', () => {
+  it('renders full App across all 3 themes, drawers, Role Codex, Space Edit badges, toasts & floating FX with zero emoji and zero leaked domain IDs', () => {
     const themes: ThemeId[] = ['daylight', 'cyber', 'watercolor'];
     const store = createWorkspaceStore({
       autoAnimate: false,
@@ -252,32 +271,50 @@ describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Pa
 
     try {
       store.actions.deployAllTenAgents();
-      store.actions.toggleSlotDrawer('relic');
-      store.actions.toggleSpliceMode(true);
       store.actions.setManageTeamModalOpen(true);
-      store.actions.setSynergyDexModalOpen(true);
-      store.actions.spawnAgentFloatingFx('ara', { icon: 'ui_dice', text: 'NEW BUILD!' });
-      store.actions.selectAgent('ara');
+      store.actions.setRoleCodexModalOpen(true);
+      store.actions.spawnAgentFloatingFx('ara', { icon: 'role_orchestrator', text: 'ORCHESTRATOR' });
+      store.actions.selectAgent('zoe');
+      store.actions.toggleSlotDrawer('mcp');
 
       for (const theme of themes) {
         store.actions.switchTheme(theme);
-        const iconToastHtml = renderToStaticMarkup(<App store={store} />);
-        expect(ZERO_EMOJI_RE.test(iconToastHtml)).toBe(false);
-        expect(iconToastHtml).toContain(`data-theme="${theme}"`);
 
+        // Desktop with Inspector + MCP drawer + Role Codex modal open
+        store.actions.toggleSpliceMode(false);
+        store.actions.toggleSlotDrawer('mcp');
+        const desktopHtml = renderToStaticMarkup(<App store={store} viewportMode="desktop" />);
+        expect(ZERO_EMOJI_RE.test(desktopHtml)).toBe(false);
+        expect(desktopHtml).toContain(`data-theme="${theme}"`);
+        assertZeroLeakedTokensInVisibleText(desktopHtml, `desktop-mcp-${theme}`);
+
+        // Desktop with Protocol drawer open
+        store.actions.toggleSlotDrawer('protocol');
+        const protoHtml = renderToStaticMarkup(<App store={store} viewportMode="desktop" />);
+        expect(ZERO_EMOJI_RE.test(protoHtml)).toBe(false);
+        assertZeroLeakedTokensInVisibleText(protoHtml, `desktop-protocol-${theme}`);
+
+        // Desktop in Space Edit + portrait toast
+        store.actions.toggleSpliceMode(true);
         store.actions.selectAgent('ara');
-        const portraitToastHtml = renderToStaticMarkup(<App store={store} />);
+        const portraitToastHtml = renderToStaticMarkup(
+          <App store={store} viewportMode="desktop" />,
+        );
         expect(ZERO_EMOJI_RE.test(portraitToastHtml)).toBe(false);
         expect(portraitToastHtml).toContain('id="toastIcon"');
+        assertZeroLeakedTokensInVisibleText(portraitToastHtml, `desktop-splice-${theme}`);
 
-        // Ensure no raw VectorIconId token leaked as visible text between tags
-        const visibleText = portraitToastHtml.replace(/<[^>]+>/g, ' ');
-        for (const iconId of ALL_VECTOR_ICON_IDS) {
-          expect(
-            visibleText.includes(iconId),
-            `Raw VectorIconId "${iconId}" leaked into rendered text`,
-          ).toBe(false);
-        }
+        // Mobile on Role Codex tab ('dex') and Agent tab ('agent' + 'mcp')
+        store.actions.selectMobileTab('dex');
+        const mobileDexHtml = renderToStaticMarkup(<App store={store} viewportMode="mobile" />);
+        expect(ZERO_EMOJI_RE.test(mobileDexHtml)).toBe(false);
+        assertZeroLeakedTokensInVisibleText(mobileDexHtml, `mobile-dex-${theme}`);
+
+        store.actions.selectMobileTab('agent');
+        store.actions.toggleSlotDrawer('mcp');
+        const mobileAgentHtml = renderToStaticMarkup(<App store={store} viewportMode="mobile" />);
+        expect(ZERO_EMOJI_RE.test(mobileAgentHtml)).toBe(false);
+        assertZeroLeakedTokensInVisibleText(mobileAgentHtml, `mobile-agent-${theme}`);
       }
     } finally {
       store.dispose();

@@ -5,37 +5,63 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
   AGENT_ORDER,
-  LOADOUT_ITEMS,
   MODULE_CATALOG,
   PROP_METADATA,
-  ROLE_CLASSES,
-  SYNERGY_RECIPES,
   TEAMS,
 } from '../../../engine/catalog';
 import { SKIN_MAP, SKIN_SHADE_MAP } from '../../../engine/characters';
 import {
   ALL_VECTOR_ICON_IDS,
-  GEAR_ITEM_ICON_MAP,
   isVectorIconId,
-  LOADOUT_ITEM_ICON_MAP,
-  PRIMARY_ITEM_ICON_MAP,
+  MCP_MODULE_ICON_MAP,
+  PRIMARY_TERMINAL_ICON_MAP,
   PROP_ICON_MAP,
-  RELIC_ITEM_ICON_MAP,
-  ROLE_CLASS_ICON_MAP,
+  PROTOCOL_ICON_MAP,
+  ROLE_ICON_MAP,
   ROOM_ICON_MAP,
-  SYNERGY_ICON_MAP,
   TEAM_ICON_MAP,
   THEME_ICON_MAP,
   type ToastIcon,
   type VectorIconId,
 } from '../../../engine/icons';
 import { THEMES } from '../../../engine/themes';
-import type { ThemeId } from '../../../engine/types';
+import type {
+  McpModuleId,
+  PrimaryTerminalId,
+  ProtocolId,
+  RoleId,
+  ThemeId,
+} from '../../../engine/types';
 import { createWorkspaceStore, WorkspaceProvider } from '../../../store/workspaceStore';
 import { FrontPortraitSvg, PORTRAIT_RING_BG } from '../FrontPortraitSvg';
 import { VectorIconSvg } from '../VectorIconSvg';
 
 const ALL_THEMES: ThemeId[] = ['daylight', 'cyber', 'watercolor'];
+
+const ALL_ROLES: RoleId[] = ['orchestrator', 'builder', 'strategist', 'creator', 'auditor'];
+const ALL_PRIMARY_TERMINALS: PrimaryTerminalId[] = [
+  'term_dispatch',
+  'term_dev',
+  'term_scanner',
+  'term_canvas',
+  'term_probe',
+];
+const ALL_MCP_MODULES: McpModuleId[] = [
+  'mcp_comms',
+  'mcp_memory',
+  'mcp_sandbox',
+  'mcp_api',
+  'mcp_search',
+  'mcp_brand',
+  'mcp_redteam',
+  'mcp_stylus_bridge',
+];
+const ALL_PROTOCOLS: ProtocolId[] = [
+  'proto_hitl',
+  'proto_consensus',
+  'proto_pair',
+  'proto_handoff',
+];
 
 const FORBIDDEN_EMOJI_OR_SYMBOL_RE = new RegExp(
   [
@@ -51,9 +77,13 @@ const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../..');
 
 describe('Zero-Emoji Vector Icon Taxonomy (src/engine/icons.ts)', () => {
-  it('exports a duplicate-free tuple covering every domain category and catalog key', () => {
-    expect(ALL_VECTOR_ICON_IDS.length).toBe(89);
+  it('exports a duplicate-free 80-icon tuple covering every domain category with zero legacy class/gear/relic/syn icons', () => {
+    expect(ALL_VECTOR_ICON_IDS.length).toBe(80);
     expect(new Set(ALL_VECTOR_ICON_IDS).size).toBe(ALL_VECTOR_ICON_IDS.length);
+
+    expect(
+      ALL_VECTOR_ICON_IDS.filter((id) => /^(?:class|gear|relic|syn)_/.test(id)),
+    ).toEqual([]);
 
     const mobileKitIcons: VectorIconId[] = [
       'ui_stage',
@@ -79,28 +109,39 @@ describe('Zero-Emoji Vector Icon Taxonomy (src/engine/icons.ts)', () => {
     for (const id of ALL_VECTOR_ICON_IDS) {
       expect(isVectorIconId(id)).toBe(true);
     }
-    expect(isVectorIconId('role_orchestrator')).toBe(false);
+    expect(isVectorIconId('role_unknown')).toBe(false);
+    expect(isVectorIconId('class_engineer')).toBe(false);
+    expect(isVectorIconId('relic_espresso')).toBe(false);
     expect(isVectorIconId('')).toBe(false);
     expect(isVectorIconId('unknown_glyph')).toBe(false);
 
-    // Verify Issue #3 boundary: class_* keys for all 6 RoleClassId entries (zero role_* keys)
-    expect(ALL_VECTOR_ICON_IDS.some((id) => id.startsWith('role_'))).toBe(false);
-    for (const roleKey of Object.keys(ROLE_CLASSES) as Array<keyof typeof ROLE_CLASSES>) {
-      expect(isVectorIconId(ROLE_CLASS_ICON_MAP[roleKey])).toBe(true);
+    // Verify Issue #3 exhaustive maps: 5 Roles, 5 Primary Terminals, 8 MCP Modules, 4 Protocols
+    expect(ALL_VECTOR_ICON_IDS.filter((id) => id.startsWith('role_'))).toHaveLength(5);
+    expect(Object.keys(ROLE_ICON_MAP)).toHaveLength(5);
+    expect(new Set(Object.values(ROLE_ICON_MAP)).size).toBe(5);
+    for (const roleId of ALL_ROLES) {
+      expect(isVectorIconId(ROLE_ICON_MAP[roleId])).toBe(true);
     }
 
-    // Verify all 16 LoadoutItemId keys (5 primary + 5 gear + 6 relic)
-    expect(Object.keys(PRIMARY_ITEM_ICON_MAP)).toHaveLength(5);
-    expect(Object.keys(GEAR_ITEM_ICON_MAP)).toHaveLength(5);
-    expect(Object.keys(RELIC_ITEM_ICON_MAP)).toHaveLength(6);
-    for (const itemKey of Object.keys(LOADOUT_ITEMS) as Array<keyof typeof LOADOUT_ITEMS>) {
-      expect(isVectorIconId(LOADOUT_ITEM_ICON_MAP[itemKey])).toBe(true);
+    expect(Object.keys(PRIMARY_TERMINAL_ICON_MAP)).toHaveLength(5);
+    expect(new Set(Object.values(PRIMARY_TERMINAL_ICON_MAP)).size).toBe(5);
+    for (const termId of ALL_PRIMARY_TERMINALS) {
+      expect(isVectorIconId(PRIMARY_TERMINAL_ICON_MAP[termId])).toBe(true);
     }
 
-    // Verify all 9 SynergyId, 6 RoomKind, 12 PropKey, 5 TeamId, and 3 ThemeId mappings
-    for (const syn of SYNERGY_RECIPES) {
-      expect(isVectorIconId(SYNERGY_ICON_MAP[syn.id])).toBe(true);
+    expect(Object.keys(MCP_MODULE_ICON_MAP)).toHaveLength(8);
+    expect(new Set(Object.values(MCP_MODULE_ICON_MAP)).size).toBe(8);
+    for (const mcpId of ALL_MCP_MODULES) {
+      expect(isVectorIconId(MCP_MODULE_ICON_MAP[mcpId])).toBe(true);
     }
+
+    expect(Object.keys(PROTOCOL_ICON_MAP)).toHaveLength(4);
+    expect(new Set(Object.values(PROTOCOL_ICON_MAP)).size).toBe(4);
+    for (const protoId of ALL_PROTOCOLS) {
+      expect(isVectorIconId(PROTOCOL_ICON_MAP[protoId])).toBe(true);
+    }
+
+    // Verify 6 RoomKind, 12 PropKey, 5 TeamId, and 3 ThemeId mappings
     for (const roomKey of Object.keys(MODULE_CATALOG) as Array<keyof typeof MODULE_CATALOG>) {
       expect(isVectorIconId(ROOM_ICON_MAP[roomKey])).toBe(true);
     }
@@ -172,13 +213,19 @@ describe('VectorIconSvg Declarative Rendering & Exhaustive Coverage', () => {
       expect(daylightSvg).not.toBe(watercolorSvg);
     }
 
-    // Verify canonical v3 kit cyber-vs-daylight-vs-watercolor accent branches on class_pm
-    const pmDaylight = renderToStaticMarkup(<VectorIconSvg icon="class_pm" theme="daylight" />);
-    const pmCyber = renderToStaticMarkup(<VectorIconSvg icon="class_pm" theme="cyber" />);
-    const pmWater = renderToStaticMarkup(<VectorIconSvg icon="class_pm" theme="watercolor" />);
-    expect(pmDaylight).toContain('#3b82f6');
-    expect(pmCyber).toContain('#22d3ee');
-    expect(pmWater).toContain('#4a8fa8');
+    // Verify canonical v3 kit cyber-vs-daylight-vs-watercolor accent branches on role_orchestrator
+    const orchDaylight = renderToStaticMarkup(
+      <VectorIconSvg icon="role_orchestrator" theme="daylight" />,
+    );
+    const orchCyber = renderToStaticMarkup(
+      <VectorIconSvg icon="role_orchestrator" theme="cyber" />,
+    );
+    const orchWater = renderToStaticMarkup(
+      <VectorIconSvg icon="role_orchestrator" theme="watercolor" />,
+    );
+    expect(orchDaylight).toContain('#3b82f6');
+    expect(orchCyber).toContain('#22d3ee');
+    expect(orchWater).toContain('#4a8fa8');
   });
 
   it('applies accessible title, role, and aria-hidden semantics accurately', () => {
@@ -241,14 +288,12 @@ describe('FrontPortraitSvg All 10 Agents & 3-Theme Calibration', () => {
   });
 
   it('renders signature theme accessories (cyber visors/headphones/scouter, watercolor berets, glasses, beard, caps)', () => {
-    // Portrait ring hexes match spec (#eef2f7 daylight, #262147 cyber, #efe6d5 watercolor)
     expect(PORTRAIT_RING_BG).toEqual({
       cyber: '#262147',
       watercolor: '#efe6d5',
       daylight: '#eef2f7',
     });
 
-    // Ara: headphones in cyber (#22d3ee), beret in watercolor (#d97757), neither in daylight
     const araDaylight = renderToStaticMarkup(<FrontPortraitSvg agentId="ara" theme="daylight" />);
     const araCyber = renderToStaticMarkup(<FrontPortraitSvg agentId="ara" theme="cyber" />);
     const araWater = renderToStaticMarkup(<FrontPortraitSvg agentId="ara" theme="watercolor" />);
@@ -258,7 +303,6 @@ describe('FrontPortraitSvg All 10 Agents & 3-Theme Calibration', () => {
     expect(araWater).toContain('#efe6d5');
     expect(araWater).toContain('#d97757');
 
-    // Remi & Leo: tactical cyber visor (#161329 + #ec4899) in cyber; Remi green beret (#7ca37e) in watercolor
     const remiCyber = renderToStaticMarkup(<FrontPortraitSvg agentId="remi" theme="cyber" />);
     const remiWater = renderToStaticMarkup(<FrontPortraitSvg agentId="remi" theme="watercolor" />);
     const leoDaylight = renderToStaticMarkup(<FrontPortraitSvg agentId="leo" theme="daylight" />);
@@ -267,9 +311,8 @@ describe('FrontPortraitSvg All 10 Agents & 3-Theme Calibration', () => {
     expect(remiWater).toContain('#7ca37e');
     expect(leoCyber).toContain('#161329');
     expect(leoDaylight).not.toContain('#161329');
-    expect(leoDaylight).toContain('opacity="0.88"'); // Leo's signature beard
+    expect(leoDaylight).toContain('opacity="0.88"');
 
-    // Kai: beanie in all 3 themes + cyber scouter in cyber
     const kaiDaylight = renderToStaticMarkup(<FrontPortraitSvg agentId="kai" theme="daylight" />);
     const kaiCyber = renderToStaticMarkup(<FrontPortraitSvg agentId="kai" theme="cyber" />);
     expect(kaiDaylight).toContain(THEMES.daylight.kai.beanie!);
@@ -277,7 +320,6 @@ describe('FrontPortraitSvg All 10 Agents & 3-Theme Calibration', () => {
     expect(kaiCyber).toContain(THEMES.cyber.kai.beanie!);
     expect(kaiCyber).toContain('rgba(34,211,238,0.42)');
 
-    // Zoe & Nia: glasses; Nia: gold hoop earrings (#fbbf24); Finn: cap + varsity sleeves; Luna: overalls + brass buttons
     const zoeDaylight = renderToStaticMarkup(<FrontPortraitSvg agentId="zoe" theme="daylight" />);
     const niaDaylight = renderToStaticMarkup(<FrontPortraitSvg agentId="nia" theme="daylight" />);
     const finnCyber = renderToStaticMarkup(<FrontPortraitSvg agentId="finn" theme="cyber" />);
@@ -312,45 +354,42 @@ describe('FrontPortraitSvg All 10 Agents & 3-Theme Calibration', () => {
 
 describe('WorkspaceProvider Theme Reactivity & Standalone Fallback', () => {
   it('falls back to daylight standalone and tracks WorkspaceStore theme transitions reactively', () => {
-    // 1. Standalone (outside WorkspaceProvider, no theme prop) -> 'daylight'
     const standaloneIcon = renderToStaticMarkup(<VectorIconSvg icon="theme_daylight" />);
     const standalonePortrait = renderToStaticMarkup(<FrontPortraitSvg agentId="miro" />);
     expect(standaloneIcon).toContain('data-theme="daylight"');
     expect(standalonePortrait).toContain('data-theme="daylight"');
     expect(standalonePortrait).toContain(PORTRAIT_RING_BG.daylight);
 
-    // 2. Inside WorkspaceProvider -> follows store.getState().theme reactively across switches
     const store = createWorkspaceStore({ initialTheme: 'cyber', autoAnimate: false });
     try {
       const renderInStore = (explicitTheme?: ThemeId) =>
         renderToStaticMarkup(
           <WorkspaceProvider store={store}>
-            <VectorIconSvg icon="class_engineer" theme={explicitTheme} />
+            <VectorIconSvg icon="role_builder" theme={explicitTheme} />
             <FrontPortraitSvg agentId="ara" theme={explicitTheme} />
           </WorkspaceProvider>,
         );
 
       const cyberPass = renderInStore();
-      expect(cyberPass).toMatch(/data-vector-icon="class_engineer"[^>]*data-theme="cyber"/);
+      expect(cyberPass).toMatch(/data-vector-icon="role_builder"[^>]*data-theme="cyber"/);
       expect(cyberPass).toMatch(/data-portrait-agent="ara"[^>]*data-theme="cyber"/);
       expect(cyberPass).toContain(PORTRAIT_RING_BG.cyber);
 
       store.actions.switchTheme('watercolor');
       const watercolorPass = renderInStore();
       expect(watercolorPass).toMatch(
-        /data-vector-icon="class_engineer"[^>]*data-theme="watercolor"/,
+        /data-vector-icon="role_builder"[^>]*data-theme="watercolor"/,
       );
       expect(watercolorPass).toMatch(/data-portrait-agent="ara"[^>]*data-theme="watercolor"/);
       expect(watercolorPass).toContain(PORTRAIT_RING_BG.watercolor);
 
       store.actions.switchTheme('daylight');
       const daylightPass = renderInStore();
-      expect(daylightPass).toMatch(/data-vector-icon="class_engineer"[^>]*data-theme="daylight"/);
+      expect(daylightPass).toMatch(/data-vector-icon="role_builder"[^>]*data-theme="daylight"/);
       expect(daylightPass).toMatch(/data-portrait-agent="ara"[^>]*data-theme="daylight"/);
 
-      // Explicit theme prop overrides WorkspaceProvider store theme
       const overridePass = renderInStore('cyber');
-      expect(overridePass).toMatch(/data-vector-icon="class_engineer"[^>]*data-theme="cyber"/);
+      expect(overridePass).toMatch(/data-vector-icon="role_builder"[^>]*data-theme="cyber"/);
       expect(overridePass).toMatch(/data-portrait-agent="ara"[^>]*data-theme="cyber"/);
     } finally {
       store.dispose();

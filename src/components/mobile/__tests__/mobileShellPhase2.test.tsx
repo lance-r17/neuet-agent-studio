@@ -37,7 +37,7 @@ const ZERO_EMOJI_RE = new RegExp(
 
 function collectDuplicateHtmlIds(html: string): string[] {
   const counts = new Map<string, number>();
-  for (const match of html.matchAll(/\bid="([^"]+)"/g)) {
+  for (const match of html.matchAll(/(?<=\s)id="([^"]+)"/g)) {
     const id = match[1];
     counts.set(id, (counts.get(id) ?? 0) + 1);
   }
@@ -57,12 +57,12 @@ function assertNoLeakedVectorIconTokens(html: string) {
 }
 
 describe('URL Query Harness (parseHarnessParams & Store Initialization)', () => {
-  it('parses all 10 query params cleanly and ignores invalid or malformed inputs without throwing', () => {
+  it('parses all 11 query params cleanly and ignores invalid or malformed inputs without throwing', () => {
     expect(parseHarnessParams('')).toEqual({});
     expect(parseHarnessParams('???&&&=bad')).toEqual({});
 
     const full = parseHarnessParams(
-      '?freeze=1&clock=09:42&theme=watercolor&preset=mega&agent=kai&splice=1&tab=build&detent=half&labels=all&inspector=collapsed',
+      '?freeze=1&clock=09:42&theme=watercolor&preset=mega&agent=kai&splice=1&tab=build&detent=half&labels=all&inspector=collapsed&slot=mcp',
     );
     expect(full).toEqual({
       freeze: true,
@@ -75,10 +75,11 @@ describe('URL Query Harness (parseHarnessParams & Store Initialization)', () => 
       detent: 'half',
       labels: 'all',
       inspector: 'collapsed',
+      slot: 'mcp',
     });
 
     const explicitFalse = parseHarnessParams(
-      'freeze=0&splice=false&clock=23:59&labels=selected&inspector=open',
+      'freeze=0&splice=false&clock=23:59&labels=selected&inspector=open&slot=protocol',
     );
     expect(explicitFalse).toEqual({
       freeze: false,
@@ -86,10 +87,11 @@ describe('URL Query Harness (parseHarnessParams & Store Initialization)', () => 
       clock: '23:59',
       labels: 'selected',
       inspector: 'open',
+      slot: 'protocol',
     });
 
     const invalidIgnored = parseHarnessParams(
-      '?freeze=maybe&clock=99:99&theme=sepia&preset=octagon&agent=unknown&splice=2&tab=settings&detent=quarter&labels=none&inspector=half',
+      '?freeze=maybe&clock=99:99&theme=sepia&preset=octagon&agent=unknown&splice=2&tab=settings&detent=quarter&labels=none&inspector=half&slot=primary',
     );
     expect(invalidIgnored).toEqual({});
   });
@@ -199,7 +201,7 @@ describe('URL Query Harness (parseHarnessParams & Store Initialization)', () => 
       expect(st.agents.kai).toBeDefined();
       expect(st.mobileTab).toBe('dex');
       expect(st.sheetDetent).toBe('half');
-      expect(st.synergyDexModalOpen).toBe(true);
+      expect(st.roleCodexModalOpen).toBe(true);
       expect(st.labelsMode).toBe('all');
 
       // Under freeze=1, triggered toast remains visible past 2800ms auto-expiry window
@@ -380,13 +382,13 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
       store.actions.toggleSpliceMode(true);
       store.actions.openRoomPicker(2, 0, 'add', 200, 200, true);
       store.actions.setManageTeamModalOpen(true);
-      store.actions.setSynergyDexModalOpen(true);
+      store.actions.setRoleCodexModalOpen(true);
 
       // 1. Desktop shell check across open floating-island drawers, auto-yielding Space Edit, tabs, and themes
       store.actions.setSquadDrawerOpen(true);
       store.actions.setDesktopHelpOpen(true);
       store.actions.setInspectorOpen(true);
-      store.actions.toggleSlotDrawer('relic');
+      store.actions.toggleSlotDrawer('mcp');
 
       const bannedLegacyCopy = [
         'Step 2+',
@@ -481,7 +483,7 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
         },
         () => {
           store.actions.selectMobileTab('agent');
-          store.actions.toggleSlotDrawer('relic');
+          store.actions.toggleSlotDrawer('mcp');
         },
         () => {
           store.actions.selectMobileTab('squads');

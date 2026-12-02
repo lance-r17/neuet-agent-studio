@@ -1,5 +1,6 @@
 import React from 'react';
-import { AGENT_ROSTER, ROLE_CLASSES } from '../../engine/catalog';
+import { AGENT_ROSTER } from '../../engine/catalog';
+import { ROLES_SPEC } from '../../engine/roles';
 import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
 import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
@@ -97,7 +98,7 @@ export const QuickDispatchBar: React.FC<{
 
   const selMeta = AGENT_ROSTER[selectedAgentId] || AGENT_ROSTER.ara;
   const selLoadout = agentLoadouts[selectedAgentId];
-  const selRoleObj = ROLE_CLASSES[selLoadout.roleClass] || ROLE_CLASSES.engineer;
+  const selRoleSpec = ROLES_SPEC[selLoadout.role];
 
   const baseClass =
     className ??
@@ -126,7 +127,7 @@ export const QuickDispatchBar: React.FC<{
           @{selMeta.name}
         </span>
         <VectorIconSvg
-          icon={selRoleObj.icon}
+          icon={selRoleSpec.icon}
           size={14}
           className="pointer-events-none"
         />
@@ -142,7 +143,7 @@ export const QuickDispatchBar: React.FC<{
           className="px-2.5 py-1 rounded-full font-semibold border hover:opacity-85 transition inline-flex items-center gap-1"
           style={{ borderColor: 'var(--border-col)' }}
         >
-          <VectorIconSvg icon="relic_espresso" size={13} className="pointer-events-none" />
+          <VectorIconSvg icon="prop_coffee_cart" size={13} className="pointer-events-none" />
           <span>Coffee</span>
         </button>
         <button

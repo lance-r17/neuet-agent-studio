@@ -28,38 +28,30 @@ export type AgentId =
   | 'nia'
   | 'finn';
 
-export type RoleClassId =
-  | 'engineer'
-  | 'designer'
-  | 'pm'
-  | 'qa'
-  | 'researcher'
-  | 'debugger';
+export type RoleId = 'orchestrator' | 'builder' | 'strategist' | 'creator' | 'auditor';
 
-export type SlotType = 'primary' | 'gear' | 'relic';
+export type PrimaryTerminalId =
+  | 'term_dispatch'
+  | 'term_dev'
+  | 'term_scanner'
+  | 'term_canvas'
+  | 'term_probe';
 
-export type PrimaryItemId = 'laptop' | 'tablet' | 'clipboard' | 'gamepad' | 'scanner';
-export type GearItemId = 'none' | 'backpack' | 'sketch_tube' | 'headset_mic' | 'visor_gear';
-export type RelicItemId =
-  | 'espresso'
-  | 'rubber_duck'
-  | 'boba'
-  | 'energy_soda'
-  | 'mini_drone'
-  | 'succulent';
+export type McpModuleId =
+  | 'mcp_comms'
+  | 'mcp_memory'
+  | 'mcp_sandbox'
+  | 'mcp_api'
+  | 'mcp_search'
+  | 'mcp_brand'
+  | 'mcp_redteam'
+  | 'mcp_stylus_bridge';
 
-export type LoadoutItemId = PrimaryItemId | GearItemId | RelicItemId;
+export type ProtocolId = 'proto_hitl' | 'proto_consensus' | 'proto_pair' | 'proto_handoff';
 
-export type SynergyId =
-  | 'overclocked_hacker'
-  | 'bug_whisperer'
-  | 'lead_visionary'
-  | 'hype_producer'
-  | 'chaos_qa'
-  | 'swarm_architect'
-  | 'full_stack_nomad'
-  | 'cozy_artisan'
-  | 'zen_pm';
+export type LoadoutSlotId = 'primary' | 'mcp' | 'protocol';
+
+export type EditableLoadoutSlotId = 'mcp' | 'protocol';
 
 export type PropKey =
   | 'cmd_desk'
@@ -172,10 +164,10 @@ export interface CenterUV {
 }
 
 export interface AgentLoadout {
-  roleClass: RoleClassId;
-  primary: PrimaryItemId;
-  gear: GearItemId;
-  relic: RelicItemId;
+  role: RoleId;
+  primary: PrimaryTerminalId;
+  mcp: McpModuleId;
+  protocol: ProtocolId;
 }
 
 export interface StationSlot {

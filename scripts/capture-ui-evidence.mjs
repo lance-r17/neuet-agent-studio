@@ -15,7 +15,7 @@ const CANONICAL_SCENES = [
   { name: 'stage-daylight', query: 'theme=daylight' },
   { name: 'inspector-cyber', query: 'theme=cyber&agent=kai&tab=agent&detent=half' },
   { name: 'space-edit-watercolor', query: 'theme=watercolor&splice=1&tab=build&detent=half' },
-  { name: 'squads-synergy-dex', query: 'theme=daylight&tab=dex&detent=half' },
+  { name: 'role-codex', query: 'theme=daylight&tab=dex&detent=half' },
 ];
 
 const VIEWPORTS = [

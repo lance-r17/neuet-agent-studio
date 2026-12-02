@@ -14,8 +14,6 @@ export interface EnvironmentIslandProps {
   onToggleHelp: () => void;
   spaceEditLabel?: string;
   dexLabel?: string;
-  unlockedSynergyCount?: number;
-  totalSynergyCount?: number;
   editBannerText?: string;
   buildControlsSlot?: ReactNode;
   connectedModulesSlot?: ReactNode;
@@ -43,8 +41,6 @@ export function EnvironmentIsland({
   onToggleHelp,
   spaceEditLabel,
   dexLabel,
-  unlockedSynergyCount,
-  totalSynergyCount,
   editBannerText,
   buildControlsSlot,
   connectedModulesSlot,
@@ -54,11 +50,7 @@ export function EnvironmentIsland({
     ? `desktop-environment-island ${className}`
     : 'desktop-environment-island';
   const resolvedSpaceEditLabel = spaceEditLabel ?? (buildOpen ? 'Done' : 'Edit Space');
-  const resolvedDexLabel =
-    dexLabel ??
-    (unlockedSynergyCount !== undefined && totalSynergyCount !== undefined
-      ? `Dex (${unlockedSynergyCount}/${totalSynergyCount})`
-      : 'Synergies');
+  const resolvedDexLabel = dexLabel ?? 'Roles';
   const resolvedBannerText =
     editBannerText ?? 'Space Edit active: click dashed Add Room or Swap pills on the Floorplan';
   const handleDoneBuild = onDoneBuild ?? onToggleBuild;

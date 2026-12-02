@@ -13,6 +13,7 @@ import {
   WALL_T,
   wPt,
 } from '../../engine/isometric';
+import { ROLES_SPEC } from '../../engine/roles';
 import type {
   AgentId,
   AgentLoadout,
@@ -35,7 +36,6 @@ import {
   AgentNamePill,
   AgentSprite,
   getAgentDepth,
-  ROLE_FLOOR_DOT_COLOR,
 } from '../sprites/AgentSprite';
 import {
   computeMidpointPinchCamera,
@@ -714,7 +714,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             onHideTip={handleHideTip}
             showSelectionRing={isSelected}
             showFloorDot={!isSelected && !showAllLabels}
-            floorDotColor={ROLE_FLOOR_DOT_COLOR[ld.roleClass]}
+            floorDotColor={ROLES_SPEC[ld.role].color}
           />
         ),
       });

@@ -30,6 +30,18 @@ async function assertZeroEmojiInRenderedDom(page: Page, contextLabel: string) {
   ).toEqual([]);
 }
 
+async function assertZeroCjkInRenderedDom(page: Page, contextLabel: string) {
+  const violations = await page.evaluate(() => {
+    const re = /[\u3400-\u9fff]/gu;
+    const text = `${document.body.innerText || ''}\n${document.body.textContent || ''}`;
+    return Array.from(new Set(Array.from(text.matchAll(re), (m) => m[0])));
+  });
+
+  expect(violations, `Expected zero CJK characters in rendered DOM during "${contextLabel}"`).toEqual(
+    [],
+  );
+}
+
 const DESKTOP_FLOATING_SURFACE_TEST_IDS = [
   'desktop-studio-island',
   'desktop-squad-drawer',
@@ -163,6 +175,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.locator('#stageTeamTitle')).toHaveText('Marketing team');
     await expect(page.locator('#activeAgentCountPill')).toHaveText('4 / 10');
     await expect(page.locator('#liveClock')).toHaveText('09:42');
+    await expect(page.locator('#synergyDexBtnLabel')).toHaveText('Roles');
 
     await expect(envIsland).toHaveAttribute('data-build-open', 'false');
     await expect(inspectorDock).toHaveAttribute('data-inspector-open', 'true');
@@ -176,6 +189,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await assertZeroDuplicateIdsAndPrototypeCopy(page, 'initial desktop shell');
     await assertZeroDesktopSurfaceOverlap(page, '1440x900 default state');
     await assertZeroEmojiInRenderedDom(page, 'initial desktop shell');
+    await assertZeroCjkInRenderedDom(page, 'initial desktop shell');
 
     // 3. Keyboard shortcuts `[` (Squad drawer) and `]` (Inspector dock), plus Help popover & Escape
     await page.keyboard.press('[');
@@ -264,7 +278,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await page.getByTestId('desktop-camera-reset').click();
     await expect(page.getByTestId('desktop-zoom-detail')).toContainText('102%');
 
-    // 7. Deterministic URL harness states (?inspector=collapsed & ?tab=squads|build|agent|dex)
+    // 7. Deterministic URL harness states (?inspector=collapsed & ?tab=squads|build|agent|dex & ?slot=mcp)
     await page.goto('./?freeze=1&clock=09:42&inspector=collapsed');
     await expect(inspectorDock).toHaveAttribute('data-inspector-open', 'false');
     await expect(page.getByTestId('desktop-inspector-expand')).toBeVisible();
@@ -286,10 +300,17 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(inspectorDock).toHaveAttribute('data-inspector-tab', 'inspector');
     await expect(page.locator('#inspTitle')).toHaveText('Kai · AGENT 6');
 
+    await page.goto('./?freeze=1&clock=09:42&agent=zoe&slot=mcp');
+    await expect(page.getByTestId('loadout-drawer-mcp')).toBeVisible();
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, '1440x900 ?slot=mcp');
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 ?slot=mcp');
+
     await page.goto('./?freeze=1&clock=09:42&tab=dex');
-    await expect(page.locator('#synergyDexModal')).toBeVisible();
+    await expect(page.locator('#roleCodexModal')).toBeVisible();
+    await expect(page.locator('#roleCodexGrid')).toBeVisible();
     await assertZeroDuplicateIdsAndPrototypeCopy(page, 'url harness tab=dex');
     await assertZeroEmojiInRenderedDom(page, 'url harness tab=dex');
+    await assertZeroCjkInRenderedDom(page, 'url harness tab=dex');
 
     // 8. Repeat pairwise non-overlap checks at compact 1024x664 desktop breakpoint across all 3 states
     await page.setViewportSize({ width: 1024, height: 664 });
@@ -329,7 +350,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     expect(errors).toEqual([]);
   });
 
-  test('supports theme switching, presets, Space Edit room splicing, modals, and click-stable walking', async ({
+  test('supports theme switching, presets, Space Edit room splicing, Role Codex 5-tab reference, and click-stable walking', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -372,18 +393,187 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await page.locator('#manageTeamModal').getByRole('button', { name: 'Done' }).click();
     await page.getByTestId('desktop-tab-inspector').click();
 
-    // 5. Synergy Dex Modal: equip Bug Whisperer onto selected agent
-    await page.locator('#synergyDexBtnLabel').click();
-    await expect(page.locator('#synergyDexModal')).toBeVisible();
-    await page.locator('#synergyDexGrid').getByText('Bug Whisperer').click();
-    await expect(page.locator('#inspModule')).toContainText('Bug Whisperer');
+    // 5. Read-Only Role Codex Modal: cycle all 5 Role tabs and verify locked terminals, zero emoji, zero CJK
+    await expect(page.getByTestId('desktop-dex-btn')).toContainText('Roles');
+    await page.getByTestId('desktop-dex-btn').click();
+    const roleCodexModal = page.locator('#roleCodexModal');
+    await expect(roleCodexModal).toBeVisible();
+    await expect(page.locator('#roleCodexGrid')).toBeVisible();
+
+    const expectedRoleTerminals: ReadonlyArray<[string, string]> = [
+      ['orchestrator', 'Dispatch Command Folio'],
+      ['builder', 'Engineering Terminal'],
+      ['strategist', 'RAG Telemetry Slate'],
+      ['creator', 'Pro Creative Pad'],
+      ['auditor', 'Diagnostic Audit Probe'],
+    ];
+
+    for (const [roleId, terminalLabel] of expectedRoleTerminals) {
+      await roleCodexModal.getByTestId(`role-tab-${roleId}`).click();
+      await expect(page.locator('#roleCodexGrid')).toContainText(terminalLabel);
+      await assertZeroEmojiInRenderedDom(page, `Role Codex tab ${roleId}`);
+      await assertZeroCjkInRenderedDom(page, `Role Codex tab ${roleId}`);
+    }
+
+    await roleCodexModal.getByRole('button', { name: 'Back to Office' }).click();
+    await expect(roleCodexModal).toHaveCount(0);
 
     // 6. Dispatch agent to Coffee & select another agent mid-walk (verifies declarative SVG click stability)
-    await page.getByRole('button', { name: 'Coffee' }).first().click();
+    await page.getByTestId('dispatch-coffee').click();
     await expect(page.locator('#toastIcon svg[data-portrait-agent="ara"]')).toBeAttached();
-    await page.locator('#agentLabelLayer [data-agent="miro"]').click();
+    await page.getByTestId('desktop-tab-roster').click();
+    await page.locator('#activeRosterSidebar').getByText('Miro').click();
+    await page.getByTestId('desktop-tab-inspector').click();
     await expect(page.locator('#inspTitle')).toContainText('Miro · AGENT 2');
     await expect(page.locator('#toastIcon svg[data-portrait-agent="miro"]')).toBeAttached();
+  });
+
+  test('enforces 5-Role locked Loadouts, MCP Module whitelists, seated desk deployments, and Hard Rule 11 non-overlap across 1440x900 & 1024x664', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. 1440x900: Zoe Creator dual-spec whitelist & Container Sandbox Pack isolation
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&agent=zoe');
+
+    await expect(page.locator('#inspTitle')).toHaveText('Zoe · AGENT 5');
+    await expect(page.locator('#inspModule')).toContainText('Creator · Product UI Designer');
+    await expect(page.getByTestId('loadout-slot-primary')).toBeDisabled();
+    await expect(page.getByTestId('loadout-slot-primary')).toContainText('Pro Creative Pad');
+    await expect(page.getByTestId('loadout-slot-mcp')).toContainText('UI-Code Dual Bridge');
+    await expect(page.getByTestId('loadout-slot-protocol')).toContainText('Draft Pin & Archive');
+
+    // Open Slot 2 drawer via UI click
+    await page.getByTestId('loadout-slot-mcp').click();
+    const mcpDrawer = page.getByTestId('loadout-drawer-mcp');
+    await expect(mcpDrawer).toBeVisible();
+    const mcpOptions = mcpDrawer.locator('.loadout-mcp-option');
+    await expect(mcpOptions).toHaveCount(8);
+
+    // Verify UI-Code Dual Bridge is allowed + active (DUAL-SPEC)
+    const stylusOpt = page.getByTestId('mcp-option-mcp_stylus_bridge');
+    await expect(stylusOpt).toBeEnabled();
+    await expect(stylusOpt).toHaveAttribute('data-locked', 'false');
+    await expect(stylusOpt).toHaveAttribute('data-active', 'true');
+    await expect(stylusOpt).toContainText('DUAL-SPEC');
+
+    // Verify Container Sandbox Pack is disabled with visible curated lock reason
+    const sandboxOpt = page.getByTestId('mcp-option-mcp_sandbox');
+    await expect(sandboxOpt).toBeDisabled();
+    await expect(sandboxOpt).toHaveAttribute('data-locked', 'true');
+    const sandboxReason = page.getByTestId('mcp-lock-reason-mcp_sandbox');
+    await expect(sandboxReason).toBeVisible();
+    await expect(sandboxReason).toContainText('Content-safety isolation');
+
+    // Dispatch/force click on disabled option changes nothing
+    await sandboxOpt.dispatchEvent('click');
+    await expect(page.getByTestId('loadout-slot-mcp')).toContainText('UI-Code Dual Bridge');
+
+    // Hard Rule 11 pairwise boundingBox() non-overlap at 1440x900
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 inspector + Slot 2 drawer (UI click)');
+
+    await page.getByTestId('desktop-help-toggle').click();
+    await expect(page.getByTestId('desktop-help-popover')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 Slot 2 drawer + helpOpen');
+
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 Slot 2 drawer + squadDrawer + helpOpen');
+
+    // Scroll reachability of 8th MCP option inside #desktop-inspector-tabpanel
+    const lastOption1440 = mcpOptions.nth(7);
+    await lastOption1440.scrollIntoViewIfNeeded();
+    await expect(lastOption1440).toBeVisible();
+    const tabPanel1440Box = await page.locator('#desktop-inspector-tabpanel').boundingBox();
+    const lastOpt1440Box = await lastOption1440.boundingBox();
+    expect(tabPanel1440Box).not.toBeNull();
+    expect(lastOpt1440Box).not.toBeNull();
+    expect(lastOpt1440Box!.y).toBeGreaterThanOrEqual(tabPanel1440Box!.y - 1);
+    expect(lastOpt1440Box!.y + lastOpt1440Box!.height).toBeLessThanOrEqual(
+      tabPanel1440Box!.y + tabPanel1440Box!.height + 1,
+    );
+    await assertZeroDesktopSurfaceOverlap(
+      page,
+      '1440x900 Slot 2 drawer scrolled to 8th MCP option',
+    );
+
+    await page.keyboard.press('Escape');
+    await page.getByTestId('desktop-space-edit-toggle').click();
+    await expect(page.getByTestId('desktop-inspector-dock')).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 buildOpen yields inspector');
+    await page.getByTestId('desktop-space-edit-done').click();
+
+    // 2. Role switching auto-migration: Luna Creator -> Auditor migrates all 3 slots
+    await page.goto('./?freeze=1&clock=09:42&agent=luna');
+    await expect(page.locator('#inspTitle')).toHaveText('Luna · AGENT 7');
+    await expect(page.getByTestId('loadout-slot-primary')).toContainText('Pro Creative Pad');
+    await expect(page.getByTestId('loadout-slot-mcp')).toContainText('Brand System Tube');
+    await expect(page.getByTestId('loadout-slot-protocol')).toContainText('Creative Sector Pitch');
+
+    await page.locator('#roleSelectorPills').getByTestId('role-tab-auditor').click();
+    await expect(page.locator('#toastText')).toContainText('Luna assigned to Auditor');
+    await expect(page.locator('#toastText')).toContainText('Auto-migrated');
+    await expect(page.getByTestId('loadout-slot-primary')).toContainText('Diagnostic Audit Probe');
+    await expect(page.getByTestId('loadout-slot-mcp')).toContainText('Adversarial Optics');
+    await expect(page.getByTestId('loadout-slot-protocol')).toContainText(
+      'Over-the-Shoulder Scan',
+    );
+    await assertZeroEmojiInRenderedDom(page, 'Luna migrated to Auditor');
+    await assertZeroCjkInRenderedDom(page, 'Luna migrated to Auditor');
+
+    // 3. Seated desk deployment: dispatch Kai to Workstation (`Desk`) and verify desk-deployment-kai
+    await page.goto('./?agent=kai');
+    await page.getByTestId('dispatch-desk').click();
+    const kaiDeployment = page.locator('#depthSortedLayer [data-testid="desk-deployment-kai"]');
+    await expect(kaiDeployment).toBeVisible({ timeout: 10000 });
+    await expect(kaiDeployment).toHaveAttribute('data-terminal', 'term_dev');
+    await expect(kaiDeployment).toHaveAttribute('data-mcp', 'mcp_sandbox');
+
+    // 4. Hard Rule 11 pairwise boundingBox() non-overlap at compact 1024x664 Desktop
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await page.goto('./?freeze=1&clock=09:42&agent=zoe&slot=mcp');
+    await expect(page.getByTestId('loadout-drawer-mcp')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 inspector + Slot 2 drawer (?slot=mcp)');
+
+    // Toggle closed and reopen via UI click
+    await page.getByTestId('loadout-slot-mcp').click();
+    await expect(page.getByTestId('loadout-drawer-mcp')).toHaveCount(0);
+    await page.getByTestId('loadout-slot-mcp').click();
+    await expect(page.getByTestId('loadout-drawer-mcp')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 inspector + Slot 2 drawer (UI click)');
+
+    await page.getByTestId('desktop-help-toggle').click();
+    await expect(page.getByTestId('desktop-help-popover')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 Slot 2 drawer + helpOpen');
+
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 Slot 2 drawer + squadDrawer + helpOpen');
+
+    const lastOption1024 = page.getByTestId('loadout-drawer-mcp').locator('.loadout-mcp-option').nth(7);
+    await lastOption1024.scrollIntoViewIfNeeded();
+    await expect(lastOption1024).toBeVisible();
+    const tabPanel1024Box = await page.locator('#desktop-inspector-tabpanel').boundingBox();
+    const lastOpt1024Box = await lastOption1024.boundingBox();
+    expect(tabPanel1024Box).not.toBeNull();
+    expect(lastOpt1024Box).not.toBeNull();
+    expect(lastOpt1024Box!.y).toBeGreaterThanOrEqual(tabPanel1024Box!.y - 1);
+    expect(lastOpt1024Box!.y + lastOpt1024Box!.height).toBeLessThanOrEqual(
+      tabPanel1024Box!.y + tabPanel1024Box!.height + 1,
+    );
+    expect(lastOpt1024Box!.y + lastOpt1024Box!.height).toBeLessThanOrEqual(664);
+    await assertZeroDesktopSurfaceOverlap(
+      page,
+      '1024x664 Slot 2 drawer scrolled to 8th MCP option',
+    );
+
+    await page.getByTestId('desktop-space-edit-toggle').click();
+    await expect(page.getByTestId('desktop-inspector-dock')).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 buildOpen yields inspector');
+
+    expect(errors).toEqual([]);
   });
 
   test('updates 2D FrontPortraitSvg and 2.5D isometric Agent sprites in lockstep across all 3 themes with zero emoji in rendered UI', async ({
@@ -403,11 +593,12 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await page.locator('#manageTeamModal').getByRole('button', { name: 'Done' }).click();
     await page.getByTestId('desktop-tab-inspector').click();
 
-    // Verify Synergy Dex modal & Space Edit Room Picker popover contain zero emojis
-    await page.locator('#synergyDexBtnLabel').click();
-    await expect(page.locator('#synergyDexModal')).toBeVisible();
-    await assertZeroEmojiInRenderedDom(page, 'Synergy Compendium modal');
-    await page.locator('#synergyDexModal').getByRole('button', { name: 'Back to Office' }).click();
+    // Verify Role Codex modal & Space Edit Room Picker popover contain zero emojis
+    await page.getByTestId('desktop-dex-btn').click();
+    await expect(page.locator('#roleCodexModal')).toBeVisible();
+    await assertZeroEmojiInRenderedDom(page, 'Role Codex modal');
+    await assertZeroCjkInRenderedDom(page, 'Role Codex modal');
+    await page.locator('#roleCodexModal').getByRole('button', { name: 'Back to Office' }).click();
 
     await page.locator('#topSpliceBtnText').click();
     await page.locator('#snapGhostLayer .snap-slot').first().click();

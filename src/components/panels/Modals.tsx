@@ -2,17 +2,23 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   AGENT_ORDER,
   AGENT_ROSTER,
-  LOADOUT_ITEMS,
   MODULE_CATALOG,
-  SYNERGY_RECIPES,
   TEAMS,
 } from '../../engine/catalog';
+import {
+  getOrderedMcpModulesForRole,
+  MCP_MODULES,
+  ROLE_ORDER,
+  ROLES_SPEC,
+} from '../../engine/roles';
 import { THEMES } from '../../engine/themes';
+import type { RoleId } from '../../engine/types';
 import type { ViewportMode } from '../../hooks/useViewportMode';
 import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
 import { RoomMiniPreviewSvg } from '../furniture/RoomFurnitureRenderer';
 import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
+import { RoleTabButton } from './loadout/LoadoutPrimitives';
 
 export const RoomPickerContent: React.FC<{
   embedded?: boolean;
@@ -203,6 +209,7 @@ export const ManageTeamContent: React.FC<{
       >
         {AGENT_ORDER.map((id) => {
           const meta = AGENT_ROSTER[id];
+          const defaultRoleSpec = ROLES_SPEC[meta.defaultRole];
           const active = activeAgentIds.includes(id);
           return (
             <button
@@ -224,10 +231,15 @@ export const ManageTeamContent: React.FC<{
                     {meta.num} · {meta.name}
                   </div>
                   <div
-                    className="text-[10px] truncate"
+                    className="text-[10px] truncate flex items-center gap-1"
                     style={{ color: 'var(--text-sub)' }}
                   >
-                    {meta.role}
+                    <VectorIconSvg
+                      icon={defaultRoleSpec.icon}
+                      size={11}
+                      className="pointer-events-none"
+                    />
+                    <span className="truncate">{`${defaultRoleSpec.name} · ${meta.title}`}</span>
                   </div>
                 </div>
               </div>
@@ -289,54 +301,61 @@ export const ManageTeamContent: React.FC<{
   );
 };
 
-export const SynergyDexContent: React.FC<{
+export const RoleCodexContent: React.FC<{
   embedded?: boolean;
   onClose?: () => void;
 }> = ({ embedded = false, onClose }) => {
-  const unlockedSynergies = useWorkspaceSelector((s) => s.unlockedSynergies);
-  const selectedAgentId = useWorkspaceSelector((s) => s.selectedAgentId);
+  const theme = useWorkspaceSelector((s) => s.theme);
+  const selectedAgentRole = useWorkspaceSelector(
+    (s) => s.agentLoadouts[s.selectedAgentId]?.role ?? 'orchestrator',
+  );
   const workspaceActions = useWorkspaceActions();
 
-  const targetAgentName = (AGENT_ROSTER[selectedAgentId] || AGENT_ROSTER.ara).name;
+  const [activeRole, setActiveRole] = useState<RoleId>(selectedAgentRole);
+  const R = ROLES_SPEC[activeRole];
+
   const handleClose = () => {
     if (onClose) {
       onClose();
     } else {
-      workspaceActions.setSynergyDexModalOpen(false);
+      workspaceActions.setRoleCodexModalOpen(false);
     }
   };
 
+  const orderedMcpIds = getOrderedMcpModulesForRole(activeRole);
+  const allowedMcpIds = orderedMcpIds.filter((mId) => R.mcpAccess[mId].allowed);
+  const blockedMcpIds = orderedMcpIds.filter((mId) => !R.mcpAccess[mId].allowed);
+  const roleDefaultAgents = AGENT_ORDER.filter((aId) => AGENT_ROSTER[aId].defaultRole === activeRole);
+
   return (
-    <div id={embedded ? 'synergyDexModal' : undefined}>
+    <div id={embedded ? 'roleCodexModal' : undefined}>
       <div className="flex items-start justify-between gap-3 mb-3">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <span
               className="px-2 py-0.5 rounded-md text-[10px] font-bold text-white"
-              style={{ background: 'linear-gradient(135deg, #ec4899, #06b6d4)' }}
+              style={{ background: R.color }}
             >
-              ROGUELIKE ALCHEMY
+              5-ROLE GOVERNANCE
             </span>
-            <h3 className="text-sm sm:text-base font-bold">Office Synergy Compendium</h3>
+            <h3 className="text-sm sm:text-base font-bold">Role Loadouts</h3>
             <span
-              id="dexProgressBadge"
-              className="text-xs font-mono px-2 py-0.5 rounded-full"
+              className="text-[11px] font-mono px-2 py-0.5 rounded-full"
               style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
             >
-              {unlockedSynergies.length} / {SYNERGY_RECIPES.length} Discovered
+              Read-Only Reference
             </span>
           </div>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-sub)' }}>
-            Combine specific <b>Primary Tools + Gear / Relics</b> on any agent to evolve hidden
-            classes, visual desk totems, and office perks. Click any card to equip it onto{' '}
-            <b id="dexTargetAgentName">{targetAgentName}</b>!
+            Each governing <b>Role</b> locks Slot 1 to a primary terminal and scopes whitelisted{' '}
+            <b>MCP Modules</b> and collaboration <b>Protocols</b>.
           </p>
         </div>
         {!embedded ? (
           <button
             type="button"
             onClick={handleClose}
-            aria-label="Close synergy compendium"
+            aria-label="Close role loadouts"
             className="w-7 h-7 rounded-lg flex items-center justify-center text-xs hover:opacity-75 transition"
             style={{ background: 'rgba(148,163,184,0.18)' }}
           >
@@ -346,101 +365,269 @@ export const SynergyDexContent: React.FC<{
       </div>
 
       <div
-        id="synergyDexGrid"
-        className={`grid grid-cols-1 sm:grid-cols-2 ${embedded ? '' : 'lg:grid-cols-3 max-h-[min(58dvh,calc(var(--app-height,100dvh)-210px))] overflow-y-auto'} gap-2.5 pr-1`}
+        role="tablist"
+        aria-label="Governing Roles"
+        className="flex flex-wrap gap-1.5 mb-3"
       >
-        {SYNERGY_RECIPES.map((syn) => {
-          const unlocked = unlockedSynergies.includes(syn.id);
-          const itemA = LOADOUT_ITEMS[syn.needs[0]];
-          const itemB = LOADOUT_ITEMS[syn.needs[1]];
+        {ROLE_ORDER.map((rId) => {
+          const spec = ROLES_SPEC[rId];
+          const count = AGENT_ORDER.filter((aId) => AGENT_ROSTER[aId].defaultRole === rId).length;
           return (
-            <div
-              key={syn.id}
-              data-testid={`synergy-card-${syn.id}`}
-              onClick={() => workspaceActions.equipSynergyRecipeFromDex(syn.id)}
-              className="picker-card p-3 flex flex-col justify-between cursor-pointer"
-              style={
-                unlocked
-                  ? { borderColor: syn.color, background: 'rgba(128,128,128,0.05)' }
-                  : { opacity: 0.88 }
-              }
-            >
-              <div>
-                <div className="flex items-center justify-between gap-1 mb-1.5">
-                  <span className="text-xs font-bold flex items-center gap-1.5">
-                    <VectorIconSvg icon={syn.icon} size={18} className="pointer-events-none" />
-                    <span>{syn.name}</span>
-                  </span>
-                  <span
-                    className="text-[9px] px-1.5 py-0.5 rounded font-bold"
-                    style={
-                      unlocked
-                        ? { background: syn.color, color: '#fff' }
-                        : {
-                            background: 'rgba(148,163,184,0.2)',
-                            color: 'var(--text-sub)',
-                          }
-                    }
-                  >
-                    {unlocked ? 'UNLOCKED' : 'RECIPE'}
-                  </span>
-                </div>
-                <div
-                  className="flex items-center gap-1.5 text-[11px] font-semibold mb-1.5 px-2 py-1 rounded-lg flex-wrap"
-                  style={{ background: 'rgba(128,128,128,0.09)' }}
-                >
-                  <span className="inline-flex items-center gap-1">
-                    <VectorIconSvg
-                      icon={itemA.icon}
-                      size={14}
-                      className="pointer-events-none"
-                    />
-                    <span>{itemA.name}</span>
-                  </span>
-                  <span className="opacity-50">+</span>
-                  <span className="inline-flex items-center gap-1">
-                    <VectorIconSvg
-                      icon={itemB.icon}
-                      size={14}
-                      className="pointer-events-none"
-                    />
-                    <span>{itemB.name}</span>
-                  </span>
-                </div>
-                <p className="text-[10.5px] leading-snug" style={{ color: 'var(--text-sub)' }}>
-                  {syn.perk}
-                </p>
-              </div>
-              <div
-                className="mt-2.5 pt-1.5 border-t text-[10px] font-bold flex items-center justify-between"
-                style={{ borderColor: 'var(--border-col)', color: 'var(--accent)' }}
-              >
-                <span>Equip on {targetAgentName}</span>
-                <VectorIconSvg
-                  icon="ui_arrow_right"
-                  size={14}
-                  className="pointer-events-none"
-                />
-              </div>
-            </div>
+            <RoleTabButton
+              key={rId}
+              roleId={rId}
+              name={spec.name}
+              count={count}
+              accentColor={spec.color}
+              active={activeRole === rId}
+              role="tab"
+              theme={theme}
+              onClick={setActiveRole}
+            />
           );
         })}
       </div>
 
       <div
-        className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3 border-t"
-        style={{ borderColor: 'var(--border-col)' }}
+        id="roleCodexGrid"
+        className={`grid grid-cols-1 ${
+          embedded
+            ? 'gap-3'
+            : 'lg:grid-cols-12 gap-3 max-h-[min(58dvh,calc(var(--app-height,100dvh)-230px))] overflow-y-auto pr-1'
+        }`}
       >
-        <button
-          type="button"
-          onClick={() => workspaceActions.rerollEntireSquadLoadouts()}
-          className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white hover:opacity-90 transition flex items-center gap-1.5"
-          style={{ background: 'linear-gradient(135deg, #ec4899, #8b5cf6)' }}
+        {/* Column 1: Slot 01 Locked Terminal & Station Affinity */}
+        <div
+          className={`${embedded ? '' : 'lg:col-span-4'} p-3.5 rounded-2xl border flex flex-col justify-between gap-3`}
+          style={{ borderColor: 'var(--border-col)', background: 'rgba(128,128,128,0.04)' }}
         >
-          <VectorIconSvg icon="ui_dice" size={15} className="pointer-events-none" />
-          <span>Chaos Reroll Entire Squad</span>
-        </button>
-        {!embedded ? (
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <span className="text-[10px] font-bold font-mono uppercase px-2 py-0.5 rounded bg-rose-500/15 text-rose-500">
+                SLOT 01 · ROLE-LOCKED PRIMARY
+              </span>
+            </div>
+
+            <div
+              className="p-3 rounded-xl border flex items-start gap-3 mb-2.5"
+              style={{ borderColor: R.color, background: 'var(--bg-panel)' }}
+            >
+              <div
+                className="w-12 h-12 rounded-xl border flex items-center justify-center shrink-0"
+                style={{ borderColor: 'var(--border-col)', background: 'rgba(128,128,128,0.08)' }}
+              >
+                <VectorIconSvg
+                  icon={R.lockedPrimary.icon}
+                  size={30}
+                  theme={theme}
+                  className="pointer-events-none"
+                />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold">{R.lockedPrimary.name}</div>
+                <p
+                  className="text-[11px] leading-relaxed mt-0.5"
+                  style={{ color: 'var(--text-sub)' }}
+                >
+                  {R.lockedPrimary.desc}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {roleDefaultAgents.map((aId) => {
+                const aMeta = AGENT_ROSTER[aId];
+                return (
+                  <span
+                    key={aId}
+                    className="px-2 py-1 rounded-lg border text-[10.5px] font-semibold inline-flex items-center gap-1.5"
+                    style={{ borderColor: 'var(--border-col)', background: 'var(--bg-panel)' }}
+                  >
+                    <FrontPortraitSvg agentId={aId} size={20} theme={theme} />
+                    <span>{aMeta.name}</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
+          <div
+            className="p-2.5 rounded-xl border text-[11px] space-y-1"
+            style={{ borderColor: 'var(--border-col)', background: 'var(--bg-panel)' }}
+          >
+            <div className="font-bold flex items-center justify-between gap-2">
+              <span>Station Affinity</span>
+              <span className="font-mono text-[9.5px]" style={{ color: 'var(--accent)' }}>
+                DOCKABLE
+              </span>
+            </div>
+            <div style={{ color: 'var(--text-sub)' }}>{R.stationAffinity}</div>
+            <div
+              className="pt-1 border-t font-mono text-[10px]"
+              style={{ borderColor: 'var(--border-col)', color: 'var(--accent)' }}
+            >
+              Runtime: {R.backendMap}
+            </div>
+          </div>
+        </div>
+
+        {/* Column 2: Slot 02 Whitelisted & Blocked MCP Modules */}
+        <div
+          className={`${embedded ? '' : 'lg:col-span-5'} p-3.5 rounded-2xl border flex flex-col justify-between gap-3`}
+          style={{ borderColor: 'var(--border-col)', background: 'rgba(128,128,128,0.04)' }}
+        >
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <span
+                className="text-[10px] font-bold font-mono uppercase px-2 py-0.5 rounded"
+                style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
+                SLOT 02 · WHITELISTED MCP MODULES
+              </span>
+              <span className="text-[10px] font-mono" style={{ color: 'var(--text-sub)' }}>
+                {allowedMcpIds.length} Allowed · {blockedMcpIds.length} Isolated
+              </span>
+            </div>
+
+            <div className="space-y-2 mb-3">
+              {allowedMcpIds.map((modId) => {
+                const mod = MCP_MODULES[modId];
+                const access = R.mcpAccess[modId];
+                if (!access.allowed) return null;
+                return (
+                  <div
+                    key={modId}
+                    className="p-2.5 rounded-xl border flex items-start gap-2.5"
+                    style={{ borderColor: 'var(--border-col)', background: 'var(--bg-panel)' }}
+                  >
+                    <div
+                      className="w-9 h-9 rounded-lg border flex items-center justify-center shrink-0"
+                      style={{ borderColor: 'var(--border-col)', background: 'rgba(128,128,128,0.08)' }}
+                    >
+                      <VectorIconSvg
+                        icon={mod.icon}
+                        size={22}
+                        theme={theme}
+                        className="pointer-events-none"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-xs font-bold">{mod.name}</span>
+                        <span
+                          className="px-1.5 py-0.5 rounded text-[9px] font-bold font-mono shrink-0"
+                          style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                        >
+                          {access.tag}
+                        </span>
+                      </div>
+                      <p
+                        className="text-[10.5px] leading-snug mt-0.5"
+                        style={{ color: 'var(--text-sub)' }}
+                      >
+                        {access.effect}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="pt-2.5 border-t" style={{ borderColor: 'var(--border-col)' }}>
+            <div
+              className="text-[10px] font-bold uppercase tracking-wider mb-1.5"
+              style={{ color: 'var(--text-sub)' }}
+            >
+              Permission-Isolated Cross-Role Modules
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {blockedMcpIds.map((modId) => {
+                const mod = MCP_MODULES[modId];
+                const access = R.mcpAccess[modId];
+                if (access.allowed) return null;
+                return (
+                  <div
+                    key={modId}
+                    className="p-2 rounded-xl border opacity-75 flex items-start gap-2"
+                    style={{ borderColor: 'var(--border-col)', background: 'var(--bg-panel)' }}
+                  >
+                    <VectorIconSvg
+                      icon="ui_lock"
+                      size={16}
+                      theme={theme}
+                      className="pointer-events-none shrink-0 mt-0.5"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[11px] font-semibold line-through">{mod.name}</div>
+                      <div
+                        className="text-[10px] leading-snug mt-0.5"
+                        style={{ color: 'var(--text-sub)' }}
+                      >
+                        {access.reason}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Column 3: Slot 03 Collaboration & Approval Gate Protocols */}
+        <div
+          className={`${embedded ? '' : 'lg:col-span-3'} p-3.5 rounded-2xl border flex flex-col justify-between gap-3`}
+          style={{ borderColor: 'var(--border-col)', background: 'rgba(128,128,128,0.04)' }}
+        >
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <span className="text-[10px] font-bold font-mono uppercase px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-500">
+                SLOT 03 · PROTOCOLS
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              {R.protocols.map((proto) => (
+                <div
+                  key={proto.id}
+                  className="p-2.5 rounded-xl border"
+                  style={{ borderColor: 'var(--border-col)', background: 'var(--bg-panel)' }}
+                >
+                  <div className="flex items-center gap-2 mb-1">
+                    <VectorIconSvg
+                      icon={proto.icon}
+                      size={20}
+                      theme={theme}
+                      className="pointer-events-none shrink-0"
+                    />
+                    <span className="text-xs font-bold">{proto.name}</span>
+                  </div>
+                  <p
+                    className="text-[10.5px] leading-relaxed"
+                    style={{ color: 'var(--text-sub)' }}
+                  >
+                    {proto.desc}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div
+            className="p-2.5 rounded-xl border border-dashed text-[10.5px] leading-snug"
+            style={{ borderColor: 'var(--border-col)', color: 'var(--text-sub)' }}
+          >
+            Protocols govern peer review, <b>Dossier</b> handoffs, multi-Agent consensus, and{' '}
+            <b>Approval Gates</b> across connected <b>Room Modules</b>.
+          </div>
+        </div>
+      </div>
+
+      {!embedded ? (
+        <div
+          className="flex items-center justify-end gap-2 mt-4 pt-3 border-t"
+          style={{ borderColor: 'var(--border-col)' }}
+        >
           <button
             type="button"
             onClick={handleClose}
@@ -449,8 +636,8 @@ export const SynergyDexContent: React.FC<{
           >
             Back to Office
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 };
@@ -460,7 +647,7 @@ export const WorkspaceModals: React.FC<{
 }> = ({ viewportMode = 'desktop' }) => {
   const pickerTarget = useWorkspaceSelector((s) => s.pickerTarget);
   const manageTeamModalOpen = useWorkspaceSelector((s) => s.manageTeamModalOpen);
-  const synergyDexModalOpen = useWorkspaceSelector((s) => s.synergyDexModalOpen);
+  const roleCodexModalOpen = useWorkspaceSelector((s) => s.roleCodexModalOpen);
   const workspaceActions = useWorkspaceActions();
 
   const popRef = useRef<HTMLDivElement | null>(null);
@@ -531,19 +718,19 @@ export const WorkspaceModals: React.FC<{
         </div>
       ) : null}
 
-      {synergyDexModalOpen ? (
+      {roleCodexModalOpen ? (
         <div
-          id="synergyDexModal"
+          id="roleCodexModal"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm"
           onClick={(e) => {
-            if (e.target === e.currentTarget) workspaceActions.setSynergyDexModalOpen(false);
+            if (e.target === e.currentTarget) workspaceActions.setRoleCodexModalOpen(false);
           }}
         >
           <div
-            className="w-full max-w-3xl ui-card p-5 shadow-2xl room-picker-pop"
+            className="w-full max-w-5xl ui-card p-5 shadow-2xl room-picker-pop"
             style={{ borderColor: 'var(--accent)' }}
           >
-            <SynergyDexContent />
+            <RoleCodexContent />
           </div>
         </div>
       ) : null}

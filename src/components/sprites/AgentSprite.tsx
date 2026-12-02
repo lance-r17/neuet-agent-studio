@@ -1,39 +1,24 @@
 import React from 'react';
-import {
-  AGENT_ROSTER,
-  evaluateSynergiesForLoadout,
-  ROLE_CLASSES,
-} from '../../engine/catalog';
+import { AGENT_ROSTER } from '../../engine/catalog';
 import { resolveCharacterAppearance } from '../../engine/characters';
 import { wPt } from '../../engine/isometric';
+import { ROLES_SPEC } from '../../engine/roles';
 import type {
   AgentId,
   AgentLoadout,
   AgentRuntimeState,
+  BubbleKind,
   CenterUV,
-  RoleClassId,
+  CharacterOutfitPalette,
   ThemePalette,
 } from '../../engine/types';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
 import { CharacterHead, HairBehindBody } from './CharacterHead';
 import {
-  AgentBubble,
-  CompanionAndAura,
-  GearBackLayer,
-  GearFrontStraps,
-  StandingHeldItem,
-  TorsoDetails,
-  WalkingUnderarmTuck,
-} from './LoadoutAttachments';
-
-export const ROLE_FLOOR_DOT_COLOR: Record<RoleClassId, string> = {
-  engineer: '#10b981',
-  designer: '#ec4899',
-  pm: '#3b82f6',
-  qa: '#f59e0b',
-  researcher: '#06b6d4',
-  debugger: '#eab308',
-};
+  McpWornLayer,
+  TerminalHeldItem,
+  TerminalWalkingFolio,
+} from './RoleLoadoutAttachments';
 
 export interface AgentSpriteProps {
   ag: AgentRuntimeState;
@@ -70,6 +55,247 @@ export interface AgentNamePillProps {
   onSelect: (id: AgentId, ev: React.MouseEvent) => void;
   selectedOnly?: boolean;
 }
+
+const StandingCoffeeMug: React.FC<{ T: ThemePalette }> = ({ T }) => (
+  <>
+    <path
+      d="M9.5,-45 C12.5,-45 12.5,-39 9.5,-39"
+      fill="none"
+      stroke={T.ink}
+      strokeWidth={1.7}
+    />
+    <rect
+      x={2}
+      y={-47}
+      width={8}
+      height={9.5}
+      rx={1.8}
+      fill={T.id === 'cyber' ? '#38bdf8' : '#ffffff'}
+      stroke={T.ink}
+      strokeWidth={1.8}
+    />
+  </>
+);
+
+const TorsoDetails: React.FC<{
+  yTop: number;
+  yBot: number;
+  backView: boolean;
+  C: CharacterOutfitPalette;
+  T: ThemePalette;
+}> = ({ yTop, yBot, backView, C, T }) => {
+  const ink = T.ink;
+  if (backView) {
+    if (C.outfit === 'overalls') {
+      return (
+        <>
+          <line x1={-5} y1={yTop + 1} x2={-3} y2={yTop + 18} stroke={C.topS} strokeWidth={3} />
+          <line x1={4} y1={yTop + 1} x2={2} y2={yTop + 18} stroke={C.topS} strokeWidth={3} />
+        </>
+      );
+    }
+    return (
+      <path
+        d={`M-7,${yTop + 1} Q-0.5,${yTop + 9} 6,${yTop + 1}`}
+        fill={C.topS}
+        stroke={ink}
+        strokeWidth={1.5}
+      />
+    );
+  }
+  if (C.outfit === 'overalls') {
+    return (
+      <>
+        <rect
+          x={-8.5}
+          y={yTop}
+          width={16}
+          height={10}
+          rx={2}
+          fill={C.inner}
+          stroke={ink}
+          strokeWidth={1.3}
+        />
+        <line x1={-4.5} y1={yTop + 1} x2={-4.5} y2={yTop + 12} stroke={C.top} strokeWidth={3.2} />
+        <line x1={4.5} y1={yTop + 1} x2={4.5} y2={yTop + 12} stroke={C.top} strokeWidth={3.2} />
+        <circle cx={-4.5} cy={yTop + 11} r={1.3} fill="#fbbf24" stroke={ink} strokeWidth={0.9} />
+        <circle cx={4.5} cy={yTop + 11} r={1.3} fill="#fbbf24" stroke={ink} strokeWidth={0.9} />
+      </>
+    );
+  }
+  if (C.outfit === 'blazer' || C.outfit === 'coat') {
+    return (
+      <>
+        <polygon
+          points={`-3,${yTop} 4,${yTop} 1,${yTop + 13}`}
+          fill={C.inner}
+          stroke={ink}
+          strokeWidth={1.2}
+        />
+        <line x1={1} y1={yTop + 13} x2={1} y2={yBot} stroke={ink} strokeWidth={1.2} />
+      </>
+    );
+  }
+  if (C.outfit === 'varsity') {
+    return (
+      <>
+        <path
+          d={`M-3,${yTop} L1,${yTop + 7} L5,${yTop}`}
+          fill={C.inner}
+          stroke={ink}
+          strokeWidth={1.3}
+        />
+        <line
+          x1={1}
+          y1={yTop + 7}
+          x2={1}
+          y2={yBot}
+          stroke={C.inner}
+          strokeWidth={1.6}
+          strokeDasharray="2.4 2.4"
+        />
+      </>
+    );
+  }
+  if (C.outfit === 'vest') {
+    return (
+      <>
+        <line x1={1} y1={yTop} x2={1} y2={yBot} stroke={ink} strokeWidth={1.5} />
+        <line
+          x1={-8.5}
+          y1={yTop + 9}
+          x2={7.5}
+          y2={yTop + 9}
+          stroke={ink}
+          strokeWidth={1.1}
+          opacity={0.45}
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      <path
+        d={`M-3,${yTop} L1,${yTop + 8} L5,${yTop}`}
+        fill={C.inner}
+        stroke={ink}
+        strokeWidth={1.4}
+        strokeLinejoin="round"
+      />
+      <line
+        x1={-2}
+        y1={yTop + 5}
+        x2={-2}
+        y2={yTop + 13}
+        stroke={T.id === 'cyber' ? '#22d3ee' : ink}
+        strokeWidth={1.2}
+        strokeLinecap="round"
+      />
+      <line
+        x1={4}
+        y1={yTop + 5}
+        x2={4}
+        y2={yTop + 13}
+        stroke={T.id === 'cyber' ? '#22d3ee' : ink}
+        strokeWidth={1.2}
+        strokeLinecap="round"
+      />
+    </>
+  );
+};
+
+const AgentBubble: React.FC<{
+  bubble: BubbleKind;
+  bx: number;
+  by: number;
+  T: ThemePalette;
+}> = ({ bubble, bx, by, T }) => {
+  if (!bubble) return null;
+  const ink = T.ink;
+  if (bubble === 'bulb') {
+    return (
+      <g transform={`translate(${bx}, ${by})`} className="anim-float">
+        <circle
+          cx={0}
+          cy={-2}
+          r={6.2}
+          fill={T.id === 'cyber' ? '#67e8f9' : '#fde047'}
+          stroke={ink}
+          strokeWidth={1.6}
+          filter={T.id === 'cyber' ? 'url(#neonGlow)' : undefined}
+        />
+        <rect
+          x={-2.2}
+          y={4}
+          width={4.4}
+          height={2.6}
+          rx={1}
+          fill="#94a3b8"
+          stroke={ink}
+          strokeWidth={1.2}
+        />
+        <line
+          x1={0}
+          y1={-11}
+          x2={0}
+          y2={-14}
+          stroke={T.id === 'cyber' ? '#22d3ee' : '#f59e0b'}
+          strokeWidth={1.5}
+          strokeLinecap="round"
+        />
+      </g>
+    );
+  }
+  if (bubble === 'coffee') {
+    return (
+      <g transform={`translate(${bx}, ${by})`} className="anim-float">
+        <ellipse
+          cx={0}
+          cy={0}
+          rx={10.5}
+          ry={8}
+          fill={T.id === 'cyber' ? '#2d2654' : '#ffffff'}
+          stroke={ink}
+          strokeWidth={1.6}
+        />
+        <rect
+          x={-3.5}
+          y={-3.5}
+          width={6.5}
+          height={6.8}
+          rx={1.3}
+          fill={T.chart1}
+          stroke={ink}
+          strokeWidth={1.2}
+        />
+        <path d="M3,-2.5 C5,-2.5 5,1.5 3,1.5" fill="none" stroke={ink} strokeWidth={1.2} />
+      </g>
+    );
+  }
+  return (
+    <g transform={`translate(${bx}, ${by})`} className="anim-float">
+      <ellipse
+        cx={0}
+        cy={0}
+        rx={10.5}
+        ry={7.8}
+        fill={T.id === 'cyber' ? '#3b336a' : '#ffffff'}
+        stroke={ink}
+        strokeWidth={1.6}
+      />
+      <polygon
+        points="-4,6 -9,10 -1,7"
+        fill={T.id === 'cyber' ? '#3b336a' : '#ffffff'}
+        stroke={ink}
+        strokeWidth={1.4}
+        strokeLinejoin="round"
+      />
+      <circle cx={-3.8} cy={0} r={1.2} fill={T.chart2} />
+      <circle cx={0} cy={0} r={1.2} fill={T.chart2} />
+      <circle cx={3.8} cy={0} r={1.2} fill={T.chart2} />
+    </g>
+  );
+};
 
 export function getAgentDepth(ag: AgentRuntimeState): number {
   const isWalking = !!(ag.path && ag.path.length > 0);
@@ -143,8 +369,7 @@ export const AgentNamePill: React.FC<AgentNamePillProps> = ({
 
   const charId = ag.id;
   const meta = AGENT_ROSTER[charId] || AGENT_ROSTER.ara;
-  const syns = evaluateSynergiesForLoadout(loadout);
-  const roleObj = ROLE_CLASSES[loadout.roleClass] || ROLE_CLASSES.engineer;
+  const roleSpec = ROLES_SPEC[loadout.role];
   const pt = wPt(ag.u, ag.v, ag.z || 0, center);
   const isWalking = !!(ag.path && ag.path.length > 0);
   const pose = isWalking ? 'walk' : ag.pose || 'stand_mug';
@@ -153,9 +378,6 @@ export const AgentNamePill: React.FC<AgentNamePillProps> = ({
 
   const lx = pose === 'sit_sofa' ? pt.x - 8 * sofaFlip : pt.x;
   const ly = pose === 'sit_desk' || pose === 'sit_sofa' ? pt.y + 15 : pt.y + 14;
-
-  const hasSyn = syns.length > 0;
-  const synBadgeCol = hasSyn ? syns[0].color : meta.dot;
 
   return (
     <g
@@ -178,14 +400,14 @@ export const AgentNamePill: React.FC<AgentNamePillProps> = ({
               ? 'rgba(20,17,38,0.92)'
               : 'rgba(255,255,255,0.94)'
         }
-        stroke={isSelected ? T.snapDash : hasSyn ? synBadgeCol : T.ink}
-        strokeWidth={isSelected || hasSyn ? 1.8 : 1.3}
+        stroke={isSelected ? T.snapDash : T.ink}
+        strokeWidth={isSelected ? 1.8 : 1.3}
       />
       <g transform="translate(-40, -6.5)" className="pointer-events-none">
-        <VectorIconSvg icon={hasSyn ? syns[0].icon : roleObj.icon} size={13} theme={T.id} />
+        <VectorIconSvg icon={roleSpec.icon} size={13} theme={T.id} />
       </g>
       <text
-        x={hasSyn ? 2 : 6}
+        x={6}
         y={3.4}
         textAnchor="middle"
         fontSize={9.1}
@@ -193,21 +415,11 @@ export const AgentNamePill: React.FC<AgentNamePillProps> = ({
         fill={isSelected || T.id === 'cyber' ? '#ffffff' : '#1e293b'}
         className="pointer-events-none"
       >
-        {meta.name}
-        {hasSyn ? null : (
-          <>
-            {' '}
-            <tspan fontWeight={500} opacity={0.68}>
-              {meta.num}
-            </tspan>
-          </>
-        )}
+        {meta.name}{' '}
+        <tspan fontWeight={500} opacity={0.68}>
+          {meta.num}
+        </tspan>
       </text>
-      {hasSyn ? (
-        <g transform="translate(27, -5.5)" className="pointer-events-none">
-          <VectorIconSvg icon="ui_sparkle" size={11} theme={T.id} />
-        </g>
-      ) : null}
     </g>
   );
 };
@@ -231,11 +443,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
     charId,
   );
   const meta = AGENT_ROSTER[charId] || AGENT_ROSTER.ara;
-  const syns = evaluateSynergiesForLoadout(ld);
-  const roleObj = ROLE_CLASSES[ld.roleClass] || ROLE_CLASSES.engineer;
-  const hasOverclock = syns.some((s) => s.id === 'overclocked_hacker');
-  const hasBugDuck = syns.some((s) => s.id === 'bug_whisperer');
-  const hasSwarmArchitect = syns.some((s) => s.id === 'swarm_architect');
+  const roleSpec = ROLES_SPEC[ld.role];
   const ink = T.ink;
 
   const pt = wPt(ag.u, ag.v, ag.z || 0, center);
@@ -243,12 +451,10 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
   const pose = isWalking ? 'walk' : ag.pose || 'stand_mug';
   const facing = ag.facing || 'SE';
 
-  const hoverSummary = syns.length
-    ? `${meta.name} · [${syns[0].name}] · ${ag.activity}`
-    : `${meta.name} (${roleObj.name}) · ${ag.activity}`;
+  const hoverSummary = `${meta.name} (${roleSpec.name}) · ${ag.activity}`;
 
   const shouldShowRing = showSelectionRing ?? isSelected;
-  const resolvedDotColor = floorDotColor ?? ROLE_FLOOR_DOT_COLOR[ld.roleClass] ?? meta.dot;
+  const resolvedDotColor = floorDotColor ?? roleSpec.color;
 
   const selRing = (rx: number, ry: number) =>
     shouldShowRing ? (
@@ -280,8 +486,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
 
   if (pose === 'sit_desk') {
     const deskFlip = facing === 'NW' ? -1 : 1;
-    const typeAnimCls =
-      hasOverclock || ld.relic === 'energy_soda' ? 'anim-typing-fast' : 'anim-typing';
+    const typeAnimCls = 'anim-typing';
     return (
       <g
         className="iso-agent"
@@ -370,8 +575,17 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
                 skin={skin}
                 skinS={skinS}
                 ink={ink}
-                gear={ld.gear}
-                hasBugDuck={hasBugDuck}
+                gear="none"
+                hasBugDuck={false}
+              />
+              <McpWornLayer
+                mcp={ld.mcp}
+                layer="head"
+                backView={true}
+                isSeated={true}
+                T={T}
+                hx={0}
+                hy={-56}
               />
             </g>
 
@@ -401,13 +615,11 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
   if (pose === 'sit_sofa') {
     const sofaFlip = facing === 'SE' ? -1 : 1;
     const lapPropCol =
-      ld.primary === 'clipboard'
+      ld.primary === 'term_dispatch'
         ? '#fde68a'
-        : ld.relic === 'boba'
-          ? '#f5d0a9'
-          : T.id === 'cyber'
-            ? '#38bdf8'
-            : '#ffffff';
+        : T.id === 'cyber'
+          ? '#38bdf8'
+          : '#ffffff';
     return (
       <g
         className="iso-agent"
@@ -483,7 +695,6 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
                   strokeLinejoin="round"
                 />
                 <TorsoDetails yTop={-28} yBot={0} backView={false} C={C} T={T} />
-                <GearFrontStraps yTop={-28} yBot={0} backView={false} gear={ld.gear} />
               </g>
 
               <path
@@ -500,7 +711,9 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
                 strokeWidth={4.2}
                 strokeLinecap="round"
               />
-              {ld.primary === 'laptop' || ld.primary === 'tablet' ? (
+              {ld.primary === 'term_dev' ||
+              ld.primary === 'term_canvas' ||
+              ld.primary === 'term_scanner' ? (
                 <polygon
                   points="3,-30 12,-34 17,-31 8,-27"
                   fill={lapPropCol}
@@ -532,19 +745,21 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
                   skin={skin}
                   skinS={skinS}
                   ink={ink}
-                  gear={ld.gear}
-                  hasBugDuck={hasBugDuck}
+                  gear="none"
+                  hasBugDuck={false}
+                />
+                <McpWornLayer
+                  mcp={ld.mcp}
+                  layer="head"
+                  backView={false}
+                  isSeated={true}
+                  T={T}
+                  hx={0}
+                  hy={0}
                 />
               </g>
             </g>
           </g>
-          <CompanionAndAura
-            relic={ld.relic}
-            pose={pose}
-            hasOverclock={hasOverclock}
-            hasSwarmArchitect={hasSwarmArchitect}
-            T={T}
-          />
           <AgentBubble bubble={ag.bubble} bx={22 * sofaFlip} by={-82} T={T} />
         </g>
       </g>
@@ -557,6 +772,8 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
   const walkBounce = isWalking ? -Math.abs(Math.sin(ag.walkPhase || 0)) * 2.2 : 0;
   const isPointing = !isWalking && (pose === 'point_back' || pose === 'point_front');
   const isHoldingProp = !isWalking && !isPointing;
+  const isOnCoffeeBreak =
+    ag.status === 'COFFEE BREAK' || ag.status === 'COFFEE CHAT' || ag.status === 'BREWING';
 
   let charGraphic: React.ReactNode;
   if (isBack) {
@@ -631,7 +848,29 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
           strokeLinejoin="round"
         />
         <TorsoDetails yTop={-57} yBot={-28} backView={true} C={C} T={T} />
-        <GearBackLayer backView={true} isSeated={false} gear={ld.gear} T={T} />
+        <McpWornLayer
+          mcp={ld.mcp}
+          layer="waist"
+          backView={true}
+          isSeated={false}
+          T={T}
+          yTop={-57}
+          yBot={-28}
+        />
+        <McpWornLayer
+          mcp={ld.mcp}
+          layer="back"
+          backView={true}
+          isSeated={false}
+          T={T}
+          yTop={-57}
+          yBot={-28}
+        />
+
+        {isWalking ? <TerminalWalkingFolio terminal={ld.primary} backView={true} T={T} /> : null}
+        {isHoldingProp && !isOnCoffeeBreak ? (
+          <TerminalHeldItem terminal={ld.primary} backView={true} T={T} />
+        ) : null}
 
         <path
           d={`M6.5,-50 Q${((6.5 + rArmEndX) * 0.5).toFixed(1)},${isPointing ? -54 : -41} ${rArmEndX.toFixed(1)},${rArmEndY.toFixed(1)}`}
@@ -665,8 +904,17 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
           skin={skin}
           skinS={skinS}
           ink={ink}
-          gear={ld.gear}
-          hasBugDuck={hasBugDuck}
+          gear="none"
+          hasBugDuck={false}
+        />
+        <McpWornLayer
+          mcp={ld.mcp}
+          layer="head"
+          backView={true}
+          isSeated={false}
+          T={T}
+          hx={0}
+          hy={-68}
         />
       </g>
     );
@@ -681,7 +929,15 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
     charGraphic = (
       <g transform={`translate(0, ${walkBounce.toFixed(2)}) scale(${flipX}, 1)`}>
         <HairBehindBody hx={0} hy={-68} backView={false} charId={charId} C={C} ink={ink} />
-        <GearBackLayer backView={false} isSeated={false} gear={ld.gear} T={T} />
+        <McpWornLayer
+          mcp={ld.mcp}
+          layer="back"
+          backView={false}
+          isSeated={false}
+          T={T}
+          yTop={-57}
+          yBot={-28}
+        />
 
         <path
           d={`M6.5,-52 Q${((6.5 + farArmX) * 0.52).toFixed(1)},${isPointing ? -55 : -42} ${farArmX.toFixed(1)},${farArmY}`}
@@ -706,7 +962,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
           strokeWidth={1.5}
         />
 
-        {isWalking ? <WalkingUnderarmTuck loadout={ld} T={T} /> : null}
+        {isWalking ? <TerminalWalkingFolio terminal={ld.primary} backView={false} T={T} /> : null}
 
         <path
           d={`M0.5,-29 L${(farFootX - 3).toFixed(1)},-2.5 L${(farFootX + 4.5).toFixed(1)},-2.5 L7.5,-29 Z`}
@@ -752,7 +1008,24 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
           strokeLinejoin="round"
         />
         <TorsoDetails yTop={-57} yBot={-28} backView={false} C={C} T={T} />
-        <GearFrontStraps yTop={-57} yBot={-28} backView={false} gear={ld.gear} />
+        <McpWornLayer
+          mcp={ld.mcp}
+          layer="front"
+          backView={false}
+          isSeated={false}
+          T={T}
+          yTop={-57}
+          yBot={-28}
+        />
+        <McpWornLayer
+          mcp={ld.mcp}
+          layer="waist"
+          backView={false}
+          isSeated={false}
+          T={T}
+          yTop={-57}
+          yBot={-28}
+        />
 
         {isHoldingProp ? (
           <>
@@ -770,7 +1043,11 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
               strokeWidth={4.4}
               strokeLinecap="round"
             />
-            <StandingHeldItem status={ag.status} loadout={ld} T={T} />
+            {isOnCoffeeBreak ? (
+              <StandingCoffeeMug T={T} />
+            ) : (
+              <TerminalHeldItem terminal={ld.primary} backView={false} T={T} />
+            )}
             <circle cx={3} cy={-39.5} r={2.7} fill={skin} stroke={ink} strokeWidth={1.6} />
           </>
         ) : (
@@ -820,8 +1097,17 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
           skin={skin}
           skinS={skinS}
           ink={ink}
-          gear={ld.gear}
-          hasBugDuck={hasBugDuck}
+          gear="none"
+          hasBugDuck={false}
+        />
+        <McpWornLayer
+          mcp={ld.mcp}
+          layer="head"
+          backView={false}
+          isSeated={false}
+          T={T}
+          hx={0}
+          hy={-68}
         />
       </g>
     );
@@ -840,13 +1126,6 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
         <ellipse cx={0} cy={2} rx={15} ry={6.5} fill="rgba(15,23,42,0.16)" />
         {floorDot(0, 6.5)}
         <g className={isWalking ? '' : 'anim-agent-bob'}>{charGraphic}</g>
-        <CompanionAndAura
-          relic={ld.relic}
-          pose={pose}
-          hasOverclock={hasOverclock}
-          hasSwarmArchitect={hasSwarmArchitect}
-          T={T}
-        />
         <AgentBubble bubble={ag.bubble} bx={22} by={-84} T={T} />
       </g>
     </g>
