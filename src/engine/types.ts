@@ -388,3 +388,167 @@ export interface CapabilityResolution {
   missingRoomKind: RoomKind | null;
   hint: string | null;
 }
+
+export type StudioInspectorTab = 'inspector' | 'thread' | 'outputs' | 'roster';
+
+export type MobileAgentSubTab = 'inspector' | 'thread' | 'outputs';
+
+export type AuditVerdict = 'PASS' | 'REVISE';
+
+export type WorkflowRunStatus = 'idle' | 'running' | 'awaiting_approval' | 'completed';
+
+export type ScenarioPresetId =
+  | 'launch_campaign'
+  | 'full_stack_feature'
+  | 'factory_issue_4'
+  | 'factory_issue_2'
+  | 'factory_issue_3'
+  | 'factory_issue_23';
+
+export type HarnessScenarioParam = 'hitl' | 'completed' | 'factory4' | 'factory2';
+
+export type ApprovalGateKind = 'pre_publish' | 'spec_signoff' | 'merge_signoff';
+
+export type ApprovalGateDecision = 'approved' | 'revisions_requested';
+
+export type RuntimeEventType =
+  | 'run.started'
+  | 'task.assigned'
+  | 'tool.invoked'
+  | 'dossier.relayed'
+  | 'qa.completed'
+  | 'hitl.requested'
+  | 'hitl.resolved'
+  | 'output.archived';
+
+interface RuntimeEventBase {
+  ts: string;
+  runId?: string;
+  issue?: number;
+  title?: string;
+  summary?: string;
+  from?: AgentId | 'owner' | 'archive' | 'squad';
+  to?: AgentId | 'owner' | 'archive' | 'squad';
+  agentId?: AgentId;
+  role?: RoleId;
+  station?: string;
+  pr?: number;
+  branch?: string;
+  commit?: string;
+}
+
+export type RuntimeEvent =
+  | (RuntimeEventBase & {
+      event: 'run.started';
+      scenarioId?: ScenarioPresetId;
+      prompt?: string;
+      target?: AgentId | 'squad';
+    })
+  | (RuntimeEventBase & {
+      event: 'task.assigned';
+      mcp?: McpModuleId;
+      protocol?: ProtocolId;
+    })
+  | (RuntimeEventBase & {
+      event: 'tool.invoked';
+      mcp?: McpModuleId;
+      tool?: string;
+    })
+  | (RuntimeEventBase & {
+      event: 'dossier.relayed';
+      dossierKind?: string;
+      approvalPrompts?: number;
+      delivered?: boolean;
+    })
+  | (RuntimeEventBase & {
+      event: 'qa.completed';
+      verdict: AuditVerdict;
+      auditEngine?: string;
+      targetAgentId?: AgentId;
+    })
+  | (RuntimeEventBase & {
+      event: 'hitl.requested';
+      gateId?: string;
+      gateKind?: ApprovalGateKind;
+      gate?: ApprovalGateKind | (string & {});
+      draftMarkdown?: string;
+      qaVerified?: boolean;
+      revisionCount?: number;
+    })
+  | (RuntimeEventBase & {
+      event: 'hitl.resolved';
+      gateId?: string;
+      gateKind?: ApprovalGateKind;
+      gate?: ApprovalGateKind | (string & {});
+      decision?: ApprovalGateDecision | (string & {});
+      feedback?: string;
+    })
+  | (RuntimeEventBase & {
+      event: 'output.archived';
+      outputId?: string;
+      outputNumber?: number;
+      outputTitle?: string;
+      markdownBody?: string;
+      qaVerified?: boolean;
+      destinationLabel?: string;
+      degradedFallback?: boolean;
+      mergeCommit?: string;
+      fieldReport?: string;
+      fieldReportPath?: string;
+      backfillIssue?: number;
+    });
+
+export interface PendingApprovalGate {
+  gateId: string;
+  runId: string;
+  agentId: AgentId;
+  role: RoleId;
+  gateKind: ApprovalGateKind;
+  title: string;
+  summary: string;
+  draftMarkdown: string;
+  qaVerified: boolean;
+  revisionCount?: number;
+}
+
+export interface ThreadEntry {
+  id: string;
+  ts: string;
+  runId: string;
+  eventType: RuntimeEventType;
+  title: string;
+  summary: string;
+  fromAgentId?: AgentId;
+  toAgentId?: AgentId;
+  role?: RoleId;
+  mcp?: McpModuleId;
+  verdict?: AuditVerdict;
+  auditEngine?: string;
+  pr?: number;
+  delivered?: boolean;
+}
+
+export interface ArchivedOutputEntry {
+  id: string;
+  number: number;
+  title: string;
+  summary: string;
+  markdownBody: string;
+  authorId: AgentId;
+  role: RoleId;
+  qaVerified: boolean;
+  archivedAt: string;
+  destinationLabel: string;
+  degradedFallback?: boolean;
+  pr?: number;
+  fieldReportPath?: string;
+}
+
+export interface ScenarioOptionItem {
+  id: ScenarioPresetId;
+  label: string;
+  badge: string;
+  description: string;
+  kind: 'scenario' | 'factory_replay';
+}
+
