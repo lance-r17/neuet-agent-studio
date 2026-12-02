@@ -1268,6 +1268,10 @@ export function DossierRelayFloorTrail({
     y: arrowBaseY - ny * 4.4,
   };
 
+  const trailPathD = safePoints
+    .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${+pt.x.toFixed(2)} ${+pt.y.toFixed(2)}`)
+    .join(' ');
+
   return (
     <g
       data-testid="dossier-relay-trail"
@@ -1276,8 +1280,8 @@ export function DossierRelayFloorTrail({
       data-theme={resolvedTheme}
       className="pointer-events-none"
     >
-      <polyline
-        points={formatPoints(safePoints)}
+      <path
+        d={trailPathD}
         fill="none"
         stroke={strokeCol}
         strokeWidth={2.5}

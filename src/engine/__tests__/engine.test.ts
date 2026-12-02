@@ -192,6 +192,14 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
     expect(parseHarnessParams('?debugViewport=invalid')).toEqual({});
     expect(parseHarnessParams('?debugViewport=2')).toEqual({});
   });
+
+  it('parses valid 13th ?loop= spatial loop presets and ignores invalid loop values', () => {
+    for (const preset of ['sandbox', 'relay', 'consensus', 'qa', 'fields', 'all'] as const) {
+      expect(parseHarnessParams(`?loop=${preset}`)).toEqual({ loop: preset });
+    }
+    expect(parseHarnessParams('?loop=unknown')).toEqual({});
+    expect(parseHarnessParams('?loop=')).toEqual({});
+  });
 });
 
 describe('Co-located RoomModuleBlueprints Walkability Invariants', () => {

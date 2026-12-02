@@ -380,3 +380,11 @@ export interface DossierRelayState {
   waypoints: WorldUV[];
   progress: number;
 }
+
+export interface CapabilityResolution {
+  capability: StationCapability;
+  group: StationGroup | null;
+  degraded: boolean;
+  missingRoomKind: RoomKind | null;
+  hint: string | null;
+}

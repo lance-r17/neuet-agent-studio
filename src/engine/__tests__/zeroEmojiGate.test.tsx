@@ -25,7 +25,14 @@ import {
   type ToastIcon,
 } from '../icons';
 import { MCP_MODULE_ORDER, MCP_MODULES, PROTOCOLS, ROLE_ORDER, ROLES_SPEC } from '../roles';
-import type { ThemeId } from '../types';
+import type {
+  DeskScreenMode,
+  DeskSideDockKind,
+  ExecutionFieldKind,
+  StationCapability,
+  ThemeId,
+} from '../types';
+import { parseHarnessParams } from '../urlHarness';
 import { createWorkspaceStore } from '../../store/createWorkspaceStore';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -45,6 +52,31 @@ const ZERO_EMOJI_RE = new RegExp(
 
 const LEAKED_DOMAIN_PREFIX_RE = /\b(?:term|mcp|proto|role)_[a-z0-9_]+\b/;
 const LEAKED_RAW_ROLE_ID_RE = /\b(?:orchestrator|builder|strategist|creator|auditor)\b/;
+const RAW_SPATIAL_LOOP_SNAKE_TOKENS: ReadonlyArray<
+  StationCapability | DeskScreenMode | DeskSideDockKind | ExecutionFieldKind
+> = [
+  'pitch_board',
+  'deep_focus',
+  'fuzz_rig',
+  'compaction_lounge',
+  'qa_review',
+  'builder_sandbox',
+  'builder_webhook',
+  'dual_ui_code',
+  'creator_brand',
+  'creator_ab_forecast',
+  'orchestrator_dag',
+  'strategist_rag',
+  'auditor_guardrail',
+  'sandbox_rig',
+  'webhook_node',
+  'stylus_pad',
+  'brand_tube',
+  'memory_tube',
+  'high_reasoning',
+  'redteam_fuzz',
+  'memory_compaction',
+];
 
 function collectNonTestSourceFiles(dir: string): string[] {
   const results: string[] = [];
@@ -96,6 +128,12 @@ function assertZeroLeakedTokensInVisibleText(html: string, context: string) {
     LEAKED_RAW_ROLE_ID_RE.test(visibleText),
     `Raw lowercase RoleId leaked into visible text (${context})`,
   ).toBe(false);
+  for (const rawToken of RAW_SPATIAL_LOOP_SNAKE_TOKENS) {
+    expect(
+      visibleText.includes(rawToken),
+      `Raw spatial loop ID "${rawToken}" leaked into visible text (${context})`,
+    ).toBe(false);
+  }
 }
 
 describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Payloads', () => {
@@ -255,6 +293,22 @@ describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Pa
       store.actions.zoomToCloseup();
       checkCurrentStorePayloads();
 
+      // Spatial loops: Dossier relay, Output relay, degraded capability fallback, and bridge-lock removeRoomAt
+      store.actions.triggerDossierRelay({ kind: 'dossier' });
+      checkCurrentStorePayloads();
+
+      store.actions.triggerDossierRelay({ kind: 'output' });
+      checkCurrentStorePayloads();
+
+      store.actions.applyPresetLayout('lshape');
+      checkCurrentStorePayloads();
+
+      store.actions.removeRoomAt(0, 0); // bridge-locked on lshape -> ui_lock toast
+      checkCurrentStorePayloads();
+
+      store.actions.dispatchSelectedAgentTo('arcade'); // degraded fallback -> hint toast
+      checkCurrentStorePayloads();
+
       expect(store.getState().floatingFx.length).toBeGreaterThan(0);
     } finally {
       store.dispose();
@@ -315,6 +369,24 @@ describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Pa
         const mobileAgentHtml = renderToStaticMarkup(<App store={store} viewportMode="mobile" />);
         expect(ZERO_EMOJI_RE.test(mobileAgentHtml)).toBe(false);
         assertZeroLeakedTokensInVisibleText(mobileAgentHtml, `mobile-agent-${theme}`);
+
+        // Full ?loop=all spatial loops showcase across all 3 themes
+        const loopsStore = createWorkspaceStore({
+          autoAnimate: false,
+          harness: parseHarnessParams(`?theme=${theme}&preset=mega&loop=all&freeze=1`),
+        });
+        try {
+          const loopsHtml = renderToStaticMarkup(
+            <App store={loopsStore} viewportMode="desktop" />,
+          );
+          expect(ZERO_EMOJI_RE.test(loopsHtml)).toBe(false);
+          expect(loopsHtml).toContain('data-testid="output-outbox-station"');
+          expect(loopsHtml).toContain('data-testid="holo-consensus-prism"');
+          expect(loopsHtml).toContain('data-testid="dossier-relay-token"');
+          assertZeroLeakedTokensInVisibleText(loopsHtml, `desktop-loops-all-${theme}`);
+        } finally {
+          loopsStore.dispose();
+        }
       }
     } finally {
       store.dispose();

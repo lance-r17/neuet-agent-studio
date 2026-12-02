@@ -1,11 +1,13 @@
 import React from 'react';
 import { ROOM_BLUEPRINTS } from '../../engine/blueprints/roomBlueprints';
 import { hasRoom, pStr, ROOM_S, SLAB_H, WALL_H, WALL_T, wPt } from '../../engine/isometric';
+import { deriveHoloConsensusState } from '../../engine/spatialLoops';
 import type {
   AgentId,
   AgentLoadout,
   AgentRuntimeState,
   CenterUV,
+  DossierRelayState,
   PropInteractionState,
   RoomKind,
   RoomModuleInstance,
@@ -19,8 +21,8 @@ import {
   ArcadeOrVending,
   CoffeeCart,
   SnackShelf,
-  UnpackingBoxesAndBin,
 } from './LoungeAndSupplyProps';
+import { OutputOutboxStation } from './OutputOutboxStation';
 import {
   bindPropEvents,
   type DepthItem,
@@ -42,6 +44,12 @@ export function buildRoomFurnitureEntries(
   onPropClick?: PropClickCallback,
   onHoverTip?: HoverTipCallback,
   onHideTip?: () => void,
+  spatialContext?: {
+    activeAgentIds?: readonly AgentId[];
+    agents?: Partial<Record<AgentId, AgentRuntimeState>>;
+    archivedOutputCount?: number;
+    activeDossierRelay?: DossierRelayState | null;
+  },
 ): DepthItem[] {
   const { ru, rv, kind } = room;
   const bp = ROOM_BLUEPRINTS[kind];
@@ -146,6 +154,16 @@ export function buildRoomFurnitureEntries(
         ),
       );
     } else if (pl.kind === 'round_table') {
+      const consensus =
+        !isMiniPreview && spatialContext?.activeAgentIds && spatialContext?.agents
+          ? deriveHoloConsensusState(
+              ru,
+              rv,
+              spatialContext.activeAgentIds,
+              spatialContext.agents,
+              agentLoadouts,
+            )
+          : null;
       items.push({
         key,
         depth: u0 + pl.depthLu + (v0 + pl.depthLv),
@@ -157,6 +175,7 @@ export function buildRoomFurnitureEntries(
             center={center}
             holoTableMode={propState.holoTableMode}
             holoProjectorMode={propState.holoProjectorMode}
+            consensus={consensus}
             roomAttr={roomAttr}
             events={bindPropEvents(
               'holo_table',
@@ -172,6 +191,21 @@ export function buildRoomFurnitureEntries(
         ),
       });
     } else if (pl.kind === 'whiteboard') {
+      const boardGroupKey = `${rk}_board_grp`;
+      const liveRagActive =
+        !isMiniPreview && Boolean(spatialContext?.activeAgentIds && spatialContext?.agents)
+          ? spatialContext!.activeAgentIds!.some((id) => {
+              const ag = spatialContext!.agents![id];
+              const ld = agentLoadouts[id];
+              return Boolean(
+                ag &&
+                  (!ag.path || ag.path.length === 0) &&
+                  ag.groupKey === boardGroupKey &&
+                  ld?.role === 'strategist' &&
+                  ld?.mcp === 'mcp_search',
+              );
+            })
+          : false;
       items.push({
         key,
         depth: u0 + pl.depthLu + (v0 + pl.depthLv),
@@ -182,6 +216,7 @@ export function buildRoomFurnitureEntries(
             T={T}
             center={center}
             whiteboardSlide={propState.whiteboardSlide}
+            liveRagActive={liveRagActive}
             roomAttr={roomAttr}
             events={bindPropEvents(
               'whiteboard',
@@ -246,10 +281,20 @@ export function buildRoomFurnitureEntries(
         ),
       });
     } else if (pl.kind === 'arcade') {
+      const arcadeGroupKey = `${rk}_arcade_grp`;
+      const fuzzActive =
+        !isMiniPreview && Boolean(spatialContext?.activeAgentIds && spatialContext?.agents)
+          ? spatialContext!.activeAgentIds!.some((id) => {
+              const ag = spatialContext!.agents![id];
+              return Boolean(
+                ag && (!ag.path || ag.path.length === 0) && ag.groupKey === arcadeGroupKey,
+              );
+            }) || propState.arcadeScreen === 2
+          : false;
       const tip =
         T.id === 'cyber'
-          ? 'NEUET Retro Arcade · Click to play co-op & switch stage'
-          : 'Drink Vending Machine · Click to dispense chilled soda';
+          ? 'NEUET Retro Arcade · Click to run Red-Team Fuzz rig & switch stage'
+          : 'Drink Vending & Fuzz Rig · Click to run stress-test or dispense chilled drink';
       items.push({
         key,
         depth: u0 + pl.depthLu + (v0 + pl.depthLv),
@@ -260,28 +305,41 @@ export function buildRoomFurnitureEntries(
             T={T}
             center={center}
             arcadeScreen={propState.arcadeScreen}
+            fuzzActive={fuzzActive}
             roomAttr={roomAttr}
             events={bindPropEvents('arcade', tip, rU, rV, 'arcade', onPropClick, onHoverTip, onHideTip)}
           />
         ),
       });
     } else if (pl.kind === 'boxes_bin') {
+      const outboxPt = wPt(u0 + 4.15, v0 + 3.8, 0, center);
+      const outboxGroupKey = `${rk}_outbox_grp`;
+      const outboxActive =
+        !isMiniPreview && Boolean(spatialContext?.activeAgentIds && spatialContext?.agents)
+          ? spatialContext!.activeAgentIds!.some((id) => {
+              const ag = spatialContext!.agents![id];
+              return Boolean(
+                ag && (!ag.path || ag.path.length === 0) && ag.groupKey === outboxGroupKey,
+              );
+            }) || spatialContext?.activeDossierRelay?.kind === 'output'
+          : false;
       items.push({
         key,
         depth: u0 + pl.depthLu + (v0 + pl.depthLv),
         node: (
-          <UnpackingBoxesAndBin
-            u0={u0 + pl.lu}
-            v0={v0 + pl.lv}
+          <OutputOutboxStation
+            x={outboxPt.x}
+            y={outboxPt.y}
             T={T}
-            center={center}
-            boxesUnpacked={propState.boxesUnpacked}
+            outputCount={spatialContext?.archivedOutputCount ?? 8}
+            active={outboxActive}
+            roomAttr={roomAttr}
             events={bindPropEvents(
               'boxes',
-              'Supply Parcels & Paper Bin · Click to unpack / seal hardware boxes',
+              'Verified Output Outbox · Click to inspect & seal Outputs',
               rU,
               rV,
-              undefined,
+              'outbox',
               onPropClick,
               onHoverTip,
               onHideTip,

@@ -41,6 +41,8 @@ export const MobileShell: React.FC = () => {
   const walkRipple = useWorkspaceSelector((s) => s.walkRipple);
   const floatingFx = useWorkspaceSelector((s) => s.floatingFx);
   const toast = useWorkspaceSelector((s) => s.toast);
+  const archivedOutputCount = useWorkspaceSelector((s) => s.archivedOutputCount);
+  const activeDossierRelay = useWorkspaceSelector((s) => s.activeDossierRelay);
   const manageTeamModalOpen = useWorkspaceSelector((s) => s.manageTeamModalOpen);
   const camX = useWorkspaceSelector((s) => s.camX);
   const camY = useWorkspaceSelector((s) => s.camY);
@@ -353,6 +355,8 @@ export const MobileShell: React.FC = () => {
           walkRipple={walkRipple}
           floatingFx={floatingFx}
           toast={toast}
+          archivedOutputCount={archivedOutputCount}
+          activeDossierRelay={activeDossierRelay}
           camX={camX}
           camY={camY}
           camZoom={camZoom}

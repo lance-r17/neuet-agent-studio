@@ -305,7 +305,7 @@ const RAW_ROLES: Record<RoleId, RawRoleConfig> = {
       {
         id: 'proto_handoff',
         name: 'Draft Pin & Archive',
-        desc: 'Once approved, sends the final draft to the Deliverable Outbox to be sealed as an Output.',
+        desc: 'Once approved, sends the final draft to the Output Outbox to be sealed as an Output.',
       },
       {
         id: 'proto_consensus',

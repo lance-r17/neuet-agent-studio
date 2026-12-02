@@ -340,20 +340,22 @@ export const PROP_METADATA: Record<PropKey, PropMetadataEntry> = {
       return {
         nextProps: { ...p, lampOn: next },
         badge: next ? 'ON' : 'OFF',
-        msg: next ? 'Turned on ambient floor lamp aura' : 'Turned off floor lamp',
+        msg: next ? 'Turned on ambient floor lamp glow' : 'Turned off floor lamp',
       };
     },
   },
   boxes: {
     icon: PROP_ICON_MAP.boxes,
-    title: 'Supply Parcels & Bin',
+    title: 'Output Outbox Station',
     mod: 'Arcade & Supply',
     act: (p) => {
       const next = !p.boxesUnpacked;
       return {
         nextProps: { ...p, boxesUnpacked: next },
-        badge: next ? 'UNPACKED' : 'SEALED',
-        msg: next ? 'Opened supply parcel box — new equipment ready!' : 'Sealed supply parcel box',
+        badge: next ? 'RECEIVING' : 'SEALED',
+        msg: next
+          ? 'Opened Output Outbox intake slot — Verified Archive ready!'
+          : 'Sealed verified Output into archive cassette',
       };
     },
   },

@@ -1,5 +1,6 @@
 import React from 'react';
 import { pStr, wPt } from '../../engine/isometric';
+import { deriveDeskDockingState } from '../../engine/spatialLoops';
 import type {
   AgentLoadout,
   AgentRuntimeState,
@@ -8,6 +9,7 @@ import type {
   ThemePalette,
 } from '../../engine/types';
 import { DeskTerritoryTotems, IsoBox, IsoCoffeeMug } from '../stage/IsoPrimitives';
+import { DeskScreenOverlay, DeskSideDockRig } from '../stage/SpatialLoopOverlays';
 import type { PropEventHandlers } from './types';
 
 export interface CommandDeskProps {
@@ -67,6 +69,7 @@ export const CommandDesk: React.FC<CommandDeskProps> = ({
   const mugPt = wPt(du0 + 1.55, dv0 + 0.58, 18, center);
   const primaryTotemPt = wPt(du0 + 0.58, dv0 + 1.46, 18, center);
   const bagFloorPt = wPt(du0 + 2.25, dv0 + 0.92, 0, center);
+  const docking = deriveDeskDockingState(occupantLoadout, cmdScreenSlide, false);
 
   let screenContent: React.ReactNode;
   if (cmdScreenSlide === 0) {
@@ -103,6 +106,8 @@ export const CommandDesk: React.FC<CommandDeskProps> = ({
       data-prop="cmd_desk"
       data-room={roomAttr}
       data-sub="cmd"
+      data-screen-mode={docking.screenMode}
+      data-side-dock={docking.sideDock}
       filter="url(#softDrop)"
       {...events}
     >
@@ -118,8 +123,22 @@ export const CommandDesk: React.FC<CommandDeskProps> = ({
       <polygon points={pStr(mLeft)} fill={T.screenBg} stroke={ink} strokeWidth={2.2} strokeLinejoin="round" />
       <polygon points={pStr(mMid)} fill={T.screenBg} stroke={ink} strokeWidth={2.2} strokeLinejoin="round" />
       <polygon points={pStr(mRight)} fill={T.screenBg} stroke={ink} strokeWidth={2.2} strokeLinejoin="round" />
-      {screenContent}
+      {docking.screenMode === 'standby' ? screenContent : null}
+      <DeskScreenOverlay
+        docking={docking}
+        layout="command"
+        T={T}
+        x={mc.x}
+        y={mc.y}
+      />
       <polygon points={`${kbPt.x - 11},${kbPt.y} ${kbPt.x},${kbPt.y - 5} ${kbPt.x + 11},${kbPt.y} ${kbPt.x},${kbPt.y + 5}`} fill="#cbd5e1" stroke={ink} strokeWidth={1.6} />
+      <DeskSideDockRig
+        sideDock={docking.sideDock}
+        T={T}
+        x={bagFloorPt.x}
+        y={bagFloorPt.y}
+        cableSide="left"
+      />
       {occupantAg ? (
         <DeskTerritoryTotems
           occupantAg={occupantAg}
@@ -189,6 +208,9 @@ export const StandardDesk: React.FC<StandardDeskProps> = ({
   const mugPt = wPt(du0 + 0.66, dv0 + 0.36, 17.4, center);
   const primaryTotemPt = wPt(du0 + 0.62, dv0 + 1.62, 17.4, center);
   const bagFloorPt = wPt(du0 + 0.85, dv0 + 2.08, 0, center);
+  const screenMidPt = wPt(du0 + 0.185, dv0 + 1.19, 24, center);
+  const inFocusSuite = propKey === 'exec_desk';
+  const docking = deriveDeskDockingState(occupantLoadout, 0, inFocusSuite);
   const docPts = [
     wPt(du0 + 0.44, dv0 + 1.54, 16.9, center),
     wPt(du0 + 0.44, dv0 + 1.84, 16.9, center),
@@ -203,6 +225,8 @@ export const StandardDesk: React.FC<StandardDeskProps> = ({
       data-prop={propKey}
       data-room={roomAttr}
       data-sub={subKey}
+      data-screen-mode={docking.screenMode}
+      data-side-dock={docking.sideDock}
       filter="url(#softDrop)"
       {...events}
     >
@@ -216,6 +240,21 @@ export const StandardDesk: React.FC<StandardDeskProps> = ({
       ) : occupantAg ? null : (
         <IsoCoffeeMug pt={mugPt} bodyCol={T.chart2} T={T} saucer={false} scale={0.82} />
       )}
+      <DeskScreenOverlay
+        docking={docking}
+        layout={inFocusSuite ? 'focus' : 'standard'}
+        isDouble={isDouble}
+        T={T}
+        x={screenMidPt.x}
+        y={screenMidPt.y}
+      />
+      <DeskSideDockRig
+        sideDock={docking.sideDock}
+        T={T}
+        x={bagFloorPt.x}
+        y={bagFloorPt.y}
+        cableSide="left"
+      />
       {propKey === 'exec_desk' ? (
         <>
           <polygon points={pStr(docPts)} fill="#ffffff" stroke={ink} strokeWidth={1.4} strokeLinejoin="round" />
