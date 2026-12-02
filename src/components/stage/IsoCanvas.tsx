@@ -46,11 +46,13 @@ import {
   getAgentDepth,
 } from '../sprites/AgentSprite';
 import {
+  ArcadeFuzzReadoutBadge,
   AuditorScanOverlay,
   BridgeLockStageBadge,
   DossierRelayFloorTrail,
   DossierRelayTokenBadge,
   RoomExecutionFieldOverlay,
+  WhiteboardLiveRagBadge,
 } from './SpatialLoopOverlays';
 import {
   computeMidpointPinchCamera,
@@ -849,6 +851,70 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     return wPt(uv.u, uv.v, 28, center);
   }, [activeDossierRelay, center]);
 
+  const foregroundStageBadges = useMemo(() => {
+    const badges: React.ReactNode[] = [];
+
+    for (const room of sortedRooms) {
+      if (room.kind !== 'pitch') continue;
+      const { ru, rv } = room;
+      const boardGroupKey = `${ru}_${rv}_board_grp`;
+      const holoGroupKey = `${ru}_${rv}_holo_grp`;
+      const liveRagActive = activeAgentIds.some((id) => {
+        const ag = agents[id];
+        const ld = agentLoadouts[id];
+        return Boolean(
+          ag &&
+            (!ag.path || ag.path.length === 0) &&
+            (ag.groupKey === boardGroupKey || ag.groupKey === holoGroupKey) &&
+            ld?.role === 'strategist' &&
+            ld?.mcp === 'mcp_search',
+        );
+      });
+      if (!liveRagActive) continue;
+
+      const wu0 = ru * ROOM_S + 0.68;
+      const wv0 = rv * ROOM_S + 0.68;
+      const anchor = wPt(wu0 + 1.8, wv0, T.id === 'cyber' ? 88 : 74, center);
+      badges.push(
+        <WhiteboardLiveRagBadge
+          key={`live_rag_${ru}_${rv}`}
+          active={true}
+          T={T}
+          x={anchor.x}
+          y={anchor.y}
+        />,
+      );
+    }
+
+    for (const field of executionFields) {
+      if (field.kind !== 'redteam_fuzz') continue;
+      const u0 = field.ru * ROOM_S;
+      const v0 = field.rv * ROOM_S;
+      const anchor = wPt(u0 + 1.25, v0 + 2.65, 92, center);
+      badges.push(
+        <ArcadeFuzzReadoutBadge
+          key={`fuzz_readout_${field.roomKey}`}
+          x={anchor.x}
+          y={anchor.y}
+          T={T}
+          active={field.active || propState.arcadeScreen === 2}
+          label="FUZZ RIG · 99.6% SAFE"
+        />,
+      );
+    }
+
+    return badges;
+  }, [
+    T,
+    activeAgentIds,
+    agentLoadouts,
+    agents,
+    center,
+    executionFields,
+    propState.arcadeScreen,
+    sortedRooms,
+  ]);
+
   const isAgentMoving = useMemo(
     () => activeAgentIds.some((id) => Boolean(agents[id]?.path?.length)),
     [activeAgentIds, agents],
@@ -1069,7 +1135,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                   roomKind={roomKind}
                   corners={corners}
                   T={T}
-                  fuzzReadout="FUZZ RIG · 99.6% SAFE"
+                  fuzzReadout=""
                 />
               );
             })}
@@ -1186,7 +1252,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                 key={beam.groupKey}
                 beam={beam}
                 fromScreen={wPt(beam.fromUV.u, beam.fromUV.v, 30, center)}
-                toScreen={wPt(beam.toUV.u, beam.toUV.v, 25, center)}
+                toScreen={wPt(beam.toUV.u, beam.toUV.v, 36, center)}
                 T={T}
               />
             ))}
@@ -1203,6 +1269,9 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
               />
             ) : null}
           </g>
+
+          {/* Foreground Stage Readout Badges (LIVE RAG & FUZZ RIG) */}
+          <g id="stageBadgeForegroundLayer">{foregroundStageBadges}</g>
 
           {/* Agent Name Pills / Unselected Hit Targets */}
           <g id="agentLabelLayer">

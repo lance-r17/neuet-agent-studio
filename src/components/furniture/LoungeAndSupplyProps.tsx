@@ -106,37 +106,6 @@ export const ArcadeOrVending: React.FC<{
   const ink = T.ink;
   const scrCols = ['#22d3ee', '#f43f8a', '#facc15'];
   const curGlow = scrCols[arcadeScreen % scrCols.length];
-  const fuzzPillPt = wPt(au0 + 0.18, av0 + 0.22, 66, center);
-
-  const fuzzBadgeNode = fuzzActive ? (
-    <g
-      transform={`translate(${fuzzPillPt.x}, ${fuzzPillPt.y})`}
-      data-testid="arcade-prop-fuzz-badge"
-      className="pointer-events-none"
-    >
-      <rect
-        x={-54}
-        y={-7.5}
-        width={108}
-        height={15}
-        rx={7.5}
-        fill={T.id === 'cyber' ? '#120f24' : '#0f172a'}
-        stroke="#ef4444"
-        strokeWidth={1.4}
-      />
-      <circle cx={-46.5} cy={0} r={2.2} fill="#10b981" />
-      <text
-        x={4}
-        y={2.5}
-        textAnchor="middle"
-        fontSize={7.3}
-        fontWeight={800}
-        fill="#38bdf8"
-      >
-        FUZZ RIG · 99.6% SAFE
-      </text>
-    </g>
-  ) : null;
 
   if (T.id === 'cyber') {
     const scr = wPt(au0 + 0.65, av0 + 0.55, 25, center);
@@ -161,7 +130,6 @@ export const ArcadeOrVending: React.FC<{
             NEUET
           </text>
         </g>
-        {fuzzBadgeNode}
       </g>
     );
   }
@@ -191,8 +159,7 @@ export const ArcadeOrVending: React.FC<{
       />
       <circle cx={win.x - 3} cy={win.y - 5} r={3.2} fill={T.chart1} />
       <circle cx={win.x + 4} cy={win.y - 2} r={3.2} fill={T.chart2} />
-      <circle cx={win.x - 2} cy={win.y + 4} r={3.2} fill={curGlow} />
-      {fuzzBadgeNode}
+      <circle cx={win.x - 2} cy={win.y + 4} r={3.2} fill={fuzzActive ? '#ef4444' : curGlow} />
     </g>
   );
 };

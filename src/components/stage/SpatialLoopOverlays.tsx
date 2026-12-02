@@ -1181,7 +1181,7 @@ export function RoomExecutionFieldOverlay({
         </g>
       ) : null}
 
-      {field.kind === 'redteam_fuzz' ? (
+      {field.kind === 'redteam_fuzz' && fuzzReadout.length > 0 ? (
         <g
           transform={`translate(${+(leftCorner.x + 62).toFixed(2)}, ${+(leftCorner.y + 2).toFixed(2)})`}
           data-testid="arcade-fuzz-readout"
@@ -1209,6 +1209,75 @@ export function RoomExecutionFieldOverlay({
           </text>
         </g>
       ) : null}
+    </g>
+  );
+}
+
+export interface ArcadeFuzzReadoutBadgeProps {
+  x: number;
+  y: number;
+  T: ThemePalette;
+  theme?: ThemeId;
+  active?: boolean;
+  label?: string;
+}
+
+export function ArcadeFuzzReadoutBadge({
+  x,
+  y,
+  T,
+  theme,
+  active = false,
+  label = 'FUZZ RIG | 99.6% SAFE',
+}: ArcadeFuzzReadoutBadgeProps): ReactElement {
+  const resolvedTheme: ThemeId = theme ?? T.id;
+  const c = deriveOverlayColors(T, resolvedTheme);
+  const readoutW = Math.max(112, Math.round(label.length * 5.4 + 20));
+  const halfW = readoutW * 0.5;
+
+  return (
+    <g
+      transform={`translate(${+x.toFixed(2)}, ${+y.toFixed(2)})`}
+      data-testid="arcade-fuzz-readout"
+      data-active={active ? 'true' : 'false'}
+      data-theme={resolvedTheme}
+      className="pointer-events-none"
+    >
+      <rect
+        x={-halfW}
+        y={-6.5}
+        width={readoutW}
+        height={16}
+        rx={8}
+        fill={c.ink}
+        opacity={0.22}
+      />
+      <rect
+        x={-halfW}
+        y={-8}
+        width={readoutW}
+        height={16}
+        rx={8}
+        fill={c.screenSlate}
+        stroke="#ef4444"
+        strokeWidth={1.6}
+      />
+      <circle
+        cx={-halfW + 8}
+        cy={0}
+        r={2.4}
+        fill={active ? '#10b981' : '#38bdf8'}
+      />
+      <text
+        x={4.5}
+        y={2.5}
+        textAnchor="middle"
+        fontSize={7.6}
+        fontWeight={800}
+        fill="#38bdf8"
+      >
+        {label}
+      </text>
     </g>
   );
 }

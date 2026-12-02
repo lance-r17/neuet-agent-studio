@@ -206,15 +206,22 @@ const TorsoDetails: React.FC<{
 
 const AgentBubble: React.FC<{
   bubble: BubbleKind;
+  agentId: AgentId;
   bx: number;
   by: number;
   T: ThemePalette;
-}> = ({ bubble, bx, by, T }) => {
+}> = ({ bubble, agentId, bx, by, T }) => {
   if (!bubble) return null;
   const ink = T.ink;
+  const testId = `agent-bubble-${agentId}`;
   if (bubble === 'bulb') {
     return (
-      <g transform={`translate(${bx}, ${by})`} className="anim-float">
+      <g
+        transform={`translate(${bx}, ${by})`}
+        className="anim-float"
+        data-agent-bubble={agentId}
+        data-testid={testId}
+      >
         <circle
           cx={0}
           cy={-2}
@@ -248,7 +255,12 @@ const AgentBubble: React.FC<{
   }
   if (bubble === 'coffee') {
     return (
-      <g transform={`translate(${bx}, ${by})`} className="anim-float">
+      <g
+        transform={`translate(${bx}, ${by})`}
+        className="anim-float"
+        data-agent-bubble={agentId}
+        data-testid={testId}
+      >
         <ellipse
           cx={0}
           cy={0}
@@ -273,7 +285,12 @@ const AgentBubble: React.FC<{
     );
   }
   return (
-    <g transform={`translate(${bx}, ${by})`} className="anim-float">
+    <g
+      transform={`translate(${bx}, ${by})`}
+      className="anim-float"
+      data-agent-bubble={agentId}
+      data-testid={testId}
+    >
       <ellipse
         cx={0}
         cy={0}
@@ -606,7 +623,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
               />
             ) : null}
           </g>
-          <AgentBubble bubble={ag.bubble} bx={20} by={-76} T={T} />
+          <AgentBubble bubble={ag.bubble} agentId={charId} bx={20} by={-76} T={T} />
         </g>
       </g>
     );
@@ -760,7 +777,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
               </g>
             </g>
           </g>
-          <AgentBubble bubble={ag.bubble} bx={22 * sofaFlip} by={-82} T={T} />
+          <AgentBubble bubble={ag.bubble} agentId={charId} bx={22 * sofaFlip} by={-82} T={T} />
         </g>
       </g>
     );
@@ -1126,7 +1143,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
         <ellipse cx={0} cy={2} rx={15} ry={6.5} fill="rgba(15,23,42,0.16)" />
         {floorDot(0, 6.5)}
         <g className={isWalking ? '' : 'anim-agent-bob'}>{charGraphic}</g>
-        <AgentBubble bubble={ag.bubble} bx={22} by={-84} T={T} />
+        <AgentBubble bubble={ag.bubble} agentId={charId} bx={22} by={-84} T={T} />
       </g>
     </g>
   );

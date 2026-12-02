@@ -1,7 +1,7 @@
 import React from 'react';
 import { pStr, wPt } from '../../engine/isometric';
 import type { CenterUV, HoloConsensusState, Point2D, ThemePalette } from '../../engine/types';
-import { HoloConsensusOverlay, WhiteboardLiveRagBadge } from '../stage/SpatialLoopOverlays';
+import { HoloConsensusOverlay } from '../stage/SpatialLoopOverlays';
 import type { PropEventHandlers } from './types';
 
 export interface RoundMeetingTableProps {
@@ -137,7 +137,6 @@ export interface StandingWhiteboardProps {
   T: ThemePalette;
   center: CenterUV;
   whiteboardSlide: number;
-  liveRagActive?: boolean;
   roomAttr?: string;
   events: PropEventHandlers;
 }
@@ -148,7 +147,6 @@ export const StandingWhiteboard: React.FC<StandingWhiteboardProps> = ({
   T,
   center,
   whiteboardSlide,
-  liveRagActive = false,
   roomAttr,
   events,
 }) => {
@@ -257,7 +255,6 @@ export const StandingWhiteboard: React.FC<StandingWhiteboardProps> = ({
 
   const signPts = [bp(2.12, 57.5), bp(1.18, 57.5), bp(1.18, 69.0), bp(2.12, 69.0)];
   const signCenter = bp(1.65, 63.2);
-  const liveRagAnchor = wPt(wu0 + (T.id === 'cyber' ? 0.52 : 1.72), wv0, 66, center);
 
   return (
     <g
@@ -265,7 +262,6 @@ export const StandingWhiteboard: React.FC<StandingWhiteboardProps> = ({
       data-prop="whiteboard"
       data-room={roomAttr}
       data-sub="board"
-      data-live-rag={liveRagActive ? 'true' : 'false'}
       filter="url(#softDrop)"
       {...events}
     >
@@ -289,12 +285,6 @@ export const StandingWhiteboard: React.FC<StandingWhiteboardProps> = ({
           </g>
         </>
       ) : null}
-      <WhiteboardLiveRagBadge
-        active={liveRagActive}
-        T={T}
-        x={liveRagAnchor.x}
-        y={liveRagAnchor.y}
-      />
     </g>
   );
 };

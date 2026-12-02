@@ -984,32 +984,106 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
       timeout: 10000,
     });
 
-    // 5. Loop 05 & 06: Execution Fields + OutputOutboxStation (?preset=mega&loop=all) + compact lshape fallback
-    await page.goto('./?freeze=1&clock=09:42&preset=mega&loop=all');
-    await expect(page.getByTestId('execution-field-focus-0-2')).toHaveAttribute(
-      'data-field-active',
-      'true',
-    );
-    await expect(page.getByTestId('execution-field-maker-2-0')).toHaveAttribute(
-      'data-field-active',
-      'true',
-    );
-    await expect(page.getByTestId('execution-field-lounge-1-1')).toHaveAttribute(
-      'data-field-active',
-      'true',
-    );
-    await expect(page.getByTestId('arcade-fuzz-readout')).toContainText('FUZZ RIG · 99.6% SAFE');
-    const outboxStation = page.getByTestId('output-outbox-station');
-    await expect(outboxStation).toBeVisible();
-    await expect(outboxStation).toHaveAttribute('data-output-count', '8');
-    await expect(outboxStation).toContainText('OUTPUT #8');
-    await expect(outboxStation).toContainText('Verified Archive');
-    await assertZeroEmojiInRenderedDom(page, 'mega ?loop=all');
-    await assertZeroCjkInRenderedDom(page, 'mega ?loop=all');
-    await assertZeroDesktopSurfaceOverlap(page, '1440x900 mega ?loop=all');
+    // 5. Loop 05 & 06: Execution Fields + OutputOutboxStation (?preset=mega&loop=all) + foreground stage badge dedup & non-overlap across daylight + cyber
+    const assertForegroundBadgesClearOnLoopAll = async (theme: 'daylight' | 'cyber') => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`./?freeze=1&clock=09:42&theme=${theme}&preset=mega&loop=all`);
 
-    await page.setViewportSize({ width: 1024, height: 664 });
-    await assertZeroDesktopSurfaceOverlap(page, '1024x664 mega ?loop=all');
+      await expect(page.getByTestId('execution-field-focus-0-2')).toHaveAttribute(
+        'data-field-active',
+        'true',
+      );
+      await expect(page.getByTestId('execution-field-maker-2-0')).toHaveAttribute(
+        'data-field-active',
+        'true',
+      );
+      await expect(page.getByTestId('execution-field-lounge-1-1')).toHaveAttribute(
+        'data-field-active',
+        'true',
+      );
+
+      // Strictly 1 FUZZ RIG pill and 1 LIVE RAG pill, both inside #stageBadgeForegroundLayer
+      await expect(page.locator('#isoSvg text', { hasText: 'FUZZ RIG' })).toHaveCount(1);
+      await expect(page.getByTestId('arcade-prop-fuzz-badge')).toHaveCount(0);
+      await expect(page.getByTestId('arcade-fuzz-readout')).toHaveCount(1);
+      await expect(
+        page.locator('#stageBadgeForegroundLayer [data-testid="arcade-fuzz-readout"]'),
+      ).toHaveCount(1);
+      await expect(page.getByTestId('arcade-fuzz-readout')).toContainText('FUZZ RIG · 99.6% SAFE');
+
+      await expect(page.getByTestId('whiteboard-live-rag-badge')).toHaveCount(1);
+      await expect(
+        page.locator('#stageBadgeForegroundLayer [data-testid="whiteboard-live-rag-badge"]'),
+      ).toHaveCount(1);
+
+      const outboxStation = page.getByTestId('output-outbox-station');
+      await expect(outboxStation).toBeVisible();
+      await expect(outboxStation).toHaveAttribute('data-output-count', '8');
+      await expect(outboxStation).toContainText('OUTPUT #8');
+      await expect(outboxStation).toContainText('Verified Archive');
+
+      for (const vp of [
+        { width: 1440, height: 900 },
+        { width: 1024, height: 664 },
+      ]) {
+        await page.setViewportSize(vp);
+        const label = `${vp.width}x${vp.height} ${theme} mega ?loop=all`;
+        await assertZeroDesktopSurfaceOverlap(page, label);
+
+        const stageRects: SurfaceRect[] = [];
+        for (const tid of [
+          'arcade-fuzz-readout',
+          'output-outbox-station',
+          'whiteboard-live-rag-badge',
+        ] as const) {
+          const box = await page.getByTestId(tid).boundingBox();
+          expect(box, `${tid} has boundingBox (${label})`).not.toBeNull();
+          stageRects.push({ id: tid, ...box! });
+        }
+
+        const bubbles = page.locator('#isoSvg [data-agent-bubble]');
+        const bubbleCount = await bubbles.count();
+        expect(bubbleCount, `Active AgentBubbles present (${label})`).toBeGreaterThanOrEqual(2);
+        for (let b = 0; b < bubbleCount; b++) {
+          const bubbleLoc = bubbles.nth(b);
+          const agentId = (await bubbleLoc.getAttribute('data-agent-bubble')) || `idx-${b}`;
+          const bBox = await bubbleLoc.boundingBox();
+          expect(bBox, `agent-bubble-${agentId} has boundingBox (${label})`).not.toBeNull();
+          stageRects.push({ id: `agent-bubble-${agentId}`, ...bBox! });
+        }
+
+        for (let i = 0; i < stageRects.length; i++) {
+          for (let j = i + 1; j < stageRects.length; j++) {
+            expect(
+              rectsOverlap(stageRects[i], stageRects[j]),
+              `Expected zero stage overlap between ${stageRects[i].id} and ${stageRects[j].id} (${label})`,
+            ).toBe(false);
+          }
+        }
+      }
+
+      await assertZeroEmojiInRenderedDom(page, `${theme} mega ?loop=all`);
+      await assertZeroCjkInRenderedDom(page, `${theme} mega ?loop=all`);
+    };
+
+    await assertForegroundBadgesClearOnLoopAll('daylight');
+    await assertForegroundBadgesClearOnLoopAll('cyber');
+
+    // Also verify inspector-cyber (Remi presenting at board_solo with lightbulb AgentBubble) has zero LIVE RAG overlap
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=cyber&agent=kai&tab=agent&detent=half');
+    await expect(page.getByTestId('whiteboard-live-rag-badge')).toHaveCount(1);
+    const liveRagInspectorBox = await page.getByTestId('whiteboard-live-rag-badge').boundingBox();
+    const remiBubbleBox = await page.getByTestId('agent-bubble-remi').boundingBox();
+    expect(liveRagInspectorBox).not.toBeNull();
+    expect(remiBubbleBox).not.toBeNull();
+    expect(
+      rectsOverlap(
+        { id: 'whiteboard-live-rag-badge', ...liveRagInspectorBox! },
+        { id: 'agent-bubble-remi', ...remiBubbleBox! },
+      ),
+      'Expected zero overlap between whiteboard-live-rag-badge and agent-bubble-remi on inspector-cyber',
+    ).toBe(false);
 
     // Compact lshape dispatch-arcade fallback to Command Desk with hint toast
     await page.setViewportSize({ width: 1440, height: 900 });

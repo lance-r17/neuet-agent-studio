@@ -191,21 +191,6 @@ export function buildRoomFurnitureEntries(
         ),
       });
     } else if (pl.kind === 'whiteboard') {
-      const boardGroupKey = `${rk}_board_grp`;
-      const liveRagActive =
-        !isMiniPreview && Boolean(spatialContext?.activeAgentIds && spatialContext?.agents)
-          ? spatialContext!.activeAgentIds!.some((id) => {
-              const ag = spatialContext!.agents![id];
-              const ld = agentLoadouts[id];
-              return Boolean(
-                ag &&
-                  (!ag.path || ag.path.length === 0) &&
-                  ag.groupKey === boardGroupKey &&
-                  ld?.role === 'strategist' &&
-                  ld?.mcp === 'mcp_search',
-              );
-            })
-          : false;
       items.push({
         key,
         depth: u0 + pl.depthLu + (v0 + pl.depthLv),
@@ -216,7 +201,6 @@ export function buildRoomFurnitureEntries(
             T={T}
             center={center}
             whiteboardSlide={propState.whiteboardSlide}
-            liveRagActive={liveRagActive}
             roomAttr={roomAttr}
             events={bindPropEvents(
               'whiteboard',

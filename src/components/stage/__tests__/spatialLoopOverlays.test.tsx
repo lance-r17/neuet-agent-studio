@@ -25,6 +25,8 @@ import {
 } from '../../furniture/OutputOutboxStation';
 import { bindPropEvents } from '../../furniture/types';
 import {
+  ArcadeFuzzReadoutBadge,
+  type ArcadeFuzzReadoutBadgeProps,
   AuditorScanOverlay,
   type AuditorScanOverlayProps,
   BridgeLockStageBadge,
@@ -351,6 +353,26 @@ describe('Phase 1 Spatial Loop Overlays & Output Outbox Station', () => {
           if (kind === 'redteam_fuzz') {
             expect(html).toContain('data-testid="arcade-fuzz-readout"');
             expect(html).toContain('FUZZ RIG | 99.6% SAFE');
+
+            const suppressedHtml = renderSvgFragment(
+              <RoomExecutionFieldOverlay {...fieldProps} fuzzReadout="" />,
+            );
+            assertCleanMarkup(suppressedHtml);
+            expect(suppressedHtml).not.toContain('data-testid="arcade-fuzz-readout"');
+
+            const fgProps: ArcadeFuzzReadoutBadgeProps = {
+              x: -307.2,
+              y: -58.9,
+              T,
+              theme,
+              active,
+              label: 'FUZZ RIG · 99.6% SAFE',
+            };
+            const fgHtml = renderSvgFragment(<ArcadeFuzzReadoutBadge {...fgProps} />);
+            assertCleanMarkup(fgHtml);
+            expect(fgHtml).toContain('data-testid="arcade-fuzz-readout"');
+            expect(fgHtml).toContain(`data-active="${active ? 'true' : 'false'}"`);
+            expect(fgHtml).toContain('FUZZ RIG · 99.6% SAFE');
           }
         }
       }
