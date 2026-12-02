@@ -2,10 +2,14 @@ import type {
   AgentId,
   GearItemId,
   LoadoutItemId,
+  McpModuleId,
   PrimaryItemId,
+  PrimaryTerminalId,
   PropKey,
+  ProtocolId,
   RelicItemId,
   RoleClassId,
+  RoleId,
   RoomKind,
   SynergyId,
   TeamId,
@@ -123,6 +127,29 @@ export const ALL_VECTOR_ICON_IDS = [
   'ui_help',
   'ui_chevron_left',
   'ui_chevron_right',
+
+  // 12. Role-locked loadouts and governance kit (21)
+  'role_orchestrator',
+  'role_builder',
+  'role_strategist',
+  'role_creator',
+  'role_auditor',
+  'term_dispatch',
+  'term_dev',
+  'term_canvas',
+  'term_probe',
+  'mcp_comms',
+  'mcp_memory',
+  'mcp_sandbox',
+  'mcp_api',
+  'mcp_search',
+  'mcp_brand',
+  'mcp_redteam',
+  'mcp_stylus_bridge',
+  'proto_hitl',
+  'proto_consensus',
+  'proto_pair',
+  'proto_handoff',
 ] as const;
 
 export type VectorIconId = (typeof ALL_VECTOR_ICON_IDS)[number];
@@ -136,6 +163,40 @@ const VECTOR_ICON_ID_SET: ReadonlySet<string> = new Set<string>(ALL_VECTOR_ICON_
 export function isVectorIconId(value: string): value is VectorIconId {
   return VECTOR_ICON_ID_SET.has(value);
 }
+
+export const ROLE_ICON_MAP: Record<RoleId, VectorIconId> = {
+  orchestrator: 'role_orchestrator',
+  builder: 'role_builder',
+  strategist: 'role_strategist',
+  creator: 'role_creator',
+  auditor: 'role_auditor',
+};
+
+export const PRIMARY_TERMINAL_ICON_MAP: Record<PrimaryTerminalId, VectorIconId> = {
+  term_dispatch: 'term_dispatch',
+  term_dev: 'term_dev',
+  term_scanner: 'term_scanner',
+  term_canvas: 'term_canvas',
+  term_probe: 'term_probe',
+};
+
+export const MCP_MODULE_ICON_MAP: Record<McpModuleId, VectorIconId> = {
+  mcp_comms: 'mcp_comms',
+  mcp_memory: 'mcp_memory',
+  mcp_sandbox: 'mcp_sandbox',
+  mcp_api: 'mcp_api',
+  mcp_search: 'mcp_search',
+  mcp_brand: 'mcp_brand',
+  mcp_redteam: 'mcp_redteam',
+  mcp_stylus_bridge: 'mcp_stylus_bridge',
+};
+
+export const PROTOCOL_ICON_MAP: Record<ProtocolId, VectorIconId> = {
+  proto_hitl: 'proto_hitl',
+  proto_consensus: 'proto_consensus',
+  proto_pair: 'proto_pair',
+  proto_handoff: 'proto_handoff',
+};
 
 export const ROLE_CLASS_ICON_MAP: Record<RoleClassId, VectorIconId> = {
   engineer: 'class_engineer',

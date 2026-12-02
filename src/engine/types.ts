@@ -61,6 +61,29 @@ export type SynergyId =
   | 'cozy_artisan'
   | 'zen_pm';
 
+export type RoleId = 'orchestrator' | 'builder' | 'strategist' | 'creator' | 'auditor';
+
+export type PrimaryTerminalId =
+  | 'term_dispatch'
+  | 'term_dev'
+  | 'term_scanner'
+  | 'term_canvas'
+  | 'term_probe';
+
+export type McpModuleId =
+  | 'mcp_comms'
+  | 'mcp_memory'
+  | 'mcp_sandbox'
+  | 'mcp_api'
+  | 'mcp_search'
+  | 'mcp_brand'
+  | 'mcp_redteam'
+  | 'mcp_stylus_bridge';
+
+export type ProtocolId = 'proto_hitl' | 'proto_consensus' | 'proto_pair' | 'proto_handoff';
+
+export type LoadoutSlotId = 'primary' | 'mcp' | 'protocol';
+
 export type PropKey =
   | 'cmd_desk'
   | 'whiteboard'

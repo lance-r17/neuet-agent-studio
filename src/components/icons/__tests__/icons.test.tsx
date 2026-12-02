@@ -18,10 +18,14 @@ import {
   GEAR_ITEM_ICON_MAP,
   isVectorIconId,
   LOADOUT_ITEM_ICON_MAP,
+  MCP_MODULE_ICON_MAP,
   PRIMARY_ITEM_ICON_MAP,
+  PRIMARY_TERMINAL_ICON_MAP,
   PROP_ICON_MAP,
+  PROTOCOL_ICON_MAP,
   RELIC_ITEM_ICON_MAP,
   ROLE_CLASS_ICON_MAP,
+  ROLE_ICON_MAP,
   ROOM_ICON_MAP,
   SYNERGY_ICON_MAP,
   TEAM_ICON_MAP,
@@ -30,12 +34,43 @@ import {
   type VectorIconId,
 } from '../../../engine/icons';
 import { THEMES } from '../../../engine/themes';
-import type { ThemeId } from '../../../engine/types';
+import type {
+  McpModuleId,
+  PrimaryTerminalId,
+  ProtocolId,
+  RoleId,
+  ThemeId,
+} from '../../../engine/types';
 import { createWorkspaceStore, WorkspaceProvider } from '../../../store/workspaceStore';
 import { FrontPortraitSvg, PORTRAIT_RING_BG } from '../FrontPortraitSvg';
 import { VectorIconSvg } from '../VectorIconSvg';
 
 const ALL_THEMES: ThemeId[] = ['daylight', 'cyber', 'watercolor'];
+
+const ALL_ROLES: RoleId[] = ['orchestrator', 'builder', 'strategist', 'creator', 'auditor'];
+const ALL_PRIMARY_TERMINALS: PrimaryTerminalId[] = [
+  'term_dispatch',
+  'term_dev',
+  'term_scanner',
+  'term_canvas',
+  'term_probe',
+];
+const ALL_MCP_MODULES: McpModuleId[] = [
+  'mcp_comms',
+  'mcp_memory',
+  'mcp_sandbox',
+  'mcp_api',
+  'mcp_search',
+  'mcp_brand',
+  'mcp_redteam',
+  'mcp_stylus_bridge',
+];
+const ALL_PROTOCOLS: ProtocolId[] = [
+  'proto_hitl',
+  'proto_consensus',
+  'proto_pair',
+  'proto_handoff',
+];
 
 const FORBIDDEN_EMOJI_OR_SYMBOL_RE = new RegExp(
   [
@@ -52,7 +87,7 @@ const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../..');
 
 describe('Zero-Emoji Vector Icon Taxonomy (src/engine/icons.ts)', () => {
   it('exports a duplicate-free tuple covering every domain category and catalog key', () => {
-    expect(ALL_VECTOR_ICON_IDS.length).toBe(89);
+    expect(ALL_VECTOR_ICON_IDS.length).toBe(110);
     expect(new Set(ALL_VECTOR_ICON_IDS).size).toBe(ALL_VECTOR_ICON_IDS.length);
 
     const mobileKitIcons: VectorIconId[] = [
@@ -79,14 +114,39 @@ describe('Zero-Emoji Vector Icon Taxonomy (src/engine/icons.ts)', () => {
     for (const id of ALL_VECTOR_ICON_IDS) {
       expect(isVectorIconId(id)).toBe(true);
     }
-    expect(isVectorIconId('role_orchestrator')).toBe(false);
+    expect(isVectorIconId('role_unknown')).toBe(false);
     expect(isVectorIconId('')).toBe(false);
     expect(isVectorIconId('unknown_glyph')).toBe(false);
 
-    // Verify Issue #3 boundary: class_* keys for all 6 RoleClassId entries (zero role_* keys)
-    expect(ALL_VECTOR_ICON_IDS.some((id) => id.startsWith('role_'))).toBe(false);
+    // Legacy 6 RoleClassId entries stay intact during Phase 1 alongside the 5 new RoleId emblems
     for (const roleKey of Object.keys(ROLE_CLASSES) as Array<keyof typeof ROLE_CLASSES>) {
       expect(isVectorIconId(ROLE_CLASS_ICON_MAP[roleKey])).toBe(true);
+    }
+
+    // Verify Issue #3 exhaustive maps: 5 Roles, 5 Primary Terminals, 8 MCP Modules, 4 Protocols
+    expect(ALL_VECTOR_ICON_IDS.filter((id) => id.startsWith('role_'))).toHaveLength(5);
+    expect(Object.keys(ROLE_ICON_MAP)).toHaveLength(5);
+    expect(new Set(Object.values(ROLE_ICON_MAP)).size).toBe(5);
+    for (const roleId of ALL_ROLES) {
+      expect(isVectorIconId(ROLE_ICON_MAP[roleId])).toBe(true);
+    }
+
+    expect(Object.keys(PRIMARY_TERMINAL_ICON_MAP)).toHaveLength(5);
+    expect(new Set(Object.values(PRIMARY_TERMINAL_ICON_MAP)).size).toBe(5);
+    for (const termId of ALL_PRIMARY_TERMINALS) {
+      expect(isVectorIconId(PRIMARY_TERMINAL_ICON_MAP[termId])).toBe(true);
+    }
+
+    expect(Object.keys(MCP_MODULE_ICON_MAP)).toHaveLength(8);
+    expect(new Set(Object.values(MCP_MODULE_ICON_MAP)).size).toBe(8);
+    for (const mcpId of ALL_MCP_MODULES) {
+      expect(isVectorIconId(MCP_MODULE_ICON_MAP[mcpId])).toBe(true);
+    }
+
+    expect(Object.keys(PROTOCOL_ICON_MAP)).toHaveLength(4);
+    expect(new Set(Object.values(PROTOCOL_ICON_MAP)).size).toBe(4);
+    for (const protoId of ALL_PROTOCOLS) {
+      expect(isVectorIconId(PROTOCOL_ICON_MAP[protoId])).toBe(true);
     }
 
     // Verify all 16 LoadoutItemId keys (5 primary + 5 gear + 6 relic)

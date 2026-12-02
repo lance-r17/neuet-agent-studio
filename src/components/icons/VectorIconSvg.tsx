@@ -192,11 +192,12 @@ const ICON_RENDERERS: Record<VectorIconId, (p: IconPalette) => React.ReactNode> 
   term_scanner: (p) => (
     <>
       <rect x={6} y={4.5} width={20} height={23} rx={3.5} fill={p.surf} stroke={p.ink} strokeWidth={1.9} />
-      <rect x={9} y={8} width={14} height={11} rx={2} fill={p.screen} stroke={p.ink} strokeWidth={1.6} />
+      <rect x={9} y={8} width={14} height={11} rx={2} fill={p.screen} stroke={p.ink} strokeWidth={1.4} />
       <rect x={11} y={13} width={2.5} height={4.5} fill={p.blue} />
       <rect x={14.8} y={10.5} width={2.5} height={7} fill={p.pink} />
       <rect x={18.6} y={9.2} width={2.5} height={8.3} fill={p.green} />
-      <circle cx={16} cy={23} r={1.8} fill={p.blue} stroke={p.ink} strokeWidth={1.6} />
+      <line x1={9.8} y1={20.8} x2={22.2} y2={20.8} stroke={p.surfAlt} strokeWidth={1.3} strokeLinecap="round" />
+      <circle cx={16} cy={23.6} r={1.8} fill={p.blue} stroke={p.ink} strokeWidth={1.3} />
     </>
   ),
 
@@ -212,6 +213,382 @@ const ICON_RENDERERS: Record<VectorIconId, (p: IconPalette) => React.ReactNode> 
       <rect x={14.6} y={10.5} width={2.8} height={2} rx={0.8} fill={p.green} />
       <circle cx={20} cy={13.5} r={1.6} fill={p.pink} stroke={p.ink} strokeWidth={1.6} />
       <circle cx={22.6} cy={16} r={1.6} fill={p.blue} stroke={p.ink} strokeWidth={1.6} />
+    </>
+  ),
+
+  // 2b. Role-locked loadouts and governance kit (21)
+  role_orchestrator: (p) => (
+    <>
+      <rect
+        x={4}
+        y={4}
+        width={24}
+        height={24}
+        rx={6}
+        fill={p.blue}
+        fillOpacity={0.16}
+        stroke={p.ink}
+        strokeWidth={1.8}
+      />
+      <circle cx={16} cy={9.5} r={2.8} fill={p.blue} stroke={p.ink} strokeWidth={1.6} />
+      <circle cx={9.5} cy={21.5} r={2.6} fill={p.surf} stroke={p.ink} strokeWidth={1.6} />
+      <circle cx={22.5} cy={21.5} r={2.6} fill={p.surf} stroke={p.ink} strokeWidth={1.6} />
+      <path
+        d="M16 12.5V16M16 16L10.5 19M16 16L21.5 19"
+        fill="none"
+        stroke={p.ink}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx={16} cy={16} r={1.5} fill={p.amber} stroke={p.ink} strokeWidth={1.3} />
+    </>
+  ),
+
+  role_builder: (p) => (
+    <>
+      <rect x={3.5} y={5} width={25} height={21} rx={4.5} fill={p.surf} stroke={p.ink} strokeWidth={1.9} />
+      <path d="M3.5 10.5H28.5" stroke={p.ink} strokeWidth={1.6} />
+      <circle cx={7.2} cy={7.8} r={1} fill={p.pink} />
+      <circle cx={10.4} cy={7.8} r={1} fill={p.amber} />
+      <circle cx={13.6} cy={7.8} r={1} fill={p.green} />
+      <path
+        d="M11.5 15.2L8.2 18.2L11.5 21.2M20.5 15.2L23.8 18.2L20.5 21.2M17.2 14.2L14.8 22.2"
+        fill="none"
+        stroke={p.green}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+
+  role_strategist: (p) => (
+    <>
+      <circle cx={16} cy={16} r={12} fill={p.blue} fillOpacity={0.14} stroke={p.ink} strokeWidth={1.9} />
+      <circle cx={16} cy={16} r={7} fill="none" stroke={p.blue} strokeWidth={1.5} strokeDasharray="3 2" />
+      <polygon
+        points="16,7.5 19.2,16 16,24.5 12.8,16"
+        fill={p.blue}
+        stroke={p.ink}
+        strokeWidth={1.5}
+        strokeLinejoin="round"
+      />
+      <circle cx={16} cy={16} r={2} fill={p.surf} stroke={p.ink} strokeWidth={1.3} />
+    </>
+  ),
+
+  role_creator: (p) => (
+    <>
+      <rect x={4.5} y={6} width={21} height={19} rx={4} fill={p.surf} stroke={p.ink} strokeWidth={1.9} />
+      <rect x={8} y={9.5} width={8} height={6} rx={1.5} fill={p.pink} stroke={p.ink} strokeWidth={1.3} />
+      <line x1={8} y1={19} x2={18} y2={19} stroke={p.blue} strokeWidth={2} strokeLinecap="round" />
+      <path
+        d="M21 5L27.5 11.5L19.5 19.5L15 20.5L16 16L21 5Z"
+        fill={p.amber}
+        stroke={p.ink}
+        strokeWidth={1.7}
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+
+  role_auditor: (p) => (
+    <>
+      <path
+        d="M16 3.8L26.5 7.8V15.5C26.5 21.8 21.8 26.4 16 28.5C10.2 26.4 5.5 21.8 5.5 15.5V7.8L16 3.8Z"
+        fill={p.amber}
+        fillOpacity={0.2}
+        stroke={p.ink}
+        strokeWidth={1.9}
+        strokeLinejoin="round"
+      />
+      <path
+        d="M11.5 16.2L14.6 19.4L21 12.6"
+        fill="none"
+        stroke={p.green}
+        strokeWidth={2.4}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+
+  term_dispatch: (p) => (
+    <>
+      <rect x={6.5} y={5.5} width={19} height={23} rx={3.2} fill={p.paper} stroke={p.ink} strokeWidth={1.9} />
+      <rect x={11.5} y={3.2} width={9} height={4.5} rx={1.5} fill={p.metal} stroke={p.ink} strokeWidth={1.6} />
+      <rect x={10} y={10.5} width={12} height={4} rx={1} fill={p.blue} stroke={p.ink} strokeWidth={1.2} />
+      <line x1={10} y1={18} x2={21} y2={18} stroke={p.ink} strokeWidth={1.6} strokeLinecap="round" />
+      <line x1={10} y1={22} x2={17.5} y2={22} stroke={p.pink} strokeWidth={1.8} strokeLinecap="round" />
+    </>
+  ),
+
+  term_dev: (p) => (
+    <>
+      <polygon
+        points="6,21 26,21 29,26.5 3,26.5"
+        fill={p.metal}
+        stroke={p.ink}
+        strokeWidth={1.8}
+        strokeLinejoin="round"
+      />
+      <rect x={6.5} y={6} width={19} height={15} rx={2.4} fill={p.screen} stroke={p.ink} strokeWidth={1.9} />
+      <path
+        d="M10.5 11.5L13.5 13.8L10.5 16.2M15.5 16.2H20.5"
+        fill="none"
+        stroke={p.green}
+        strokeWidth={1.9}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+
+  term_canvas: (p) => (
+    <>
+      <polygon
+        points="4.5,23.5 8,7.5 26.5,7.5 23,23.5"
+        fill={p.surf}
+        stroke={p.ink}
+        strokeWidth={1.9}
+        strokeLinejoin="round"
+      />
+      <polygon
+        points="7.5,20.5 10,10.5 23.5,10.5 21,20.5"
+        fill={p.pink}
+        fillOpacity={0.22}
+        stroke={p.ink}
+        strokeWidth={1.3}
+      />
+      <line x1={20} y1={5} x2={27.5} y2={15.5} stroke={p.amber} strokeWidth={2.4} strokeLinecap="round" />
+      <circle cx={13} cy={15.5} r={2.4} fill={p.blue} stroke={p.ink} strokeWidth={1.2} />
+    </>
+  ),
+
+  term_probe: (p) => (
+    <>
+      <circle cx={14.5} cy={14.5} r={8.5} fill={p.green} fillOpacity={0.18} stroke={p.ink} strokeWidth={2} />
+      <path
+        d="M11.5 14.5L13.8 16.8L18 12.2"
+        fill="none"
+        stroke={p.green}
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <line x1={20.8} y1={20.8} x2={27} y2={27} stroke={p.ink} strokeWidth={3.2} strokeLinecap="round" />
+    </>
+  ),
+
+  mcp_comms: (p) => (
+    <>
+      <path
+        d="M7.5 17V14.5C7.5 9.8 11.3 6 16 6C20.7 6 24.5 9.8 24.5 14.5V17"
+        fill="none"
+        stroke={p.ink}
+        strokeWidth={2.2}
+        strokeLinecap="round"
+      />
+      <rect x={5} y={14} width={4.5} height={7.5} rx={2} fill={p.blue} stroke={p.ink} strokeWidth={1.7} />
+      <rect x={22.5} y={14} width={4.5} height={7.5} rx={2} fill={p.blue} stroke={p.ink} strokeWidth={1.7} />
+      <path d="M9.5 20.5C10.5 24.5 14 25.5 17.5 25.2" fill="none" stroke={p.ink} strokeWidth={1.9} strokeLinecap="round" />
+      <circle cx={18.5} cy={25.2} r={2} fill={p.pink} stroke={p.ink} strokeWidth={1.3} />
+    </>
+  ),
+
+  mcp_memory: (p) => (
+    <>
+      <g transform="rotate(-24 16 16)">
+        <rect
+          x={10.5}
+          y={4.5}
+          width={11}
+          height={23}
+          rx={3.5}
+          fill={p.violet}
+          fillOpacity={0.28}
+          stroke={p.ink}
+          strokeWidth={1.9}
+        />
+        <rect x={10} y={4.5} width={12} height={4.8} rx={1.6} fill={p.screen} stroke={p.ink} strokeWidth={1.6} />
+        <line x1={13} y1={13.5} x2={19} y2={13.5} stroke={p.ink} strokeWidth={1.6} strokeLinecap="round" />
+        <line x1={13} y1={17.5} x2={19} y2={17.5} stroke={p.blue} strokeWidth={1.8} strokeLinecap="round" />
+      </g>
+    </>
+  ),
+
+  mcp_sandbox: (p) => (
+    <>
+      <path d="M12 6.5C12 4.2 20 4.2 20 6.5" fill="none" stroke={p.ink} strokeWidth={2} />
+      <rect x={7} y={6.5} width={18} height={20.5} rx={4.5} fill={p.metal} stroke={p.ink} strokeWidth={1.9} />
+      <rect x={10} y={11} width={12} height={6} rx={1.5} fill={p.screen} stroke={p.ink} strokeWidth={1.3} />
+      <circle cx={12.8} cy={14} r={1.4} fill={p.green} />
+      <circle cx={16.4} cy={14} r={1.4} fill={p.blue} />
+      <rect
+        x={10.5}
+        y={19.5}
+        width={11}
+        height={4.2}
+        rx={1.2}
+        fill={p.green}
+        fillOpacity={0.85}
+        stroke={p.ink}
+        strokeWidth={1.2}
+      />
+    </>
+  ),
+
+  mcp_api: (p) => (
+    <>
+      <rect x={5} y={10} width={9.5} height={12} rx={2.5} fill={p.blue} stroke={p.ink} strokeWidth={1.8} />
+      <rect x={18.5} y={10} width={8.5} height={12} rx={2.5} fill={p.surf} stroke={p.ink} strokeWidth={1.8} />
+      <line x1={14.5} y1={13.5} x2={18.5} y2={13.5} stroke={p.ink} strokeWidth={2.2} />
+      <line x1={14.5} y1={18.5} x2={18.5} y2={18.5} stroke={p.ink} strokeWidth={2.2} />
+    </>
+  ),
+
+  mcp_search: (p) => (
+    <>
+      <rect
+        x={4}
+        y={11}
+        width={24}
+        height={9.5}
+        rx={4.2}
+        fill={p.blue}
+        fillOpacity={0.32}
+        stroke={p.ink}
+        strokeWidth={1.9}
+      />
+      <line x1={8} y1={15.8} x2={15} y2={15.8} stroke={p.surf} strokeWidth={1.8} strokeLinecap="round" />
+      <circle cx={21} cy={15.8} r={2.4} fill={p.blue} stroke={p.ink} strokeWidth={1.4} />
+    </>
+  ),
+
+  mcp_brand: (p) => (
+    <>
+      <rect x={6} y={7} width={8.5} height={19} rx={2} fill={p.pink} stroke={p.ink} strokeWidth={1.8} />
+      <rect
+        x={11.5}
+        y={7}
+        width={8.5}
+        height={19}
+        rx={2}
+        fill={p.amber}
+        stroke={p.ink}
+        strokeWidth={1.8}
+        transform="rotate(12 11.5 26)"
+      />
+      <rect
+        x={15.5}
+        y={7}
+        width={8.5}
+        height={19}
+        rx={2}
+        fill={p.blue}
+        stroke={p.ink}
+        strokeWidth={1.8}
+        transform="rotate(24 15.5 26)"
+      />
+      <circle cx={10.2} cy={22.5} r={1.4} fill={p.surf} />
+    </>
+  ),
+
+  mcp_redteam: (p) => (
+    <>
+      <rect x={4} y={11} width={24} height={10} rx={4} fill={p.screen} stroke={p.ink} strokeWidth={1.9} />
+      <path d="M6.5 13.5H15V18.5H6.5Z" fill="#ef4444" />
+      <path d="M17 13.5H25.5V18.5H17Z" fill={p.blue} />
+    </>
+  ),
+
+  mcp_stylus_bridge: (p) => (
+    <>
+      <rect
+        x={4.5}
+        y={8}
+        width={15}
+        height={16}
+        rx={3}
+        fill={p.violet}
+        fillOpacity={0.22}
+        stroke={p.ink}
+        strokeWidth={1.8}
+      />
+      <path
+        d="M9.5 13.5L7.2 16L9.5 18.5M14.5 13.5L16.8 16L14.5 18.5"
+        fill="none"
+        stroke={p.ink}
+        strokeWidth={1.6}
+        strokeLinecap="round"
+      />
+      <path
+        d="M21.5 6.5L27.5 12.5L19.5 24.5L15.5 25.5L16.5 21.5L21.5 6.5Z"
+        fill={p.pink}
+        stroke={p.ink}
+        strokeWidth={1.7}
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+
+  proto_hitl: (p) => (
+    <>
+      <rect x={6} y={13.5} width={20} height={13.5} rx={3.2} fill={p.amber} stroke={p.ink} strokeWidth={1.9} />
+      <path
+        d="M10.5 13.5V9.5C10.5 6.5 13 4.5 16 4.5C19 4.5 21.5 6.5 21.5 9.5V13.5"
+        fill="none"
+        stroke={p.ink}
+        strokeWidth={2.1}
+        strokeLinecap="round"
+      />
+      <circle cx={16} cy={20} r={2.2} fill={p.surf} stroke={p.ink} strokeWidth={1.5} />
+    </>
+  ),
+
+  proto_consensus: (p) => (
+    <>
+      <polygon
+        points="16,4.5 26.5,11 26.5,21 16,27.5 5.5,21 5.5,11"
+        fill={p.blue}
+        fillOpacity={0.18}
+        stroke={p.ink}
+        strokeWidth={1.9}
+        strokeLinejoin="round"
+      />
+      <line x1={16} y1={4.5} x2={16} y2={16} stroke={p.ink} strokeWidth={1.5} />
+      <line x1={26.5} y1={21} x2={16} y2={16} stroke={p.ink} strokeWidth={1.5} />
+      <line x1={5.5} y1={21} x2={16} y2={16} stroke={p.ink} strokeWidth={1.5} />
+      <circle cx={16} cy={16} r={3} fill={p.pink} stroke={p.ink} strokeWidth={1.5} />
+    </>
+  ),
+
+  proto_pair: (p) => (
+    <>
+      <circle cx={11.5} cy={16} r={6.5} fill={p.blue} fillOpacity={0.22} stroke={p.ink} strokeWidth={1.9} />
+      <circle cx={20.5} cy={16} r={6.5} fill={p.green} fillOpacity={0.22} stroke={p.ink} strokeWidth={1.9} />
+      <circle cx={16} cy={16} r={2.2} fill={p.amber} stroke={p.ink} strokeWidth={1.3} />
+    </>
+  ),
+
+  proto_handoff: (p) => (
+    <>
+      <path
+        d="M4.5 9.5H13L15.5 12H27.5V25H4.5V9.5Z"
+        fill={p.paper}
+        stroke={p.ink}
+        strokeWidth={1.9}
+        strokeLinejoin="round"
+      />
+      <path
+        d="M11.5 17.5H20.5M17.5 14.5L20.8 17.5L17.5 20.5"
+        fill="none"
+        stroke={p.blue}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </>
   ),
 
