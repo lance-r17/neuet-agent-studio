@@ -49,6 +49,7 @@ Every stage transition in the **Software Factory** produces a concise Markdown *
 # Audit Verdict Dossier — Issue #<N> (PR #<PR>)
 - **Author**: NAS Auditor (Leo)
 - **Verdict**: `PASS` | `REVISE`
+- **Audit Engine**: `<engine>` (default | owner-approved fallback, Item #<n>)
 
 ## Axis 1 — Spec Compliance (vs. Issue #<N> & Spec Dossier)
 - ...
