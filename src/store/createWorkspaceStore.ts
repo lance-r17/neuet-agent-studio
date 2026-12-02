@@ -2,20 +2,15 @@ import {
   AGENT_ORDER,
   AGENT_ROSTER,
   createDefaultLoadout,
-  evaluateSynergiesForLoadout,
-  LOADOUT_ITEMS,
   MODULE_CATALOG,
   PRESET_LAYOUTS,
   PROP_METADATA,
-  ROLE_CLASSES,
-  SYNERGY_RECIPES,
   TEAMS,
 } from '../engine/catalog';
 import {
   assignAgentsToRooms,
   collectStationGroups,
   coordinateGroupArrivalMut,
-  findFreeWalkableSpotNear,
   getAgentWalkSpeed,
   sendAgentToFloorPointMut,
 } from '../engine/coordination';
@@ -35,29 +30,34 @@ import {
   PORTRAIT_MAX_ZOOM,
   PORTRAIT_MIN_ZOOM,
 } from '../engine/portraitFraming';
+import {
+  MCP_MODULES,
+  migrateLoadoutForRole,
+  PROTOCOLS,
+  ROLES_SPEC,
+  validateAgentLoadout,
+} from '../engine/roles';
 import { THEMES } from '../engine/themes';
 import type {
   AgentId,
   AgentLoadout,
   AgentRuntimeState,
   DesktopInspectorTab,
+  EditableLoadoutSlotId,
   FloatingFx,
   FloatingFxPayload,
-  GearItemId,
-  LoadoutItemId,
+  LoadoutSlotId,
+  McpModuleId,
   MobileTabId,
   PickerTarget,
   PresetId,
-  PrimaryItemId,
   PropInteractionState,
   PropKey,
-  RelicItemId,
-  RoleClassId,
+  ProtocolId,
+  RoleId,
   RoomKind,
   RoomModuleInstance,
   SheetDetent,
-  SlotType,
-  SynergyId,
   TeamId,
   ThemeId,
 } from '../engine/types';
@@ -77,8 +77,7 @@ export interface WorkspaceState {
 
   activeAgentIds: AgentId[];
   agentLoadouts: Record<AgentId, AgentLoadout>;
-  unlockedSynergies: SynergyId[];
-  openLoadoutSlot: SlotType | null;
+  openLoadoutSlot: EditableLoadoutSlotId | null;
   agents: Record<AgentId, AgentRuntimeState>;
   selectedAgentId: AgentId;
   inspectorMode: 'agent' | 'prop';
@@ -89,7 +88,7 @@ export interface WorkspaceState {
   toast: { icon: ToastIcon; text: string; visible: boolean };
 
   manageTeamModalOpen: boolean;
-  synergyDexModalOpen: boolean;
+  roleCodexModalOpen: boolean;
 
   mobileTab: MobileTabId;
   sheetDetent: SheetDetent;
@@ -113,8 +112,6 @@ export interface WorkspaceStoreOptions {
   autoAnimate?: boolean;
   /** Custom clock source (ms) for deterministic headless testing. */
   now?: () => number;
-  /** Custom random source `[0, 1)` for deterministic loadout rerolls in tests. */
-  random?: () => number;
   initialPreset?: 'lshape' | 'quad' | 'tshape' | 'mega';
   initialSquad?: AgentId[];
   initialTheme?: ThemeId;
@@ -128,20 +125,6 @@ function createInitialLoadouts(): Record<AgentId, AgentLoadout> {
     map[id] = createDefaultLoadout(id);
   }
   return map;
-}
-
-function collectUnlockedSynergies(
-  prev: SynergyId[],
-  activeIds: AgentId[],
-  loadouts: Record<AgentId, AgentLoadout>,
-): SynergyId[] {
-  const set = new Set<SynergyId>(prev);
-  for (const id of activeIds) {
-    for (const syn of evaluateSynergiesForLoadout(loadouts[id])) {
-      set.add(syn.id);
-    }
-  }
-  return Array.from(set);
 }
 
 function cloneAgents(
@@ -161,7 +144,6 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
   const autoAnimate = options.autoAnimate ?? false;
   const getNow =
     options.now ?? (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
-  const getRandom = options.random ?? Math.random;
 
   const arrivalSeq = { current: 1 };
   let fxIdSeq = 1;
@@ -194,6 +176,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
   const initialLabels: LabelsMode = harness?.labels ?? 'selected';
   const initialFreeze = harness?.freeze ?? false;
   const initialPinnedClock = harness?.clock ?? null;
+  const initialOpenSlot: EditableLoadoutSlotId | null = harness?.slot ?? null;
   const initialLoadouts = createInitialLoadouts();
   const initialAgents = assignAgentsToRooms(
     initialRooms,
@@ -202,7 +185,6 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     false,
     arrivalSeq,
   );
-  const initialUnlocked = collectUnlockedSynergies([], initialSquad, initialLoadouts);
   const defaultZoom = initialRooms.length >= 5 ? 0.88 : 1.02;
 
   let state: WorkspaceState = {
@@ -231,8 +213,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
 
     activeAgentIds: initialSquad,
     agentLoadouts: initialLoadouts,
-    unlockedSynergies: initialUnlocked,
-    openLoadoutSlot: null,
+    openLoadoutSlot: initialOpenSlot,
     agents: initialAgents,
     selectedAgentId: harness?.agent ?? initialSquad[0] ?? 'ara',
     inspectorMode: 'agent',
@@ -243,7 +224,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     toast: { icon: { kind: 'icon', icon: 'ui_sparkle' }, text: 'Ready', visible: false },
 
     manageTeamModalOpen: false,
-    synergyDexModalOpen: initialTab === 'dex',
+    roleCodexModalOpen: initialTab === 'dex',
 
     mobileTab: initialTab,
     sheetDetent: initialDetent,
@@ -610,11 +591,6 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       const nextRooms = PRESET_LAYOUTS[t.preset].map((r) => ({ ...r }));
       const nextSquad = [...t.squad];
       const nextAgents = assignAgentsToRooms(nextRooms, nextSquad, {}, false, arrivalSeq);
-      const unlocked = collectUnlockedSynergies(
-        state.unlockedSynergies,
-        nextSquad,
-        state.agentLoadouts,
-      );
 
       state = {
         ...state,
@@ -623,9 +599,9 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         rooms: nextRooms,
         pickerTarget: null,
         activeAgentIds: nextSquad,
-        unlockedSynergies: unlocked,
         selectedAgentId: nextSquad[0],
         inspectorMode: 'agent',
+        openLoadoutSlot: null,
         agents: nextAgents,
         camX: 0,
         camY: 18,
@@ -640,8 +616,8 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
 
     selectAgent(agentId: AgentId) {
       if (!state.agents[agentId]) return;
-      const syns = evaluateSynergiesForLoadout(state.agentLoadouts[agentId]);
       const meta = AGENT_ROSTER[agentId];
+      const roleSpec = ROLES_SPEC[state.agentLoadouts[agentId].role];
       state = {
         ...state,
         selectedAgentId: agentId,
@@ -649,8 +625,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         openLoadoutSlot: null,
       };
       emit();
-      const synTag = syns.length ? ` · Active Synergy: ${syns[0].name}` : '';
-      showToast({ kind: 'portrait', agentId }, `Selected ${meta.name}${synTag}`);
+      showToast(
+        { kind: 'portrait', agentId },
+        `Selected ${meta.name} · ${roleSpec.name}`,
+      );
     },
 
     cycleSelectedAgent() {
@@ -885,358 +863,111 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       actions.handlePropClick(state.lastInspectedProp);
     },
 
-    assignRoleClassToSelected(roleId: RoleClassId) {
+    assignRoleToSelected(role: RoleId) {
       const id = state.selectedAgentId;
-      const role = ROLE_CLASSES[roleId];
-      if (!id || !role) return;
-
-      const prevCount = state.unlockedSynergies.length;
-      const nextLd: AgentLoadout = { roleClass: role.id, ...role.loadout };
-      const nextLoadouts = { ...state.agentLoadouts, [id]: nextLd };
-      const syns = evaluateSynergiesForLoadout(nextLd);
-      const unlocked = collectUnlockedSynergies(
-        state.unlockedSynergies,
-        state.activeAgentIds,
-        nextLoadouts,
-      );
-
-      state = {
-        ...state,
-        agentLoadouts: nextLoadouts,
-        unlockedSynergies: unlocked,
-        openLoadoutSlot: null,
-      };
-      emit();
-
-      const synMsg = syns.length ? ` · Unlocked ${syns[0].name}!` : '';
-      spawnAgentFloatingFx(id, { icon: role.icon, text: role.name.toUpperCase() });
-      showToast(
-        { kind: 'icon', icon: role.icon },
-        `${AGENT_ROSTER[id].name} equipped [${role.name}] kit${synMsg}`,
-      );
-      if (unlocked.length > prevCount && syns.length && autoAnimate) {
-        scheduleTimeout(
-          () => spawnAgentFloatingFx(id, { icon: syns[0].icon, text: 'SYNERGY!' }),
-          320,
-        );
-      }
-    },
-
-    toggleSlotDrawer(slotName: SlotType | null) {
-      state = {
-        ...state,
-        openLoadoutSlot: state.openLoadoutSlot === slotName ? null : slotName,
-      };
-      emit();
-    },
-
-    equipItemInSlot(slotName: SlotType, itemId: LoadoutItemId) {
-      const id = state.selectedAgentId;
-      const item = LOADOUT_ITEMS[itemId];
-      if (!id || !item || item.slot !== slotName) return;
+      const roleSpec = ROLES_SPEC[role];
+      if (!id || !roleSpec) return;
 
       const prevLd = state.agentLoadouts[id];
-      const prevSyns = evaluateSynergiesForLoadout(prevLd).map((s) => s.id);
-      const nextLd: AgentLoadout = {
-        ...prevLd,
-        [slotName]: itemId,
-      } as AgentLoadout;
+      const { loadout: nextLd, migrated } = migrateLoadoutForRole(prevLd, role);
       const nextLoadouts = { ...state.agentLoadouts, [id]: nextLd };
-      const newSyns = evaluateSynergiesForLoadout(nextLd);
-      const unlocked = collectUnlockedSynergies(
-        state.unlockedSynergies,
-        state.activeAgentIds,
-        nextLoadouts,
-      );
 
       state = {
         ...state,
         agentLoadouts: nextLoadouts,
-        unlockedSynergies: unlocked,
         openLoadoutSlot: null,
       };
       emit();
 
-      const newlyTriggered = newSyns.find((s) => !prevSyns.includes(s.id));
-      if (newlyTriggered) {
-        spawnAgentFloatingFx(id, { icon: newlyTriggered.icon, text: `${newlyTriggered.name}!` });
-        showToast(
-          { kind: 'icon', icon: newlyTriggered.icon },
-          `SYNERGY EVOLUTION! ${AGENT_ROSTER[id].name} became [${newlyTriggered.name}]!`,
-        );
-      } else {
-        spawnAgentFloatingFx(id, { icon: item.icon, text: item.name });
-        showToast(
-          { kind: 'icon', icon: item.icon },
-          `Equipped ${item.name} on ${AGENT_ROSTER[id].name}`,
-        );
-      }
-    },
-
-    rerollAgentLoadout(targetId?: AgentId) {
-      const id = targetId || state.selectedAgentId;
-      if (!id) return;
-      const primaries = Object.values(LOADOUT_ITEMS).filter((i) => i.slot === 'primary');
-      const gears = Object.values(LOADOUT_ITEMS).filter((i) => i.slot === 'gear');
-      const relics = Object.values(LOADOUT_ITEMS).filter((i) => i.slot === 'relic');
-      const roleKeys = Object.keys(ROLE_CLASSES) as RoleClassId[];
-
-      const pick = <T,>(arr: T[]) => arr[Math.floor(getRandom() * arr.length)];
-      const p = pick(primaries).id as PrimaryItemId;
-      const g = pick(gears).id as GearItemId;
-      const r = pick(relics).id as RelicItemId;
-      const matchedRole =
-        roleKeys.find((rk) => ROLE_CLASSES[rk].loadout.primary === p) || pick(roleKeys);
-
-      const nextLd: AgentLoadout = { roleClass: matchedRole, primary: p, gear: g, relic: r };
-      const nextLoadouts = { ...state.agentLoadouts, [id]: nextLd };
-      const syns = evaluateSynergiesForLoadout(nextLd);
-      const unlocked = collectUnlockedSynergies(
-        state.unlockedSynergies,
-        state.activeAgentIds,
-        nextLoadouts,
-      );
-
-      state = {
-        ...state,
-        agentLoadouts: nextLoadouts,
-        unlockedSynergies: unlocked,
-        openLoadoutSlot: null,
+      const protoName =
+        roleSpec.protocols.find((p) => p.id === nextLd.protocol)?.name ?? 'Protocol';
+      const slotSummaryMap: Record<LoadoutSlotId, string> = {
+        primary: roleSpec.lockedPrimary.name,
+        mcp: MCP_MODULES[nextLd.mcp].name,
+        protocol: protoName,
       };
-      emit();
+      const migratedNames = migrated.map((slot) => slotSummaryMap[slot]).join(', ');
+      const migSuffix = migrated.length ? ` · Auto-migrated ${migratedNames}` : '';
 
-      if (syns.length) {
-        spawnAgentFloatingFx(id, { icon: syns[0].icon, text: `${syns[0].name}!` });
-        showToast(
-          { kind: 'icon', icon: 'ui_dice' },
-          `JACKPOT ROLL! ${AGENT_ROSTER[id].name} rolled [${syns[0].name}]!`,
-        );
-      } else {
-        spawnAgentFloatingFx(id, { icon: 'ui_dice', text: 'NEW BUILD!' });
-        showToast(
-          { kind: 'icon', icon: 'ui_dice' },
-          `Rolled [${LOADOUT_ITEMS[p].name} + ${LOADOUT_ITEMS[g].name} + ${LOADOUT_ITEMS[r].name}] for ${AGENT_ROSTER[id].name}`,
-        );
-      }
-    },
-
-    rerollEntireSquadLoadouts() {
-      const primaries = Object.values(LOADOUT_ITEMS).filter((i) => i.slot === 'primary');
-      const gears = Object.values(LOADOUT_ITEMS).filter((i) => i.slot === 'gear');
-      const relics = Object.values(LOADOUT_ITEMS).filter((i) => i.slot === 'relic');
-      const roleKeys = Object.keys(ROLE_CLASSES) as RoleClassId[];
-      const pick = <T,>(arr: T[]) => arr[Math.floor(getRandom() * arr.length)];
-
-      const nextLoadouts = { ...state.agentLoadouts };
-      let synTotal = 0;
-      for (const id of state.activeAgentIds) {
-        const p = pick(primaries).id as PrimaryItemId;
-        const g = pick(gears).id as GearItemId;
-        const r = pick(relics).id as RelicItemId;
-        const matchedRole =
-          roleKeys.find((rk) => ROLE_CLASSES[rk].loadout.primary === p) || pick(roleKeys);
-        const ld: AgentLoadout = { roleClass: matchedRole, primary: p, gear: g, relic: r };
-        nextLoadouts[id] = ld;
-        synTotal += evaluateSynergiesForLoadout(ld).length;
-      }
-
-      const unlocked = collectUnlockedSynergies(
-        state.unlockedSynergies,
-        state.activeAgentIds,
-        nextLoadouts,
-      );
-      state = {
-        ...state,
-        agentLoadouts: nextLoadouts,
-        unlockedSynergies: unlocked,
-        openLoadoutSlot: null,
-      };
-      emit();
+      spawnAgentFloatingFx(id, { icon: roleSpec.icon, text: roleSpec.name.toUpperCase() });
       showToast(
-        { kind: 'icon', icon: 'ui_dice' },
-        `Rerolled all ${state.activeAgentIds.length} agents — ${synTotal} active Roguelike Synergies on floor!`,
+        { kind: 'icon', icon: roleSpec.icon },
+        `${AGENT_ROSTER[id].name} assigned to ${roleSpec.name}${migSuffix}`,
       );
     },
 
-    equipSynergyRecipeFromDex(synId: SynergyId) {
-      const syn = SYNERGY_RECIPES.find((s) => s.id === synId);
+    toggleSlotDrawer(slot: LoadoutSlotId | null) {
+      if (slot === 'primary') return;
+      state = {
+        ...state,
+        openLoadoutSlot: state.openLoadoutSlot === slot ? null : slot,
+      };
+      emit();
+    },
+
+    equipMcpModule(moduleId: McpModuleId) {
       const id = state.selectedAgentId;
-      if (!syn || !id) return;
+      const mod = MCP_MODULES[moduleId];
+      if (!id || !mod) return;
 
-      const nextLd: AgentLoadout = { ...state.agentLoadouts[id] };
-      for (const itemId of syn.needs) {
-        const item = LOADOUT_ITEMS[itemId];
-        if (item.slot === 'primary') nextLd.primary = item.id as PrimaryItemId;
-        if (item.slot === 'gear') nextLd.gear = item.id as GearItemId;
-        if (item.slot === 'relic') nextLd.relic = item.id as RelicItemId;
+      const prevLd = state.agentLoadouts[id];
+      const roleSpec = ROLES_SPEC[prevLd.role];
+      const validation = validateAgentLoadout(prevLd.role, moduleId, prevLd.protocol);
+      if (!validation.ok) {
+        const reason = validation.violations[0]?.reason ?? 'Restricted for active Role.';
+        showToast(
+          { kind: 'icon', icon: 'ui_lock' },
+          `${mod.name} locked for ${roleSpec.name} — ${reason}`,
+        );
+        return;
       }
-      const matchedRole = (Object.keys(ROLE_CLASSES) as RoleClassId[]).find(
-        (rk) => ROLE_CLASSES[rk].loadout.primary === nextLd.primary,
-      );
-      if (matchedRole) nextLd.roleClass = matchedRole;
 
-      const nextLoadouts = { ...state.agentLoadouts, [id]: nextLd };
-      const unlocked = collectUnlockedSynergies(
-        state.unlockedSynergies,
-        state.activeAgentIds,
-        nextLoadouts,
-      );
-
+      const nextLd: AgentLoadout = { ...prevLd, mcp: moduleId };
       state = {
         ...state,
-        agentLoadouts: nextLoadouts,
-        unlockedSynergies: unlocked,
-        synergyDexModalOpen: false,
-        mobileTab: state.mobileTab === 'dex' ? 'agent' : state.mobileTab,
+        agentLoadouts: { ...state.agentLoadouts, [id]: nextLd },
+        openLoadoutSlot: null,
       };
       emit();
-      spawnAgentFloatingFx(id, { icon: syn.icon, text: `${syn.name}!` });
+
+      spawnAgentFloatingFx(id, { icon: mod.icon, text: mod.name });
       showToast(
-        { kind: 'icon', icon: syn.icon },
-        `Equipped [${syn.name}] build onto ${AGENT_ROSTER[id].name}!`,
+        { kind: 'icon', icon: mod.icon },
+        `Equipped ${mod.name} on ${AGENT_ROSTER[id].name}`,
       );
     },
 
-    triggerActiveSynergyPerk(synId: SynergyId) {
+    equipProtocol(protocolId: ProtocolId) {
       const id = state.selectedAgentId;
-      const ag = state.agents[id];
-      const syn = SYNERGY_RECIPES.find((s) => s.id === synId);
-      if (!id || !ag || !syn) return;
+      const protoBase = PROTOCOLS[protocolId];
+      if (!id || !protoBase) return;
 
-      if (synId === 'hype_producer') {
-        const nextAgents = cloneAgents(state.agents);
-        const teammates = state.activeAgentIds.filter((oid) => oid !== id).slice(0, 2);
-        const holoGrp = collectStationGroups(state.rooms).find(
-          (g) => g.tag === 'holo' || g.tag === 'board',
-        );
-        if (holoGrp) {
-          coordinateGroupArrivalMut(
-            state.rooms,
-            state.activeAgentIds,
-            nextAgents,
-            id,
-            holoGrp,
-            arrivalSeq,
-          );
-          for (const tid of teammates) {
-            coordinateGroupArrivalMut(
-              state.rooms,
-              state.activeAgentIds,
-              nextAgents,
-              tid,
-              holoGrp,
-              arrivalSeq,
-            );
-          }
-        } else {
-          teammates.forEach((tid, idx) => {
-            const spot = findFreeWalkableSpotNear(
-              state.rooms,
-              state.activeAgentIds,
-              nextAgents,
-              ag.u + (idx ? 0.85 : -0.85),
-              ag.v + 0.65,
-              [tid],
-            );
-            if (spot) {
-              sendAgentToFloorPointMut(
-                state.rooms,
-                state.activeAgentIds,
-                nextAgents,
-                tid,
-                spot.u,
-                spot.v,
-                arrivalSeq,
-                true,
-              );
-            }
-          });
-        }
-        state = { ...state, agents: nextAgents };
-        emit();
-        ensureAnimationLoop();
-        spawnAgentFloatingFx(id, { icon: 'syn_hype_producer', text: 'STAND-UP SYNC!' });
+      const prevLd = state.agentLoadouts[id];
+      const roleSpec = ROLES_SPEC[prevLd.role];
+      const validation = validateAgentLoadout(prevLd.role, prevLd.mcp, protocolId);
+      if (!validation.ok) {
+        const reason = validation.violations[0]?.reason ?? 'Restricted for active Role.';
         showToast(
-          { kind: 'portrait', agentId: id },
-          `${AGENT_ROSTER[id].name} called a Stand-up Sync with ${teammates.map((t) => AGENT_ROSTER[t].name).join(' & ')}!`,
+          { kind: 'icon', icon: 'ui_lock' },
+          `Protocol locked for ${roleSpec.name} — ${reason}`,
         );
         return;
       }
 
-      if (synId === 'overclocked_hacker') {
-        state = {
-          ...state,
-          propState: { ...state.propState, cmdScreenSlide: (state.propState.cmdScreenSlide + 1) % 3 },
-        };
-        emit();
-        actions.dispatchSelectedAgentTo('desk', null, { silentToast: true });
-        spawnAgentFloatingFx(id, { icon: 'syn_overclocked_hacker', text: '140% OVERCLOCK!' });
-        showToast(
-          { kind: 'icon', icon: 'syn_overclocked_hacker' },
-          `${AGENT_ROSTER[id].name} triggered Overclocked Sprint (+40% speed & rapid compile)!`,
-        );
-        return;
-      }
+      const roleProto = roleSpec.protocols.find((p) => p.id === protocolId);
+      const protoLabel = roleProto?.name ?? 'Protocol';
+      const nextLd: AgentLoadout = { ...prevLd, protocol: protocolId };
+      state = {
+        ...state,
+        agentLoadouts: { ...state.agentLoadouts, [id]: nextLd },
+        openLoadoutSlot: null,
+      };
+      emit();
 
-      if (synId === 'bug_whisperer') {
-        spawnAgentFloatingFx(id, { icon: 'syn_bug_whisperer', text: '0 BUGS FOUND!' });
-        showToast(
-          { kind: 'icon', icon: 'syn_bug_whisperer' },
-          `${AGENT_ROSTER[id].name}'s Rubber Duck squashed 3 race-condition bugs!`,
-        );
-        return;
-      }
-
-      if (synId === 'lead_visionary') {
-        state = {
-          ...state,
-          propState: {
-            ...state.propState,
-            whiteboardSlide: (state.propState.whiteboardSlide + 1) % 3,
-          },
-        };
-        emit();
-        actions.dispatchSelectedAgentTo('board', null, { silentToast: true });
-        spawnAgentFloatingFx(id, { icon: 'syn_lead_visionary', text: 'VISION PINNED!' });
-        showToast(
-          { kind: 'icon', icon: 'syn_lead_visionary' },
-          `${AGENT_ROSTER[id].name} pinned new Ligne Claire storyboards to the Pitch Board!`,
-        );
-        return;
-      }
-
-      if (synId === 'chaos_qa') {
-        state = {
-          ...state,
-          propState: { ...state.propState, arcadeScreen: (state.propState.arcadeScreen + 1) % 3 },
-        };
-        emit();
-        spawnAgentFloatingFx(id, { icon: 'syn_chaos_qa', text: '9999 CRIT QA!' });
-        showToast(
-          { kind: 'icon', icon: 'syn_chaos_qa' },
-          `${AGENT_ROSTER[id].name} ran a 120FPS stress-test pass!`,
-        );
-        return;
-      }
-
-      if (synId === 'zen_pm') {
-        state = {
-          ...state,
-          propState: { ...state.propState, execApprovedSeal: true },
-        };
-        emit();
-        spawnAgentFloatingFx(id, { icon: 'syn_zen_pm', text: 'BRIEF STAMPED!' });
-        showToast(
-          { kind: 'icon', icon: 'syn_zen_pm' },
-          `${AGENT_ROSTER[id].name} aligned the roadmap & stamped executive approval!`,
-        );
-        return;
-      }
-
-      spawnAgentFloatingFx(id, { icon: syn.icon, text: `${syn.name.toUpperCase()}!` });
+      spawnAgentFloatingFx(id, { icon: protoBase.icon, text: protoLabel });
       showToast(
-        { kind: 'icon', icon: syn.icon },
-        `${AGENT_ROSTER[id].name} activated [${syn.name}] perk!`,
+        { kind: 'icon', icon: protoBase.icon },
+        `Activated ${protoLabel} on ${AGENT_ROSTER[id].name}`,
       );
     },
 
@@ -1251,24 +982,18 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       emit();
     },
 
-    setSynergyDexModalOpen(open: boolean) {
-      const unlocked = collectUnlockedSynergies(
-        state.unlockedSynergies,
-        state.activeAgentIds,
-        state.agentLoadouts,
-      );
+    setRoleCodexModalOpen(open: boolean) {
       state = {
         ...state,
-        unlockedSynergies: unlocked,
-        synergyDexModalOpen: open,
+        roleCodexModalOpen: open,
         ...(open
           ? {
-              mobileTab: 'dex' as MobileTabId,
-              sheetDetent:
-                state.sheetDetent === 'collapsed' || state.sheetDetent === 'peek'
-                  ? ('half' as SheetDetent)
-                  : state.sheetDetent,
-            }
+               mobileTab: 'dex' as MobileTabId,
+               sheetDetent:
+                 state.sheetDetent === 'collapsed' || state.sheetDetent === 'peek'
+                   ? ('half' as SheetDetent)
+                   : state.sheetDetent,
+             }
           : state.mobileTab === 'dex'
             ? { mobileTab: 'stage' as MobileTabId, sheetDetent: 'collapsed' as SheetDetent }
             : {}),
@@ -1310,7 +1035,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
           sheetDetent: 'collapsed',
           pickerTarget: null,
           manageTeamModalOpen: false,
-          synergyDexModalOpen: false,
+          roleCodexModalOpen: false,
         };
         emit();
         return;
@@ -1327,7 +1052,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         sheetDetent: nextDetent,
         pickerTarget: tab === 'build' ? state.pickerTarget : null,
         manageTeamModalOpen: tab === 'squads' ? state.manageTeamModalOpen : false,
-        synergyDexModalOpen: tab === 'dex',
+        roleCodexModalOpen: tab === 'dex',
       };
       emit();
     },
@@ -1340,7 +1065,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
           mobileTab: 'stage',
           pickerTarget: null,
           manageTeamModalOpen: false,
-          synergyDexModalOpen: false,
+          roleCodexModalOpen: false,
         };
       } else {
         state = {
@@ -1359,7 +1084,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         sheetDetent: 'peek',
         pickerTarget: null,
         manageTeamModalOpen: false,
-        synergyDexModalOpen: false,
+        roleCodexModalOpen: false,
       };
       emit();
     },
@@ -1519,16 +1244,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
           true,
           arrivalSeq,
         );
-        const unlocked = collectUnlockedSynergies(
-          state.unlockedSynergies,
-          nextActive,
-          state.agentLoadouts,
-        );
         state = {
           ...state,
           activeAgentIds: nextActive,
           agents: nextAgents,
-          unlockedSynergies: unlocked,
           selectedAgentId: id,
           inspectorMode: 'agent',
         };
@@ -1549,16 +1268,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         true,
         arrivalSeq,
       );
-      const unlocked = collectUnlockedSynergies(
-        state.unlockedSynergies,
-        nextActive,
-        state.agentLoadouts,
-      );
       state = {
         ...state,
         activeAgentIds: nextActive,
         agents: nextAgents,
-        unlockedSynergies: unlocked,
       };
       emit();
       showToast(
@@ -1675,7 +1388,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       if (
         !state.pickerTarget &&
         !state.manageTeamModalOpen &&
-        !state.synergyDexModalOpen &&
+        !state.roleCodexModalOpen &&
         !state.squadDrawerOpen &&
         !state.desktopHelpOpen &&
         state.sheetDetent === 'collapsed'
@@ -1686,7 +1399,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         ...state,
         pickerTarget: null,
         manageTeamModalOpen: false,
-        synergyDexModalOpen: false,
+        roleCodexModalOpen: false,
         squadDrawerOpen: false,
         desktopHelpOpen: false,
         mobileTab: 'stage',

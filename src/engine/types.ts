@@ -28,39 +28,6 @@ export type AgentId =
   | 'nia'
   | 'finn';
 
-export type RoleClassId =
-  | 'engineer'
-  | 'designer'
-  | 'pm'
-  | 'qa'
-  | 'researcher'
-  | 'debugger';
-
-export type SlotType = 'primary' | 'gear' | 'relic';
-
-export type PrimaryItemId = 'laptop' | 'tablet' | 'clipboard' | 'gamepad' | 'scanner';
-export type GearItemId = 'none' | 'backpack' | 'sketch_tube' | 'headset_mic' | 'visor_gear';
-export type RelicItemId =
-  | 'espresso'
-  | 'rubber_duck'
-  | 'boba'
-  | 'energy_soda'
-  | 'mini_drone'
-  | 'succulent';
-
-export type LoadoutItemId = PrimaryItemId | GearItemId | RelicItemId;
-
-export type SynergyId =
-  | 'overclocked_hacker'
-  | 'bug_whisperer'
-  | 'lead_visionary'
-  | 'hype_producer'
-  | 'chaos_qa'
-  | 'swarm_architect'
-  | 'full_stack_nomad'
-  | 'cozy_artisan'
-  | 'zen_pm';
-
 export type RoleId = 'orchestrator' | 'builder' | 'strategist' | 'creator' | 'auditor';
 
 export type PrimaryTerminalId =
@@ -83,6 +50,8 @@ export type McpModuleId =
 export type ProtocolId = 'proto_hitl' | 'proto_consensus' | 'proto_pair' | 'proto_handoff';
 
 export type LoadoutSlotId = 'primary' | 'mcp' | 'protocol';
+
+export type EditableLoadoutSlotId = 'mcp' | 'protocol';
 
 export type PropKey =
   | 'cmd_desk'
@@ -195,10 +164,10 @@ export interface CenterUV {
 }
 
 export interface AgentLoadout {
-  roleClass: RoleClassId;
-  primary: PrimaryItemId;
-  gear: GearItemId;
-  relic: RelicItemId;
+  role: RoleId;
+  primary: PrimaryTerminalId;
+  mcp: McpModuleId;
+  protocol: ProtocolId;
 }
 
 export interface StationSlot {

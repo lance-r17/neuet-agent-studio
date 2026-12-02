@@ -13,7 +13,7 @@ import {
 } from './components/panels/RightSidebar';
 import { IsometricStage } from './components/stage/IsometricStage';
 import { BuildControlsContent, QuickDispatchBar } from './components/stage/StageHud';
-import { AGENT_ORDER, SYNERGY_RECIPES, TEAMS } from './engine/catalog';
+import { AGENT_ORDER, TEAMS } from './engine/catalog';
 import {
   useViewportMode,
   useVisualViewportCssVars,
@@ -47,7 +47,6 @@ const DesktopShell: React.FC = () => {
   const activeAgentIds = useWorkspaceSelector((s) => s.activeAgentIds);
   const agents = useWorkspaceSelector((s) => s.agents);
   const selectedAgentId = useWorkspaceSelector((s) => s.selectedAgentId);
-  const unlockedSynergies = useWorkspaceSelector((s) => s.unlockedSynergies);
   const spliceMode = useWorkspaceSelector((s) => s.spliceMode);
   const squadDrawerOpen = useWorkspaceSelector((s) => s.squadDrawerOpen);
   const desktopHelpOpen = useWorkspaceSelector((s) => s.desktopHelpOpen);
@@ -116,10 +115,8 @@ const DesktopShell: React.FC = () => {
           onSwitchTheme={(nextTheme) => actions.switchTheme(nextTheme)}
           onToggleBuild={() => actions.toggleSpliceMode()}
           onDoneBuild={() => actions.toggleSpliceMode(false)}
-          onOpenDex={() => actions.setSynergyDexModalOpen(true)}
+          onOpenDex={() => actions.setRoleCodexModalOpen(true)}
           onToggleHelp={() => actions.toggleDesktopHelpOpen()}
-          unlockedSynergyCount={unlockedSynergies.length}
-          totalSynergyCount={SYNERGY_RECIPES.length}
           buildControlsSlot={<BuildControlsContent showSpliceToggle={false} />}
           connectedModulesSlot={<ConnectedModulesContent maxHeightClass="max-h-44" />}
         />

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createDefaultLoadout, PRESET_LAYOUTS } from '../../../engine/catalog';
 import { TEAM_ICON_MAP } from '../../../engine/icons';
 import { getRoomsCenterUV, wPt } from '../../../engine/isometric';
+import { ROLES_SPEC } from '../../../engine/roles';
 import { THEMES } from '../../../engine/themes';
 import {
   computeFollowAgentCamera,
@@ -38,7 +39,6 @@ import {
   AgentSprite,
   type AgentSpriteProps,
   getAgentDepth,
-  ROLE_FLOOR_DOT_COLOR,
 } from '../../sprites/AgentSprite';
 import {
   MOBILE_TAB_ORDER,
@@ -235,6 +235,7 @@ describe('MobileDock Symmetrical 5-Slot Center-Hero Navigation', () => {
       expect(htmlWithAgent).toContain('data-portrait-agent="kai"');
       expect(htmlWithAgent).not.toContain('data-vector-icon="ui_people"');
       expect(htmlWithAgent).toContain('data-vector-icon="ui_dex"');
+      expect(htmlWithAgent).toContain('>Roles<');
       expect(htmlWithAgent).toMatch(/data-testid="dock-stage"[^>]*aria-current="page"/);
       expect(FORBIDDEN_EMOJI_OR_SYMBOL_RE.test(htmlWithAgent)).toBe(false);
 
@@ -571,7 +572,7 @@ describe('AgentSprite Selected-Only Ring, Floor Dot & AgentHitTarget', () => {
   });
 
   it('renders showSelectionRing and 3px role-colored showFloorDot across poses and themes without altering defaults', () => {
-    expect(Object.keys(ROLE_FLOOR_DOT_COLOR)).toHaveLength(6);
+    expect(Object.keys(ROLES_SPEC)).toHaveLength(5);
 
     const poses: AgentPose[] = ['sit_desk', 'sit_sofa', 'stand_mug'];
     for (const theme of ALL_THEMES) {
@@ -609,7 +610,7 @@ describe('AgentSprite Selected-Only Ring, Floor Dot & AgentHitTarget', () => {
         expect(mobileVariantHtml).toContain('data-selection-ring="true"');
         expect(mobileVariantHtml).toContain('data-floor-dot="true"');
         expect(mobileVariantHtml).toContain('r="3"');
-        expect(mobileVariantHtml).toContain(ROLE_FLOOR_DOT_COLOR[loadout.roleClass]);
+        expect(mobileVariantHtml).toContain(ROLES_SPEC[loadout.role].color);
         expect(mobileVariantHtml).toContain(`stroke="${T.ink}"`);
       }
     }

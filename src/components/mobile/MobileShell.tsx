@@ -8,8 +8,8 @@ import { VectorIconSvg } from '../icons/VectorIconSvg';
 import { SquadPanelContent } from '../panels/LeftSidebar';
 import {
   ManageTeamContent,
+  RoleCodexContent,
   RoomPickerContent,
-  SynergyDexContent,
 } from '../panels/Modals';
 import {
   ActiveRosterContent,
@@ -153,7 +153,7 @@ export const MobileShell: React.FC = () => {
       case 'agent':
         return 'Inspector & Loadout';
       case 'dex':
-        return 'Synergy Compendium';
+        return 'Role Loadouts';
       case 'stage':
         return 'Workspace Stage';
     }
@@ -226,7 +226,7 @@ export const MobileShell: React.FC = () => {
 
     if (mobileTab === 'dex') {
       return (
-        <SynergyDexContent
+        <RoleCodexContent
           embedded
           onClose={() => {
             actions.setSheetDetent('collapsed');

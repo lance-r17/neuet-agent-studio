@@ -1,26 +1,16 @@
 import { ROOM_BLUEPRINTS } from './blueprints/roomBlueprints';
-import {
-  LOADOUT_ITEM_ICON_MAP,
-  PROP_ICON_MAP,
-  ROLE_CLASS_ICON_MAP,
-  SYNERGY_ICON_MAP,
-  TEAM_ICON_MAP,
-  type VectorIconId,
-} from './icons';
+import { PROP_ICON_MAP, TEAM_ICON_MAP, type VectorIconId } from './icons';
+import { ROLES_SPEC } from './roles';
 import type {
   AgentId,
   AgentLoadout,
-  GearItemId,
-  LoadoutItemId,
-  PrimaryItemId,
+  McpModuleId,
   PropInteractionState,
   PropKey,
-  RelicItemId,
-  RoleClassId,
+  ProtocolId,
+  RoleId,
   RoomKind,
   RoomModuleInstance,
-  SlotType,
-  SynergyId,
   TeamId,
   ThemeId,
 } from './types';
@@ -94,28 +84,137 @@ export interface AgentMetadata {
   code: string;
   name: string;
   dot: string;
-  role: string;
+  title: string;
   pref: string;
-  defaultClass: RoleClassId;
+  defaultRole: RoleId;
   defaultLoadout: {
-    primary: PrimaryItemId;
-    gear: GearItemId;
-    relic: RelicItemId;
+    mcp: McpModuleId;
+    protocol: ProtocolId;
   };
   bio: string;
 }
 
 export const AGENT_ROSTER: Record<AgentId, AgentMetadata> = {
-  ara: { id: 'ara', num: '01', code: 'AGENT 1', name: 'Ara', dot: '#e87a3d', role: 'Right Hand · Generalist', pref: 'desk', defaultClass: 'engineer', defaultLoadout: { primary: 'laptop', gear: 'backpack', relic: 'espresso' }, bio: 'Coordinating multi-channel workflows and keeping all room pipelines synced.' },
-  miro: { id: 'miro', num: '02', code: 'AGENT 2', name: 'Miro', dot: '#22d3ee', role: 'Growth Copywriter', pref: 'desk', defaultClass: 'pm', defaultLoadout: { primary: 'clipboard', gear: 'headset_mic', relic: 'espresso' }, bio: 'Drafting September launch copy and iterating headlines with the team.' },
-  remi: { id: 'remi', num: '03', code: 'AGENT 3', name: 'Remi', dot: '#f45197', role: 'Data Strategist', pref: 'board', defaultClass: 'researcher', defaultLoadout: { primary: 'scanner', gear: 'visor_gear', relic: 'mini_drone' }, bio: 'Tracking Q3 funnel telemetry and presenting conversion insights at the board.' },
-  ace: { id: 'ace', num: '04', code: 'AGENT 4', name: 'Ace', dot: '#a855f7', role: 'Automation Ops', pref: 'desk', defaultClass: 'debugger', defaultLoadout: { primary: 'laptop', gear: 'headset_mic', relic: 'rubber_duck' }, bio: 'Monitoring webhook triggers and automated publishing sequences.' },
-  zoe: { id: 'zoe', num: '05', code: 'AGENT 5', name: 'Zoe', dot: '#c084fc', role: 'UI/UX Lead', pref: 'tablet', defaultClass: 'designer', defaultLoadout: { primary: 'tablet', gear: 'sketch_tube', relic: 'boba' }, bio: 'Reviewing component tokens and interactive prototypes on her pen tablet.' },
-  kai: { id: 'kai', num: '06', code: 'AGENT 6', name: 'Kai', dot: '#38bdf8', role: 'Full-Stack Engineer', pref: 'desk', defaultClass: 'debugger', defaultLoadout: { primary: 'laptop', gear: 'backpack', relic: 'rubber_duck' }, bio: 'Shipping API endpoints and optimizing real-time workspace sync.' },
-  luna: { id: 'luna', num: '07', code: 'AGENT 7', name: 'Luna', dot: '#eab354', role: 'Brand Illustrator', pref: 'sofa', defaultClass: 'designer', defaultLoadout: { primary: 'tablet', gear: 'sketch_tube', relic: 'succulent' }, bio: 'Sketching Ligne Claire key visuals on the lounge sofa with fresh espresso.' },
-  leo: { id: 'leo', num: '08', code: 'AGENT 8', name: 'Leo', dot: '#64748b', role: 'Tech Architect', pref: 'holo', defaultClass: 'pm', defaultLoadout: { primary: 'clipboard', gear: 'none', relic: 'succulent' }, bio: 'Overseeing system architecture and reviewing technical RFCs.' },
-  nia: { id: 'nia', num: '09', code: 'AGENT 9', name: 'Nia', dot: '#e879f9', role: 'AI Scientist', pref: 'holo', defaultClass: 'researcher', defaultLoadout: { primary: 'scanner', gear: 'backpack', relic: 'mini_drone' }, bio: 'Evaluating reasoning benchmarks and fine-tuning multi-agent prompts.' },
-  finn: { id: 'finn', num: '10', code: 'AGENT 10', name: 'Finn', dot: '#fb7185', role: 'QA & Motion Geek', pref: 'arcade', defaultClass: 'qa', defaultLoadout: { primary: 'gamepad', gear: 'visor_gear', relic: 'energy_soda' }, bio: 'Stress-testing edge cases and frame-by-frame motion polish.' },
+  ara: {
+    id: 'ara',
+    num: '01',
+    code: 'AGENT 1',
+    name: 'Ara',
+    dot: '#e87a3d',
+    title: 'Lead Orchestrator',
+    pref: 'desk',
+    defaultRole: 'orchestrator',
+    defaultLoadout: { mcp: 'mcp_memory', protocol: 'proto_consensus' },
+    bio: 'Coordinating multi-channel workflows and keeping all room pipelines synced.',
+  },
+  miro: {
+    id: 'miro',
+    num: '02',
+    code: 'AGENT 2',
+    name: 'Miro',
+    dot: '#22d3ee',
+    title: 'Campaign Copywriter',
+    pref: 'desk',
+    defaultRole: 'creator',
+    defaultLoadout: { mcp: 'mcp_brand', protocol: 'proto_hitl' },
+    bio: 'Drafting September launch copy and iterating headlines with the team.',
+  },
+  remi: {
+    id: 'remi',
+    num: '03',
+    code: 'AGENT 3',
+    name: 'Remi',
+    dot: '#f45197',
+    title: 'Data & RAG Analyst',
+    pref: 'board',
+    defaultRole: 'strategist',
+    defaultLoadout: { mcp: 'mcp_search', protocol: 'proto_handoff' },
+    bio: 'Tracking Q3 funnel telemetry and presenting conversion insights at the board.',
+  },
+  ace: {
+    id: 'ace',
+    num: '04',
+    code: 'AGENT 4',
+    name: 'Ace',
+    dot: '#a855f7',
+    title: 'Compliance & Ops QA',
+    pref: 'desk',
+    defaultRole: 'auditor',
+    defaultLoadout: { mcp: 'mcp_api', protocol: 'proto_pair' },
+    bio: 'Monitoring webhook triggers and automated publishing sequences.',
+  },
+  zoe: {
+    id: 'zoe',
+    num: '05',
+    code: 'AGENT 5',
+    name: 'Zoe',
+    dot: '#c084fc',
+    title: 'Product UI Designer',
+    pref: 'tablet',
+    defaultRole: 'creator',
+    defaultLoadout: { mcp: 'mcp_stylus_bridge', protocol: 'proto_handoff' },
+    bio: 'Reviewing component tokens and interactive prototypes on her pen tablet.',
+  },
+  kai: {
+    id: 'kai',
+    num: '06',
+    code: 'AGENT 6',
+    name: 'Kai',
+    dot: '#38bdf8',
+    title: 'Full-Stack Builder',
+    pref: 'desk',
+    defaultRole: 'builder',
+    defaultLoadout: { mcp: 'mcp_sandbox', protocol: 'proto_pair' },
+    bio: 'Shipping API endpoints and optimizing real-time workspace sync.',
+  },
+  luna: {
+    id: 'luna',
+    num: '07',
+    code: 'AGENT 7',
+    name: 'Luna',
+    dot: '#eab354',
+    title: 'Brand Illustrator',
+    pref: 'sofa',
+    defaultRole: 'creator',
+    defaultLoadout: { mcp: 'mcp_brand', protocol: 'proto_consensus' },
+    bio: 'Sketching Ligne Claire key visuals on the lounge sofa with fresh espresso.',
+  },
+  leo: {
+    id: 'leo',
+    num: '08',
+    code: 'AGENT 8',
+    name: 'Leo',
+    dot: '#64748b',
+    title: 'Principal Architect',
+    pref: 'holo',
+    defaultRole: 'orchestrator',
+    defaultLoadout: { mcp: 'mcp_comms', protocol: 'proto_hitl' },
+    bio: 'Overseeing system architecture and reviewing technical RFCs.',
+  },
+  nia: {
+    id: 'nia',
+    num: '09',
+    code: 'AGENT 9',
+    name: 'Nia',
+    dot: '#e879f9',
+    title: 'AI Eval Researcher',
+    pref: 'holo',
+    defaultRole: 'strategist',
+    defaultLoadout: { mcp: 'mcp_memory', protocol: 'proto_consensus' },
+    bio: 'Evaluating reasoning benchmarks and fine-tuning multi-agent prompts.',
+  },
+  finn: {
+    id: 'finn',
+    num: '10',
+    code: 'AGENT 10',
+    name: 'Finn',
+    dot: '#fb7185',
+    title: 'Red-Team Stress QA',
+    pref: 'arcade',
+    defaultRole: 'auditor',
+    defaultLoadout: { mcp: 'mcp_redteam', protocol: 'proto_pair' },
+    bio: 'Stress-testing edge cases and frame-by-frame motion polish.',
+  },
 };
 
 export const AGENT_ORDER: AgentId[] = [
@@ -129,78 +228,6 @@ export const AGENT_ORDER: AgentId[] = [
   'leo',
   'nia',
   'finn',
-];
-
-export interface RoleClassDef {
-  id: RoleClassId;
-  icon: VectorIconId;
-  name: string;
-  loadout: {
-    primary: PrimaryItemId;
-    gear: GearItemId;
-    relic: RelicItemId;
-  };
-}
-
-export const ROLE_CLASSES: Record<RoleClassId, RoleClassDef> = {
-  engineer: { id: 'engineer', icon: ROLE_CLASS_ICON_MAP.engineer, name: 'Engineer', loadout: { primary: 'laptop', gear: 'backpack', relic: 'espresso' } },
-  designer: { id: 'designer', icon: ROLE_CLASS_ICON_MAP.designer, name: 'Designer', loadout: { primary: 'tablet', gear: 'sketch_tube', relic: 'boba' } },
-  pm: { id: 'pm', icon: ROLE_CLASS_ICON_MAP.pm, name: 'Producer', loadout: { primary: 'clipboard', gear: 'headset_mic', relic: 'succulent' } },
-  qa: { id: 'qa', icon: ROLE_CLASS_ICON_MAP.qa, name: 'QA Hacker', loadout: { primary: 'gamepad', gear: 'visor_gear', relic: 'energy_soda' } },
-  researcher: { id: 'researcher', icon: ROLE_CLASS_ICON_MAP.researcher, name: 'AI Sci', loadout: { primary: 'scanner', gear: 'visor_gear', relic: 'mini_drone' } },
-  debugger: { id: 'debugger', icon: ROLE_CLASS_ICON_MAP.debugger, name: 'Debugger', loadout: { primary: 'laptop', gear: 'headset_mic', relic: 'rubber_duck' } },
-};
-
-export interface LoadoutItemDef {
-  id: LoadoutItemId;
-  slot: SlotType;
-  icon: VectorIconId;
-  name: string;
-  tag: string;
-  desc: string;
-}
-
-export const LOADOUT_ITEMS: Record<LoadoutItemId, LoadoutItemDef> = {
-  laptop: { id: 'laptop', slot: 'primary', icon: LOADOUT_ITEM_ICON_MAP.laptop, name: 'Field Laptop', tag: 'CODE', desc: 'Portable dev laptop (Holo-deck in Cyber)' },
-  tablet: { id: 'tablet', slot: 'primary', icon: LOADOUT_ITEM_ICON_MAP.tablet, name: 'Pen Display', tag: 'ART', desc: 'Stylus screen & color swatch fan' },
-  clipboard: { id: 'clipboard', slot: 'primary', icon: LOADOUT_ITEM_ICON_MAP.clipboard, name: 'Launch Brief', tag: 'PLAN', desc: 'Strategy folio & approval checklist' },
-  gamepad: { id: 'gamepad', slot: 'primary', icon: LOADOUT_ITEM_ICON_MAP.gamepad, name: 'Debug Deck', tag: 'QA', desc: 'Handheld frame-stepper & macro pad' },
-  scanner: { id: 'scanner', slot: 'primary', icon: LOADOUT_ITEM_ICON_MAP.scanner, name: 'Holo Prism', tag: 'AI', desc: 'Telemetry analyzer & neural probe' },
-
-  none: { id: 'none', slot: 'gear', icon: LOADOUT_ITEM_ICON_MAP.none, name: 'Light Carry', tag: 'AGILE', desc: 'Unencumbered minimalist silhouette' },
-  backpack: { id: 'backpack', slot: 'gear', icon: LOADOUT_ITEM_ICON_MAP.backpack, name: 'Tech Pack', tag: 'TECH', desc: 'Hardshell twin-strap dev backpack' },
-  sketch_tube: { id: 'sketch_tube', slot: 'gear', icon: LOADOUT_ITEM_ICON_MAP.sketch_tube, name: 'Draft Tube', tag: 'ART', desc: 'Crossbody blueprint & art cylinder' },
-  headset_mic: { id: 'headset_mic', slot: 'gear', icon: LOADOUT_ITEM_ICON_MAP.headset_mic, name: 'Boom Comms', tag: 'SYNC', desc: 'Tactical producer boom microphone' },
-  visor_gear: { id: 'visor_gear', slot: 'gear', icon: LOADOUT_ITEM_ICON_MAP.visor_gear, name: 'HUD Lens', tag: 'CYBER', desc: 'Tinted AR telemetry visor lens' },
-
-  espresso: { id: 'espresso', slot: 'relic', icon: LOADOUT_ITEM_ICON_MAP.espresso, name: 'Double Shot', tag: 'SPEED', desc: '+25% walk speed & hot desk espresso' },
-  rubber_duck: { id: 'rubber_duck', slot: 'relic', icon: LOADOUT_ITEM_ICON_MAP.rubber_duck, name: 'Rubber Duck', tag: 'DEBUG', desc: 'Perches on desk/head to squash bugs' },
-  boba: { id: 'boba', slot: 'relic', icon: LOADOUT_ITEM_ICON_MAP.boba, name: 'Pearl Boba', tag: 'VIBE', desc: 'Brown sugar milk tea totem on desk' },
-  energy_soda: { id: 'energy_soda', slot: 'relic', icon: LOADOUT_ITEM_ICON_MAP.energy_soda, name: 'Volt Soda', tag: 'HYPER', desc: 'Fizzy neon can & rapid keystrokes' },
-  mini_drone: { id: 'mini_drone', slot: 'relic', icon: LOADOUT_ITEM_ICON_MAP.mini_drone, name: 'Sprite Bot', tag: 'DRONE', desc: 'Orbiting micro-companion drone' },
-  succulent: { id: 'succulent', slot: 'relic', icon: LOADOUT_ITEM_ICON_MAP.succulent, name: 'Zen Cactus', tag: 'CALM', desc: 'Blooming desk cactus totem' },
-};
-
-export interface SynergyRecipe {
-  id: SynergyId;
-  icon: VectorIconId;
-  name: string;
-  needs: [LoadoutItemId, LoadoutItemId];
-  color: string;
-  perk: string;
-  actionLabel: string;
-}
-
-export const SYNERGY_RECIPES: SynergyRecipe[] = [
-  { id: 'overclocked_hacker', icon: SYNERGY_ICON_MAP.overclocked_hacker, name: 'Overclocked Hacker', needs: ['laptop', 'espresso'], color: '#f59e0b', perk: '+40% Walk & Typing Speed · Electric Desk Sparks', actionLabel: 'Overclock Burst' },
-  { id: 'bug_whisperer', icon: SYNERGY_ICON_MAP.bug_whisperer, name: 'Bug Whisperer', needs: ['laptop', 'rubber_duck'], color: '#eab308', perk: 'Golden Duck rides on head & desk · Zero-Bug Aura', actionLabel: 'Squash Bugs' },
-  { id: 'lead_visionary', icon: SYNERGY_ICON_MAP.lead_visionary, name: 'Lead Visionary', needs: ['tablet', 'sketch_tube'], color: '#ec4899', perk: 'Color Swatch Totem on Desk · Creative Sparkles', actionLabel: 'Pin Concept' },
-  { id: 'hype_producer', icon: SYNERGY_ICON_MAP.hype_producer, name: 'Hype Producer', needs: ['clipboard', 'headset_mic'], color: '#3b82f6', perk: 'Can summon nearby teammates for a Stand-up Sync!', actionLabel: 'Call Stand-up' },
-  { id: 'chaos_qa', icon: SYNERGY_ICON_MAP.chaos_qa, name: '120FPS Chaos QA', needs: ['gamepad', 'energy_soda'], color: '#10b981', perk: '+35% Move Speed · Rapid Frame-Step Crit Popups', actionLabel: 'Stress Test' },
-  { id: 'swarm_architect', icon: SYNERGY_ICON_MAP.swarm_architect, name: 'Swarm Architect', needs: ['scanner', 'mini_drone'], color: '#06b6d4', perk: 'Autonomous Telemetry Link between Prism & Drone', actionLabel: 'Scan Sector' },
-  { id: 'full_stack_nomad', icon: SYNERGY_ICON_MAP.full_stack_nomad, name: 'Full-Stack Nomad', needs: ['laptop', 'backpack'], color: '#6366f1', perk: 'Mobile Server Rig · Instant Deploy Anywhere', actionLabel: 'Ship Hotfix' },
-  { id: 'cozy_artisan', icon: SYNERGY_ICON_MAP.cozy_artisan, name: 'Cozy Artisan', needs: ['tablet', 'boba'], color: '#d97706', perk: 'Lo-Fi Flow State · Sweet Boba & Stylus Setup', actionLabel: 'Polish UI' },
-  { id: 'zen_pm', icon: SYNERGY_ICON_MAP.zen_pm, name: 'Zen Master PM', needs: ['clipboard', 'succulent'], color: '#22c55e', perk: 'Calm Focus Aura · Auto-Stamped Executive Briefs', actionLabel: 'Align Roadmap' },
 ];
 
 export interface PropMetadataEntry {
@@ -326,7 +353,7 @@ export const PROP_METADATA: Record<PropKey, PropMetadataEntry> = {
       return {
         nextProps: { ...p, boxesUnpacked: next },
         badge: next ? 'UNPACKED' : 'SEALED',
-        msg: next ? 'Opened supply parcel box — new gear ready!' : 'Sealed supply parcel box',
+        msg: next ? 'Opened supply parcel box — new equipment ready!' : 'Sealed supply parcel box',
       };
     },
   },
@@ -362,7 +389,7 @@ export const PROP_METADATA: Record<PropKey, PropMetadataEntry> = {
       return {
         nextProps: { ...p, execApprovedSeal: next },
         badge: next ? 'SIGNED' : 'PENDING',
-        msg: next ? 'Stamped green approval seal on brief!' : 'Reset executive brief to pending',
+        msg: next ? 'Stamped green approval seal on Output!' : 'Reset executive Output to pending',
       };
     },
   },
@@ -370,15 +397,11 @@ export const PROP_METADATA: Record<PropKey, PropMetadataEntry> = {
 
 export function createDefaultLoadout(agentId: AgentId): AgentLoadout {
   const meta = AGENT_ROSTER[agentId] || AGENT_ROSTER.ara;
+  const roleSpec = ROLES_SPEC[meta.defaultRole];
   return {
-    roleClass: meta.defaultClass || 'engineer',
-    primary: meta.defaultLoadout.primary,
-    gear: meta.defaultLoadout.gear,
-    relic: meta.defaultLoadout.relic,
+    role: meta.defaultRole,
+    primary: roleSpec.lockedPrimary.id,
+    mcp: meta.defaultLoadout.mcp,
+    protocol: meta.defaultLoadout.protocol,
   };
-}
-
-export function evaluateSynergiesForLoadout(ld: AgentLoadout): SynergyRecipe[] {
-  const equipped = new Set<LoadoutItemId>([ld.primary, ld.gear, ld.relic]);
-  return SYNERGY_RECIPES.filter((syn) => syn.needs.every((req) => equipped.has(req)));
 }

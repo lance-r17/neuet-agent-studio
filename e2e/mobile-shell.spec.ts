@@ -17,6 +17,16 @@ async function assertZeroEmojiInDom(page: Page, label: string) {
   expect(violations, `Expected zero emoji glyphs during "${label}"`).toEqual([]);
 }
 
+async function assertZeroCjkInDom(page: Page, label: string) {
+  const violations = await page.evaluate(() => {
+    const re = /[\u3400-\u9fff]/gu;
+    const text = `${document.body.innerText || ''}\n${document.body.textContent || ''}`;
+    return Array.from(new Set(Array.from(text.matchAll(re), (m) => m[0])));
+  });
+
+  expect(violations, `Expected zero CJK characters during "${label}"`).toEqual([]);
+}
+
 async function assertNoHorizontalOverflowAndUniqueIds(page: Page, label: string) {
   const metrics = await page.evaluate(() => {
     const docOverflow = document.documentElement.scrollWidth - window.innerWidth;
@@ -36,6 +46,28 @@ async function assertNoHorizontalOverflowAndUniqueIds(page: Page, label: string)
   expect(metrics.duplicateIds, `Zero duplicate HTML IDs (${label})`).toEqual([]);
 }
 
+async function assertMobileChromeNonOverlap(page: Page, label: string) {
+  const topBarBox = await page.getByTestId('mobile-top-bar').boundingBox();
+  const sheetBox = await page.getByTestId('snap-sheet').boundingBox();
+  const dockBox = await page.getByTestId('mobile-dock').boundingBox();
+
+  expect(topBarBox, `mobile-top-bar boundingBox (${label})`).not.toBeNull();
+  expect(sheetBox, `snap-sheet boundingBox (${label})`).not.toBeNull();
+  expect(dockBox, `mobile-dock boundingBox (${label})`).not.toBeNull();
+
+  // Top bar and SnapSheet must not overlap vertically
+  expect(
+    sheetBox!.y,
+    `snap-sheet top >= mobile-top-bar bottom (${label})`,
+  ).toBeGreaterThanOrEqual(topBarBox!.y + topBarBox!.height - 1);
+
+  // SnapSheet and MobileDock must not overlap vertically
+  expect(
+    sheetBox!.y + sheetBox!.height,
+    `snap-sheet bottom <= mobile-dock top (${label})`,
+  ).toBeLessThanOrEqual(dockBox!.y + 1);
+}
+
 function parseCameraTransform(transformAttr: string | null): {
   x: number;
   y: number;
@@ -52,7 +84,7 @@ function parseCameraTransform(transformAttr: string | null): {
 }
 
 test.describe('Mobile Responsive Shell (< 1024px), Touch Stage & Deterministic Harness', () => {
-  test('mounts mobile shell at 390x844 with zero overflow, 5-slot center-hero dock, and Stage re-tap recenter', async ({
+  test('mounts mobile shell at 390x844 with zero overflow, 5-slot center-hero dock, Role Loadouts sheet, and Stage re-tap recenter', async ({
     page,
   }) => {
     await page.goto('./');
@@ -65,8 +97,9 @@ test.describe('Mobile Responsive Shell (< 1024px), Touch Stage & Deterministic H
 
     await assertNoHorizontalOverflowAndUniqueIds(page, 'initial stage');
     await assertZeroEmojiInDom(page, 'initial stage');
+    await assertZeroCjkInDom(page, 'initial stage');
 
-    // Verify 5-slot symmetrical dock order
+    // Verify 5-slot symmetrical dock order and "Roles" label on 5th slot
     const dockButtons = page.locator('[data-testid="mobile-dock"] button');
     await expect(dockButtons).toHaveCount(5);
     await expect(dockButtons.nth(0)).toHaveAttribute('data-testid', 'dock-squads');
@@ -74,8 +107,9 @@ test.describe('Mobile Responsive Shell (< 1024px), Touch Stage & Deterministic H
     await expect(dockButtons.nth(2)).toHaveAttribute('data-testid', 'dock-stage');
     await expect(dockButtons.nth(3)).toHaveAttribute('data-testid', 'dock-agent');
     await expect(dockButtons.nth(4)).toHaveAttribute('data-testid', 'dock-dex');
+    await expect(page.getByTestId('dock-dex')).toContainText('Roles');
 
-    // Navigate across Squads, Agent, Dex, Build -> sheet opens and zero emojis / zero overflow hold
+    // Navigate across Squads, Agent, Roles (Dex), Build -> sheet opens and zero emojis / zero overflow hold
     await page.getByTestId('dock-squads').tap();
     await expect(viewport).toHaveAttribute('data-mobile-tab', 'squads');
     await expect(viewport).toHaveAttribute('data-sheet-detent', 'half');
@@ -88,10 +122,20 @@ test.describe('Mobile Responsive Shell (< 1024px), Touch Stage & Deterministic H
     await expect(page.locator('#manageRosterGrid svg[data-portrait-agent]')).toHaveCount(10);
     await assertZeroEmojiInDom(page, 'manage team sheet');
 
+    // Tap Roles (dock-dex) -> sheet title "Role Loadouts" & #roleCodexGrid visible
     await page.getByTestId('dock-dex').tap();
     await expect(viewport).toHaveAttribute('data-mobile-tab', 'dex');
-    await expect(page.locator('#synergyDexGrid')).toBeVisible();
-    await assertZeroEmojiInDom(page, 'synergy dex sheet');
+    await expect(page.locator('.snap-sheet__title')).toHaveText('Role Loadouts');
+    await expect(page.locator('#roleCodexModal')).toBeVisible();
+    await expect(page.locator('#roleCodexGrid')).toBeVisible();
+
+    for (const roleId of ['orchestrator', 'builder', 'strategist', 'creator', 'auditor']) {
+      await page.locator('#roleCodexModal').getByTestId(`role-tab-${roleId}`).tap();
+      await assertNoHorizontalOverflowAndUniqueIds(page, `mobile role codex ${roleId}`);
+      await assertZeroEmojiInDom(page, `mobile role codex ${roleId}`);
+      await assertZeroCjkInDom(page, `mobile role codex ${roleId}`);
+    }
+    await assertMobileChromeNonOverlap(page, 'mobile role codex sheet');
 
     // First tap on Stage hero collapses open sheet
     await page.getByTestId('dock-stage').tap();
@@ -144,18 +188,78 @@ test.describe('Mobile Responsive Shell (< 1024px), Touch Stage & Deterministic H
     ).toBe(true);
   });
 
+  test('renders Inspector Slot 2 MCP drawer at half and full detents on 390x844 with wrapping lock reasons, zero overflow, and zero sheet-to-dock overlap', async ({
+    page,
+  }) => {
+    await page.goto('./?freeze=1&clock=09:42&agent=zoe&tab=agent&detent=half');
+    const viewport = page.locator('#stageViewport');
+    await expect(viewport).toHaveAttribute('data-viewport-mode', 'mobile');
+    await expect(viewport).toHaveAttribute('data-mobile-tab', 'agent');
+    await expect(viewport).toHaveAttribute('data-sheet-detent', 'half');
+
+    // Open Slot 2 MCP drawer inside half-detent SnapSheet
+    await page.getByTestId('loadout-slot-mcp').tap();
+    const mcpDrawer = page.getByTestId('loadout-drawer-mcp');
+    await expect(mcpDrawer).toBeVisible();
+    await expect(mcpDrawer.locator('.loadout-mcp-option')).toHaveCount(8);
+
+    const checkMcpDrawerMetrics = async (detentLabel: string) => {
+      const lockReason = page.getByTestId('mcp-lock-reason-mcp_sandbox');
+      await lockReason.scrollIntoViewIfNeeded();
+      await expect(lockReason).toBeVisible();
+      await expect(lockReason).toContainText('Content-safety isolation');
+
+      const wrapMetrics = await page.evaluate(() => {
+        const reasonEl = document.querySelector(
+          '[data-testid="mcp-lock-reason-mcp_sandbox"]',
+        ) as HTMLElement | null;
+        const optEl = document.querySelector(
+          '[data-testid="mcp-option-mcp_sandbox"]',
+        ) as HTMLElement | null;
+        return {
+          reasonScrollW: reasonEl?.scrollWidth ?? 0,
+          reasonClientW: reasonEl?.clientWidth ?? 0,
+          optScrollW: optEl?.scrollWidth ?? 0,
+          optClientW: optEl?.clientWidth ?? 0,
+        };
+      });
+
+      expect(
+        wrapMetrics.reasonScrollW,
+        `Lock reason wraps cleanly without horizontal overflow (${detentLabel})`,
+      ).toBeLessThanOrEqual(wrapMetrics.reasonClientW + 1);
+      expect(
+        wrapMetrics.optScrollW,
+        `MCP option card fits inside 390px sheet (${detentLabel})`,
+      ).toBeLessThanOrEqual(wrapMetrics.optClientW + 1);
+
+      await assertNoHorizontalOverflowAndUniqueIds(page, `agent Slot 2 drawer (${detentLabel})`);
+      await assertMobileChromeNonOverlap(page, `agent Slot 2 drawer (${detentLabel})`);
+      await assertZeroEmojiInDom(page, `agent Slot 2 drawer (${detentLabel})`);
+      await assertZeroCjkInDom(page, `agent Slot 2 drawer (${detentLabel})`);
+    };
+
+    await checkMcpDrawerMetrics('half');
+
+    // Expand SnapSheet to full detent and re-verify wrapping, zero overflow, and non-overlap
+    await page.getByTestId('sheet-detent-toggle').tap();
+    await expect(viewport).toHaveAttribute('data-sheet-detent', 'full');
+    await checkMcpDrawerMetrics('full');
+  });
+
   test('supports floor tap (collapsed) vs Agent/Prop tap (peek -> half) choreography without touch hover tooltips', async ({
     page,
   }) => {
     await page.goto('./');
     const viewport = page.locator('#stageViewport');
 
-    // 1. Tap unselected Agent on stage -> selects Miro and opens peek strip
+    // 1. Tap unselected Agent on stage -> selects Miro and opens peek strip with Coffee action
     await page.getByTestId('stage-agent-miro').dispatchEvent('click');
     await expect(viewport).toHaveAttribute('data-selected-agent', 'miro');
     await expect(viewport).toHaveAttribute('data-sheet-detent', 'peek');
     await expect(page.locator('#inspTitle')).toContainText('Miro · AGENT 2');
     await expect(page.locator('#inspStateBadge')).toBeVisible();
+    await expect(page.getByTestId('peek-primary-action')).toContainText('Coffee');
     await expect(page.locator('#propTooltip')).toHaveCount(0);
 
     // Expand peek -> half via sheet toggle

@@ -153,7 +153,7 @@ describe('StudioSquadIsland (Zone 1 - Top-Left)', () => {
 });
 
 describe('EnvironmentIsland (Zone 2 - Top-Right)', () => {
-  it('renders clean Daylight/Cyber/Watercolor theme pills, Space Edit, Dex, Help popover, and Build panel across all 3 themes', () => {
+  it('renders clean Daylight/Cyber/Watercolor theme pills, Space Edit, Roles, Help popover, and Build panel across all 3 themes', () => {
     for (const theme of ALL_THEMES) {
       const closedProps: EnvironmentIslandProps = {
         theme,
@@ -163,8 +163,6 @@ describe('EnvironmentIsland (Zone 2 - Top-Right)', () => {
         onToggleBuild: () => {},
         onOpenDex: () => {},
         onToggleHelp: () => {},
-        unlockedSynergyCount: 2,
-        totalSynergyCount: 9,
       };
 
       const closedHtml = renderToStaticMarkup(<EnvironmentIsland {...closedProps} />);
@@ -183,7 +181,7 @@ describe('EnvironmentIsland (Zone 2 - Top-Right)', () => {
       expect(closedHtml).toContain('data-testid="desktop-space-edit-toggle"');
       expect(closedHtml).toContain('id="topSpliceBtnText">Edit Space<');
       expect(closedHtml).toContain('data-testid="desktop-dex-btn"');
-      expect(closedHtml).toContain('id="synergyDexBtnLabel">Dex (2/9)<');
+      expect(closedHtml).toContain('id="synergyDexBtnLabel">Roles<');
       expect(closedHtml).toContain('data-testid="desktop-help-toggle"');
       expect(closedHtml).toContain('aria-label="Controls and keyboard shortcuts"');
       expect(closedHtml).toContain('data-vector-icon="ui_help"');
@@ -208,7 +206,7 @@ describe('EnvironmentIsland (Zone 2 - Top-Right)', () => {
 
       expect(openHtml).toContain('data-build-open="true"');
       expect(openHtml).toContain('id="topSpliceBtnText">Done<');
-      expect(openHtml).toContain('id="synergyDexBtnLabel">Synergies<');
+      expect(openHtml).toContain('id="synergyDexBtnLabel">Roles<');
       expect(openHtml).toContain('data-testid="desktop-help-popover"');
       expect(openHtml).toContain('Click floor or Agent to walk or inspect');
       expect(openHtml).toContain('Drag to pan');

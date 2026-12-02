@@ -1,6 +1,7 @@
 import { AGENT_ORDER } from './catalog';
 import type {
   AgentId,
+  EditableLoadoutSlotId,
   HarnessInspectorParam,
   MobileTabId,
   SheetDetent,
@@ -28,6 +29,7 @@ export interface HarnessParams {
   detent?: SheetDetent;
   labels?: LabelsMode;
   inspector?: HarnessInspectorParam;
+  slot?: EditableLoadoutSlotId;
 }
 
 const VALID_THEMES: ReadonlySet<ThemeId> = new Set(['daylight', 'cyber', 'watercolor']);
@@ -37,6 +39,7 @@ const VALID_TABS: ReadonlySet<MobileTabId> = new Set(['squads', 'build', 'stage'
 const VALID_DETENTS: ReadonlySet<SheetDetent> = new Set(['collapsed', 'peek', 'half', 'full']);
 const VALID_LABELS: ReadonlySet<LabelsMode> = new Set(['selected', 'all']);
 const VALID_INSPECTOR: ReadonlySet<HarnessInspectorParam> = new Set(['open', 'collapsed']);
+const VALID_SLOTS: ReadonlySet<EditableLoadoutSlotId> = new Set(['mcp', 'protocol']);
 const CLOCK_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 function parseBooleanFlag(raw: string | null): boolean | undefined {
@@ -46,8 +49,8 @@ function parseBooleanFlag(raw: string | null): boolean | undefined {
 }
 
 /**
- * Pure parser for the 10 deterministic URL harness query parameters:
- * `freeze`, `clock`, `theme`, `preset`, `agent`, `splice`, `tab`, `detent`, `labels`, and `inspector`.
+ * Pure parser for the 11 deterministic URL harness query parameters:
+ * `freeze`, `clock`, `theme`, `preset`, `agent`, `splice`, `tab`, `detent`, `labels`, `inspector`, and `slot`.
  *
  * Invalid or unrecognized parameter values are ignored cleanly without throwing.
  * When `freeze=1` is parsed, `body[data-freeze="true"]` disables CSS animations/transitions
@@ -115,6 +118,11 @@ export function parseHarnessParams(search: string): HarnessParams {
   const rawInspector = params.get('inspector')?.trim() as HarnessInspectorParam | undefined;
   if (rawInspector && VALID_INSPECTOR.has(rawInspector)) {
     result.inspector = rawInspector;
+  }
+
+  const rawSlot = params.get('slot')?.trim() as EditableLoadoutSlotId | undefined;
+  if (rawSlot && VALID_SLOTS.has(rawSlot)) {
+    result.slot = rawSlot;
   }
 
   return result;

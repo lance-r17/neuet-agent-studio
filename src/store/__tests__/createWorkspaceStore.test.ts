@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseHarnessParams } from '../../engine/urlHarness';
 import { createWorkspaceStore } from '../createWorkspaceStore';
 
 describe('Isolated WorkspaceStore Factory & Deterministic Simulation', () => {
@@ -84,5 +85,92 @@ describe('Isolated WorkspaceStore Factory & Deterministic Simulation', () => {
     expect(store.getState().walkRipple).toBeNull();
 
     store.dispose();
+  });
+
+  it('enforces Role-locked Slot 1, validateAgentLoadout whitelist guards, Role migration, and harness.slot initialization', () => {
+    const mcpStore = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?agent=zoe&slot=mcp'),
+    });
+    const protoStore = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?agent=luna&slot=protocol'),
+    });
+
+    try {
+      expect(mcpStore.getState().selectedAgentId).toBe('zoe');
+      expect(mcpStore.getState().openLoadoutSlot).toBe('mcp');
+      expect(protoStore.getState().selectedAgentId).toBe('luna');
+      expect(protoStore.getState().openLoadoutSlot).toBe('protocol');
+
+      // Slot 1 ('primary') is a strict no-op on toggleSlotDrawer
+      mcpStore.actions.toggleSlotDrawer(null);
+      expect(mcpStore.getState().openLoadoutSlot).toBeNull();
+      mcpStore.actions.toggleSlotDrawer('primary');
+      expect(mcpStore.getState().openLoadoutSlot).toBeNull();
+
+      // Blocked MCP Module on Zoe (creator -> mcp_sandbox) leaves state unchanged & toasts lock reason
+      mcpStore.actions.toggleSlotDrawer('mcp');
+      const beforeZoeLd = mcpStore.getState().agentLoadouts.zoe;
+      mcpStore.actions.equipMcpModule('mcp_sandbox');
+      expect(mcpStore.getState().agentLoadouts.zoe).toBe(beforeZoeLd);
+      expect(mcpStore.getState().openLoadoutSlot).toBe('mcp');
+      expect(mcpStore.getState().toast.icon).toEqual({ kind: 'icon', icon: 'ui_lock' });
+      expect(mcpStore.getState().toast.text).toContain('Content-safety isolation');
+
+      // Allowed MCP Module on Zoe (creator -> mcp_search) updates loadout and closes drawer
+      mcpStore.actions.equipMcpModule('mcp_search');
+      expect(mcpStore.getState().agentLoadouts.zoe.mcp).toBe('mcp_search');
+      expect(mcpStore.getState().openLoadoutSlot).toBeNull();
+
+      // Restore mcp_stylus_bridge and switch Zoe creator -> builder (retains dual-spec bridge + handoff)
+      mcpStore.actions.equipMcpModule('mcp_stylus_bridge');
+      mcpStore.actions.assignRoleToSelected('builder');
+      expect(mcpStore.getState().agentLoadouts.zoe).toEqual({
+        role: 'builder',
+        primary: 'term_dev',
+        mcp: 'mcp_stylus_bridge',
+        protocol: 'proto_handoff',
+      });
+      expect(mcpStore.getState().toast.text).toContain('Zoe assigned to Builder');
+      expect(mcpStore.getState().toast.text).toContain('Engineering Terminal');
+
+      // Blocked Protocol on Zoe (now builder -> proto_hitl) leaves state unchanged & toasts lock reason
+      const beforeBuilderZoe = mcpStore.getState().agentLoadouts.zoe;
+      mcpStore.actions.equipProtocol('proto_hitl');
+      expect(mcpStore.getState().agentLoadouts.zoe).toBe(beforeBuilderZoe);
+      expect(mcpStore.getState().toast.icon).toEqual({ kind: 'icon', icon: 'ui_lock' });
+      expect(mcpStore.getState().toast.text).toContain('Reserved for Orchestrator / Creator / Auditor');
+
+      // Allowed Protocol on Zoe (builder -> proto_pair) updates protocol cleanly
+      mcpStore.actions.equipProtocol('proto_pair');
+      expect(mcpStore.getState().agentLoadouts.zoe.protocol).toBe('proto_pair');
+
+      // Switch Luna creator -> auditor migrates all 3 slots and toasts migrated items
+      protoStore.actions.assignRoleToSelected('auditor');
+      expect(protoStore.getState().agentLoadouts.luna).toEqual({
+        role: 'auditor',
+        primary: 'term_probe',
+        mcp: 'mcp_redteam',
+        protocol: 'proto_pair',
+      });
+      expect(protoStore.getState().openLoadoutSlot).toBeNull();
+      expect(protoStore.getState().toast.text).toContain('Luna assigned to Auditor');
+      expect(protoStore.getState().toast.text).toContain('Auto-migrated');
+      expect(protoStore.getState().toast.text).toContain('Diagnostic Audit Probe');
+      expect(protoStore.getState().toast.text).toContain('Adversarial Optics');
+      expect(protoStore.getState().toast.text).toContain('Over-the-Shoulder Scan');
+
+      // Role Codex modal coupling with mobileTab='dex' and closeAllOverlays
+      protoStore.actions.setRoleCodexModalOpen(true);
+      expect(protoStore.getState().roleCodexModalOpen).toBe(true);
+      expect(protoStore.getState().mobileTab).toBe('dex');
+      protoStore.actions.closeAllOverlays();
+      expect(protoStore.getState().roleCodexModalOpen).toBe(false);
+      expect(protoStore.getState().mobileTab).toBe('stage');
+    } finally {
+      mcpStore.dispose();
+      protoStore.dispose();
+    }
   });
 });

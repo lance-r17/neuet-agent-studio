@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ROOM_BLUEPRINTS } from '../blueprints/roomBlueprints';
-import {
-  createDefaultLoadout,
-  evaluateSynergiesForLoadout,
-  PRESET_LAYOUTS,
-  SYNERGY_RECIPES,
-} from '../catalog';
+import { AGENT_ORDER, createDefaultLoadout, PRESET_LAYOUTS } from '../catalog';
 import {
   assignAgentsToRooms,
   collectStationGroups,
@@ -21,7 +16,9 @@ import {
   wPt,
 } from '../isometric';
 import { computeAStarPath, isPointWalkable } from '../pathfinding';
+import { migrateLoadoutForRole, ROLE_ORDER } from '../roles';
 import type { AgentId } from '../types';
+import { parseHarnessParams } from '../urlHarness';
 
 describe('2:1 Isometric Projection & Floorplan Geometry', () => {
   it('round-trips world (u, v) <-> screen SVG (x, y) at z=0', () => {
@@ -166,27 +163,25 @@ describe('Mutual Slot Coordination & Personal-Space Separation', () => {
   });
 });
 
-describe('Roguelike Loadout & Synergy Evaluation', () => {
-  it('evaluates all 9 synergy recipes and walk speed modifiers accurately', () => {
-    expect(SYNERGY_RECIPES).toHaveLength(9);
+describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
+  it('returns flat 3.2 walk speed across all 10 Agents and Role migrations', () => {
+    for (const agentId of AGENT_ORDER) {
+      const ld = createDefaultLoadout(agentId);
+      expect(getAgentWalkSpeed(ld)).toBe(3.2);
+      for (const roleId of ROLE_ORDER) {
+        const migrated = migrateLoadoutForRole(ld, roleId).loadout;
+        expect(getAgentWalkSpeed(migrated)).toBe(3.2);
+      }
+    }
+    expect(getAgentWalkSpeed()).toBe(3.2);
+  });
 
-    const overclock = {
-      ...createDefaultLoadout('ara'),
-      primary: 'laptop' as const,
-      relic: 'espresso' as const,
-    };
-    const syns = evaluateSynergiesForLoadout(overclock);
-    expect(syns.map((s) => s.id)).toContain('overclocked_hacker');
-    expect(getAgentWalkSpeed(overclock)).toBe(4.5);
-
-    const calm = {
-      roleClass: 'pm' as const,
-      primary: 'clipboard' as const,
-      gear: 'none' as const,
-      relic: 'succulent' as const,
-    };
-    expect(evaluateSynergiesForLoadout(calm).map((s) => s.id)).toContain('zen_pm');
-    expect(getAgentWalkSpeed(calm)).toBe(3.2);
+  it('parses valid ?slot=mcp and ?slot=protocol while ignoring locked or invalid slot values', () => {
+    expect(parseHarnessParams('?slot=mcp')).toEqual({ slot: 'mcp' });
+    expect(parseHarnessParams('?slot=protocol')).toEqual({ slot: 'protocol' });
+    expect(parseHarnessParams('?slot=primary')).toEqual({});
+    expect(parseHarnessParams('?slot=relic')).toEqual({});
+    expect(parseHarnessParams('?slot=gear')).toEqual({});
   });
 });
 
