@@ -81,8 +81,6 @@ export const MobileShell: React.FC = () => {
                   : undefined,
               probeHeight:
                 Number.isFinite(parsedCssDvh) && parsedCssDvh > 0 ? parsedCssDvh : undefined,
-              outerWidth: window.outerWidth,
-              outerHeight: window.outerHeight,
             },
             window.visualViewport,
           )

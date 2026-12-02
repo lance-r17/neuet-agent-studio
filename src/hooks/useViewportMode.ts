@@ -8,8 +8,6 @@ export interface VisibleAppInnerInput {
   height: number;
   clientWidth?: number;
   probeHeight?: number;
-  outerWidth?: number;
-  outerHeight?: number;
 }
 
 export interface VisualViewportLike {
@@ -75,9 +73,13 @@ export function resolveVisibleAppBox(
     const validProbeH = positiveFinite(inner.probeHeight);
     const vvH = positiveFinite(vv?.height);
 
+    const validClientW = positiveFinite(inner.clientWidth);
+    const hasDivergentLayoutWidth = validClientW > rawW + 40;
+
     let rawH = 0;
     if (vvH > 0) {
       const isSafariToolbarShrink =
+        !hasDivergentLayoutWidth &&
         validProbeH > 0 &&
         validInnerH > 0 &&
         validProbeH < validInnerH &&
@@ -85,23 +87,6 @@ export function resolveVisibleAppBox(
       rawH = isSafariToolbarShrink ? Math.min(validProbeH, vvH) : vvH;
     } else {
       rawH = minPositive([validInnerH, validProbeH]);
-    }
-
-    const validClientW = positiveFinite(inner.clientWidth);
-    const validOuterW = positiveFinite(inner.outerWidth);
-    const validOuterH = positiveFinite(inner.outerHeight);
-    if (
-      validOuterW > 0 &&
-      validOuterH > validOuterW + 40 &&
-      rawW <= validOuterW + 4 &&
-      validClientW > rawW + 40 &&
-      rawH > 0 &&
-      rawH < rawW
-    ) {
-      const chromeInset = validOuterW - rawH;
-      if (chromeInset >= 0 && chromeInset <= 260) {
-        rawH = Math.max(rawH, Math.floor(validOuterH - chromeInset));
-      }
     }
 
     if (rawW <= 0 || rawH <= 0) {
@@ -161,8 +146,6 @@ function readLiveVisibleAppBox(probeHeight?: number): VisibleAppBox | null {
       height: window.innerHeight,
       clientWidth,
       probeHeight: resolvedProbeH,
-      outerWidth: window.outerWidth,
-      outerHeight: window.outerHeight,
     },
     window.visualViewport,
   );

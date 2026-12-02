@@ -576,7 +576,7 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
     }
   });
 
-  it('keeps --app-height locked at 749px with zero CSS-var or orientation mutations across 5.1Hz WKWebView 547<->749 oscillation', () => {
+  it('honors strict vv.height clip safety (669x547 -> 547px, 669x749 -> 749px) without exceeding WKWebView native clip bounds', () => {
     vi.useFakeTimers();
     try {
       const winEvents = new EventTarget();
@@ -599,8 +599,6 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
       const mockWin = {
         innerWidth: 669,
         innerHeight: 547,
-        outerWidth: 669,
-        outerHeight: 871,
         scrollX: 0,
         scrollY: 0,
         scrollTo: vi.fn(),
@@ -612,7 +610,7 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
         removeEventListener: winEvents.removeEventListener.bind(winEvents),
       };
 
-      let dvhProbeHeight = 547;
+      const dvhProbeHeight = 547;
       vi.stubGlobal('window', mockWin);
       vi.stubGlobal('document', {
         documentElement: {
@@ -641,47 +639,29 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
 
       const detach = attachVisualViewportCssVarsSync();
 
-      // Frame 1 (Screenshot B state: 669x547, client 871x547, outer 669x871) recovers 669x749 immediately!
+      // 1. When WKWebView clips at 669x547, --app-height honors 547px (never inflating past vv.height!)
       expect(cssVars.get('--app-width')).toBe('669px');
-      expect(cssVars.get('--app-height')).toBe('749px');
+      expect(cssVars.get('--app-height')).toBe('547px');
 
       const appBoxWrites = () =>
         setProperty.mock.calls.filter(([k]) => k === '--app-width' || k === '--app-height').length;
       const initialBoxWrites = appBoxWrites();
       expect(initialBoxWrites).toBe(2);
 
-      // Simulate Screenshot A 5.1Hz oscillation: 669x547 -> 669x749 -> 669x547 -> 669x749
-      for (const nextH of [749, 547, 749, 547, 749]) {
-        mockWin.innerHeight = nextH;
-        mockVv.height = nextH;
-        dvhProbeHeight = nextH;
-        vvEvents.dispatchEvent(new Event('resize'));
-        vi.advanceTimersByTime(20);
-
-        expect(cssVars.get('--app-width')).toBe('669px');
-        expect(cssVars.get('--app-height')).toBe('749px');
-        const resolved = resolveVisibleAppBox(
-          {
-            width: mockWin.innerWidth,
-            height: mockWin.innerHeight,
-            clientWidth: 871,
-            probeHeight: dvhProbeHeight,
-            outerWidth: mockWin.outerWidth,
-            outerHeight: mockWin.outerHeight,
-          },
-          mockVv,
-        );
-        expect(resolved).toEqual({
-          widthPx: 669,
-          heightPx: 749,
-          offsetLeftPx: 0,
-          offsetTopPx: 0,
-        });
-        expect(resolved!.widthPx < resolved!.heightPx ? 'portrait' : 'landscape').toBe('portrait');
-      }
-
-      // Zero additional --app-width or --app-height mutations across all 5 oscillation cycles!
+      // 2. Steady 669x547 vr events trigger zero redundant CSS-var mutations
+      vvEvents.dispatchEvent(new Event('resize'));
+      vvEvents.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(20);
       expect(appBoxWrites()).toBe(initialBoxWrites);
+
+      // 3. When WKWebView exposes full 669x749 vv.height (even with dvh/innerHeight stuck at 547), --app-height expands cleanly to 749px
+      mockVv.height = 749;
+      vvEvents.dispatchEvent(new Event('resize'));
+      vi.advanceTimersByTime(20);
+      expect(cssVars.get('--app-width')).toBe('669px');
+      expect(cssVars.get('--app-height')).toBe('749px');
+      expect(appBoxWrites()).toBe(initialBoxWrites + 2);
+
       detach();
     } finally {
       vi.useRealTimers();
@@ -1052,8 +1032,8 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
       offsetTopPx: 0,
     });
 
-    // Physical iPhone Duo Chrome (WKWebView) Screenshot B: swapped landscape layout (clientWidth: 871) in portrait window (outer: 669x871)
-    // where innerHeight, 100dvh, and vv.height all collapse to 547 (chromeInset = 669 - 547 = 122 -> recovers 871 - 122 = 749!)
+    // Strict vv.height clip safety on WKWebView dual-monitor portrait:
+    // never exceeds vv.height when WKWebView clips at 669x547, and expands to 669x749 whenever vv.height is 749!
     expect(
       resolveVisibleAppBox(
         {
@@ -1061,10 +1041,24 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
           height: 547,
           clientWidth: 871,
           probeHeight: 547,
-          outerWidth: 669,
-          outerHeight: 871,
         },
         { width: 669, height: 547, offsetLeft: 0, offsetTop: 0, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 669,
+      heightPx: 547,
+      offsetLeftPx: 0,
+      offsetTopPx: 0,
+    });
+    expect(
+      resolveVisibleAppBox(
+        {
+          width: 669,
+          height: 547,
+          clientWidth: 871,
+          probeHeight: 547,
+        },
+        { width: 669, height: 749, offsetLeft: 0, offsetTop: 0, scale: 1 },
       ),
     ).toEqual({
       widthPx: 669,
@@ -1073,16 +1067,13 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
       offsetTopPx: 0,
     });
 
-    // Physical iPhone Duo Chrome Screenshot A: full-height portrait frame (vv: 669x749, clientWidth: 871, outer: 669x871)
     expect(
       resolveVisibleAppBox(
         {
           width: 669,
           height: 749,
           clientWidth: 871,
-          probeHeight: 749,
-          outerWidth: 669,
-          outerHeight: 871,
+          probeHeight: 547,
         },
         { width: 669, height: 749, offsetLeft: 0, offsetTop: 0, scale: 1 },
       ),
@@ -1101,8 +1092,6 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
           height: 547,
           clientWidth: 669,
           probeHeight: 547,
-          outerWidth: 871,
-          outerHeight: 669,
         },
         { width: 871, height: 547, offsetLeft: 0, offsetTop: 0, scale: 1 },
       ),
@@ -1113,7 +1102,7 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
       offsetTopPx: 0,
     });
 
-    // iOS Safari single-monitor floating address bar (probeH: 790 < innerH: 844, outer: 390x844) stays protected at 790
+    // iOS Safari single-monitor floating address bar (probeH: 790 < innerH: 844) stays protected at 790
     expect(
       resolveVisibleAppBox(
         {
@@ -1121,8 +1110,6 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
           height: 844,
           clientWidth: 390,
           probeHeight: 790,
-          outerWidth: 390,
-          outerHeight: 844,
         },
         { width: 390, height: 844, offsetLeft: 0, offsetTop: 0, scale: 1 },
       ),
@@ -1136,7 +1123,7 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
     // Browser accessibility pinch-zoom (scale: 1.8 > 1.02) preserves layout viewport box & zeroes offsets
     expect(
       resolveVisibleAppBox(
-        { width: 390, height: 844, clientWidth: 390, outerWidth: 390, outerHeight: 844 },
+        { width: 390, height: 844, clientWidth: 390 },
         { width: 216.6, height: 468.8, offsetLeft: 65, offsetTop: 120, scale: 1.8 },
       ),
     ).toEqual({

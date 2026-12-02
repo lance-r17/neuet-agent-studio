@@ -939,11 +939,9 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await expect(pill).toContainText('app: 390x844 (+0,0)');
   });
 
-  test('recovers full 669x749 portrait height from swapped 871x547 WKWebView layout and eliminates 5.1Hz 547<->749 oscillation flicker', async ({
+  test('keeps bottom dock tabs unclipped inside 669x547 WKWebView vv.height and expands cleanly to 669x749 with zero html/body scrollHeight feedback', async ({
     page,
   }) => {
-    // Exact physical iPhone Duo Chrome telemetry (Screenshot B):
-    // Layout viewport stuck at 871x547 (clientWidth=871, 100dvh=547), outer window 669x871, inner & vv collapsed to 669x547
     await installSimulatedWindowMetrics(page, {
       innerWidth: 669,
       innerHeight: 547,
@@ -962,131 +960,81 @@ test.describe('WKWebView dual-monitor divergence', () => {
 
     const mobileShell = page.getByTestId('mobile-shell');
     await expect(mobileShell).toBeVisible();
-    await expect(mobileShell).toHaveAttribute('data-mobile-orientation', 'portrait');
 
-    const cssVars = await page.evaluate(() => ({
+    // 1. When WKWebView clips at 669x547, #root clamps strictly to 669x547 so all 5 bottom dock tabs stay 100% visible!
+    const clampedVars = await page.evaluate(() => ({
       appWidth: document.documentElement.style.getPropertyValue('--app-width'),
       appHeight: document.documentElement.style.getPropertyValue('--app-height'),
       docScrollH: document.documentElement.scrollHeight,
       bodyScrollH: document.body.scrollHeight,
       bodyScrollW: document.body.scrollWidth,
     }));
-    expect(cssVars.appWidth).toBe('669px');
-    expect(cssVars.appHeight).toBe('749px');
-    // html, body height stays at 100% (547px layout viewport) and NEVER expands to 749px to trigger WKWebView's 5.1Hz feedback loop
-    expect(cssVars.docScrollH).toBeLessThanOrEqual(547);
-    expect(cssVars.bodyScrollH).toBeLessThanOrEqual(547);
-    expect(cssVars.bodyScrollW).toBeLessThanOrEqual(669);
+    expect(clampedVars.appWidth).toBe('669px');
+    expect(clampedVars.appHeight).toBe('547px');
+    expect(clampedVars.docScrollH).toBeLessThanOrEqual(547);
+    expect(clampedVars.bodyScrollH).toBeLessThanOrEqual(547);
+    expect(clampedVars.bodyScrollW).toBeLessThanOrEqual(669);
 
-    const rootBox = await page.locator('#root').boundingBox();
-    const shellBox = await mobileShell.boundingBox();
-    const dockBox = await page.getByTestId('mobile-dock').boundingBox();
-    expect(rootBox).not.toBeNull();
-    expect(shellBox).not.toBeNull();
-    expect(dockBox).not.toBeNull();
-    expect(rootBox!.width).toBe(669);
-    expect(rootBox!.height).toBe(749);
-    expect(shellBox!.width).toBe(669);
-    expect(shellBox!.height).toBe(749);
-    expect(dockBox!.y + dockBox!.height).toBeGreaterThanOrEqual(748);
-    expect(dockBox!.y + dockBox!.height).toBeLessThanOrEqual(750);
+    const clampedRootBox = await page.locator('#root').boundingBox();
+    const clampedShellBox = await mobileShell.boundingBox();
+    const clampedDockBox = await page.getByTestId('mobile-dock').boundingBox();
+    expect(clampedRootBox).not.toBeNull();
+    expect(clampedShellBox).not.toBeNull();
+    expect(clampedDockBox).not.toBeNull();
+    expect(clampedRootBox!.width).toBe(669);
+    expect(clampedRootBox!.height).toBe(547);
+    expect(clampedShellBox!.width).toBe(669);
+    expect(clampedShellBox!.height).toBe(547);
+    expect(clampedDockBox!.y + clampedDockBox!.height).toBeLessThanOrEqual(547);
 
-    const initialPortraitScale = parseCameraTransform(
-      await page.locator('#cameraGroup').getAttribute('transform'),
-    ).scale;
-    expect(initialPortraitScale).toBeGreaterThan(1.4);
+    // Every bottom dock tab & QuickDispatchBar stays completely inside the 547px native WKWebView clip height
+    for (const tabId of [
+      'quick-dispatch-bar',
+      'dock-squads',
+      'dock-build',
+      'dock-stage',
+      'dock-agent',
+      'dock-dex',
+    ] as const) {
+      const box = await page.getByTestId(tabId).boundingBox();
+      expect(box, `${tabId} visible at 669x547`).not.toBeNull();
+      expect(box!.y + box!.height, `${tabId} unclipped <= 547px`).toBeLessThanOrEqual(547);
+    }
 
-    // Diagnostic pill reflects raw 669x547 inner/vv, 871x547 client, 669x871 outer, and recovered 669x749 app box
     const pill = page.getByTestId('viewport-debug-pill');
     await expect(pill).toContainText('mode: mobile');
     await expect(pill).toContainText('inner: 669x547');
     await expect(pill).toContainText('client: 871x547');
     await expect(pill).toContainText('dvh: 547');
     await expect(pill).toContainText('vv: 669x547@1.00 (+0,0)');
-    await expect(pill).toContainText('app: 669x749 (+0,0)');
+    await expect(pill).toContainText('app: 669x547 (+0,0)');
     await expect(pill).toContainText('outer: 669x871');
 
-    // Attach MutationObservers and drive a 547 <-> 749 visualViewport oscillation burst (Screenshot A):
-    // verify ZERO --app-height/--app-width mutations, ZERO orientation flips, and ZERO camera transform jitter!
-    await page.evaluate(() => {
-      const w = window as Window & {
-        __oscillationCounters?: {
-          appBoxStyleMutations: number;
-          orientationMutations: number;
-          cameraMutations: number;
-        };
-      };
-      w.__oscillationCounters = {
-        appBoxStyleMutations: 0,
-        orientationMutations: 0,
-        cameraMutations: 0,
-      };
-      let prevW = document.documentElement.style.getPropertyValue('--app-width');
-      let prevH = document.documentElement.style.getPropertyValue('--app-height');
+    // 2. When vv expands to 669x749 (while layout viewport stays 871x547), #root expands cleanly to 669x749
+    //    AND html, body scrollHeight stays <= 547 (zero vertical oscillation feedback into WKWebView!)
+    await setSimulatedWindowMetrics(page, { innerHeight: 749 });
+    await setVisualViewport(page, { width: 669, height: 749, scale: 1 });
 
-      const docObs = new MutationObserver(() => {
-        const nextW = document.documentElement.style.getPropertyValue('--app-width');
-        const nextH = document.documentElement.style.getPropertyValue('--app-height');
-        if (nextW !== prevW || nextH !== prevH) {
-          prevW = nextW;
-          prevH = nextH;
-          w.__oscillationCounters!.appBoxStyleMutations += 1;
-        }
-      });
-      docObs.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ['style'],
-      });
-
-      const shellEl = document.querySelector('[data-testid="mobile-shell"]');
-      if (shellEl) {
-        const shellObs = new MutationObserver(() => {
-          w.__oscillationCounters!.orientationMutations += 1;
-        });
-        shellObs.observe(shellEl, {
-          attributes: true,
-          attributeFilter: ['data-mobile-orientation'],
-        });
-      }
-
-      const camEl = document.getElementById('cameraGroup');
-      if (camEl) {
-        const camObs = new MutationObserver(() => {
-          w.__oscillationCounters!.cameraMutations += 1;
-        });
-        camObs.observe(camEl, {
-          attributes: true,
-          attributeFilter: ['transform'],
-        });
-      }
-    });
-
-    for (const oscH of [749, 547, 749, 547, 749]) {
-      await setSimulatedWindowMetrics(page, { innerHeight: oscH });
-      await setVisualViewport(page, { width: 669, height: oscH, scale: 1 });
-      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
-    }
-
-    const counters = await page.evaluate(
-      () =>
-        (
-          window as Window & {
-            __oscillationCounters?: {
-              appBoxStyleMutations: number;
-              orientationMutations: number;
-              cameraMutations: number;
-            };
-          }
-        ).__oscillationCounters,
-    );
-    expect(counters).toEqual({
-      appBoxStyleMutations: 0,
-      orientationMutations: 0,
-      cameraMutations: 0,
-    });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')))
+      .toBe('749px');
     await expect(mobileShell).toHaveAttribute('data-mobile-orientation', 'portrait');
-    expect(
-      parseCameraTransform(await page.locator('#cameraGroup').getAttribute('transform')).scale,
-    ).toBe(initialPortraitScale);
+
+    const expandedMetrics = await page.evaluate(() => ({
+      docScrollH: document.documentElement.scrollHeight,
+      bodyScrollH: document.body.scrollHeight,
+    }));
+    expect(expandedMetrics.docScrollH).toBeLessThanOrEqual(547);
+    expect(expandedMetrics.bodyScrollH).toBeLessThanOrEqual(547);
+
+    const expandedRootBox = await page.locator('#root').boundingBox();
+    const expandedDockBox = await page.getByTestId('mobile-dock').boundingBox();
+    expect(expandedRootBox).not.toBeNull();
+    expect(expandedDockBox).not.toBeNull();
+    expect(expandedRootBox!.width).toBe(669);
+    expect(expandedRootBox!.height).toBe(749);
+    expect(expandedDockBox!.y + expandedDockBox!.height).toBeGreaterThanOrEqual(748);
+    expect(expandedDockBox!.y + expandedDockBox!.height).toBeLessThanOrEqual(750);
+    await expect(pill).toContainText('app: 669x749 (+0,0)');
   });
 });

@@ -50,8 +50,6 @@ function readViewportDebugLines(mode: ViewportMode): string {
       height: window.innerHeight,
       clientWidth: rawClientW > 0 ? rawClientW : undefined,
       probeHeight: dvhPx > 0 ? dvhPx : undefined,
-      outerWidth: rawOuterW > 0 ? rawOuterW : undefined,
-      outerHeight: rawOuterH > 0 ? rawOuterH : undefined,
     },
     vv,
   );
