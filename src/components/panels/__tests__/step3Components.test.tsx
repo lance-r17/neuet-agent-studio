@@ -93,7 +93,7 @@ const ZERO_EMOJI_ARROW_CJK_RE = new RegExp(
 );
 
 const BANNED_GLOSSARY_RE =
-  /\b(?:deliverables?|artifacts?|popups?|modal\s+alerts?|briefs?|packets?|auras?|buffs?|zones?|widgets?)\b/i;
+  /\b(?:deliverables?|artifacts?|popups?|modal\s+alerts?|briefs?|packets?|auras?|buffs?|zones?|widgets?|workers?|sprites?)\b/i;
 
 const LEAKED_DOMAIN_PREFIX_RE = /\b(?:term|mcp|proto|role)_[a-z0-9_]+\b/;
 const LEAKED_RAW_ROLE_ID_RE = /\b(?:orchestrator|builder|strategist|creator|auditor)\b/;

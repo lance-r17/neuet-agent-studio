@@ -8,7 +8,11 @@ import {
   SCENARIO_CATALOG,
 } from '../agentRuntime';
 import { createDefaultLoadout } from '../catalog';
-import { getAllFactoryTraces, getFactoryTraceByIssue } from '../factoryTraceLoader';
+import {
+  getAllFactoryTraces,
+  getFactoryTraceByIssue,
+  sanitizeTraceText,
+} from '../factoryTraceLoader';
 import { ALL_VECTOR_ICON_IDS } from '../icons';
 import { MockScenarioAdapter } from '../mockScenarioAdapter';
 import { validateAgentLoadout } from '../roles';
@@ -28,7 +32,7 @@ const ZERO_EMOJI_RE = new RegExp(
 );
 
 const BANNED_GLOSSARY_RE =
-  /\b(deliverables?|artifacts?|bots?|bubbles?|briefs?|packets?|perks?|relics?|gears?|popups?|modal\s+alerts?|auras?|buffs?|totems?|plugins?|inventory|zones?|widgets?)\b/i;
+  /\b(deliverables?|artifacts?|bots?|workers?|sprites?|bubbles?|briefs?|packets?|perks?|relics?|gears?|popups?|modal\s+alerts?|auras?|buffs?|totems?|plugins?|inventory|zones?|widgets?)\b/i;
 
 const LEAKED_DOMAIN_PREFIX_RE = /\b(?:term|mcp|proto|role)_[a-z0-9_]+\b/;
 const LEAKED_RAW_ROLE_ID_RE = /\b(?:orchestrator|builder|strategist|creator|auditor)\b/;
@@ -339,6 +343,104 @@ describe('Static Software Factory JSONL Trace Loader & Roster Loadout Overrides'
       store.dispose();
     }
   });
+
+  it('replays factory_issue_23 & factory_issue_3 with zero mid-sprint zombie Approval Gate cards, full owner revision trace fidelity, and preserved revision feedback in archived Output Markdown', () => {
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      initialPreset: 'mega',
+      harness: { freeze: false },
+    });
+
+    try {
+      // 1. Step factory_issue_3 one event at a time: historical Gate 1 (`issue-3.jsonl:3`) logs in Thread without mounting pendingApprovalGate
+      store.actions.runScenarioPreset('factory_issue_3');
+      const adapterRef = (store as unknown as { stepSimulation: (dt: number) => boolean });
+      expect(adapterRef).toBeDefined();
+
+      for (let frame = 0; frame < 40; frame++) {
+        store.stepSimulation(0.2);
+        const st = store.getState();
+        if (st.pendingApprovalGate) {
+          // Only the concluding Gate 2 merge_signoff (PR #22) may mount an interactive gate card
+          expect(st.pendingApprovalGate.gateKind).toBe('merge_signoff');
+          expect(st.pendingApprovalGate.title).toContain('PR #22');
+          break;
+        }
+      }
+      expect(store.getState().workflowRunStatus).toBe('awaiting_approval');
+
+      // 2. Baseline factory_issue_23 replay -> verify exact 27 Thread entries (including all 3 owner Gate 2 revision events) & zero zombie cards
+      store.actions.runScenarioPreset('factory_issue_23');
+      let sawPausedGate23 = false;
+      for (let step = 0; step < 60; step++) {
+        store.stepSimulation(0.2);
+        const st = store.getState();
+        if (st.pendingApprovalGate) {
+          expect(st.pendingApprovalGate.gateKind).toBe('merge_signoff');
+          sawPausedGate23 = true;
+          break;
+        }
+      }
+      expect(sawPausedGate23).toBe(true);
+      store.actions.approvePendingGate();
+
+      for (let step = 0; step < 80; step++) {
+        store.stepSimulation(0.2);
+        // Line 19 (`engine_fallback` hitl.requested) must NEVER mount a zombie NEEDS YOU card during post-gate playback!
+        expect(store.getState().pendingApprovalGate).toBeNull();
+        if (store.getState().workflowRunStatus === 'completed') {
+          break;
+        }
+      }
+
+      expect(store.getState().workflowRunStatus).toBe('completed');
+      const baselineEntries23 = store.getState().threadEntries;
+      expect(baselineEntries23).toHaveLength(27);
+      expect(
+        baselineEntries23.some((e) => e.summary.includes('portrait height gap')),
+      ).toBe(true);
+      expect(
+        baselineEntries23.some((e) => e.summary.includes('5.1 Hz 547<->749 oscillation')),
+      ).toBe(true);
+      expect(
+        baselineEntries23.some((e) => e.summary.includes('WKWebView clips synthetic 749px')),
+      ).toBe(true);
+
+      // 3. Re-run factory_issue_23 through requestApprovalRevisions -> approvePendingGate -> verify revision notes propagate to archived Output Markdown
+      store.actions.runScenarioPreset('factory_issue_23');
+      for (let step = 0; step < 60; step++) {
+        store.stepSimulation(0.2);
+        if (store.getState().pendingApprovalGate) break;
+      }
+      expect(store.getState().workflowRunStatus).toBe('awaiting_approval');
+
+      store.actions.requestApprovalRevisions('Confirm strict vv.height clip lock on Safari');
+      expect(store.getState().pendingApprovalGate).toBeNull();
+      for (let step = 0; step < 30; step++) {
+        store.stepSimulation(0.2);
+        if (store.getState().pendingApprovalGate) break;
+      }
+      expect(store.getState().pendingApprovalGate?.revisionCount).toBe(1);
+
+      store.actions.approvePendingGate();
+      for (let step = 0; step < 80; step++) {
+        store.stepSimulation(0.2);
+        expect(store.getState().pendingApprovalGate).toBeNull();
+        if (store.getState().workflowRunStatus === 'completed') break;
+      }
+
+      expect(store.getState().workflowRunStatus).toBe('completed');
+      const latestArchived = store.getState().archivedOutputs[0];
+      expect(latestArchived.pr).toBe(24);
+      expect(latestArchived.title).toContain('Revision v2');
+      expect(latestArchived.markdownBody).toContain('Revision v2 Updates');
+      expect(latestArchived.markdownBody).toContain(
+        'Confirm strict vv.height clip lock on Safari',
+      );
+    } finally {
+      store.dispose();
+    }
+  });
 });
 
 describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallback, Soft-Keyboard Guard & Clamp Geometry', () => {
@@ -399,6 +501,120 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
       store.actions.submitCommandPrompt();
       expect(store.getState().workflowRunStatus).toBe('running');
       expect(store.stepSimulation(0)).toBe(true);
+    } finally {
+      store.dispose();
+    }
+  });
+
+  it('preserves NEEDS YOU status and null bubble across 60fps in-flight Dossier arrivals on launch_campaign and custom @Miro, and marks superseded relays delivered', () => {
+    const store = createWorkspaceStore({
+      autoAnimate: true,
+      initialPreset: 'mega',
+    });
+
+    try {
+      // 1. Superseded standalone relay marks earlier thread entry delivered: true immediately
+      store.actions.triggerDossierRelay({
+        fromAgentId: 'remi',
+        toAgentId: 'ara',
+        kind: 'dossier',
+        label: 'First Relay Dossier',
+      });
+      const firstEntryId = store.getState().threadEntries[0].id;
+      expect(store.getState().threadEntries[0].delivered).toBe(false);
+
+      store.stepSimulation(0.2);
+      store.actions.triggerDossierRelay({
+        fromAgentId: 'luna',
+        toAgentId: 'ara',
+        kind: 'dossier',
+        label: 'Second Relay Dossier',
+      });
+      const supersededFirst = store
+        .getState()
+        .threadEntries.find((item) => item.id === firstEntryId);
+      expect(supersededFirst?.delivered).toBe(true);
+
+      // 2. 60fps (1/60s * 400 frames) on launch_campaign: Miro holds status === 'NEEDS YOU' & bubble === null
+      store.actions.runScenarioPreset('launch_campaign');
+      let awaitingFramesCampaign = 0;
+      for (let frame = 0; frame < 400; frame++) {
+        store.stepSimulation(1 / 60);
+        const st = store.getState();
+        if (st.workflowRunStatus === 'awaiting_approval') {
+          awaitingFramesCampaign += 1;
+          expect(st.pendingApprovalGate?.agentId).toBe('miro');
+          expect(st.agents.miro.status).toBe('NEEDS YOU');
+          expect(st.agents.miro.bubble).toBeNull();
+          expect(
+            st.floatingFx.some(
+              (fx) => fx.agentId === 'miro' && fx.text === 'DOSSIER RECEIVED',
+            ),
+          ).toBe(false);
+        }
+      }
+      expect(awaitingFramesCampaign).toBeGreaterThan(150);
+
+      // 3. 60fps (1/60s * 400 frames) on custom @Miro prompt + verify runId forwarded on resolution
+      const observedResolutions: Array<{ gateId: string; runId?: string }> = [];
+      const origAdapter = new MockScenarioAdapter();
+      const spyAdapter: AgentRuntimeAdapter = {
+        mode: 'mock',
+        subscribe: (fn) => origAdapter.subscribe(fn),
+        startRun: (req) => origAdapter.startRun(req),
+        resolveApprovalGate: (res) => {
+          observedResolutions.push({ gateId: res.gateId, runId: res.runId });
+          origAdapter.resolveApprovalGate(res);
+        },
+        advanceByMs: (ms) => origAdapter.advanceByMs(ms),
+        flushNextStep: () => origAdapter.flushNextStep(),
+        dispose: () => origAdapter.dispose(),
+      };
+      const customStore = createWorkspaceStore({
+        autoAnimate: true,
+        initialPreset: 'mega',
+        adapter: spyAdapter,
+      });
+      try {
+        // Verify bidirectional spliceMode <-> commandPopoverOpen mutual exclusion
+        customStore.actions.toggleSpliceMode(true);
+        expect(customStore.getState().spliceMode).toBe(true);
+        customStore.actions.toggleCommandPopover(true);
+        expect(customStore.getState().commandPopoverOpen).toBe(true);
+        expect(customStore.getState().spliceMode).toBe(false);
+        customStore.actions.openRoomPicker(0, 0, 'replace', 200, 200, true);
+        expect(customStore.getState().spliceMode).toBe(true);
+        expect(customStore.getState().commandPopoverOpen).toBe(false);
+
+        customStore.actions.setCommandMention('miro');
+        customStore.actions.setCommandPrompt('Draft enterprise Q4 launch copy');
+        customStore.actions.submitCommandPrompt();
+
+        let awaitingFramesCustom = 0;
+        for (let frame = 0; frame < 400; frame++) {
+          customStore.stepSimulation(1 / 60);
+          const st = customStore.getState();
+          if (st.workflowRunStatus === 'awaiting_approval') {
+            awaitingFramesCustom += 1;
+            expect(st.agents.miro.status).toBe('NEEDS YOU');
+            expect(st.agents.miro.bubble).toBeNull();
+            expect(
+              st.floatingFx.some(
+                (fx) => fx.agentId === 'miro' && fx.text === 'DOSSIER RECEIVED',
+              ),
+            ).toBe(false);
+          }
+        }
+        expect(awaitingFramesCustom).toBeGreaterThan(150);
+
+        const expectedRunId = customStore.getState().pendingApprovalGate?.runId;
+        expect(expectedRunId).toBeTruthy();
+        customStore.actions.approvePendingGate();
+        expect(observedResolutions).toHaveLength(1);
+        expect(observedResolutions[0].runId).toBe(expectedRunId);
+      } finally {
+        customStore.dispose();
+      }
     } finally {
       store.dispose();
     }
@@ -527,6 +743,20 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
     expect(mobileHalf.top).toBeGreaterThanOrEqual(12);
     expect(mobileHalf.top).toBeLessThan(mobileCollapsed.top);
 
+    // Desktop spliceMode=true reserves right-side desktop-build-panel (336px + margin = 356px)
+    const desktopSpliceClamped = clampApprovalCardPosition({
+      anchorX: 980,
+      anchorY: 220,
+      stageWidth: 1024,
+      stageHeight: 664,
+      viewportMode: 'desktop',
+      cardHeight: 180,
+      inspectorOpen: true,
+      spliceMode: true,
+      squadDrawerOpen: false,
+    });
+    expect(desktopSpliceClamped.left + desktopSpliceClamped.width).toBeLessThanOrEqual(1024 - 356);
+
     // Two-tier softObstacles: lifts Mobile card above stage agent sprites while preserving hard chrome bounds
     const mobileClearOfAgent = clampApprovalCardPosition({
       anchorX: 250,
@@ -542,6 +772,13 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
   });
 
   it('enforces strict copy hygiene across SCENARIO_CATALOG, all 10 parsed Factory Traces, and MockScenarioAdapter events', () => {
+    expect(sanitizeTraceText('worktree workers and 40 worker prompts')).toBe(
+      'worktree Agents and 40 Agent prompts',
+    );
+    expect(sanitizeTraceText('fallback worker and agent sprites')).toBe(
+      'fallback Agent and agent Agents',
+    );
+
     for (const item of SCENARIO_CATALOG) {
       assertCleanVisibleCopy(item.label, `SCENARIO_CATALOG.${item.id}.label`);
       assertCleanVisibleCopy(item.badge, `SCENARIO_CATALOG.${item.id}.badge`);

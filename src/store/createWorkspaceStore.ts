@@ -318,6 +318,17 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
   let silentChoreography = false;
   const workflowCountedRelays = new Set<string>();
   const relayThreadEntryMap = new Map<string, string>();
+
+  function flushSupersededRelayEntries(entries: ThreadEntry[]): ThreadEntry[] {
+    if (relayThreadEntryMap.size === 0) return entries;
+    const pendingThreadIds = new Set(relayThreadEntryMap.values());
+    relayThreadEntryMap.clear();
+    return entries.map((item) =>
+      pendingThreadIds.has(item.id) && item.delivered !== true
+        ? { ...item, delivered: true }
+        : item,
+    );
+  }
   let preReplaySnapshot: {
     loadouts: Record<AgentId, AgentLoadout>;
     activeAgentIds: AgentId[];
@@ -548,7 +559,11 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       if (nextProgress >= 1) {
         if (nextRelay.kind === 'dossier') {
           const recipientAg = nextAgents[nextRelay.toAgentId];
-          if (recipientAg) {
+          const recipientAwaitingGate =
+            state.pendingApprovalGate?.agentId === nextRelay.toAgentId ||
+            recipientAg?.status === 'NEEDS YOU' ||
+            recipientAg?.targetStation?.status === 'NEEDS YOU';
+          if (recipientAg && !recipientAwaitingGate) {
             recipientAg.bubble = 'bulb';
             recipientAg.status = 'RECEIVED DOSSIER';
             recipientAg.activity = `Received ${nextRelay.label} from ${AGENT_ROSTER[nextRelay.fromAgentId].name}`;
@@ -811,6 +826,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       state = {
         ...state,
         spliceMode: forceSplice ? true : state.spliceMode,
+        commandPopoverOpen: false,
         pickerTarget: { ru, rv, mode, anchorX, anchorY },
       };
       emit();
@@ -1163,7 +1179,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         progress: initialProgress,
       };
 
-      let nextThreadEntries = state.threadEntries;
+      let nextThreadEntries = flushSupersededRelayEntries(state.threadEntries);
       let nextArchivedOutputs = state.archivedOutputs;
       let nextSelectedOutputId = state.selectedOutputId;
       let nextOutputCount = state.archivedOutputCount;
@@ -1651,6 +1667,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       state = {
         ...state,
         spliceMode: forceSplice ? true : state.spliceMode,
+        commandPopoverOpen: false,
         pickerTarget: { ru, rv, mode, anchorX, anchorY },
         mobileTab: 'build',
         sheetDetent: 'half',
@@ -1962,6 +1979,8 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       state = {
         ...state,
         commandPopoverOpen: nextOpen,
+        spliceMode: nextOpen ? false : state.spliceMode,
+        pickerTarget: nextOpen ? null : state.pickerTarget,
         squadDrawerOpen: nextOpen ? false : state.squadDrawerOpen,
         desktopHelpOpen: nextOpen ? false : state.desktopHelpOpen,
       };
@@ -2124,6 +2143,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       startAdapterRunWithChoreography(() => {
         adapter.resolveApprovalGate({
           gateId: gate.gateId,
+          runId: gate.runId,
           decision: 'approved',
         });
       });
@@ -2136,6 +2156,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       startAdapterRunWithChoreography(() => {
         adapter.resolveApprovalGate({
           gateId: gate.gateId,
+          runId: gate.runId,
           decision: 'revisions_requested',
           feedback,
         });
@@ -2376,7 +2397,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       verdict: ev.event === 'qa.completed' ? ev.verdict : undefined,
       auditEngine: ev.event === 'qa.completed' ? ev.auditEngine : undefined,
       pr: ev.pr,
-      delivered: ev.event === 'dossier.relayed' ? (ev.delivered ?? true) : undefined,
+      delivered:
+        ev.event === 'dossier.relayed'
+          ? (ev.delivered ?? !(autoAnimate && !state.freeze && !instantChoreographySnap))
+          : undefined,
     };
 
     const nextActiveIds = [...state.activeAgentIds];
@@ -2385,8 +2409,14 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     let nextRunTitle = state.activeRunTitle;
     let nextGate = state.pendingApprovalGate;
     let nextThread =
-      ev.event === 'run.started' ? [baseEntry] : [...state.threadEntries, baseEntry];
+      ev.event === 'run.started'
+        ? [baseEntry]
+        : [...state.threadEntries, baseEntry];
+    if (ev.event === 'run.started') {
+      relayThreadEntryMap.clear();
+    }
     let nextRelay = state.activeDossierRelay;
+    let nextFloatingFx = state.floatingFx;
     let nextOutputCount = state.archivedOutputCount;
     let nextOutputs = state.archivedOutputs;
     let nextSelectedOutId = state.selectedOutputId;
@@ -2468,16 +2498,23 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
             { u: tAg.walkOriginU ?? tAg.u, v: tAg.walkOriginV ?? tAg.v },
           );
           if (instantChoreographySnap) {
-            tAg.bubble = 'bulb';
-            tAg.status = 'RECEIVED DOSSIER';
-            tAg.activity = `Received ${ev.title ?? 'Dossier'} from ${AGENT_ROSTER[fromAgentId].name}`;
-            if (!silentChoreography) {
-              fxToSpawn = {
-                agentId: toAgentId,
-                payload: { icon: 'proto_handoff', text: 'DOSSIER RECEIVED' },
-              };
+            const targetAwaitingGate =
+              nextGate?.agentId === toAgentId ||
+              tAg.status === 'NEEDS YOU' ||
+              tAg.targetStation?.status === 'NEEDS YOU';
+            if (!targetAwaitingGate) {
+              tAg.bubble = 'bulb';
+              tAg.status = 'RECEIVED DOSSIER';
+              tAg.activity = `Received ${ev.title ?? 'Dossier'} from ${AGENT_ROSTER[fromAgentId].name}`;
+              if (!silentChoreography) {
+                fxToSpawn = {
+                  agentId: toAgentId,
+                  payload: { icon: 'proto_handoff', text: 'DOSSIER RECEIVED' },
+                };
+              }
             }
           } else {
+            nextThread = flushSupersededRelayEntries(nextThread);
             const rId = `relay_${++relayIdSeq}`;
             nextRelay = {
               id: rId,
@@ -2543,19 +2580,24 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
           state.agentLoadouts,
         );
         if (fb) nextFallback = fb;
+        if (ev.interactiveGate === false) {
+          break;
+        }
         const ownerAg = nextAgents[gateOwner];
         if (ownerAg) {
+          ownerAg.status = 'NEEDS YOU';
+          ownerAg.bubble = null;
           if (ownerAg.targetStation) {
             ownerAg.targetStation = {
               ...ownerAg.targetStation,
               status: 'NEEDS YOU',
               bubble: null,
             };
-          } else {
-            ownerAg.status = 'NEEDS YOU';
-            ownerAg.bubble = null;
           }
         }
+        nextFloatingFx = nextFloatingFx.filter(
+          (fx) => !(fx.agentId === gateOwner && fx.text === 'DOSSIER RECEIVED'),
+        );
         const gateKind = ev.gateKind ?? normalizeGateKind(ev.gate);
         nextStatus = 'awaiting_approval';
         nextGate = {
@@ -2571,10 +2613,6 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
           revisionCount: ev.revisionCount,
         };
         if (!silentChoreography) {
-          toastPayload = {
-            kind: 'portrait',
-            agentId: gateOwner,
-          } as ToastIcon as never;
           toastPayload = {
             icon: { kind: 'portrait', agentId: gateOwner },
             text: `${AGENT_ROSTER[gateOwner].name} paused at Approval Gate (NEEDS YOU)`,
@@ -2639,6 +2677,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         };
 
         if (!instantChoreographySnap && nextAgents[author]) {
+          nextThread = flushSupersededRelayEntries(nextThread);
           const fromAg = nextAgents[author];
           const outGroup = outMeta.fallbackResolution.group;
           const outSlot = outGroup ? getGroupPrimarySlot(outGroup) : null;
@@ -2681,6 +2720,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       pendingApprovalGate: nextGate,
       threadEntries: nextThread,
       activeDossierRelay: nextRelay,
+      floatingFx: nextFloatingFx,
       archivedOutputCount: nextOutputCount,
       archivedOutputs: nextOutputs,
       selectedOutputId: nextSelectedOutId,

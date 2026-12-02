@@ -141,7 +141,9 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.locator('#stageTeamTitle')).toHaveText('Marketing team');
     await expect(page.locator('#depthSortedLayer > g').first()).toBeVisible();
 
-    const resBlueprint = await page.goto('reference/role-loadout-blueprints-v3.html');
+    const resBlueprint = await page.goto('reference/role-loadout-blueprints-v3.html', {
+      waitUntil: 'domcontentloaded',
+    });
     expect(resBlueprint?.status()).toBe(200);
     await expect(page.locator('#portraitGalleryGrid svg').first()).toBeVisible();
 
@@ -1341,6 +1343,26 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
 
         await assertZeroEmojiInRenderedDom(page, baseLabel);
         await assertZeroCjkInRenderedDom(page, baseLabel);
+
+        // Also verify ?splice=1&scenario=hitl (desktop-build-panel + approval-gate-card) has zero overlap across 1440x900 & 1024x664
+        await page.goto(
+          `./?freeze=1&clock=09:42&theme=${theme}&preset=mega&splice=1&scenario=hitl`,
+        );
+        await expect(page.getByTestId('desktop-build-panel')).toBeVisible();
+        await expect(page.getByTestId('approval-gate-card')).toBeVisible();
+        await assertZeroDesktopSurfaceOverlap(
+          page,
+          `${vp.width}x${vp.height} ${theme} ?splice=1&scenario=hitl`,
+        );
+
+        // Opening command-mention-popover exits spliceMode cleanly so popovers/drawers never overlap
+        await page.getByTestId('command-presets-btn').click();
+        await expect(page.getByTestId('command-mention-popover')).toBeVisible();
+        await expect(page.getByTestId('desktop-build-panel')).toHaveCount(0);
+        await assertZeroDesktopSurfaceOverlap(
+          page,
+          `${vp.width}x${vp.height} ${theme} command-mention-popover after splice exit`,
+        );
       }
     }
 

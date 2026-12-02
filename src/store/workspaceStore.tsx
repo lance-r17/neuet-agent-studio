@@ -41,15 +41,19 @@ export const WorkspaceProvider: React.FC<{
   }
   const activeStore = externalStore ?? internalStoreRef.current!;
 
-  const mountedRef = useRef(false);
+  const activeInternalRef = useRef(false);
 
   useEffect(() => {
-    mountedRef.current = true;
+    if (externalStore) {
+      activeInternalRef.current = false;
+      return undefined;
+    }
+    activeInternalRef.current = true;
     const ownedStore = internalStoreRef.current;
     return () => {
-      mountedRef.current = false;
+      activeInternalRef.current = false;
       queueMicrotask(() => {
-        if (!mountedRef.current && !externalStore && ownedStore) {
+        if (!activeInternalRef.current && ownedStore) {
           ownedStore.dispose();
           if (internalStoreRef.current === ownedStore) {
             internalStoreRef.current = null;

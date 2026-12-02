@@ -277,6 +277,7 @@ function buildLaunchCampaignSteps(
         gateKind: 'pre_publish',
         qaVerified: true,
         revisionCount: 0,
+        interactiveGate: true,
         title: 'September Launch Campaign',
         summary: `Miro awaits Pre-Publish human sign-off before sealing OUTPUT #${outputNumber} at the Output Outbox.`,
         draftMarkdown,
@@ -487,6 +488,7 @@ function buildFullStackFeatureSteps(
         gateKind: 'merge_signoff',
         qaVerified: true,
         revisionCount: 0,
+        interactiveGate: true,
         title: 'Full-Stack Spatial Feature',
         summary: `Ara paused at Merge Sign-Off after Finn QA PASS before sealing OUTPUT #${outputNumber}.`,
         draftMarkdown,
@@ -666,6 +668,7 @@ function buildCustomPromptSteps(
         gateKind,
         qaVerified: true,
         revisionCount: 0,
+        interactiveGate: true,
         title: shortTitle,
         summary: `${AGENT_ROSTER[gateAgentId].name} paused at Approval Gate awaiting human sign-off before sealing OUTPUT #${outputNumber}.`,
         draftMarkdown,
@@ -757,9 +760,26 @@ function buildFactoryTraceSteps(
     (e): e is Extract<RuntimeEvent, { event: 'output.archived' }> => e.event === 'output.archived',
   );
 
+  // Strip ONLY the single `hitl.resolved` corresponding to the interactive Gate 2 approval so all
+  // other owner Gate 2 revision / telemetry events remain faithfully in `Thread`.
+  let strippedResolvedIdx = -1;
+  for (let i = postEvents.length - 1; i >= 0; i--) {
+    const e = postEvents[i];
+    if (e.event === 'hitl.resolved' && e.decision === 'approved') {
+      strippedResolvedIdx = i;
+      break;
+    }
+  }
+  if (strippedResolvedIdx === -1) {
+    strippedResolvedIdx = postEvents.findIndex((e) => e.event === 'hitl.resolved');
+  }
+
   const steps: ScheduledStep[] = preAndGateEvents.map((ev, idx) => ({
     delayMs: idx === 0 ? 0 : 380,
-    event: ev,
+    event:
+      idx === pauseIdx && ev.event === 'hitl.requested'
+        ? { ...ev, interactiveGate: true }
+        : ev,
     pauseOnGate: idx === pauseIdx,
   }));
 
@@ -779,7 +799,7 @@ function buildFactoryTraceSteps(
     pr: traceArchiveEv?.pr ?? pauseEvent.pr,
     fieldReportPath: traceArchiveEv?.fieldReportPath,
     deferredPostGateSteps: postEvents
-      .filter((e) => e.event !== 'hitl.resolved')
+      .filter((_, idx) => idx !== strippedResolvedIdx)
       .map((e) => {
         if (e.event === 'output.archived') {
           const destLabel = resolveDestinationLabel(degradedOutboxFallback);
@@ -922,7 +942,11 @@ export class MockScenarioAdapter implements AgentRuntimeAdapter {
 
   resolveApprovalGate(resolution: ApprovalGateResolution): void {
     const gate = this.activePausedGate;
-    if (!gate || gate.gateId !== resolution.gateId) {
+    if (
+      !gate ||
+      gate.gateId !== resolution.gateId ||
+      (resolution.runId !== undefined && gate.runId !== resolution.runId)
+    ) {
       return;
     }
 
@@ -947,7 +971,26 @@ export class MockScenarioAdapter implements AgentRuntimeAdapter {
       });
 
       if (gate.deferredPostGateSteps.length > 0) {
-        this.queue = [...gate.deferredPostGateSteps];
+        this.queue = gate.deferredPostGateSteps.map((step) => {
+          if (step.event.event === 'output.archived' && gate.revisionCount > 0) {
+            const revisionNotes = gate.draftMarkdown.includes('---')
+              ? gate.draftMarkdown.slice(gate.draftMarkdown.indexOf('---'))
+              : gate.draftMarkdown;
+            return {
+              ...step,
+              event: {
+                ...step.event,
+                outputTitle: gate.title,
+                title: `OUTPUT #${gate.outputNumber} · ${gate.title}`,
+                markdownBody: [
+                  step.event.markdownBody ?? `### ${gate.title}`,
+                  revisionNotes,
+                ].join('\n'),
+              },
+            };
+          }
+          return step;
+        });
         this.pendingGateTemplate = null;
         return;
       }
@@ -1078,6 +1121,7 @@ export class MockScenarioAdapter implements AgentRuntimeAdapter {
           gateKind: gate.gateKind,
           qaVerified: true,
           revisionCount: nextRev,
+          interactiveGate: true,
           pr: gate.pr,
           title: updatedTitle,
           summary: `${AGENT_ROSTER[gate.agentId].name} submitted ${revLabel} after QA PASS for human sign-off.`,

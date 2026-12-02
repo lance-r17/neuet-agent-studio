@@ -474,6 +474,7 @@ export type RuntimeEvent =
       draftMarkdown?: string;
       qaVerified?: boolean;
       revisionCount?: number;
+      interactiveGate?: boolean;
     })
   | (RuntimeEventBase & {
       event: 'hitl.resolved';

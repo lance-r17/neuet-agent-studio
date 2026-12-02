@@ -492,7 +492,7 @@ export const MobileShell: React.FC = () => {
           toast={toast}
           archivedOutputCount={archivedOutputCount}
           activeDossierRelay={activeDossierRelay}
-          pendingApprovalGate={pendingApprovalGate}
+          pendingApprovalGate={sheetDetent === 'collapsed' ? pendingApprovalGate : null}
           commandPopoverOpen={commandPopoverOpen}
           camX={camX}
           camY={camY}

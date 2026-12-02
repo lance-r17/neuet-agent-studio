@@ -20,6 +20,7 @@ export interface RuntimeRunRequest {
 
 export interface ApprovalGateResolution {
   gateId: string;
+  runId?: string;
   decision: ApprovalGateDecision;
   feedback?: string;
 }
@@ -207,8 +208,10 @@ export function clampApprovalCardPosition(input: ApprovalCardClampInput): {
   } else {
     minLeft = input.squadDrawerOpen ? Math.max(312, 308 + safeLeft) : 16 + safeLeft;
     const inspectorCardW = Math.min(348, Math.max(308, Math.round(stageW * 0.25)));
-    const rightReserve =
-      input.inspectorOpen && !input.spliceMode
+    const buildPanelW = 336;
+    const rightReserve = input.spliceMode
+      ? Math.max(356, buildPanelW + 20 + safeRight)
+      : input.inspectorOpen
         ? Math.max(360, inspectorCardW + 20 + safeRight)
         : 16 + safeRight;
     maxRight = stageW - rightReserve;

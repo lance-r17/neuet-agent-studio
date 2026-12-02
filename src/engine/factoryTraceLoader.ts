@@ -185,6 +185,10 @@ export function sanitizeTraceText(raw: string): string {
     .replace(/\bplugins\b/gi, 'MCP Modules')
     .replace(/\bplugin\b/gi, 'MCP Module')
     .replace(/\binventory\b/gi, 'Loadout')
+    .replace(/\bworkers\b/gi, 'Agents')
+    .replace(/\bworker\b/gi, 'Agent')
+    .replace(/\bsprites\b/gi, 'Agents')
+    .replace(/\bsprite\b/gi, 'Agent')
     .replace(/\bbots\b/gi, 'Agents')
     .replace(/\bbot\b/gi, 'Agent');
 
@@ -544,6 +548,7 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
           gateKind,
           gate: raw.gate ?? gateKind,
           qaVerified: gateKind === 'merge_signoff',
+          interactiveGate: false,
           title: gateTitle,
           summary:
             cleanedSummary ||
