@@ -87,6 +87,12 @@ const STAGE_OBSTACLE_SELECTORS = [
   '#isoSvg [data-agent-bubble]',
 ].join(', ');
 
+const STAGE_SOFT_OBSTACLE_SELECTORS = [
+  '#isoSvg [data-agent]',
+  '#isoSvg [data-agent-pill]',
+  '#isoSvg [data-testid^="qa-scan-stamp-"]',
+].join(', ');
+
 const BRIDGE_LOCK_TOOLTIP =
   'Bridge Room Module · Removing this module would split the Floorplan into unreachable islands';
 
@@ -1072,6 +1078,18 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       });
     }
 
+    const softObstacles: Array<{ left: number; top: number; right: number; bottom: number }> = [];
+    for (const el of Array.from(rootContainer.querySelectorAll(STAGE_SOFT_OBSTACLE_SELECTORS))) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      softObstacles.push({
+        left: rect.left - vpRect.left,
+        top: rect.top - vpRect.top,
+        right: rect.right - vpRect.left,
+        bottom: rect.bottom - vpRect.top,
+      });
+    }
+
     const clamped = clampApprovalCardPosition({
       anchorX,
       anchorY,
@@ -1086,6 +1104,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       safeAreaLeft: safeLeft,
       safeAreaRight: safeRight,
       obstacles,
+      softObstacles,
     });
 
     setMeasuredGateBox((prev) =>

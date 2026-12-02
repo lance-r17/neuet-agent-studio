@@ -526,6 +526,19 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
     expect(mobileHalf.left).toBeGreaterThanOrEqual(12);
     expect(mobileHalf.top).toBeGreaterThanOrEqual(12);
     expect(mobileHalf.top).toBeLessThan(mobileCollapsed.top);
+
+    // Two-tier softObstacles: lifts Mobile card above stage agent sprites while preserving hard chrome bounds
+    const mobileClearOfAgent = clampApprovalCardPosition({
+      anchorX: 250,
+      anchorY: 345,
+      stageWidth: 390,
+      stageHeight: 736,
+      viewportMode: 'mobile',
+      cardHeight: 188,
+      sheetDetent: 'collapsed',
+      softObstacles: [{ left: 165, top: 225, right: 215, bottom: 290 }],
+    });
+    expect(mobileClearOfAgent.top + 188).toBeLessThanOrEqual(220);
   });
 
   it('enforces strict copy hygiene across SCENARIO_CATALOG, all 10 parsed Factory Traces, and MockScenarioAdapter events', () => {

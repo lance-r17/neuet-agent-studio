@@ -141,6 +141,7 @@ export interface ApprovalCardClampInput {
   safeAreaBottom?: number;
   safeAreaLeft?: number;
   obstacles?: readonly StageObstacleBox[];
+  softObstacles?: readonly StageObstacleBox[];
 }
 
 function boxesIntersect(
@@ -224,12 +225,23 @@ export function clampApprovalCardPosition(input: ApprovalCardClampInput): {
   let clampedLeft = Math.max(minLeft, Math.min(maxLeft, desiredLeft));
   let clampedTop = Math.max(minTop, Math.min(maxTop, desiredTop));
 
-  const obstacles = input.obstacles;
-  if (obstacles && obstacles.length > 0) {
-    const collidesAny = (lx: number, ty: number) =>
-      obstacles.some((obs) => boxesIntersect(lx, ty, width, height, obs, 4));
+  const hardObstacles = input.obstacles ?? [];
+  const softObstacles = input.softObstacles ?? [];
 
-    if (collidesAny(clampedLeft, clampedTop)) {
+  if (hardObstacles.length > 0 || softObstacles.length > 0) {
+    const findBestClearSlot = (
+      obsList: readonly StageObstacleBox[],
+    ): { left: number; top: number } | null => {
+      if (obsList.length === 0) {
+        return { left: clampedLeft, top: clampedTop };
+      }
+      const collides = (lx: number, ty: number) =>
+        obsList.some((obs) => boxesIntersect(lx, ty, width, height, obs, 5));
+
+      if (!collides(clampedLeft, clampedTop)) {
+        return { left: clampedLeft, top: clampedTop };
+      }
+
       let best: { left: number; top: number; dist: number } | null = null;
       const stepX = 24;
       const stepY = 20;
@@ -238,7 +250,7 @@ export function clampApprovalCardPosition(input: ApprovalCardClampInput): {
       for (let x = minLeft; x <= maxLeft; x += stepX) {
         xCandidates.add(x);
       }
-      for (const obs of obstacles) {
+      for (const obs of obsList) {
         const leftOf = Math.round(obs.left - width - 6);
         const rightOf = Math.round(obs.right + 6);
         if (leftOf >= minLeft && leftOf <= maxLeft) xCandidates.add(leftOf);
@@ -249,7 +261,7 @@ export function clampApprovalCardPosition(input: ApprovalCardClampInput): {
       for (let y = minTop; y <= maxTop; y += stepY) {
         yCandidates.add(y);
       }
-      for (const obs of obstacles) {
+      for (const obs of obsList) {
         const above = Math.round(obs.top - height - 6);
         const below = Math.round(obs.bottom + 6);
         if (above >= minTop && above <= maxTop) yCandidates.add(above);
@@ -258,7 +270,7 @@ export function clampApprovalCardPosition(input: ApprovalCardClampInput): {
 
       for (const ty of yCandidates) {
         for (const lx of xCandidates) {
-          if (!collidesAny(lx, ty)) {
+          if (!collides(lx, ty)) {
             const dist = Math.hypot(lx - clampedLeft, ty - clampedTop);
             if (!best || dist < best.dist) {
               best = { left: lx, top: ty, dist };
@@ -267,10 +279,19 @@ export function clampApprovalCardPosition(input: ApprovalCardClampInput): {
         }
       }
 
-      if (best) {
-        clampedLeft = best.left;
-        clampedTop = best.top;
-      }
+      return best ? { left: best.left, top: best.top } : null;
+    };
+
+    // Prefer a slot clearing both hard UI chrome/badges and stage sprites/stamps; fall back to hard chrome only on cramped viewports.
+    const combinedSlot =
+      softObstacles.length > 0
+        ? findBestClearSlot([...hardObstacles, ...softObstacles])
+        : null;
+    const chosenSlot = combinedSlot ?? findBestClearSlot(hardObstacles);
+
+    if (chosenSlot) {
+      clampedLeft = chosenSlot.left;
+      clampedTop = chosenSlot.top;
     }
   }
 
