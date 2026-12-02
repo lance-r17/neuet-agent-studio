@@ -541,7 +541,12 @@ export function coordinateGroupArrivalMut(
   agentId: AgentId,
   group: StationGroup,
   seqCounter: { current: number },
-  opts: { clickU?: number; clickV?: number } = {},
+  opts: {
+    clickU?: number;
+    clickV?: number;
+    agentLoadouts?: Record<AgentId, AgentLoadout>;
+    preferPartnerSlot?: boolean;
+  } = {},
 ): { moved: boolean; adjustedNames: string[]; targetActivity?: string } {
   const ag = agents[agentId];
   if (!ag || !group) return { moved: false, adjustedNames: [] };
@@ -665,9 +670,31 @@ export function coordinateGroupArrivalMut(
         const freedKey = agents[oldestPartnerId].stationKey;
         freePartner = group.partnerSlots.find((s) => s.key === freedKey) || group.partnerSlots[0];
         relocateEvictedAgentMut(rooms, activeAgentIds, agents, oldestPartnerId, group.ru, group.rv, [group.groupKey], seqCounter);
+        if (opts.preferPartnerSlot || opts.agentLoadouts?.[agentId]?.role === 'auditor') {
+          adjustedNames.push(AGENT_ROSTER[oldestPartnerId].name);
+        }
       } else {
         freePartner = group.partnerSlots[0];
       }
+    }
+
+    const arrivingRole = opts.agentLoadouts?.[agentId]?.role;
+    const holderRole = opts.agentLoadouts?.[seatHolderId]?.role;
+    const routeAsAuditorPartner =
+      arrivingRole === 'auditor' && holderRole !== 'auditor';
+
+    if (routeAsAuditorPartner || opts.preferPartnerSlot) {
+      const partnerTarget: StationSlot = routeAsAuditorPartner
+        ? {
+            ...freePartner,
+            pose: 'stand_tablet',
+            status: 'QA SCANNING',
+            activity: `Scanning ${AGENT_ROSTER[seatHolderId].name}'s screen for QA verification`,
+            bubble: null,
+          }
+        : freePartner;
+      sendAgentToStationMut(rooms, agents, agentId, partnerTarget, seqCounter);
+      return { moved: true, adjustedNames, targetActivity: partnerTarget.activity };
     }
 
     sendAgentToStationMut(rooms, agents, seatHolderId, freePartner, seqCounter, true);

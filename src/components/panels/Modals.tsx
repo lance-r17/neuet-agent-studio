@@ -11,6 +11,7 @@ import {
   ROLE_ORDER,
   ROLES_SPEC,
 } from '../../engine/roles';
+import { isFloorplanConnectedAfterRemoval } from '../../engine/spatialLoops';
 import { THEMES } from '../../engine/themes';
 import type { RoleId } from '../../engine/types';
 import type { ViewportMode } from '../../hooks/useViewportMode';
@@ -36,6 +37,12 @@ export const RoomPickerContent: React.FC<{
   const existingPickerRoom = rooms.find(
     (r) => r.ru === pickerTarget.ru && r.rv === pickerTarget.rv,
   );
+  const isBridgeLocked =
+    pickerTarget.mode === 'replace' && rooms.length > 1
+      ? !isFloorplanConnectedAfterRemoval(rooms, pickerTarget.ru, pickerTarget.rv)
+      : false;
+  const bridgeLockTitle =
+    'Bridge Room Module · Removing this module would split the Floorplan into unreachable islands';
   const cardBg = theme === 'cyber' ? 'rgba(18, 16, 36, 0.78)' : 'rgba(255, 255, 255, 0.72)';
 
   return (
@@ -66,14 +73,39 @@ export const RoomPickerContent: React.FC<{
             <button
               id="pickerDeleteBtn"
               type="button"
+              disabled={isBridgeLocked}
+              data-bridge-locked={isBridgeLocked ? 'true' : 'false'}
+              title={isBridgeLocked ? bridgeLockTitle : 'Remove this Room Module'}
               onClick={() => {
+                if (isBridgeLocked) return;
                 const { ru, rv } = pickerTarget;
                 workspaceActions.closeRoomPicker();
                 workspaceActions.removeRoomAt(ru, rv);
               }}
-              className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-rose-500/15 text-rose-500 hover:bg-rose-500/25 transition"
+              className={`px-2 py-1 rounded-lg text-[10px] font-semibold inline-flex items-center gap-1 transition ${
+                isBridgeLocked
+                  ? 'opacity-55 cursor-not-allowed border'
+                  : 'bg-rose-500/15 text-rose-500 hover:bg-rose-500/25'
+              }`}
+              style={
+                isBridgeLocked
+                  ? { borderColor: 'var(--border-col)', color: 'var(--text-sub)' }
+                  : undefined
+              }
             >
-              Remove Room
+              {isBridgeLocked ? (
+                <>
+                  <VectorIconSvg
+                    icon="ui_lock"
+                    size={12}
+                    theme={theme}
+                    className="pointer-events-none"
+                  />
+                  <span>Bridge Locked</span>
+                </>
+              ) : (
+                'Remove Room'
+              )}
             </button>
           ) : null}
           <button
@@ -87,6 +119,25 @@ export const RoomPickerContent: React.FC<{
           </button>
         </div>
       </div>
+
+      {isBridgeLocked ? (
+        <p
+          data-testid="picker-bridge-lock-note"
+          className="text-[10px] mt-1.5 px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5"
+          style={{ borderColor: 'var(--border-col)', color: 'var(--text-sub)' }}
+        >
+          <VectorIconSvg
+            icon="ui_lock"
+            size={12}
+            theme={theme}
+            className="pointer-events-none shrink-0"
+          />
+          <span>
+            Bridge Room Module: swap its layout freely, or remove a leaf module first to keep the
+            Floorplan connected.
+          </span>
+        </p>
+      ) : null}
 
       <div
         id="pickerGrid"

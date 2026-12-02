@@ -16,6 +16,8 @@ export const IsometricStage: React.FC = () => {
   const walkRipple = useWorkspaceSelector((s) => s.walkRipple);
   const floatingFx = useWorkspaceSelector((s) => s.floatingFx);
   const toast = useWorkspaceSelector((s) => s.toast);
+  const archivedOutputCount = useWorkspaceSelector((s) => s.archivedOutputCount);
+  const activeDossierRelay = useWorkspaceSelector((s) => s.activeDossierRelay);
   const camX = useWorkspaceSelector((s) => s.camX);
   const camY = useWorkspaceSelector((s) => s.camY);
   const camZoom = useWorkspaceSelector((s) => s.camZoom);
@@ -69,6 +71,8 @@ export const IsometricStage: React.FC = () => {
         walkRipple={walkRipple}
         floatingFx={floatingFx}
         toast={toast}
+        archivedOutputCount={archivedOutputCount}
+        activeDossierRelay={activeDossierRelay}
         camX={camX}
         camY={camY}
         camZoom={camZoom}

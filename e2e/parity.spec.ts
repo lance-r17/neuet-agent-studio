@@ -846,4 +846,252 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     expect(tipBox!.x + tipBox!.width).toBeLessThanOrEqual(stageBox!.x + stageBox!.width - 7);
     expect(tipBox!.y + tipBox!.height).toBeLessThanOrEqual(stageBox!.y + stageBox!.height - 7);
   });
+
+  test('guards bridge Room Modules across all deletion entry points on ?preset=lshape&splice=1 while allowing leaf deletion', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&preset=lshape&splice=1');
+
+    await expect(page.locator('#activeRoomCountTag')).toHaveText('3 ROOMS');
+
+    // 1. Stage remove badge (0,0) and sidebar module-remove-0-0 are bridge-locked; leaves (1,0) and (0,1) are unlocked
+    const stageRemoveBridge = page.getByTestId('stage-remove-0-0');
+    const stageRemoveLeaf = page.getByTestId('stage-remove-1-0');
+    const sidebarRemoveBridge = page.getByTestId('module-remove-0-0');
+    const sidebarRemoveLeaf = page.getByTestId('module-remove-1-0');
+
+    await expect(stageRemoveBridge).toHaveAttribute('data-bridge-locked', 'true');
+    await expect(stageRemoveBridge).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByTestId('bridge-lock-badge-0-0')).toBeVisible();
+    await expect(stageRemoveLeaf).toHaveAttribute('data-bridge-locked', 'false');
+
+    await expect(sidebarRemoveBridge).toBeDisabled();
+    await expect(sidebarRemoveBridge).toHaveAttribute('data-bridge-locked', 'true');
+    await expect(sidebarRemoveLeaf).toBeEnabled();
+
+    // 2. Hovering bridge-locked stage badge reveals #propTooltip explanation
+    await stageRemoveBridge.hover();
+    await expect(page.locator('#propTooltip')).toBeVisible();
+    await expect(page.locator('#propTooltip')).toContainText(
+      'Bridge Room Module · Removing this module would split the Floorplan into unreachable islands',
+    );
+
+    // 3. Clicking bridge-locked stage badge keeps all 3 rooms and shows lock toast
+    await stageRemoveBridge.click();
+    await expect(page.locator('#activeRoomCountTag')).toHaveText('3 ROOMS');
+    await expect(page.locator('#toastText')).toContainText('bridge Room Module');
+
+    // 4. Room Picker popover on (0,0) disables #pickerDeleteBtn and shows inline muted note
+    await page.getByTestId('module-swap-0-0').click();
+    const pop = page.locator('#roomPickerPopover');
+    await expect(pop).toBeVisible();
+    await expect(page.locator('#pickerDeleteBtn')).toBeDisabled();
+    await expect(page.locator('#pickerDeleteBtn')).toHaveAttribute('data-bridge-locked', 'true');
+    await expect(page.getByTestId('picker-bridge-lock-note')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 lshape splice + roomPickerPopover');
+    await pop.getByRole('button', { name: 'Close room picker' }).click();
+
+    // Verify 1024x664 non-overlap with Space Edit bridge-locked badges + #roomPickerPopover inside #root
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 lshape splice bridge badges');
+    await page.getByTestId('module-swap-0-0').click();
+    await expect(pop).toBeVisible();
+    const popBox1024 = await pop.boundingBox();
+    expect(popBox1024).not.toBeNull();
+    expect(popBox1024!.x).toBeGreaterThanOrEqual(0);
+    expect(popBox1024!.x + popBox1024!.width).toBeLessThanOrEqual(1024);
+    expect(popBox1024!.y).toBeGreaterThanOrEqual(0);
+    expect(popBox1024!.y + popBox1024!.height).toBeLessThanOrEqual(664);
+    await pop.getByRole('button', { name: 'Close room picker' }).click();
+
+    // 5. Leaf (1,0) deletes cleanly 3 -> 2
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await stageRemoveLeaf.click();
+    await expect(page.locator('#activeRoomCountTag')).toHaveText('2 ROOMS');
+    await assertZeroEmojiInRenderedDom(page, 'lshape bridge lock & leaf deletion');
+    await assertZeroCjkInRenderedDom(page, 'lshape bridge lock & leaf deletion');
+
+    expect(errors).toEqual([]);
+  });
+
+  test('renders all 6 spatial interaction loops, capability fallback toasts, and Hard Rule 11 non-overlap at 1440x900 & 1024x664', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // 1. Loop 01: Seated Desk screen morphing (builder_sandbox -> builder_webhook -> dual_ui_code) with desk-deployment-kai preserved
+    await page.goto('./?freeze=1&clock=09:42&loop=sandbox');
+    const cmdDesk = page.locator('#depthSortedLayer [data-prop="cmd_desk"]');
+    const kaiDeployment = page.locator('#depthSortedLayer [data-testid="desk-deployment-kai"]');
+    await expect(cmdDesk).toHaveAttribute('data-screen-mode', 'builder_sandbox');
+    await expect(cmdDesk).toHaveAttribute('data-side-dock', 'sandbox_rig');
+    await expect(kaiDeployment).toBeVisible();
+    await expect(kaiDeployment).toHaveAttribute('data-mcp', 'mcp_sandbox');
+
+    await page.getByTestId('loadout-slot-mcp').click();
+    await page.getByTestId('mcp-option-mcp_api').click();
+    await expect(cmdDesk).toHaveAttribute('data-screen-mode', 'builder_webhook');
+    await expect(cmdDesk).toHaveAttribute('data-side-dock', 'webhook_node');
+    await expect(kaiDeployment).toBeVisible();
+    await expect(kaiDeployment).toHaveAttribute('data-mcp', 'mcp_api');
+
+    await page.getByTestId('loadout-slot-mcp').click();
+    await page.getByTestId('mcp-option-mcp_stylus_bridge').click();
+    await expect(cmdDesk).toHaveAttribute('data-screen-mode', 'dual_ui_code');
+    await expect(cmdDesk).toHaveAttribute('data-side-dock', 'stylus_pad');
+    await expect(kaiDeployment).toBeVisible();
+    await expect(kaiDeployment).toHaveAttribute('data-mcp', 'mcp_stylus_bridge');
+
+    // 2. Loop 02: Cross-room A* Dossier relay via Inspector button & ?loop=relay&freeze=1
+    await page.getByTestId('inspector-relay-dossier-btn').click();
+    await expect(page.locator('#dossierRelayFloorLayer path')).toBeVisible();
+    await expect(page.getByTestId('dossier-relay-token')).toBeVisible();
+    await expect(page.getByTestId('dossier-relay-token')).toContainText('Build Dossier');
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 Inspector with Relay Dossier active');
+
+    await page.goto('./?freeze=1&clock=09:42&loop=relay');
+    await expect(page.locator('#dossierRelayFloorLayer path')).toBeVisible();
+    await expect(page.getByTestId('dossier-relay-token')).toContainText('Research Dossier');
+
+    // 3. Loop 03: Holo Roundtable Consensus sectors & elevated prism
+    await page.goto('./?freeze=1&clock=09:42&loop=consensus');
+    await expect(page.getByTestId('holo-consensus-prism')).toBeVisible();
+    await expect(page.getByTestId('holo-consensus-prism')).toHaveAttribute(
+      'data-consensus-roles',
+      'orchestrator,strategist,creator',
+    );
+    await expect(page.locator('[data-consensus-sector="orchestrator"]')).toBeVisible();
+    await expect(page.locator('[data-consensus-sector="strategist"]')).toBeVisible();
+    await expect(page.locator('[data-consensus-sector="creator"]')).toBeVisible();
+
+    // 4. Loop 04: Auditor QA Scan with Ace (?loop=qa) AND reassigned Auditor (Luna -> Auditor)
+    await page.goto('./?freeze=1&clock=09:42&loop=qa');
+    await expect(page.getByTestId('auditor-scan-beam-0_1_col2_grp')).toBeVisible();
+    await expect(page.getByTestId('qa-scan-stamp-0_1_col2_grp')).toContainText('QA PASS');
+
+    // Reassign Luna -> Auditor on live stage and dispatch to occupied desk -> non-evicting QA scan
+    await page.goto('./?agent=luna');
+    await page.locator('#roleSelectorPills').getByTestId('role-tab-auditor').click();
+    await page.getByTestId('dispatch-desk').click();
+    await expect(page.locator('[data-testid^="qa-scan-stamp-"]').first()).toBeVisible({
+      timeout: 10000,
+    });
+
+    // 5. Loop 05 & 06: Execution Fields + OutputOutboxStation (?preset=mega&loop=all) + foreground stage badge dedup & non-overlap across daylight + cyber
+    const assertForegroundBadgesClearOnLoopAll = async (theme: 'daylight' | 'cyber') => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`./?freeze=1&clock=09:42&theme=${theme}&preset=mega&loop=all`);
+
+      await expect(page.getByTestId('execution-field-focus-0-2')).toHaveAttribute(
+        'data-field-active',
+        'true',
+      );
+      await expect(page.getByTestId('execution-field-maker-2-0')).toHaveAttribute(
+        'data-field-active',
+        'true',
+      );
+      await expect(page.getByTestId('execution-field-lounge-1-1')).toHaveAttribute(
+        'data-field-active',
+        'true',
+      );
+
+      // Strictly 1 FUZZ RIG pill and 1 LIVE RAG pill, both inside #stageBadgeForegroundLayer
+      await expect(page.locator('#isoSvg text', { hasText: 'FUZZ RIG' })).toHaveCount(1);
+      await expect(page.getByTestId('arcade-prop-fuzz-badge')).toHaveCount(0);
+      await expect(page.getByTestId('arcade-fuzz-readout')).toHaveCount(1);
+      await expect(
+        page.locator('#stageBadgeForegroundLayer [data-testid="arcade-fuzz-readout"]'),
+      ).toHaveCount(1);
+      await expect(page.getByTestId('arcade-fuzz-readout')).toContainText('FUZZ RIG · 99.6% SAFE');
+
+      await expect(page.getByTestId('whiteboard-live-rag-badge')).toHaveCount(1);
+      await expect(
+        page.locator('#stageBadgeForegroundLayer [data-testid="whiteboard-live-rag-badge"]'),
+      ).toHaveCount(1);
+
+      const outboxStation = page.getByTestId('output-outbox-station');
+      await expect(outboxStation).toBeVisible();
+      await expect(outboxStation).toHaveAttribute('data-output-count', '8');
+      await expect(outboxStation).toContainText('OUTPUT #8');
+      await expect(outboxStation).toContainText('Verified Archive');
+
+      for (const vp of [
+        { width: 1440, height: 900 },
+        { width: 1024, height: 664 },
+      ]) {
+        await page.setViewportSize(vp);
+        const label = `${vp.width}x${vp.height} ${theme} mega ?loop=all`;
+        await assertZeroDesktopSurfaceOverlap(page, label);
+
+        const stageRects: SurfaceRect[] = [];
+        for (const tid of [
+          'arcade-fuzz-readout',
+          'output-outbox-station',
+          'whiteboard-live-rag-badge',
+        ] as const) {
+          const box = await page.getByTestId(tid).boundingBox();
+          expect(box, `${tid} has boundingBox (${label})`).not.toBeNull();
+          stageRects.push({ id: tid, ...box! });
+        }
+
+        const bubbles = page.locator('#isoSvg [data-agent-bubble]');
+        const bubbleCount = await bubbles.count();
+        expect(bubbleCount, `Active AgentBubbles present (${label})`).toBeGreaterThanOrEqual(2);
+        for (let b = 0; b < bubbleCount; b++) {
+          const bubbleLoc = bubbles.nth(b);
+          const agentId = (await bubbleLoc.getAttribute('data-agent-bubble')) || `idx-${b}`;
+          const bBox = await bubbleLoc.boundingBox();
+          expect(bBox, `agent-bubble-${agentId} has boundingBox (${label})`).not.toBeNull();
+          stageRects.push({ id: `agent-bubble-${agentId}`, ...bBox! });
+        }
+
+        for (let i = 0; i < stageRects.length; i++) {
+          for (let j = i + 1; j < stageRects.length; j++) {
+            expect(
+              rectsOverlap(stageRects[i], stageRects[j]),
+              `Expected zero stage overlap between ${stageRects[i].id} and ${stageRects[j].id} (${label})`,
+            ).toBe(false);
+          }
+        }
+      }
+
+      await assertZeroEmojiInRenderedDom(page, `${theme} mega ?loop=all`);
+      await assertZeroCjkInRenderedDom(page, `${theme} mega ?loop=all`);
+    };
+
+    await assertForegroundBadgesClearOnLoopAll('daylight');
+    await assertForegroundBadgesClearOnLoopAll('cyber');
+
+    // Also verify inspector-cyber (Remi presenting at board_solo with lightbulb AgentBubble) has zero LIVE RAG overlap
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=cyber&agent=kai&tab=agent&detent=half');
+    await expect(page.getByTestId('whiteboard-live-rag-badge')).toHaveCount(1);
+    const liveRagInspectorBox = await page.getByTestId('whiteboard-live-rag-badge').boundingBox();
+    const remiBubbleBox = await page.getByTestId('agent-bubble-remi').boundingBox();
+    expect(liveRagInspectorBox).not.toBeNull();
+    expect(remiBubbleBox).not.toBeNull();
+    expect(
+      rectsOverlap(
+        { id: 'whiteboard-live-rag-badge', ...liveRagInspectorBox! },
+        { id: 'agent-bubble-remi', ...remiBubbleBox! },
+      ),
+      'Expected zero overlap between whiteboard-live-rag-badge and agent-bubble-remi on inspector-cyber',
+    ).toBe(false);
+
+    // Compact lshape dispatch-arcade fallback to Command Desk with hint toast
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&preset=lshape');
+    await page.getByTestId('dispatch-arcade').click();
+    await expect(page.locator('#toastText')).toContainText('Arcade & Supply not on Floorplan');
+    await expect(page.locator('#toastText')).toContainText('Command Desk');
+
+    expect(errors).toEqual([]);
+  });
 });

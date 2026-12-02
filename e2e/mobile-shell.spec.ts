@@ -1037,4 +1037,52 @@ test.describe('WKWebView dual-monitor divergence', () => {
     expect(expandedDockBox!.y + expandedDockBox!.height).toBeLessThanOrEqual(750);
     await expect(pill).toContainText('app: 669x749 (+0,0)');
   });
+
+  test('renders spatial loops, Outbox Station, in-flow Relay Dossier triggers, and bridge locks at 390x844 & WKWebView divergence with zero overflow', async ({
+    page,
+  }) => {
+    await installSimulatedVisualViewport(page, {
+      width: 390,
+      height: 844,
+      offsetLeft: 0,
+      offsetTop: 0,
+      scale: 1,
+    });
+    await page.setViewportSize({ width: 980, height: 844 });
+    await page.goto('./?freeze=1&clock=09:42&preset=mega&loop=all&tab=agent&detent=half');
+
+    await expect(page.getByTestId('mobile-shell')).toBeVisible();
+    await expect(page.getByTestId('output-outbox-station')).toContainText('OUTPUT #8');
+    await expect(page.getByTestId('holo-consensus-prism')).toBeVisible();
+    await expect(page.getByTestId('dossier-relay-token')).toContainText('Research Dossier');
+    await expect(page.getByTestId('execution-field-focus-0-2')).toHaveAttribute(
+      'data-field-active',
+      'true',
+    );
+
+    const relayBtn = page.getByTestId('inspector-relay-dossier-btn');
+    const outboxBtn = page.getByTestId('inspector-seal-output-btn');
+    await relayBtn.scrollIntoViewIfNeeded();
+    await expect(relayBtn).toBeVisible();
+    await expect(outboxBtn).toBeVisible();
+    await relayBtn.tap();
+    await expect(page.getByTestId('dossier-relay-token')).toContainText('Build Dossier');
+
+    await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile 980->390 mega ?loop=all');
+    await assertMobileChromeNonOverlap(page, 'mobile 980->390 mega ?loop=all');
+    await assertZeroEmojiInDom(page, 'mobile 980->390 mega ?loop=all');
+    await assertZeroCjkInDom(page, 'mobile 980->390 mega ?loop=all');
+
+    // Standard 390x844 Build sheet bridge-lock verification on lshape
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?freeze=1&clock=09:42&preset=lshape&splice=1&tab=build&detent=half');
+    await expect(page.getByTestId('module-remove-0-0')).toBeDisabled();
+    await expect(page.getByTestId('module-remove-1-0')).toBeEnabled();
+
+    await page.getByTestId('module-swap-0-0').tap();
+    await expect(page.locator('#pickerDeleteBtn')).toBeDisabled();
+    await expect(page.getByTestId('picker-bridge-lock-note')).toBeVisible();
+    await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile 390x844 lshape bridge picker');
+    await assertMobileChromeNonOverlap(page, 'mobile 390x844 lshape bridge picker');
+  });
 });

@@ -7,6 +7,7 @@ import {
   ROLE_ORDER,
   ROLES_SPEC,
 } from '../../engine/roles';
+import { isFloorplanConnectedAfterRemoval } from '../../engine/spatialLoops';
 import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
 import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
@@ -30,6 +31,7 @@ export const InspectorPanelContent: React.FC<{
   const lastInspectedProp = useWorkspaceSelector((s) => s.lastInspectedProp);
   const inspectedPropBadge = useWorkspaceSelector((s) => s.inspectedPropBadge);
   const inspectedPropDesc = useWorkspaceSelector((s) => s.inspectedPropDesc);
+  const archivedOutputCount = useWorkspaceSelector((s) => s.archivedOutputCount);
   const workspaceActions = useWorkspaceActions();
 
   const meta = AGENT_ROSTER[selectedAgentId] || AGENT_ROSTER.ara;
@@ -417,6 +419,44 @@ export const InspectorPanelContent: React.FC<{
               <span>Sofa</span>
             </button>
           </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              data-testid="inspector-relay-dossier-btn"
+              onClick={() => workspaceActions.triggerDossierRelay({ kind: 'dossier' })}
+              className="py-1.5 px-2 rounded-lg text-[10.5px] font-semibold border hover:opacity-85 transition flex items-center justify-center gap-1.5"
+              style={{ borderColor: 'var(--border-col)', background: 'var(--accent-soft)' }}
+              title="Relay Dossier across Floorplan to downstream Agent"
+            >
+              <VectorIconSvg
+                icon="proto_handoff"
+                size={13}
+                theme={theme}
+                className="pointer-events-none"
+              />
+              <span>Relay Dossier</span>
+            </button>
+            <button
+              type="button"
+              data-testid="inspector-seal-output-btn"
+              onClick={() => {
+                workspaceActions.dispatchSelectedAgentTo('outbox');
+                workspaceActions.triggerDossierRelay({ kind: 'output', silentToast: true });
+              }}
+              className="py-1.5 px-2 rounded-lg text-[10.5px] font-semibold border hover:opacity-85 transition flex items-center justify-center gap-1.5"
+              style={{ borderColor: 'var(--border-col)' }}
+              title="Seal verified Output at Outbox Station"
+            >
+              <VectorIconSvg
+                icon="prop_boxes"
+                size={13}
+                theme={theme}
+                className="pointer-events-none"
+              />
+              <span>{`Outbox (#${archivedOutputCount})`}</span>
+            </button>
+          </div>
         </div>
       ) : (
         <button
@@ -438,6 +478,7 @@ export const ConnectedModulesContent: React.FC<{
   onSwapRoom?: (ru: number, rv: number, anchorX: number, anchorY: number) => void;
   maxHeightClass?: string;
 }> = ({ onSwapRoom, maxHeightClass = 'max-h-32' }) => {
+  const theme = useWorkspaceSelector((s) => s.theme);
   const rooms = useWorkspaceSelector((s) => s.rooms);
   const workspaceActions = useWorkspaceActions();
 
@@ -456,6 +497,10 @@ export const ConnectedModulesContent: React.FC<{
       >
         {rooms.map((r) => {
           const mod = MODULE_CATALOG[r.kind];
+          const isBridgeLocked = !isFloorplanConnectedAfterRemoval(rooms, r.ru, r.rv);
+          const removeTitle = isBridgeLocked
+            ? 'Bridge Room Module · Removing this module would split the Floorplan into unreachable islands'
+            : `Remove ${mod.name}`;
           return (
             <div
               key={`${r.ru}_${r.rv}`}
@@ -496,14 +541,28 @@ export const ConnectedModulesContent: React.FC<{
                 {rooms.length > 1 ? (
                   <button
                     type="button"
+                    data-testid={`module-remove-${r.ru}-${r.rv}`}
+                    data-bridge-locked={isBridgeLocked ? 'true' : 'false'}
+                    disabled={isBridgeLocked}
+                    title={removeTitle}
+                    aria-label={isBridgeLocked ? `${mod.name} bridge locked` : `Remove ${mod.name}`}
                     onClick={(ev) => {
                       ev.stopPropagation();
+                      if (isBridgeLocked) return;
                       workspaceActions.removeRoomAt(r.ru, r.rv);
                     }}
-                    aria-label={`Remove ${mod.name}`}
-                    className="text-[11px] text-rose-500 font-bold px-1 hover:opacity-75 flex items-center justify-center"
+                    className={`text-[11px] font-bold px-1 flex items-center justify-center ${
+                      isBridgeLocked
+                        ? 'opacity-50 cursor-not-allowed'
+                        : 'text-rose-500 hover:opacity-75'
+                    }`}
                   >
-                    <VectorIconSvg icon="ui_trash" size={13} className="pointer-events-none" />
+                    <VectorIconSvg
+                      icon={isBridgeLocked ? 'ui_lock' : 'ui_trash'}
+                      size={13}
+                      theme={theme}
+                      className="pointer-events-none"
+                    />
                   </button>
                 ) : null}
               </div>

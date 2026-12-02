@@ -37,12 +37,20 @@ import {
   ROLES_SPEC,
   validateAgentLoadout,
 } from '../engine/roles';
+import {
+  buildDossierRelayWaypoints,
+  isFloorplanConnectedAfterRemoval,
+  resolveStationByCapability,
+} from '../engine/spatialLoops';
 import { THEMES } from '../engine/themes';
 import type {
   AgentId,
   AgentLoadout,
   AgentRuntimeState,
+  CapabilityResolution,
   DesktopInspectorTab,
+  DossierRelayKind,
+  DossierRelayState,
   EditableLoadoutSlotId,
   FloatingFx,
   FloatingFxPayload,
@@ -58,10 +66,13 @@ import type {
   RoomKind,
   RoomModuleInstance,
   SheetDetent,
+  StationCapability,
+  StationGroup,
+  StationSlot,
   TeamId,
   ThemeId,
 } from '../engine/types';
-import type { HarnessParams, LabelsMode } from '../engine/urlHarness';
+import { applySpatialLoopPreset, type HarnessParams, type LabelsMode } from '../engine/urlHarness';
 
 export interface WorkspaceState {
   theme: ThemeId;
@@ -86,6 +97,10 @@ export interface WorkspaceState {
   walkRipple: { u: number; v: number; ts: number } | null;
   floatingFx: FloatingFx[];
   toast: { icon: ToastIcon; text: string; visible: boolean };
+
+  archivedOutputCount: number;
+  activeDossierRelay: DossierRelayState | null;
+  lastCapabilityFallback: CapabilityResolution | null;
 
   manageTeamModalOpen: boolean;
   roleCodexModalOpen: boolean;
@@ -141,6 +156,62 @@ function cloneAgents(
   return copy;
 }
 
+const STATION_CAPABILITY_SET: ReadonlySet<StationCapability> = new Set([
+  'command',
+  'workstation',
+  'pitch_board',
+  'roundtable',
+  'deep_focus',
+  'fuzz_rig',
+  'outbox',
+  'compaction_lounge',
+  'qa_review',
+]);
+
+function mapTagToCapability(tagOrCap: string): StationCapability {
+  if (STATION_CAPABILITY_SET.has(tagOrCap as StationCapability)) {
+    return tagOrCap as StationCapability;
+  }
+  switch (tagOrCap) {
+    case 'arcade':
+      return 'fuzz_rig';
+    case 'outbox':
+      return 'outbox';
+    case 'focus':
+      return 'deep_focus';
+    case 'holo':
+      return 'roundtable';
+    case 'board':
+      return 'pitch_board';
+    case 'coffee':
+    case 'sofa':
+      return 'compaction_lounge';
+    default:
+      return 'command';
+  }
+}
+
+function defaultDossierLabelForRole(role: RoleId): string {
+  switch (role) {
+    case 'strategist':
+      return 'Research Dossier';
+    case 'builder':
+      return 'Build Dossier';
+    case 'creator':
+      return 'Creative Dossier';
+    case 'auditor':
+      return 'Audit Dossier';
+    case 'orchestrator':
+      return 'Dispatch Dossier';
+  }
+}
+
+function getGroupPrimarySlot(group: StationGroup): StationSlot {
+  if (group.archetype === 'seat_with_partners') return group.primarySeat;
+  if (group.archetype === 'sofa2') return group.cushions[0];
+  return group.soloSlot;
+}
+
 export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
   const autoAnimate = options.autoAnimate ?? false;
   const getNow =
@@ -148,6 +219,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
 
   const arrivalSeq = { current: 1 };
   let fxIdSeq = 1;
+  let relayIdSeq = 1;
   let simClockMs = getNow();
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   const fxTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -155,15 +227,13 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
   let lastRafTs = 0;
 
   const harness = options.harness;
-  const presetKey = harness?.preset ?? options.initialPreset ?? 'quad';
-  const initialRooms = PRESET_LAYOUTS[presetKey].map((r) => ({ ...r }));
+  const basePresetKey = harness?.preset ?? options.initialPreset ?? 'quad';
   const baseSquad: AgentId[] = options.initialSquad
     ? [...options.initialSquad]
     : ['ara', 'miro', 'remi', 'luna'];
   if (harness?.agent && !baseSquad.includes(harness.agent)) {
     baseSquad.push(harness.agent);
   }
-  const initialSquad: AgentId[] = baseSquad;
   const initialTheme: ThemeId = harness?.theme ?? options.initialTheme ?? 'cyber';
   const initialTab: MobileTabId = harness?.tab ?? 'stage';
   const initialSplice = harness?.splice ?? initialTab === 'build';
@@ -179,14 +249,34 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
   const initialDebugViewport = harness?.debugViewport ?? false;
   const initialPinnedClock = harness?.clock ?? null;
   const initialOpenSlot: EditableLoadoutSlotId | null = harness?.slot ?? null;
-  const initialLoadouts = createInitialLoadouts();
-  const initialAgents = assignAgentsToRooms(
-    initialRooms,
-    initialSquad,
-    {},
-    false,
-    arrivalSeq,
-  );
+  const baseLoadouts = createInitialLoadouts();
+
+  const loopSetup = harness?.loop
+    ? applySpatialLoopPreset(harness.loop, {
+        presetId: basePresetKey,
+        explicitPreset: Boolean(harness.preset || options.initialPreset),
+        explicitAgent: harness.agent,
+        activeAgentIds: baseSquad,
+        agentLoadouts: baseLoadouts,
+        arrivalSeq,
+      })
+    : null;
+
+  const presetKey = loopSetup ? loopSetup.presetId : basePresetKey;
+  const initialRooms = loopSetup
+    ? loopSetup.rooms
+    : PRESET_LAYOUTS[presetKey].map((r) => ({ ...r }));
+  const initialSquad: AgentId[] = loopSetup ? loopSetup.activeAgentIds : baseSquad;
+  const initialLoadouts = loopSetup ? loopSetup.agentLoadouts : baseLoadouts;
+  const initialAgents = loopSetup
+    ? loopSetup.agents
+    : assignAgentsToRooms(initialRooms, initialSquad, {}, false, arrivalSeq);
+  const initialSelectedAgentId: AgentId = loopSetup
+    ? loopSetup.selectedAgentId
+    : (harness?.agent ?? initialSquad[0] ?? 'ara');
+  const initialRelay: DossierRelayState | null = loopSetup
+    ? loopSetup.activeDossierRelay
+    : null;
   const defaultZoom = initialRooms.length >= 5 ? 0.88 : 1.02;
 
   let state: WorkspaceState = {
@@ -217,13 +307,17 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     agentLoadouts: initialLoadouts,
     openLoadoutSlot: initialOpenSlot,
     agents: initialAgents,
-    selectedAgentId: harness?.agent ?? initialSquad[0] ?? 'ara',
+    selectedAgentId: initialSelectedAgentId,
     inspectorMode: 'agent',
     lastInspectedProp: 'holo_table',
 
     walkRipple: null,
     floatingFx: [],
     toast: { icon: { kind: 'icon', icon: 'ui_sparkle' }, text: 'Ready', visible: false },
+
+    archivedOutputCount: 8,
+    activeDossierRelay: initialRelay,
+    lastCapabilityFallback: null,
 
     manageTeamModalOpen: false,
     roleCodexModalOpen: initialTab === 'dex',
@@ -319,6 +413,24 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       nextRipple = null;
     }
 
+    let nextRelay = state.activeDossierRelay;
+    let nextOutputCount = state.archivedOutputCount;
+    if (nextRelay && !state.freeze && clampedDt > 0) {
+      const nextProgress = nextRelay.progress + clampedDt / 2.2;
+      if (nextProgress >= 1) {
+        if (nextRelay.kind === 'output') {
+          nextOutputCount += 1;
+        }
+        nextRelay = null;
+      } else {
+        nextRelay = {
+          ...nextRelay,
+          progress: +nextProgress.toFixed(4),
+        };
+        anyActive = true;
+      }
+    }
+
     let nextCamX = state.camX;
     let nextCamY = state.camY;
     let nextCamZoom = state.camZoom;
@@ -350,6 +462,8 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       ...state,
       agents: nextAgents,
       walkRipple: nextRipple,
+      activeDossierRelay: nextRelay,
+      archivedOutputCount: nextOutputCount,
       camX: nextCamX,
       camY: nextCamY,
       camZoom: nextCamZoom,
@@ -541,7 +655,24 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     },
 
     removeRoomAt(ru: number, rv: number) {
-      if (state.rooms.length <= 1) return;
+      if (!hasRoom(state.rooms, ru, rv)) return;
+      if (!isFloorplanConnectedAfterRemoval(state.rooms, ru, rv)) {
+        if (state.rooms.length <= 1) {
+          showToast(
+            { kind: 'icon', icon: 'ui_lock' },
+            'Keep at least 1 Room Module on the Floorplan.',
+          );
+          return;
+        }
+        const targetRoom = state.rooms.find((r) => r.ru === ru && r.rv === rv);
+        const modName = targetRoom ? MODULE_CATALOG[targetRoom.kind].name : 'Bridge Room Module';
+        showToast(
+          { kind: 'icon', icon: 'ui_lock' },
+          `${modName} (${ru}, ${rv}) is a bridge Room Module — removing it would split the Floorplan into unreachable islands.`,
+        );
+        return;
+      }
+
       const nextRooms = state.rooms.filter((r) => !(r.ru === ru && r.rv === rv));
       const closePicker =
         state.pickerTarget && state.pickerTarget.ru === ru && state.pickerTarget.rv === rv
@@ -651,38 +782,58 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
 
       const nextAgents = cloneAgents(state.agents);
       const ag = nextAgents[id];
-      let groups = collectStationGroups(state.rooms).filter((g) => g.tag === stationTag);
+      const allGroups = collectStationGroups(state.rooms);
+      const isDirectCapability = STATION_CAPABILITY_SET.has(stationTag as StationCapability);
+      let groups = isDirectCapability ? [] : allGroups.filter((g) => g.tag === stationTag);
+      let resolvedCapability: CapabilityResolution | null = null;
+
       if (!groups.length) {
-        const roomHint =
-          stationTag === 'arcade'
-            ? 'Arcade & Supply'
-            : stationTag === 'coffee' || stationTag === 'sofa'
-              ? 'Coffee Lounge'
-              : 'matching';
-        showToast(
-          { kind: 'icon', icon: 'ui_puzzle' },
-          `No ${roomHint} module connected yet — click "Edit Space" to snap one!`,
-        );
-        return;
+        const cap = mapTagToCapability(stationTag);
+        resolvedCapability = resolveStationByCapability(cap, state.rooms, allGroups, nextAgents);
+        if (!resolvedCapability.group) {
+          state = {
+            ...state,
+            lastCapabilityFallback: resolvedCapability,
+          };
+          emit();
+          if (resolvedCapability.hint && !opts.silentToast) {
+            showToast({ kind: 'icon', icon: 'ui_puzzle' }, resolvedCapability.hint);
+          }
+          return;
+        }
+        groups = [resolvedCapability.group];
       }
 
-      if (opts.subKey) {
+      if (opts.subKey && !resolvedCapability) {
         const subFiltered = groups.filter((g) => g.subKey === opts.subKey);
         if (subFiltered.length) groups = subFiltered;
       }
 
+      const selectedRole = state.agentLoadouts[id]?.role;
       const groupOccupancyCount = (gKey: string) =>
         state.activeAgentIds.filter(
           (oid) => oid !== id && nextAgents[oid] && nextAgents[oid].groupKey === gKey,
         ).length;
       const groupMaxComfortable = (g: (typeof groups)[number]) =>
         g.archetype === 'seat_with_partners' ? 1 : g.archetype === 'sofa2' ? 2 : g.multiSlots.length;
+      const hasReviewablePrimaryOccupant = (g: (typeof groups)[number]) =>
+        g.archetype === 'seat_with_partners' &&
+        state.activeAgentIds.some(
+          (oid) =>
+            oid !== id &&
+            state.agentLoadouts[oid]?.role !== 'auditor' &&
+            nextAgents[oid]?.stationKey === g.primarySeat.key,
+        );
 
       groups.sort((a, b) => {
         if (preferredRoom) {
           const aRoom = a.ru === preferredRoom.ru && a.rv === preferredRoom.rv ? 0 : 1;
           const bRoom = b.ru === preferredRoom.ru && b.rv === preferredRoom.rv ? 0 : 1;
           if (aRoom !== bRoom) return aRoom - bRoom;
+        } else if (selectedRole === 'auditor' && stationTag === 'desk') {
+          const aPair = hasReviewablePrimaryOccupant(a) ? 0 : 1;
+          const bPair = hasReviewablePrimaryOccupant(b) ? 0 : 1;
+          if (aPair !== bPair) return aPair - bPair;
         } else {
           const aHasRoom = groupOccupancyCount(a.groupKey) < groupMaxComfortable(a) ? 0 : 1;
           const bHasRoom = groupOccupancyCount(b.groupKey) < groupMaxComfortable(b) ? 0 : 1;
@@ -702,23 +853,130 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         id,
         chosenGroup,
         arrivalSeq,
-        opts,
+        { ...opts, agentLoadouts: state.agentLoadouts },
       );
       if (res.moved) {
         state = {
           ...state,
           agents: nextAgents,
           inspectorMode: 'agent',
+          lastCapabilityFallback: resolvedCapability?.degraded ? resolvedCapability : null,
         };
         emit();
         ensureAnimationLoop();
         if (!opts.silentToast) {
-          const adjustNote = res.adjustedNames.length
-            ? ` (${res.adjustedNames.join(' & ')} shifted to make room!)`
-            : '';
+          if (resolvedCapability?.degraded && resolvedCapability.hint) {
+            showToast({ kind: 'icon', icon: 'ui_puzzle' }, resolvedCapability.hint);
+          } else {
+            const adjustNote = res.adjustedNames.length
+              ? ` (${res.adjustedNames.join(' & ')} shifted to make room!)`
+              : '';
+            showToast(
+              { kind: 'portrait', agentId: id },
+              `${AGENT_ROSTER[id].name} · ${res.targetActivity}${adjustNote}`,
+            );
+          }
+        }
+      }
+    },
+
+    triggerDossierRelay(
+      opts: {
+        fromAgentId?: AgentId;
+        toAgentId?: AgentId;
+        kind?: DossierRelayKind;
+        label?: string;
+        silentToast?: boolean;
+      } = {},
+    ) {
+      const fromId = opts.fromAgentId ?? state.selectedAgentId;
+      const fromAg = state.agents[fromId];
+      if (!fromAg) return;
+
+      const kind: DossierRelayKind = opts.kind ?? 'dossier';
+      const fromRole = state.agentLoadouts[fromId]?.role ?? 'orchestrator';
+      const otherActiveIds = state.activeAgentIds.filter(
+        (id) => id !== fromId && Boolean(state.agents[id]),
+      );
+
+      let toId: AgentId;
+      let toUV: { u: number; v: number };
+      let fallbackRes: CapabilityResolution | null = null;
+
+      if (kind === 'output') {
+        const outboxRes = resolveStationByCapability(
+          'outbox',
+          state.rooms,
+          undefined,
+          state.agents,
+        );
+        if (outboxRes.degraded) {
+          fallbackRes = outboxRes;
+        }
+        toId =
+          opts.toAgentId ??
+          otherActiveIds.find((id) => state.agentLoadouts[id]?.role === 'auditor') ??
+          otherActiveIds[0] ??
+          fromId;
+        if (outboxRes.group) {
+          const outSlot = getGroupPrimarySlot(outboxRes.group);
+          toUV = { u: outSlot.walkU, v: outSlot.walkV };
+        } else {
+          const toAg = state.agents[toId] ?? fromAg;
+          toUV = { u: toAg.walkOriginU ?? toAg.u, v: toAg.walkOriginV ?? toAg.v };
+        }
+      } else {
+        toId =
+          opts.toAgentId ??
+          otherActiveIds.find((id) => state.agentLoadouts[id]?.role !== fromRole) ??
+          otherActiveIds[0] ??
+          fromId;
+        const toAg = state.agents[toId] ?? fromAg;
+        toUV = { u: toAg.walkOriginU ?? toAg.u, v: toAg.walkOriginV ?? toAg.v };
+      }
+
+      const fromUV = {
+        u: fromAg.walkOriginU ?? fromAg.u,
+        v: fromAg.walkOriginV ?? fromAg.v,
+      };
+      const waypoints = buildDossierRelayWaypoints(state.rooms, fromUV, toUV);
+      const label =
+        opts.label ?? (kind === 'output' ? 'Verified Output' : defaultDossierLabelForRole(fromRole));
+      const initialProgress = autoAnimate && !state.freeze ? 0 : 0.55;
+
+      const relay: DossierRelayState = {
+        id: `relay_${++relayIdSeq}`,
+        kind,
+        label,
+        fromAgentId: fromId,
+        toAgentId: toId,
+        waypoints,
+        progress: initialProgress,
+      };
+
+      state = {
+        ...state,
+        activeDossierRelay: relay,
+        lastCapabilityFallback: fallbackRes ?? state.lastCapabilityFallback,
+      };
+      emit();
+
+      if (autoAnimate && !state.freeze) {
+        ensureAnimationLoop();
+      }
+
+      if (!opts.silentToast) {
+        if (fallbackRes?.hint) {
+          showToast({ kind: 'icon', icon: 'ui_puzzle' }, fallbackRes.hint);
+        } else if (kind === 'output') {
           showToast(
-            { kind: 'portrait', agentId: id },
-            `${AGENT_ROSTER[id].name} · ${res.targetActivity}${adjustNote}`,
+            { kind: 'icon', icon: 'proto_handoff' },
+            `${AGENT_ROSTER[fromId].name} relaying ${label} to Output Outbox`,
+          );
+        } else {
+          showToast(
+            { kind: 'icon', icon: 'proto_handoff' },
+            `${AGENT_ROSTER[fromId].name} relayed ${label} to ${AGENT_ROSTER[toId].name}`,
           );
         }
       }
@@ -775,6 +1033,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         sofa: 'sofa',
         arcade: 'arcade',
         snack_shelf: 'snack',
+        boxes: 'outbox',
         cmd_desk: 'desk',
         collab_desk: 'desk',
         exec_desk: 'desk',
@@ -832,7 +1091,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
               state.selectedAgentId,
               groups[0],
               arrivalSeq,
-              { clickU: opts.clickU, clickV: opts.clickV },
+              { clickU: opts.clickU, clickV: opts.clickV, agentLoadouts: state.agentLoadouts },
             );
             ensureAnimationLoop();
           }
@@ -1425,6 +1684,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
 
   function hasActiveSimulation(): boolean {
     if (state.walkRipple) return true;
+    if (state.activeDossierRelay && !state.freeze) return true;
     return state.activeAgentIds.some((id) => {
       const ag = state.agents[id];
       return !!(ag && ag.path && ag.path.length > 0);

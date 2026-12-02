@@ -299,3 +299,92 @@ export interface PropInteractionState {
   holoTableMode: 'floating' | 'pillar';
   holoProjectorMode: number;
 }
+
+export type StationCapability =
+  | 'command'
+  | 'workstation'
+  | 'pitch_board'
+  | 'roundtable'
+  | 'deep_focus'
+  | 'fuzz_rig'
+  | 'outbox'
+  | 'compaction_lounge'
+  | 'qa_review';
+
+export type SpatialLoopPreset = 'sandbox' | 'relay' | 'consensus' | 'qa' | 'fields' | 'all';
+
+export type DeskScreenMode =
+  | 'standby'
+  | 'builder_sandbox'
+  | 'builder_webhook'
+  | 'dual_ui_code'
+  | 'creator_brand'
+  | 'creator_ab_forecast'
+  | 'orchestrator_dag'
+  | 'strategist_rag'
+  | 'auditor_guardrail';
+
+export type DeskSideDockKind =
+  | 'none'
+  | 'sandbox_rig'
+  | 'webhook_node'
+  | 'stylus_pad'
+  | 'brand_tube'
+  | 'memory_tube';
+
+export interface DeskDockingState {
+  screenMode: DeskScreenMode;
+  sideDock: DeskSideDockKind;
+  inFocusSuite: boolean;
+  roleId: RoleId | null;
+  mcpId: McpModuleId | null;
+  accentColor?: string;
+}
+
+export interface HoloConsensusState {
+  presentRoles: RoleId[];
+  roleAccentByRole?: Partial<Record<RoleId, string>>;
+  hasMemoryBoost?: boolean;
+  consensusActive: boolean;
+  memberCount: number;
+}
+
+export interface AuditorScanBeam {
+  groupKey: string;
+  auditorId: AgentId;
+  targetId: AgentId;
+  fromUV: WorldUV;
+  toUV: WorldUV;
+  stampLabel: string;
+}
+
+export type ExecutionFieldKind = 'high_reasoning' | 'redteam_fuzz' | 'memory_compaction';
+
+export interface RoomExecutionField {
+  roomKey: string;
+  ru: number;
+  rv: number;
+  kind: ExecutionFieldKind;
+  active: boolean;
+  label: string;
+}
+
+export type DossierRelayKind = 'dossier' | 'output';
+
+export interface DossierRelayState {
+  id: string;
+  kind: DossierRelayKind;
+  label: string;
+  fromAgentId: AgentId;
+  toAgentId: AgentId;
+  waypoints: WorldUV[];
+  progress: number;
+}
+
+export interface CapabilityResolution {
+  capability: StationCapability;
+  group: StationGroup | null;
+  degraded: boolean;
+  missingRoomKind: RoomKind | null;
+  hint: string | null;
+}

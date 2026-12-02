@@ -99,9 +99,10 @@ export const ArcadeOrVending: React.FC<{
   T: ThemePalette;
   center: CenterUV;
   arcadeScreen: number;
+  fuzzActive?: boolean;
   roomAttr?: string;
   events: PropEventHandlers;
-}> = ({ u0: au0, v0: av0, T, center, arcadeScreen, roomAttr, events }) => {
+}> = ({ u0: au0, v0: av0, T, center, arcadeScreen, fuzzActive = false, roomAttr, events }) => {
   const ink = T.ink;
   const scrCols = ['#22d3ee', '#f43f8a', '#facc15'];
   const curGlow = scrCols[arcadeScreen % scrCols.length];
@@ -115,12 +116,13 @@ export const ArcadeOrVending: React.FC<{
         data-prop="arcade"
         data-room={roomAttr}
         data-sub="arcade"
+        data-fuzz-active={fuzzActive ? 'true' : 'false'}
         filter="url(#softDrop)"
         {...events}
       >
         <IsoBox u={au0} v={av0} z={0} du={0.9} dv={1.1} dz={20} cols={{ top: '#352f5c', left: '#262145', right: '#1b1733' }} T={T} center={center} neonEdge="#22d3ee" />
         <IsoBox u={au0} v={av0} z={20} du={0.62} dv={1.1} dz={23} cols={{ top: '#463885', left: '#2e2654', right: '#1e1938' }} T={T} center={center} neonEdge="#ec4899" />
-        <ellipse cx={scr.x} cy={scr.y} rx={9.5} ry={6.2} fill={curGlow} opacity={0.8} filter="url(#neonGlow)" />
+        <ellipse cx={scr.x} cy={scr.y} rx={9.5} ry={6.2} fill={fuzzActive ? '#ef4444' : curGlow} opacity={0.8} filter="url(#neonGlow)" />
         <circle cx={scr.x + 6} cy={scr.y + 10} r={2.2} fill="#f43f8a" />
         <circle cx={scr.x + 11} cy={scr.y + 12} r={2.2} fill="#22d3ee" />
         <g transform={`translate(${marquee.x}, ${marquee.y}) skewY(26.565)`}>
@@ -139,6 +141,7 @@ export const ArcadeOrVending: React.FC<{
       data-prop="arcade"
       data-room={roomAttr}
       data-sub="arcade"
+      data-fuzz-active={fuzzActive ? 'true' : 'false'}
       filter="url(#softDrop)"
       {...events}
     >
@@ -156,54 +159,7 @@ export const ArcadeOrVending: React.FC<{
       />
       <circle cx={win.x - 3} cy={win.y - 5} r={3.2} fill={T.chart1} />
       <circle cx={win.x + 4} cy={win.y - 2} r={3.2} fill={T.chart2} />
-      <circle cx={win.x - 2} cy={win.y + 4} r={3.2} fill={curGlow} />
-    </g>
-  );
-};
-
-export const UnpackingBoxesAndBin: React.FC<{
-  u0: number;
-  v0: number;
-  T: ThemePalette;
-  center: CenterUV;
-  boxesUnpacked: boolean;
-  events: PropEventHandlers;
-}> = ({ u0: bu0, v0: bv0, T, center, boxesUnpacked, events }) => {
-  const ink = T.ink;
-  const binPt = wPt(bu0 + 0.55, bv0 + 1.85, 0, center);
-  const boxColL = T.id === 'cyber' ? '#352f54' : '#cfa06b';
-  const boxColR = T.id === 'cyber' ? '#241f3d' : '#b0824f';
-  const boxTop = boxesUnpacked ? '#f8fafc' : T.id === 'cyber' ? '#4b446e' : '#e0b684';
-  return (
-    <g className="iso-prop" data-prop="boxes" filter="url(#softDrop)" {...events}>
-      <IsoBox
-        u={bu0}
-        v={bv0}
-        z={0}
-        du={0.85}
-        dv={0.85}
-        dz={16}
-        cols={{ top: T.id === 'cyber' ? '#4b446e' : '#e0b684', left: boxColL, right: boxColR }}
-        T={T}
-        center={center}
-      />
-      <IsoBox
-        u={bu0 + 0.92}
-        v={bv0 + 0.25}
-        z={0}
-        du={0.82}
-        dv={0.82}
-        dz={14}
-        cols={{ top: boxTop, left: boxColL, right: boxColR }}
-        T={T}
-        center={center}
-      />
-      <g transform={`translate(${binPt.x}, ${binPt.y})`}>
-        <path d="M-10,-20 L-7,2 C-3,5 3,5 7,2 L10,-20 Z" fill={T.deskBodyL} stroke={ink} strokeWidth={1.9} />
-        <ellipse cx={0} cy={-20} rx={10} ry={4.5} fill={T.deskBodyR} stroke={ink} strokeWidth={1.8} />
-        <circle cx={-3} cy={-21} r={3.2} fill="#f8fafc" stroke={ink} strokeWidth={1.1} />
-        <circle cx={3} cy={-20} r={3} fill="#e2e8f0" stroke={ink} strokeWidth={1.1} />
-      </g>
+      <circle cx={win.x - 2} cy={win.y + 4} r={3.2} fill={fuzzActive ? '#ef4444' : curGlow} />
     </g>
   );
 };

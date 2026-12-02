@@ -173,4 +173,72 @@ describe('Isolated WorkspaceStore Factory & Deterministic Simulation', () => {
       protoStore.dispose();
     }
   });
+
+  it('enforces bridge-room deletion guard, capability fallback hints, Dossier relay stepping, and ?loop=all initialization', () => {
+    const lshapeStore = createWorkspaceStore({
+      autoAnimate: false,
+      initialPreset: 'lshape',
+      initialTheme: 'watercolor',
+    });
+    const allLoopsStore = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?preset=mega&loop=all&freeze=1'),
+    });
+
+    try {
+      // 1. Bridge room (0,0) on lshape is protected; leaf (1,0) deletes cleanly
+      expect(lshapeStore.getState().rooms).toHaveLength(3);
+      lshapeStore.actions.removeRoomAt(0, 0);
+      expect(lshapeStore.getState().rooms).toHaveLength(3);
+      expect(lshapeStore.getState().toast.icon).toEqual({ kind: 'icon', icon: 'ui_lock' });
+      expect(lshapeStore.getState().toast.text).toContain('bridge Room Module');
+
+      // Degraded capability dispatch on compact lshape routes to Command Desk with hint
+      lshapeStore.actions.selectAgent('ara');
+      lshapeStore.actions.dispatchSelectedAgentTo('arcade');
+      expect(lshapeStore.getState().lastCapabilityFallback?.degraded).toBe(true);
+      expect(lshapeStore.getState().lastCapabilityFallback?.missingRoomKind).toBe('maker');
+      expect(lshapeStore.getState().toast.text).toContain('Arcade & Supply not on Floorplan');
+
+      // Leaf removal (1,0) succeeds 3 -> 2
+      lshapeStore.actions.removeRoomAt(1, 0);
+      expect(lshapeStore.getState().rooms).toHaveLength(2);
+
+      // 2. Output relay advances 0.55 -> 1 via stepSimulation and increments archivedOutputCount (8 -> 9)
+      expect(lshapeStore.getState().archivedOutputCount).toBe(8);
+      lshapeStore.actions.triggerDossierRelay({ kind: 'output' });
+      expect(lshapeStore.getState().activeDossierRelay?.progress).toBe(0.55);
+      for (let i = 0; i < 12; i++) {
+        lshapeStore.stepSimulation(0.2);
+      }
+      expect(lshapeStore.getState().activeDossierRelay).toBeNull();
+      expect(lshapeStore.getState().archivedOutputCount).toBe(9);
+
+      // 3. ?loop=all deploys all 10 Agents deterministically and freezes Research Dossier relay at 0.55
+      const allSt = allLoopsStore.getState();
+      expect(allSt.activeAgentIds).toHaveLength(10);
+      expect(allSt.agents.kai.stationKey).toBe('0_0_cmd_desk');
+      expect(allSt.agents.zoe.stationKey).toBe('0_1_col_desk1');
+      expect(allSt.agents.miro.stationKey).toBe('0_1_col_desk2');
+      expect(allSt.agents.ace.stationKey).toBe('0_1_col2_partner');
+      expect(allSt.agents.ace.status).toBe('QA SCANNING');
+      expect(allSt.agents.leo.stationKey).toBe('0_2_exec_desk');
+      expect(allSt.agents.finn.stationKey).toBe('2_0_arcade_solo');
+      expect(allSt.agents.nia.stationKey).toBe('1_1_sofa1');
+      expect(allSt.activeDossierRelay).toMatchObject({
+        kind: 'dossier',
+        label: 'Research Dossier',
+        fromAgentId: 'remi',
+        toAgentId: 'miro',
+        progress: 0.55,
+      });
+
+      // Under ?freeze=1, stepSimulation leaves frozen relay intact
+      allLoopsStore.stepSimulation(0.25);
+      expect(allLoopsStore.getState().activeDossierRelay?.progress).toBe(0.55);
+    } finally {
+      lshapeStore.dispose();
+      allLoopsStore.dispose();
+    }
+  });
 });

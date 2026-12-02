@@ -1,6 +1,7 @@
 import React from 'react';
 import { pStr, wPt } from '../../engine/isometric';
-import type { CenterUV, Point2D, ThemePalette } from '../../engine/types';
+import type { CenterUV, HoloConsensusState, Point2D, ThemePalette } from '../../engine/types';
+import { HoloConsensusOverlay } from '../stage/SpatialLoopOverlays';
 import type { PropEventHandlers } from './types';
 
 export interface RoundMeetingTableProps {
@@ -10,6 +11,7 @@ export interface RoundMeetingTableProps {
   center: CenterUV;
   holoTableMode: 'floating' | 'pillar';
   holoProjectorMode: number;
+  consensus?: HoloConsensusState | null;
   roomAttr?: string;
   events: PropEventHandlers;
 }
@@ -21,6 +23,7 @@ export const RoundMeetingTable: React.FC<RoundMeetingTableProps> = ({
   center,
   holoTableMode,
   holoProjectorMode,
+  consensus,
   roomAttr,
   events,
 }) => {
@@ -101,7 +104,9 @@ export const RoundMeetingTable: React.FC<RoundMeetingTableProps> = ({
       <polygon points={`${top.x - 30},${top.y + 2} ${top.x - 16},${top.y - 5} ${top.x - 18},${top.y - 14} ${top.x - 32},${top.y - 7}`} fill={T.screenBg} stroke={ink} strokeWidth={1.6} />
       <polygon points={`${top.x + 11},${top.y - 1} ${top.x + 25},${top.y - 7} ${top.x + 32},${top.y - 2} ${top.x + 18},${top.y + 4}`} fill="#cbd5e1" stroke={ink} strokeWidth={1.6} />
       <polygon points={`${top.x + 25},${top.y - 7} ${top.x + 32},${top.y - 2} ${top.x + 34},${top.y - 11} ${top.x + 27},${top.y - 16}`} fill={T.screenBg} stroke={ink} strokeWidth={1.6} />
-      {T.id === 'cyber' ? (
+      {consensus && consensus.memberCount > 0 ? (
+        <HoloConsensusOverlay consensus={consensus} T={T} cx={top.x} cy={top.y} />
+      ) : T.id === 'cyber' ? (
         holoProjectorMode === 0 ? (
           <>
             <ellipse cx={top.x} cy={top.y - 1} rx={11} ry={5} fill="#22d3ee" opacity={0.4} filter="url(#neonGlow)" />

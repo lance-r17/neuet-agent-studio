@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MODULE_CATALOG } from '../../engine/catalog';
+import { collectStationGroups } from '../../engine/coordination';
 import type { ToastIcon } from '../../engine/icons';
 import {
   computeSnapCandidates,
@@ -14,10 +15,17 @@ import {
   wPt,
 } from '../../engine/isometric';
 import { ROLES_SPEC } from '../../engine/roles';
+import {
+  deriveAuditorScanBeams,
+  deriveRoomExecutionFields,
+  interpolateRelayPoint,
+  isFloorplanConnectedAfterRemoval,
+} from '../../engine/spatialLoops';
 import type {
   AgentId,
   AgentLoadout,
   AgentRuntimeState,
+  DossierRelayState,
   FloatingFx,
   MobileTabId,
   PickerTarget,
@@ -38,9 +46,21 @@ import {
   getAgentDepth,
 } from '../sprites/AgentSprite';
 import {
+  ArcadeFuzzReadoutBadge,
+  AuditorScanOverlay,
+  BridgeLockStageBadge,
+  DossierRelayFloorTrail,
+  DossierRelayTokenBadge,
+  RoomExecutionFieldOverlay,
+  WhiteboardLiveRagBadge,
+} from './SpatialLoopOverlays';
+import {
   computeMidpointPinchCamera,
   TAP_MAX_TRAVEL_PX,
 } from './stageGestures';
+
+const BRIDGE_LOCK_TOOLTIP =
+  'Bridge Room Module · Removing this module would split the Floorplan into unreachable islands';
 
 export interface IsoCanvasProps {
   T: ThemePalette;
@@ -55,6 +75,8 @@ export interface IsoCanvasProps {
   walkRipple: { u: number; v: number; ts: number } | null;
   floatingFx: FloatingFx[];
   toast: { icon: ToastIcon; text: string; visible: boolean };
+  archivedOutputCount?: number;
+  activeDossierRelay?: DossierRelayState | null;
   camX: number;
   camY: number;
   camZoom: number;
@@ -136,6 +158,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   walkRipple,
   floatingFx,
   toast,
+  archivedOutputCount = 8,
+  activeDossierRelay = null,
   camX,
   camY,
   camZoom,
@@ -720,6 +744,12 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
           handlePropClickInternal,
           handleHoverTip,
           handleHideTip,
+          {
+            activeAgentIds,
+            agents,
+            archivedOutputCount,
+            activeDossierRelay,
+          },
         ),
       );
     }
@@ -727,7 +757,11 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     return queue;
   }, [
     T,
+    activeAgentIds,
+    activeDossierRelay,
     agentLoadouts,
+    agents,
+    archivedOutputCount,
     center,
     handleHideTip,
     handleHoverTip,
@@ -787,6 +821,99 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     () => (spliceMode ? computeSnapCandidates(rooms) : []),
     [rooms, spliceMode],
   );
+
+  const stationGroups = useMemo(() => collectStationGroups(rooms), [rooms]);
+
+  const executionFields = useMemo(
+    () => deriveRoomExecutionFields(rooms, activeAgentIds, agents, agentLoadouts),
+    [rooms, activeAgentIds, agents, agentLoadouts],
+  );
+
+  const auditorScanBeams = useMemo(
+    () => deriveAuditorScanBeams(rooms, stationGroups, activeAgentIds, agents, agentLoadouts),
+    [rooms, stationGroups, activeAgentIds, agents, agentLoadouts],
+  );
+
+  const relayTrailPoints = useMemo(
+    () =>
+      activeDossierRelay
+        ? activeDossierRelay.waypoints.map((wp) => wPt(wp.u, wp.v, 1.5, center))
+        : [],
+    [activeDossierRelay, center],
+  );
+
+  const relayTokenPoint = useMemo(() => {
+    if (!activeDossierRelay) return null;
+    const uv = interpolateRelayPoint(
+      activeDossierRelay.waypoints,
+      activeDossierRelay.progress,
+    );
+    return wPt(uv.u, uv.v, 28, center);
+  }, [activeDossierRelay, center]);
+
+  const foregroundStageBadges = useMemo(() => {
+    const badges: React.ReactNode[] = [];
+
+    for (const room of sortedRooms) {
+      if (room.kind !== 'pitch') continue;
+      const { ru, rv } = room;
+      const boardGroupKey = `${ru}_${rv}_board_grp`;
+      const holoGroupKey = `${ru}_${rv}_holo_grp`;
+      const liveRagActive = activeAgentIds.some((id) => {
+        const ag = agents[id];
+        const ld = agentLoadouts[id];
+        return Boolean(
+          ag &&
+            (!ag.path || ag.path.length === 0) &&
+            (ag.groupKey === boardGroupKey || ag.groupKey === holoGroupKey) &&
+            ld?.role === 'strategist' &&
+            ld?.mcp === 'mcp_search',
+        );
+      });
+      if (!liveRagActive) continue;
+
+      const wu0 = ru * ROOM_S + 0.68;
+      const wv0 = rv * ROOM_S + 0.68;
+      const anchor = wPt(wu0 + 1.8, wv0, T.id === 'cyber' ? 88 : 74, center);
+      badges.push(
+        <WhiteboardLiveRagBadge
+          key={`live_rag_${ru}_${rv}`}
+          active={true}
+          T={T}
+          x={anchor.x}
+          y={anchor.y}
+        />,
+      );
+    }
+
+    for (const field of executionFields) {
+      if (field.kind !== 'redteam_fuzz') continue;
+      const u0 = field.ru * ROOM_S;
+      const v0 = field.rv * ROOM_S;
+      const anchor = wPt(u0 + 1.25, v0 + 2.65, 92, center);
+      badges.push(
+        <ArcadeFuzzReadoutBadge
+          key={`fuzz_readout_${field.roomKey}`}
+          x={anchor.x}
+          y={anchor.y}
+          T={T}
+          active={field.active || propState.arcadeScreen === 2}
+          label="FUZZ RIG · 99.6% SAFE"
+        />,
+      );
+    }
+
+    return badges;
+  }, [
+    T,
+    activeAgentIds,
+    agentLoadouts,
+    agents,
+    center,
+    executionFields,
+    propState.arcadeScreen,
+    sortedRooms,
+  ]);
 
   const isAgentMoving = useMemo(
     () => activeAgentIds.some((id) => Boolean(agents[id]?.path?.length)),
@@ -985,6 +1112,46 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             })}
           </g>
 
+          {/* Room Execution Fields (Focus Suite, Arcade & Supply, Coffee Lounge) */}
+          <g id="executionFieldLayer">
+            {executionFields.map((field) => {
+              const roomInstance = rooms.find(
+                (r) => r.ru === field.ru && r.rv === field.rv,
+              );
+              const roomKind = roomInstance?.kind ?? 'focus';
+              const u0 = field.ru * ROOM_S;
+              const v0 = field.rv * ROOM_S;
+              const pad = 0.36;
+              const corners = [
+                wPt(u0 + pad, v0 + pad, 0.3, center),
+                wPt(u0 + pad, v0 + ROOM_S - pad, 0.3, center),
+                wPt(u0 + ROOM_S - pad, v0 + ROOM_S - pad, 0.3, center),
+                wPt(u0 + ROOM_S - pad, v0 + pad, 0.3, center),
+              ];
+              return (
+                <RoomExecutionFieldOverlay
+                  key={field.roomKey}
+                  field={field}
+                  roomKind={roomKind}
+                  corners={corners}
+                  T={T}
+                  fuzzReadout=""
+                />
+              );
+            })}
+          </g>
+
+          {/* Cross-Room Dossier Relay Floor Trail (z = 1.5) */}
+          <g id="dossierRelayFloorLayer">
+            {activeDossierRelay ? (
+              <DossierRelayFloorTrail
+                relay={activeDossierRelay}
+                points={relayTrailPoints}
+                T={T}
+              />
+            ) : null}
+          </g>
+
           {/* Walk Target Ripple */}
           <g id="walkTargetLayer">
             {walkRipple ? (
@@ -1078,6 +1245,34 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             ))}
           </g>
 
+          {/* Over-the-Shoulder Auditor QA Scan Beams & Stamps */}
+          <g id="auditorScanLayer">
+            {auditorScanBeams.map((beam) => (
+              <AuditorScanOverlay
+                key={beam.groupKey}
+                beam={beam}
+                fromScreen={wPt(beam.fromUV.u, beam.fromUV.v, 30, center)}
+                toScreen={wPt(beam.toUV.u, beam.toUV.v, 36, center)}
+                T={T}
+              />
+            ))}
+          </g>
+
+          {/* Floating Cross-Room Dossier Relay Token Badge (z = 28) */}
+          <g id="dossierRelayTokenLayer">
+            {activeDossierRelay && relayTokenPoint ? (
+              <DossierRelayTokenBadge
+                relay={activeDossierRelay}
+                x={relayTokenPoint.x}
+                y={relayTokenPoint.y}
+                T={T}
+              />
+            ) : null}
+          </g>
+
+          {/* Foreground Stage Readout Badges (LIVE RAG & FUZZ RIG) */}
+          <g id="stageBadgeForegroundLayer">{foregroundStageBadges}</g>
+
           {/* Agent Name Pills / Unselected Hit Targets */}
           <g id="agentLabelLayer">
             {activeAgentIds.map((id) => {
@@ -1103,6 +1298,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             {spliceMode
               ? sortedRooms.map(({ ru, rv, kind }) => {
                   const mod = MODULE_CATALOG[kind];
+                  const isBridgeLocked = !isFloorplanConnectedAfterRemoval(rooms, ru, rv);
                   const bp = wPt(
                     ru * ROOM_S + ROOM_S * 0.72,
                     rv * ROOM_S + ROOM_S * 0.72,
@@ -1164,27 +1360,51 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                       {rooms.length > 1 ? (
                         <g
                           data-testid={`stage-remove-${ru}-${rv}`}
-                          aria-label={`Remove module at (${ru}, ${rv})`}
+                          data-bridge-locked={isBridgeLocked ? 'true' : 'false'}
+                          aria-disabled={isBridgeLocked ? 'true' : 'false'}
+                          aria-label={
+                            isBridgeLocked
+                              ? `Bridge Room Module locked at (${ru}, ${rv})`
+                              : `Remove module at (${ru}, ${rv})`
+                          }
+                          className={isBridgeLocked ? 'cursor-not-allowed' : 'cursor-pointer'}
+                          onMouseEnter={
+                            isBridgeLocked
+                              ? (ev) => handleHoverTip(BRIDGE_LOCK_TOOLTIP, ev)
+                              : undefined
+                          }
+                          onMouseLeave={isBridgeLocked ? handleHideTip : undefined}
                           onClick={(ev) => {
                             ev.stopPropagation();
                             onRemoveRoom(ru, rv);
                           }}
                         >
-                          <circle
-                            cx={delCx}
-                            cy={bp.y}
-                            r={12}
-                            fill="#ef4444"
-                            stroke="#ffffff"
-                            strokeWidth={1.4}
-                          />
-                          <path
-                            d={`M${delCx - 3.6},${bp.y - 3.6} L${delCx + 3.6},${bp.y + 3.6} M${delCx + 3.6},${bp.y - 3.6} L${delCx - 3.6},${bp.y + 3.6}`}
-                            stroke="#ffffff"
-                            strokeWidth={2}
-                            strokeLinecap="round"
-                            className="pointer-events-none"
-                          />
+                          {isBridgeLocked ? (
+                            <BridgeLockStageBadge
+                              x={delCx}
+                              y={bp.y}
+                              T={T}
+                              roomKey={`${ru}-${rv}`}
+                            />
+                          ) : (
+                            <>
+                              <circle
+                                cx={delCx}
+                                cy={bp.y}
+                                r={12}
+                                fill="#ef4444"
+                                stroke="#ffffff"
+                                strokeWidth={1.4}
+                              />
+                              <path
+                                d={`M${delCx - 3.6},${bp.y - 3.6} L${delCx + 3.6},${bp.y + 3.6} M${delCx + 3.6},${bp.y - 3.6} L${delCx - 3.6},${bp.y + 3.6}`}
+                                stroke="#ffffff"
+                                strokeWidth={2}
+                                strokeLinecap="round"
+                                className="pointer-events-none"
+                              />
+                            </>
+                          )}
                         </g>
                       ) : null}
                     </g>
