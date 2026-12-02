@@ -158,7 +158,7 @@ const RAW_ROLES: Record<RoleId, RawRoleConfig> = {
       },
       mcp_memory: {
         tag: 'RAG',
-        effect: 'Projects a shared-memory floor aura onto nearby executing Agents.',
+        effect: 'Projects a shared-memory context ring onto the floor around nearby executing Agents.',
       },
     },
     curatedBlocks: {

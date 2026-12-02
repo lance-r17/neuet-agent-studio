@@ -27,7 +27,8 @@ const ZERO_EMOJI_RE = new RegExp(
   'u',
 );
 
-const BANNED_GLOSSARY_RE = /\b(artifact|bot|bubble|brief|perk|relic|gear|popup)\b/i;
+const BANNED_GLOSSARY_RE =
+  /\b(artifact|bot|bubble|brief|perk|relic|gear|popup|aura|buff|totem|plugin|inventory|zone)\b/i;
 
 describe('5-Role Governance Domain Module (src/engine/roles.ts)', () => {
   it('enforces a total 5-Role <-> 5-PrimaryTerminal bijection and exhaustive 5x8 MCP access matrix', () => {
