@@ -257,7 +257,7 @@ export const StandingWhiteboard: React.FC<StandingWhiteboardProps> = ({
 
   const signPts = [bp(2.12, 57.5), bp(1.18, 57.5), bp(1.18, 69.0), bp(2.12, 69.0)];
   const signCenter = bp(1.65, 63.2);
-  const liveRagAnchor = wPt(wu0 + (T.id === 'cyber' ? 0.68 : 1.12), wv0, 60, center);
+  const liveRagAnchor = wPt(wu0 + (T.id === 'cyber' ? 0.52 : 1.72), wv0, 66, center);
 
   return (
     <g

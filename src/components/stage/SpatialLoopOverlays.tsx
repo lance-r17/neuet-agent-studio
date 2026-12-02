@@ -1082,8 +1082,8 @@ export function RoomExecutionFieldOverlay({
     (acc, pt) => (pt.y > acc.y ? pt : acc),
     safeCorners[0],
   );
-  const backCorner = safeCorners.reduce(
-    (acc, pt) => (pt.y < acc.y ? pt : acc),
+  const leftCorner = safeCorners.reduce(
+    (acc, pt) => (pt.x < acc.x ? pt : acc),
     safeCorners[0],
   );
 
@@ -1183,7 +1183,7 @@ export function RoomExecutionFieldOverlay({
 
       {field.kind === 'redteam_fuzz' ? (
         <g
-          transform={`translate(${+backCorner.x.toFixed(2)}, ${+(backCorner.y + 10).toFixed(2)})`}
+          transform={`translate(${+(leftCorner.x + 62).toFixed(2)}, ${+(leftCorner.y + 2).toFixed(2)})`}
           data-testid="arcade-fuzz-readout"
         >
           <rect

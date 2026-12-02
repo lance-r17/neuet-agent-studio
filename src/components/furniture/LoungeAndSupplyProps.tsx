@@ -106,7 +106,7 @@ export const ArcadeOrVending: React.FC<{
   const ink = T.ink;
   const scrCols = ['#22d3ee', '#f43f8a', '#facc15'];
   const curGlow = scrCols[arcadeScreen % scrCols.length];
-  const fuzzPillPt = wPt(au0 + 0.45, av0 + 0.55, 50, center);
+  const fuzzPillPt = wPt(au0 + 0.18, av0 + 0.22, 66, center);
 
   const fuzzBadgeNode = fuzzActive ? (
     <g
