@@ -2,6 +2,10 @@ import React, { useCallback, useLayoutEffect, useRef } from 'react';
 import { TEAMS } from '../../engine/catalog';
 import { THEMES } from '../../engine/themes';
 import type { AgentId, PropKey } from '../../engine/types';
+import {
+  resolveVisibleAppBox,
+  useViewportOrientation,
+} from '../../hooks/useViewportMode';
 import { useWorkspaceClock } from '../../hooks/useWorkspaceClock';
 import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
@@ -49,43 +53,92 @@ export const MobileShell: React.FC = () => {
   const actions = useWorkspaceActions();
 
   const clockText = useWorkspaceClock(pinnedClock);
+  const orientation = useViewportOrientation();
   const curTeam = TEAMS.find((t) => t.id === teamId) || TEAMS[0];
   const stageElRef = useRef<HTMLDivElement | null>(null);
-  const initialFramedKeyRef = useRef<string | null>(null);
+  const lastFramedStateRef = useRef<{
+    key: string;
+    winW: number;
+    winH: number;
+  } | null>(null);
 
   const measureStageDimensions = useCallback(() => {
     const el = stageElRef.current;
-    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-    const rawWinW = typeof window !== 'undefined' ? window.innerWidth : 390;
-    const rawWinH = typeof window !== 'undefined' ? window.innerHeight : 844;
-    const winW = vv && vv.width > 0 ? Math.min(rawWinW, Math.floor(vv.width)) : rawWinW;
-    const winH = vv && vv.height > 0 ? Math.min(rawWinH, Math.floor(vv.height)) : rawWinH;
-    const w = el?.clientWidth || winW;
-    const h = el?.clientHeight || Math.max(180, winH - 108);
+    const rawCssDvh =
+      typeof document !== 'undefined' && document.documentElement
+        ? document.documentElement.style?.getPropertyValue?.('--app-dvh') ?? ''
+        : '';
+    const parsedCssDvh = rawCssDvh ? parseInt(rawCssDvh, 10) : NaN;
+    const box =
+      typeof window !== 'undefined'
+        ? resolveVisibleAppBox(
+            {
+              width: window.innerWidth,
+              height: window.innerHeight,
+              clientWidth:
+                typeof document !== 'undefined' && document.documentElement
+                  ? document.documentElement.clientWidth
+                  : undefined,
+              probeHeight:
+                Number.isFinite(parsedCssDvh) && parsedCssDvh > 0 ? parsedCssDvh : undefined,
+            },
+            window.visualViewport,
+          )
+        : null;
+    const winW = box?.widthPx ?? 390;
+    const winH = box?.heightPx ?? 844;
+
+    const rootEl = el?.closest('#root') as HTMLElement | null;
+    const rootMatchesBox =
+      Boolean(rootEl) &&
+      Math.abs(rootEl!.clientWidth - winW) <= 2 &&
+      Math.abs(rootEl!.clientHeight - winH) <= 2;
+
+    const w = rootMatchesBox && el && el.clientWidth > 0 ? Math.min(el.clientWidth, winW) : winW;
+    const fallbackStageH = Math.max(180, winH - 108);
+    const h =
+      rootMatchesBox && el && el.clientHeight > 0
+        ? Math.min(el.clientHeight, winH)
+        : fallbackStageH;
     return { width: w, height: h, winW, winH };
   }, []);
 
   useLayoutEffect(() => {
-    const { width, height, winW, winH } = measureStageDimensions();
-    actions.setStageViewportSize(width, height);
+    const applyMeasurementAndFrame = () => {
+      const { width, height, winW, winH } = measureStageDimensions();
+      actions.setStageViewportSize(width, height);
 
-    const frameKey = `${teamId}:${presetId}`;
-    if (winW < winH && initialFramedKeyRef.current !== frameKey && !pickerTarget) {
-      initialFramedKeyRef.current = frameKey;
-      actions.framePortraitStage({ width, height, detent: sheetDetent });
-    }
+      if (pickerTarget) return;
+      const frameKey = `${teamId}:${presetId}:${orientation}`;
+      const prev = lastFramedStateRef.current;
+      const keyChanged = !prev || prev.key !== frameKey;
+      const portraitSizeSettled =
+        orientation === 'portrait' &&
+        Boolean(prev) &&
+        (Math.abs(winW - prev!.winW) >= 24 || Math.abs(winH - prev!.winH) >= 24);
+
+      if (keyChanged || portraitSizeSettled) {
+        lastFramedStateRef.current = { key: frameKey, winW, winH };
+        if (orientation === 'portrait') {
+          actions.framePortraitStage({ width, height, detent: sheetDetent });
+        } else {
+          actions.resetCamera();
+        }
+      }
+    };
+
+    applyMeasurementAndFrame();
 
     const el = stageElRef.current;
     if (el && typeof ResizeObserver === 'function') {
       const ro = new ResizeObserver(() => {
-        const next = measureStageDimensions();
-        actions.setStageViewportSize(next.width, next.height);
+        applyMeasurementAndFrame();
       });
       ro.observe(el);
       return () => ro.disconnect();
     }
     return undefined;
-  }, [actions, measureStageDimensions, pickerTarget, presetId, sheetDetent, teamId]);
+  }, [actions, measureStageDimensions, orientation, pickerTarget, presetId, sheetDetent, teamId]);
 
   const handleFloorClick = useCallback(
     (u: number, v: number) => {
@@ -136,13 +189,13 @@ export const MobileShell: React.FC = () => {
   );
 
   const handleMobileResetCamera = useCallback(() => {
-    const { width, height, winW, winH } = measureStageDimensions();
-    if (winW < winH) {
+    const { width, height } = measureStageDimensions();
+    if (orientation === 'portrait') {
       actions.framePortraitStage({ width, height, detent: sheetDetent });
     } else {
       actions.resetCamera();
     }
-  }, [actions, measureStageDimensions, sheetDetent]);
+  }, [actions, measureStageDimensions, orientation, sheetDetent]);
 
   const resolveSheetTitle = (): string => {
     switch (mobileTab) {
@@ -246,7 +299,8 @@ export const MobileShell: React.FC = () => {
   return (
     <div
       data-testid="mobile-shell"
-      className="relative flex-1 min-h-0 flex flex-col w-full h-full max-w-full overflow-hidden"
+      data-mobile-orientation={orientation}
+      className="relative flex-1 min-h-0 min-w-0 flex flex-col w-full h-full max-w-full overflow-hidden"
       style={{ background: 'var(--bg-stage)' }}
     >
       <MobileTopBar
@@ -262,7 +316,7 @@ export const MobileShell: React.FC = () => {
       />
 
       <main
-        className="flex-1 relative flex flex-col overflow-hidden min-h-0 w-full"
+        className="flex-1 relative flex flex-col overflow-hidden min-h-0 min-w-0 w-full"
         style={{ background: 'var(--bg-stage)' }}
       >
         {spliceMode ? (
@@ -357,7 +411,7 @@ export const MobileShell: React.FC = () => {
 
             <QuickDispatchBar
               alwaysShowArcade
-              className="pointer-events-auto w-full px-2 py-1.5 rounded-full ui-card flex items-center gap-1.5 shadow-md overflow-x-auto"
+              className="pointer-events-auto w-fit max-w-full mx-auto px-2 py-1.5 rounded-full ui-card flex items-center gap-1.5 shadow-md overflow-x-auto"
             />
           </div>
         ) : null}

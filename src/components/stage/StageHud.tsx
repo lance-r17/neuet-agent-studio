@@ -90,8 +90,9 @@ export const BuildControlsContent: React.FC<{
 
 export const QuickDispatchBar: React.FC<{
   alwaysShowArcade?: boolean;
+  showDispatchLabel?: boolean;
   className?: string;
-}> = ({ alwaysShowArcade = false, className }) => {
+}> = ({ alwaysShowArcade = false, showDispatchLabel = false, className }) => {
   const selectedAgentId = useWorkspaceSelector((s) => s.selectedAgentId);
   const agentLoadouts = useWorkspaceSelector((s) => s.agentLoadouts);
   const actions = useWorkspaceActions();
@@ -133,9 +134,11 @@ export const QuickDispatchBar: React.FC<{
         />
       </button>
       <div className="flex items-center gap-1.5 text-[11px] shrink-0">
-        <span className="hidden sm:inline mr-1" style={{ color: 'var(--text-sub)' }}>
-          Dispatch to:
-        </span>
+        {showDispatchLabel ? (
+          <span className="quick-dispatch-label mr-1" style={{ color: 'var(--text-sub)' }}>
+            Dispatch to:
+          </span>
+        ) : null}
         <button
           type="button"
           data-testid="dispatch-coffee"
@@ -181,7 +184,7 @@ export const QuickDispatchBar: React.FC<{
           data-testid="dispatch-arcade"
           onClick={() => actions.dispatchSelectedAgentTo('arcade')}
           className={`px-2.5 py-1 rounded-full font-semibold border hover:opacity-85 transition ${
-            alwaysShowArcade ? 'inline-flex' : 'hidden md:inline-flex'
+            alwaysShowArcade ? 'inline-flex' : 'hidden'
           } items-center gap-1`}
           style={{ borderColor: 'var(--border-col)' }}
         >

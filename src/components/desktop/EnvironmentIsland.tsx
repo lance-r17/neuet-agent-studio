@@ -74,6 +74,8 @@ export function EnvironmentIsland({
                 type="button"
                 id={`themeBtn-${opt.id}`}
                 aria-pressed={active}
+                aria-label={opt.label}
+                title={opt.label}
                 data-active={active ? 'true' : 'false'}
                 onClick={() => onSwitchTheme(opt.id)}
                 className="desktop-theme-btn"
@@ -84,7 +86,7 @@ export function EnvironmentIsland({
                   size={15}
                   className="pointer-events-none"
                 />
-                <span>{opt.label}</span>
+                <span className="desktop-theme-btn__label">{opt.label}</span>
               </button>
             );
           })}
@@ -96,6 +98,8 @@ export function EnvironmentIsland({
           type="button"
           data-testid="desktop-space-edit-toggle"
           aria-pressed={buildOpen}
+          aria-label={resolvedSpaceEditLabel}
+          title={resolvedSpaceEditLabel}
           data-active={buildOpen ? 'true' : 'false'}
           onClick={onToggleBuild}
           className="desktop-action-pill"
@@ -106,17 +110,23 @@ export function EnvironmentIsland({
             size={15}
             className="pointer-events-none"
           />
-          <span id="topSpliceBtnText">{resolvedSpaceEditLabel}</span>
+          <span className="desktop-space-edit-label" id="topSpliceBtnText">
+            {resolvedSpaceEditLabel}
+          </span>
         </button>
 
         <button
           type="button"
           data-testid="desktop-dex-btn"
+          aria-label={resolvedDexLabel}
+          title={resolvedDexLabel}
           onClick={onOpenDex}
           className="desktop-action-pill desktop-action-pill--accent"
         >
           <VectorIconSvg icon="ui_dex" theme={theme} size={15} className="pointer-events-none" />
-          <span id="synergyDexBtnLabel">{resolvedDexLabel}</span>
+          <span className="desktop-dex-label" id="synergyDexBtnLabel">
+            {resolvedDexLabel}
+          </span>
         </button>
 
         <button

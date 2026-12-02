@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { installSimulatedVisualViewport } from './support/simulateWkWebView';
 
 const FORBIDDEN_EMOJI_PATTERN =
   '[\\u{1F000}-\\u{1FAFF}\\u2600-\\u27BF\\u2B00-\\u2BFF\\uFE0F\\u200D\\u2713\\u2715\\u2726\\u25CF\\u25CB\\u2600\\u2615\\u26A0\\u26A1\\u2190\\u2192\\u21BB\\u23F0\\u{1F504}]';
@@ -50,6 +51,7 @@ const DESKTOP_FLOATING_SURFACE_TEST_IDS = [
   'desktop-build-panel',
   'desktop-inspector-dock',
   'desktop-bottom-dock',
+  'viewport-debug-pill',
 ] as const;
 
 interface SurfaceRect {
@@ -357,7 +359,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await page.goto('./');
 
     // Open Space Edit panel on Top-Right island so Table Mode & Presets are visible
-    await page.locator('#topSpliceBtnText').click();
+    await page.getByTestId('desktop-space-edit-toggle').click();
     await expect(page.locator('#editModeBanner')).toBeVisible();
 
     // 1. Theme switching updates body[data-theme] and table mode
@@ -382,7 +384,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.locator('#pickerGrid button')).toHaveCount(6);
     await page.locator('#pickerGrid button').first().click();
     await expect(page.locator('#activeRoomCountTag')).toHaveText('7 ROOMS');
-    await page.locator('#topSpliceBtnText').click();
+    await page.getByTestId('desktop-space-edit-toggle').click();
 
     // 4. Manage Team Modal (opened from Roster tab in FloatingInspectorDock): deploy all 10 Ligne Claire agents
     await page.getByTestId('desktop-tab-roster').click();
@@ -600,11 +602,11 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await assertZeroCjkInRenderedDom(page, 'Role Codex modal');
     await page.locator('#roleCodexModal').getByRole('button', { name: 'Back to Office' }).click();
 
-    await page.locator('#topSpliceBtnText').click();
+    await page.getByTestId('desktop-space-edit-toggle').click();
     await page.locator('#snapGhostLayer .snap-slot').first().click();
     await expect(page.locator('#roomPickerPopover')).toBeVisible();
     await assertZeroEmojiInRenderedDom(page, 'Space Edit & Room Picker popover');
-    await page.locator('#topSpliceBtnText').click();
+    await page.getByTestId('desktop-space-edit-toggle').click();
 
     // Ensure Ara is selected so Inspector (#inspIcon), Active Roster, bottom @Ara pill, and 2.5D sprite can be checked together
     await page.locator('#agentLabelLayer [data-agent="ara"]').click();
@@ -682,5 +684,166 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
       // 3. Rendered document text remains strictly zero-emoji in every theme
       await assertZeroEmojiInRenderedDom(page, `theme: ${exp.theme}`);
     }
+  });
+
+  test('compacts Desktop top islands cleanly at 1024x664 with 59px landscape safe-area insets (>= 8px gap & zero overlap)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await page.goto('./?freeze=1&clock=09:42&theme=cyber');
+    await page.addStyleTag({
+      content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
+    });
+
+    await expect(page.locator('#stageViewport')).toHaveAttribute('data-viewport-mode', 'desktop');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 + 59px insets default state');
+
+    const studioBox = await page.getByTestId('desktop-studio-island').boundingBox();
+    const envBarBox = await page.getByTestId('desktop-environment-bar').boundingBox();
+    expect(studioBox).not.toBeNull();
+    expect(envBarBox).not.toBeNull();
+    const horizontalGap = envBarBox!.x - (studioBox!.x + studioBox!.width);
+    expect(
+      horizontalGap,
+      `Horizontal gap between studio island and environment bar (${horizontalGap}px) >= 8px`,
+    ).toBeGreaterThanOrEqual(8);
+
+    const bottomDockMetrics = await page.evaluate(() => {
+      const dock = document.querySelector(
+        '[data-testid="desktop-bottom-dock"]',
+      ) as HTMLElement | null;
+      return {
+        scrollWidth: dock?.scrollWidth ?? 0,
+        clientWidth: dock?.clientWidth ?? 0,
+      };
+    });
+    expect(bottomDockMetrics.scrollWidth).toBeLessThanOrEqual(bottomDockMetrics.clientWidth + 1);
+
+    // Open Help, Squad drawer, and Inspector simultaneously with 59px insets
+    await page.getByTestId('desktop-help-toggle').click();
+    await expect(page.getByTestId('desktop-help-popover')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 + 59px insets helpOpen');
+
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(
+      page,
+      '1024x664 + 59px insets squadDrawer + helpOpen + inspectorOpen',
+    );
+
+    // Verify icon-only compacted Space Edit & Roles buttons remain clickable and accessible
+    await page.keyboard.press('Escape');
+    await page.getByTestId('desktop-dex-btn').click();
+    await expect(page.locator('#roleCodexModal')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#roleCodexModal')).toHaveCount(0);
+
+    await page.getByTestId('desktop-space-edit-toggle').click();
+    await expect(page.getByTestId('desktop-build-panel')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 + 59px insets buildOpen');
+  });
+
+  test('renders Desktop ?debugViewport=1 pill without overlapping floating islands or squad drawer (--debug-pill-reserve)', async ({
+    page,
+  }) => {
+    // 1. Standard 1440x900 Desktop with Squad drawer open
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&debugViewport=1');
+
+    const pill = page.getByTestId('viewport-debug-pill');
+    await expect(pill).toBeVisible();
+    await expect(pill).toContainText('mode: desktop');
+    await expect(pill).toContainText('inner: 1440x900');
+    await expect(pill).toContainText('client: 1440x900');
+    await expect(pill).toContainText('dvh: 900');
+    await expect(pill).toContainText('app: 1440x900 (+0,0)');
+    await expect(pill).toContainText('outer:');
+    await assertZeroEmojiInRenderedDom(page, '1440x900 debugViewport=1');
+
+    const reserve1440 = await page.evaluate(() =>
+      document.documentElement.style.getPropertyValue('--debug-pill-reserve'),
+    );
+    expect(reserve1440).toBe('108px');
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 debugViewport=1 default');
+
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 debugViewport=1 + squadDrawer open');
+
+    // 2. Compact 1024x664 Desktop + 59px insets + Squad drawer + Help open
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await page.addStyleTag({
+      content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
+    });
+    await expect(pill).toContainText('inner: 1024x664');
+    await page.getByTestId('desktop-help-toggle').click();
+    await expect(page.getByTestId('desktop-help-popover')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(
+      page,
+      '1024x664 + 59px insets + debugViewport=1 + squadDrawer + helpOpen',
+    );
+  });
+
+  test('clamps #roomPickerPopover strictly inside #root during Desktop WKWebView divergence (1120x664, vv 1080x664, offsetLeft 44)', async ({
+    page,
+  }) => {
+    await installSimulatedVisualViewport(page, {
+      width: 1080,
+      height: 664,
+      offsetLeft: 44,
+      offsetTop: 0,
+      scale: 1,
+    });
+    await page.setViewportSize({ width: 1120, height: 664 });
+    await page.goto('./?freeze=1&clock=09:42&splice=1');
+
+    await expect(page.locator('#stageViewport')).toHaveAttribute('data-viewport-mode', 'desktop');
+    const rootBox = await page.locator('#root').boundingBox();
+    expect(rootBox).not.toBeNull();
+    expect(rootBox!.x).toBe(44);
+    expect(rootBox!.width).toBe(1080);
+
+    // Open Room Picker from right-side Connected Modules list (near right edge of #root)
+    await page.getByTestId('module-swap-0-0').click();
+    const pop = page.locator('#roomPickerPopover');
+    await expect(pop).toBeVisible();
+
+    const swapPopBox = await pop.boundingBox();
+    expect(swapPopBox).not.toBeNull();
+    expect(swapPopBox!.x).toBeGreaterThanOrEqual(rootBox!.x);
+    expect(swapPopBox!.y).toBeGreaterThanOrEqual(rootBox!.y);
+    expect(swapPopBox!.x + swapPopBox!.width).toBeLessThanOrEqual(rootBox!.x + rootBox!.width);
+    expect(swapPopBox!.y + swapPopBox!.height).toBeLessThanOrEqual(rootBox!.y + rootBox!.height);
+
+    // Close popover first so z-50 #roomPickerPopover does not intercept stage snap-slot clicks
+    await pop.getByRole('button', { name: 'Close room picker' }).click();
+    await expect(pop).toHaveCount(0);
+
+    // Also open Room Picker from a stage snap slot and verify containment inside #root
+    await page.locator('#snapGhostLayer .snap-slot').first().click();
+    await expect(pop).toBeVisible();
+    const snapPopBox = await pop.boundingBox();
+    expect(snapPopBox).not.toBeNull();
+    expect(snapPopBox!.x).toBeGreaterThanOrEqual(rootBox!.x);
+    expect(snapPopBox!.y).toBeGreaterThanOrEqual(rootBox!.y);
+    expect(snapPopBox!.x + snapPopBox!.width).toBeLessThanOrEqual(rootBox!.x + rootBox!.width);
+    expect(snapPopBox!.y + snapPopBox!.height).toBeLessThanOrEqual(rootBox!.y + rootBox!.height);
+    await pop.getByRole('button', { name: 'Close room picker' }).click();
+    await expect(pop).toHaveCount(0);
+
+    // Exit Space Edit, collapse right inspector so stage is unobstructed, and verify stage-relative #propTooltip stays inside #stageViewport & #root
+    await page.getByTestId('desktop-space-edit-done').click();
+    await page.keyboard.press(']');
+    await page.locator('#depthSortedLayer .iso-agent[data-agent="ara"]').hover();
+    const tooltip = page.locator('#propTooltip');
+    await expect(tooltip).toBeVisible();
+    const stageBox = await page.locator('#stageViewport').boundingBox();
+    const tipBox = await tooltip.boundingBox();
+    expect(stageBox).not.toBeNull();
+    expect(tipBox).not.toBeNull();
+    expect(tipBox!.x).toBeGreaterThanOrEqual(stageBox!.x + 7);
+    expect(tipBox!.y).toBeGreaterThanOrEqual(stageBox!.y + 7);
+    expect(tipBox!.x + tipBox!.width).toBeLessThanOrEqual(stageBox!.x + stageBox!.width - 7);
+    expect(tipBox!.y + tipBox!.height).toBeLessThanOrEqual(stageBox!.y + stageBox!.height - 7);
   });
 });

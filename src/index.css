@@ -61,20 +61,25 @@ body[data-theme="watercolor"] {
 }
 
 :root {
+  --app-width: 100dvw;
   --app-height: 100dvh;
+  --app-dvh: 100dvh;
+  --app-offset-left: 0px;
   --app-offset-top: 0px;
+  --safe-area-left: env(safe-area-inset-left, 0px);
+  --safe-area-right: env(safe-area-inset-right, 0px);
 }
 
 html,
 body {
   margin: 0;
   padding: 0;
-  width: 100%;
-  max-width: 100%;
-  height: 100vh;
-  height: 100dvh;
-  height: var(--app-height, 100dvh);
-  overflow: hidden;
+  width: var(--app-width, 100dvw);
+  max-width: var(--app-width, 100dvw);
+  height: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-y: hidden;
   overscroll-behavior: none;
 }
 
@@ -89,17 +94,24 @@ body {
 .app-root-shell {
   position: fixed;
   top: var(--app-offset-top, 0px);
-  left: 0;
-  right: 0;
-  width: 100%;
-  max-width: 100%;
+  left: var(--app-offset-left, 0px);
+  right: auto;
+  width: var(--app-width, 100dvw);
+  max-width: var(--app-width, 100dvw);
   height: 100vh;
   height: 100dvh;
   height: var(--app-height, 100dvh);
+  min-height: var(--app-height, 100dvh);
+  min-width: 0;
+  container: app-root-shell / inline-size;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   overscroll-behavior: none;
+}
+
+.desktop-shell {
+  container: desktop-shell / inline-size;
 }
 
 #stageViewport {
@@ -222,12 +234,19 @@ body[data-theme="watercolor"] .iso-agent:hover {
 ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 99px; }
 ::-webkit-scrollbar-track { background: transparent; }
 
-/* ================= Deterministic Freeze Gate ================= */
+/* ================= Deterministic Freeze Gate & Rotation Transition Suppression ================= */
 body[data-freeze="true"],
 body[data-freeze="true"] *,
 body[data-freeze="true"] *::before,
 body[data-freeze="true"] *::after {
   animation: none !important;
+  transition: none !important;
+}
+
+body[data-rotating="true"],
+body[data-rotating="true"] *,
+body[data-rotating="true"] *::before,
+body[data-rotating="true"] *::after {
   transition: none !important;
 }
 
@@ -237,8 +256,8 @@ body[data-freeze="true"] *::after {
   --mobile-dock-h: 64px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-left: env(safe-area-inset-left, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-left: var(--safe-area-left);
+  --safe-right: var(--safe-area-right);
 }
 
 .safe-area-top {
@@ -250,8 +269,8 @@ body[data-freeze="true"] *::after {
 }
 
 .safe-area-x {
-  padding-left: env(safe-area-inset-left, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
+  padding-left: var(--safe-area-left);
+  padding-right: var(--safe-area-right);
 }
 
 [data-theme="daylight"] {
@@ -797,7 +816,7 @@ body[data-freeze="true"] *::after {
   top: calc(100% + 8px);
   left: 0;
   width: 288px;
-  max-height: calc(var(--app-height, 100dvh) - 148px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(var(--app-height, 100dvh) - 148px - var(--debug-pill-reserve, 0px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   padding: 12px;
   overflow-y: auto;
   overflow-x: hidden;
@@ -806,9 +825,9 @@ body[data-freeze="true"] *::after {
 
 /* Coordinated Left & Right Floating Island Columns */
 .desktop-left-column {
-  position: fixed;
-  top: calc(var(--app-offset-top, 0px) + 12px + env(safe-area-inset-top, 0px));
-  left: calc(12px + env(safe-area-inset-left, 0px));
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: calc(12px + var(--safe-area-left));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -817,9 +836,9 @@ body[data-freeze="true"] *::after {
 }
 
 .desktop-right-column {
-  position: fixed;
-  top: calc(var(--app-offset-top, 0px) + 12px + env(safe-area-inset-top, 0px));
-  right: calc(12px + env(safe-area-inset-right, 0px));
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: calc(12px + var(--safe-area-right));
   bottom: calc(72px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
@@ -860,6 +879,7 @@ body[data-freeze="true"] *::after {
 }
 
 .desktop-theme-btn {
+  position: relative;
   height: 28px;
   padding: 0 9px;
   border-radius: 999px;
@@ -882,6 +902,7 @@ body[data-freeze="true"] *::after {
 }
 
 .desktop-action-pill {
+  position: relative;
   height: 30px;
   padding: 0 10px;
   border-radius: 999px;
@@ -1059,7 +1080,7 @@ body[data-freeze="true"] *::after {
 }
 
 .desktop-inspector-dock__card {
-  width: clamp(288px, 24vw, 324px);
+  width: clamp(288px, 24cqw, 324px);
   flex: 0 1 auto;
   max-height: 100%;
   min-height: 0;
@@ -1118,9 +1139,14 @@ body[data-freeze="true"] *::after {
 }
 
 /* Zone 4: Unified Bottom-Center Command & Camera Dock */
+.desktop-bottom-dock-wrap {
+  padding-left: calc(12px + var(--safe-area-left));
+  padding-right: calc(12px + var(--safe-area-right));
+}
+
 .desktop-bottom-dock {
   min-height: 44px;
-  max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  max-width: 100%;
   padding: 5px 8px;
   margin-bottom: env(safe-area-inset-bottom, 0px);
   display: inline-flex;
@@ -1207,6 +1233,104 @@ body[data-freeze="true"] .desktop-inspector-dock,
 body[data-freeze="true"] .desktop-bottom-dock {
   animation: none !important;
   transition: none !important;
+}
+
+/* Container-Driven Desktop Island Compaction (Never Viewport Media Queries) */
+@container desktop-shell (max-width: 1279px) {
+  .desktop-theme-btn {
+    width: 28px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .desktop-theme-btn__label,
+  #topSpliceBtnText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  [data-testid="desktop-space-edit-toggle"] {
+    width: 30px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .quick-dispatch-label {
+    display: none;
+  }
+}
+
+@container desktop-shell (max-width: 1099px) {
+  #synergyDexBtnLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  [data-testid="desktop-dex-btn"] {
+    width: 30px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .desktop-squad-title {
+    max-width: 132px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* Diagnostic Viewport Pill (?debugViewport=1) */
+.viewport-debug-pill {
+  position: absolute;
+  pointer-events: none;
+  z-index: 45;
+  max-width: 176px;
+  padding: 5px 7px;
+  border-radius: 10px;
+  border: 1px solid var(--chrome-border, var(--border-col));
+  background: var(--chrome-surface, var(--bg-panel));
+  color: var(--chrome-text, var(--text-main));
+  box-shadow: var(--card-shadow);
+  backdrop-filter: blur(10px);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  line-height: 1.25;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.viewport-debug-pill[data-mode="desktop"] {
+  left: calc(12px + var(--safe-area-left));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+@container app-root-shell (max-width: 1279px) {
+  .viewport-debug-pill[data-mode="desktop"] {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.viewport-debug-pill[data-mode="mobile"] {
+  left: calc(10px + var(--safe-area-left));
+  top: calc(var(--mobile-top-bar-h) + env(safe-area-inset-top, 0px) + 46px);
 }
 
 /* ================= Role-Locked Loadout Primitives ================= */

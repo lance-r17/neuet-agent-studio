@@ -14,8 +14,10 @@ import {
 } from '../../../engine/portraitFraming';
 import { parseHarnessParams } from '../../../engine/urlHarness';
 import {
-  resolveVisibleAppHeight,
+  attachVisualViewportCssVarsSync,
+  resolveVisibleAppBox,
   useViewportMode,
+  useViewportOrientation,
 } from '../../../hooks/useViewportMode';
 import { createWorkspaceStore } from '../../../store/createWorkspaceStore';
 import {
@@ -57,12 +59,12 @@ function assertNoLeakedVectorIconTokens(html: string) {
 }
 
 describe('URL Query Harness (parseHarnessParams & Store Initialization)', () => {
-  it('parses all 11 query params cleanly and ignores invalid or malformed inputs without throwing', () => {
+  it('parses all 12 query params cleanly and ignores invalid or malformed inputs without throwing', () => {
     expect(parseHarnessParams('')).toEqual({});
     expect(parseHarnessParams('???&&&=bad')).toEqual({});
 
     const full = parseHarnessParams(
-      '?freeze=1&clock=09:42&theme=watercolor&preset=mega&agent=kai&splice=1&tab=build&detent=half&labels=all&inspector=collapsed&slot=mcp',
+      '?freeze=1&clock=09:42&theme=watercolor&preset=mega&agent=kai&splice=1&tab=build&detent=half&labels=all&inspector=collapsed&slot=mcp&debugViewport=1',
     );
     expect(full).toEqual({
       freeze: true,
@@ -76,10 +78,11 @@ describe('URL Query Harness (parseHarnessParams & Store Initialization)', () => 
       labels: 'all',
       inspector: 'collapsed',
       slot: 'mcp',
+      debugViewport: true,
     });
 
     const explicitFalse = parseHarnessParams(
-      'freeze=0&splice=false&clock=23:59&labels=selected&inspector=open&slot=protocol',
+      'freeze=0&splice=false&clock=23:59&labels=selected&inspector=open&slot=protocol&debugViewport=0',
     );
     expect(explicitFalse).toEqual({
       freeze: false,
@@ -88,10 +91,11 @@ describe('URL Query Harness (parseHarnessParams & Store Initialization)', () => 
       labels: 'selected',
       inspector: 'open',
       slot: 'protocol',
+      debugViewport: false,
     });
 
     const invalidIgnored = parseHarnessParams(
-      '?freeze=maybe&clock=99:99&theme=sepia&preset=octagon&agent=unknown&splice=2&tab=settings&detent=quarter&labels=none&inspector=half&slot=primary',
+      '?freeze=maybe&clock=99:99&theme=sepia&preset=octagon&agent=unknown&splice=2&tab=settings&detent=quarter&labels=none&inspector=half&slot=primary&debugViewport=maybe',
     );
     expect(invalidIgnored).toEqual({});
   });
@@ -336,38 +340,332 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
     vi.unstubAllGlobals();
   });
 
-  it('resolves useViewportMode safely without window and switches between desktop and mobile via matchMedia', () => {
+  it('resolves useViewportMode and useViewportOrientation from visible app box (innerWidth, clientWidth, visualViewport) without matchMedia', () => {
     const Probe: React.FC = () => {
       const mode = useViewportMode();
-      return <span data-mode={mode} />;
+      const orientation = useViewportOrientation();
+      return <span data-mode={mode} data-orientation={orientation} />;
     };
 
-    // Node SSR / missing window fallback -> desktop
+    // Node SSR / missing window fallback -> desktop + landscape (renderToStaticMarkup invokes getServerSnapshot)
     expect(renderToStaticMarkup(<Probe />)).toContain('data-mode="desktop"');
+    expect(renderToStaticMarkup(<Probe />)).toContain('data-orientation="landscape"');
 
-    // Mock mobile (< 1024px) matchMedia
-    vi.stubGlobal('window', {
-      matchMedia: vi.fn().mockReturnValue({
-        matches: false,
+    // Note: renderToStaticMarkup invokes useSyncExternalStore's server snapshot, so also verify live browser
+    // snapshot resolution directly across standard, WKWebView-divergent, and pinched-zoom viewports:
+    expect(
+      resolveVisibleAppBox({ width: 390, height: 844, clientWidth: 390 }, { width: 390, height: 844, scale: 1 }),
+    ).toEqual({ widthPx: 390, heightPx: 844, offsetLeftPx: 0, offsetTopPx: 0 });
+
+    // WKWebView dual-monitor divergence: 1120px layout viewport inside 780px visible pane -> mobile (780 < 1024), landscape (780 >= 664)
+    const divergentLandscape = resolveVisibleAppBox(
+      { width: 1120, height: 664, clientWidth: 1120 },
+      { width: 780, height: 664, offsetLeft: 44, offsetTop: 0, scale: 1 },
+    );
+    expect(divergentLandscape).toEqual({
+      widthPx: 780,
+      heightPx: 664,
+      offsetLeftPx: 44,
+      offsetTopPx: 0,
+    });
+    expect(divergentLandscape!.widthPx >= 1024 ? 'desktop' : 'mobile').toBe('mobile');
+    expect(divergentLandscape!.widthPx < divergentLandscape!.heightPx ? 'portrait' : 'landscape').toBe(
+      'landscape',
+    );
+
+    // Accessibility pinch-zoom (scale: 1.5) at 1024x664 keeps layout width (1024 >= 1024 -> desktop) and zeroes offsets
+    const pinchedDesktop = resolveVisibleAppBox(
+      { width: 1024, height: 664, clientWidth: 1024 },
+      { width: 682.6, height: 442.6, offsetLeft: 120, offsetTop: 64, scale: 1.5 },
+    );
+    expect(pinchedDesktop).toEqual({
+      widthPx: 1024,
+      heightPx: 664,
+      offsetLeftPx: 0,
+      offsetTopPx: 0,
+    });
+    expect(pinchedDesktop!.widthPx >= 1024 ? 'desktop' : 'mobile').toBe('desktop');
+  });
+
+  it('renders ViewportDebugPill only when ?debugViewport=1 with zero emoji and live WKWebView divergence metrics', () => {
+    const defaultStore = createWorkspaceStore({ autoAnimate: false });
+    const debugStore = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?debugViewport=1&freeze=1&clock=09:42'),
+    });
+
+    try {
+      expect(defaultStore.getState().debugViewport).toBe(false);
+      expect(debugStore.getState().debugViewport).toBe(true);
+
+      const defaultHtml = renderToStaticMarkup(<App store={defaultStore} viewportMode="mobile" />);
+      expect(defaultHtml).not.toContain('data-testid="viewport-debug-pill"');
+
+      vi.stubGlobal('window', {
+        innerWidth: 980,
+        innerHeight: 664,
+        outerWidth: 390,
+        outerHeight: 966,
+        visualViewport: {
+          width: 390,
+          height: 844,
+          offsetLeft: 0,
+          offsetTop: 0,
+          scale: 1,
+        },
         addEventListener: vi.fn(),
         removeEventListener: vi.fn(),
-      }),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    });
-    expect(renderToStaticMarkup(<Probe />)).toContain('data-mode="mobile"');
+      });
+      vi.stubGlobal('document', {
+        documentElement: {
+          clientWidth: 980,
+          clientHeight: 664,
+          style: {
+            getPropertyValue: vi.fn().mockReturnValue('664px'),
+            setProperty: vi.fn(),
+            removeProperty: vi.fn(),
+          },
+        },
+        getElementById: vi.fn().mockReturnValue(null),
+      });
 
-    // Mock desktop (>= 1024px) matchMedia
-    vi.stubGlobal('window', {
-      matchMedia: vi.fn().mockReturnValue({
-        matches: true,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      }),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    });
-    expect(renderToStaticMarkup(<Probe />)).toContain('data-mode="desktop"');
+      const debugMobileHtml = renderToStaticMarkup(
+        <App store={debugStore} viewportMode="mobile" />,
+      );
+      expect(debugMobileHtml).toContain('data-testid="viewport-debug-pill"');
+      expect(debugMobileHtml).toContain('data-mode="mobile"');
+      expect(debugMobileHtml).toContain('aria-hidden="true"');
+      expect(debugMobileHtml).toContain('mode: mobile');
+      expect(debugMobileHtml).toContain('inner: 980x664');
+      expect(debugMobileHtml).toContain('client: 980x664');
+      expect(debugMobileHtml).toContain('dvh: 664');
+      expect(debugMobileHtml).toContain('vv: 390x844@1.00 (+0,0)');
+      expect(debugMobileHtml).toContain('app: 390x844 (+0,0)');
+      expect(debugMobileHtml).toContain('outer: 390x966');
+      expect(ZERO_EMOJI_RE.test(debugMobileHtml)).toBe(false);
+      expect(collectDuplicateHtmlIds(debugMobileHtml)).toEqual([]);
+    } finally {
+      defaultStore.dispose();
+      debugStore.dispose();
+    }
+  });
+
+  it('coalesces CSS var writes via rAF, deduplicates identical snapshots, suppresses mid-rotation scrollTo, and cleans up settle timers on unmount', () => {
+    vi.useFakeTimers();
+    try {
+      const winEvents = new EventTarget();
+      const vvEvents = new EventTarget();
+      const cssVars = new Map<string, string>();
+      const setProperty = vi.fn((key: string, val: string) => {
+        cssVars.set(key, val);
+      });
+      const bodyAttrs = new Map<string, string>();
+      const scrollTo = vi.fn(() => {
+        mockWin.scrollX = 0;
+        mockWin.scrollY = 0;
+      });
+
+      const mockVv = {
+        width: 780,
+        height: 664,
+        offsetLeft: 44,
+        offsetTop: 0,
+        scale: 1,
+        addEventListener: vvEvents.addEventListener.bind(vvEvents),
+        removeEventListener: vvEvents.removeEventListener.bind(vvEvents),
+      };
+
+      const mockWin = {
+        innerWidth: 1120,
+        innerHeight: 664,
+        scrollX: 0,
+        scrollY: 0,
+        scrollTo,
+        visualViewport: mockVv,
+        requestAnimationFrame: (cb: FrameRequestCallback) =>
+          setTimeout(() => cb(16), 16) as unknown as number,
+        cancelAnimationFrame: (id: number) => clearTimeout(id),
+        addEventListener: winEvents.addEventListener.bind(winEvents),
+        removeEventListener: winEvents.removeEventListener.bind(winEvents),
+      };
+
+      vi.stubGlobal('window', mockWin);
+      vi.stubGlobal('document', {
+        documentElement: {
+          clientWidth: 1120,
+          clientHeight: 664,
+          style: {
+            setProperty,
+            getPropertyValue: (k: string) => cssVars.get(k) ?? '',
+          },
+        },
+        scrollingElement: { scrollLeft: 0, scrollTop: 0 },
+        body: {
+          setAttribute: (k: string, v: string) => bodyAttrs.set(k, v),
+          removeAttribute: (k: string) => bodyAttrs.delete(k),
+          appendChild: vi.fn(),
+        },
+        createElement: () => ({
+          clientHeight: 664,
+          style: { cssText: '' },
+          setAttribute: vi.fn(),
+          remove: vi.fn(),
+        }),
+      });
+
+      const detach = attachVisualViewportCssVarsSync();
+
+      // 1. Initial mount writes --app-dvh, --app-width, --app-height, --app-offset-left, --app-offset-top synchronously
+      expect(cssVars.get('--app-width')).toBe('780px');
+      expect(cssVars.get('--app-height')).toBe('664px');
+      expect(cssVars.get('--app-dvh')).toBe('664px');
+      expect(cssVars.get('--app-offset-left')).toBe('44px');
+      expect(setProperty).toHaveBeenCalledTimes(5);
+
+      // 2. Multiple resize/scroll events in one frame coalesce into 1 rAF AND deduplicate when box is unchanged (0 writes!)
+      winEvents.dispatchEvent(new Event('resize'));
+      vvEvents.dispatchEvent(new Event('resize'));
+      vvEvents.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(20);
+      expect(setProperty).toHaveBeenCalledTimes(5);
+      expect(scrollTo).toHaveBeenCalledTimes(0);
+
+      // 3. Rotate landscape -> portrait: mid-rotation scrollTo is suppressed while body[data-rotating="true"] is set,
+      //    and delayed visualViewport height settle (664 -> 844 at +100ms) is captured at the 120ms/300ms settle pass!
+      mockWin.innerWidth = 980;
+      mockWin.innerHeight = 664;
+      mockWin.scrollX = 96;
+      mockVv.width = 390;
+      mockVv.height = 664;
+      mockVv.offsetLeft = 0;
+
+      winEvents.dispatchEvent(new Event('orientationchange'));
+      expect(bodyAttrs.get('data-rotating')).toBe('true');
+      expect(scrollTo).toHaveBeenCalledTimes(0);
+
+      // First rAF updates width 780 -> 390, still mid-rotation (scrollTo suppressed!)
+      vi.advanceTimersByTime(20);
+      expect(cssVars.get('--app-width')).toBe('390px');
+      expect(cssVars.get('--app-height')).toBe('664px');
+      expect(scrollTo).toHaveBeenCalledTimes(0);
+
+      // At t=100ms WKWebView finishes updating visualViewport.height to 844 without firing another resize
+      vi.advanceTimersByTime(80);
+      mockVv.height = 844;
+
+      // 120ms settle timer + rAF picks up 844px portrait height while still suppressing scrollTo mid-rotation
+      vi.advanceTimersByTime(40);
+      expect(cssVars.get('--app-height')).toBe('844px');
+      expect(scrollTo).toHaveBeenCalledTimes(0);
+
+      // 300ms final settle clears data-rotating and resets residual non-zero scroll cleanly once!
+      vi.advanceTimersByTime(200);
+      expect(bodyAttrs.has('data-rotating')).toBe(false);
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+
+      // 4. Unmount cleans up pending orientationchange settle timers and rAF
+      const writesBeforeDetach = setProperty.mock.calls.length;
+      winEvents.dispatchEvent(new Event('orientationchange'));
+      mockVv.height = 900;
+      detach();
+      expect(bodyAttrs.has('data-rotating')).toBe(false);
+      vi.advanceTimersByTime(500);
+      expect(setProperty).toHaveBeenCalledTimes(writesBeforeDetach);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('honors strict vv.height clip safety (669x547 -> 547px, 669x749 -> 749px) without exceeding WKWebView native clip bounds', () => {
+    vi.useFakeTimers();
+    try {
+      const winEvents = new EventTarget();
+      const vvEvents = new EventTarget();
+      const cssVars = new Map<string, string>();
+      const setProperty = vi.fn((key: string, val: string) => {
+        cssVars.set(key, val);
+      });
+
+      const mockVv = {
+        width: 669,
+        height: 547,
+        offsetLeft: 0,
+        offsetTop: 0,
+        scale: 1,
+        addEventListener: vvEvents.addEventListener.bind(vvEvents),
+        removeEventListener: vvEvents.removeEventListener.bind(vvEvents),
+      };
+
+      const mockWin = {
+        innerWidth: 669,
+        innerHeight: 547,
+        scrollX: 0,
+        scrollY: 0,
+        scrollTo: vi.fn(),
+        visualViewport: mockVv,
+        requestAnimationFrame: (cb: FrameRequestCallback) =>
+          setTimeout(() => cb(16), 16) as unknown as number,
+        cancelAnimationFrame: (id: number) => clearTimeout(id),
+        addEventListener: winEvents.addEventListener.bind(winEvents),
+        removeEventListener: winEvents.removeEventListener.bind(winEvents),
+      };
+
+      const dvhProbeHeight = 547;
+      vi.stubGlobal('window', mockWin);
+      vi.stubGlobal('document', {
+        documentElement: {
+          clientWidth: 871,
+          clientHeight: 547,
+          style: {
+            setProperty,
+            getPropertyValue: (k: string) => cssVars.get(k) ?? '',
+          },
+        },
+        scrollingElement: { scrollLeft: 0, scrollTop: 0 },
+        body: {
+          setAttribute: vi.fn(),
+          removeAttribute: vi.fn(),
+          appendChild: vi.fn(),
+        },
+        createElement: () => ({
+          get clientHeight() {
+            return dvhProbeHeight;
+          },
+          style: { cssText: '' },
+          setAttribute: vi.fn(),
+          remove: vi.fn(),
+        }),
+      });
+
+      const detach = attachVisualViewportCssVarsSync();
+
+      // 1. When WKWebView clips at 669x547, --app-height honors 547px (never inflating past vv.height!)
+      expect(cssVars.get('--app-width')).toBe('669px');
+      expect(cssVars.get('--app-height')).toBe('547px');
+
+      const appBoxWrites = () =>
+        setProperty.mock.calls.filter(([k]) => k === '--app-width' || k === '--app-height').length;
+      const initialBoxWrites = appBoxWrites();
+      expect(initialBoxWrites).toBe(2);
+
+      // 2. Steady 669x547 vr events trigger zero redundant CSS-var mutations
+      vvEvents.dispatchEvent(new Event('resize'));
+      vvEvents.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(20);
+      expect(appBoxWrites()).toBe(initialBoxWrites);
+
+      // 3. When WKWebView exposes full 669x749 vv.height (even with dvh/innerHeight stuck at 547), --app-height expands cleanly to 749px
+      mockVv.height = 749;
+      vvEvents.dispatchEvent(new Event('resize'));
+      vi.advanceTimersByTime(20);
+      expect(cssVars.get('--app-width')).toBe('669px');
+      expect(cssVars.get('--app-height')).toBe('749px');
+      expect(appBoxWrites()).toBe(initialBoxWrites + 2);
+
+      detach();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('mounts exclusively DesktopShell or MobileShell with zero duplicate HTML IDs and zero leaked icon tokens', () => {
@@ -591,38 +889,247 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
     expect(mobileShellSource).not.toContain('h-screen');
     expect(modalsSource).not.toMatch(/max-h-\[\d+vh\]/);
 
-    // index.css locks #root to fixed live visible viewport height (--app-height -> 100dvh fallback)
+    // index.css locks #root to fixed live 2D visible viewport (--app-width / --app-height -> 100dvw / 100dvh fallbacks)
+    // while keeping html, body at height: 100% so WKWebView scrollView.contentSize never oscillates
+    expect(indexCss).toContain('--app-width: 100dvw;');
     expect(indexCss).toContain('--app-height: 100dvh;');
+    expect(indexCss).toContain('--app-offset-left: 0px;');
+    expect(indexCss).toContain('width: var(--app-width, 100dvw);');
+    expect(indexCss).toContain('height: 100%;');
     expect(indexCss).toContain('height: var(--app-height, 100dvh);');
+    expect(indexCss).toContain('min-height: var(--app-height, 100dvh);');
     expect(indexCss).toContain('overscroll-behavior: none;');
+    const htmlBodyBlock = indexCss.match(/html,\s*\nbody\s*\{[\s\S]*?\}/)?.[0] ?? '';
+    expect(htmlBodyBlock).toContain('height: 100%;');
+    expect(htmlBodyBlock).not.toContain('--app-height');
 
-    // Pure visualViewport height resolver tests
-    expect(resolveVisibleAppHeight(0, null)).toBeNull();
-    expect(resolveVisibleAppHeight(664, null)).toEqual({ heightPx: 664, offsetTopPx: 0 });
-    expect(resolveVisibleAppHeight(844, { height: 844, offsetTop: 0, scale: 1 })).toEqual({
+    // Pure 2D visualViewport box resolver tests
+    expect(resolveVisibleAppBox({ width: 0, height: 0 }, null)).toBeNull();
+    expect(resolveVisibleAppBox({ width: 1024, height: 664 }, null)).toEqual({
+      widthPx: 1024,
+      heightPx: 664,
+      offsetLeftPx: 0,
+      offsetTopPx: 0,
+    });
+    expect(
+      resolveVisibleAppBox(
+        { width: 390, height: 844, clientWidth: 390, probeHeight: 844 },
+        { width: 390, height: 844, offsetLeft: 0, offsetTop: 0, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 390,
       heightPx: 844,
+      offsetLeftPx: 0,
       offsetTopPx: 0,
     });
 
-    // iOS Safari bottom toolbar / dual-screen chrome: floors fractional Retina height and clamps below 100lvh
-    expect(resolveVisibleAppHeight(852, { height: 718.67, offsetTop: 0, scale: 1 })).toEqual({
-      heightPx: 718,
+    // WKWebView dual-monitor divergence (980 -> 390 portrait & 1120 -> 780 +44 offsetLeft landscape)
+    expect(
+      resolveVisibleAppBox(
+        { width: 980, height: 844, clientWidth: 980 },
+        { width: 390, height: 844, offsetLeft: 0, offsetTop: 0, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 390,
+      heightPx: 844,
+      offsetLeftPx: 0,
       offsetTopPx: 0,
     });
-    expect(resolveVisibleAppHeight(852, { height: 704.4, offsetTop: 44.8, scale: 1 })).toEqual({
+    expect(
+      resolveVisibleAppBox(
+        { width: 1120, height: 664, clientWidth: 1120 },
+        { width: 780, height: 664, offsetLeft: 44.6, offsetTop: 0, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 780,
+      heightPx: 664,
+      offsetLeftPx: 44,
+      offsetTopPx: 0,
+    });
+
+    // WKWebView dual-monitor portrait with stale/shorter layout & probe height (664px) expands to full vv.height (844px)!
+    expect(
+      resolveVisibleAppBox(
+        { width: 980, height: 664, clientWidth: 980, probeHeight: 664 },
+        { width: 390, height: 844, offsetLeft: 0, offsetTop: 0, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 390,
+      heightPx: 844,
+      offsetLeftPx: 0,
+      offsetTopPx: 0,
+    });
+    expect(
+      resolveVisibleAppBox(
+        { width: 980, height: 2120, clientWidth: 980, probeHeight: 2120 },
+        { width: 390, height: 844, offsetLeft: 0, offsetTop: 0, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 390,
+      heightPx: 844,
+      offsetLeftPx: 0,
+      offsetTopPx: 0,
+    });
+
+    // iOS Safari single-monitor floating address bar: 100dvh probe (712) shrinks below innerHeight (844) while vv.height stays stuck at 844 OR shrinks to 712
+    expect(
+      resolveVisibleAppBox(
+        { width: 390, height: 844, clientWidth: 390, probeHeight: 712 },
+        { width: 390, height: 844, offsetLeft: 0, offsetTop: 0, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 390,
+      heightPx: 712,
+      offsetLeftPx: 0,
+      offsetTopPx: 0,
+    });
+    expect(
+      resolveVisibleAppBox(
+        { width: 390, height: 844, clientWidth: 390, probeHeight: 712 },
+        { width: 390, height: 712, offsetLeft: 0, offsetTop: 0, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 390,
+      heightPx: 712,
+      offsetLeftPx: 0,
+      offsetTopPx: 0,
+    });
+
+    // iOS Safari bottom toolbar / 100dvh probe + dual-screen chrome: floors fractional Retina height and clamps below 100lvh
+    expect(
+      resolveVisibleAppBox(
+        { width: 393, height: 852, probeHeight: 740 },
+        { width: 393, height: 718.67, offsetTop: 0, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 393,
+      heightPx: 718,
+      offsetLeftPx: 0,
+      offsetTopPx: 0,
+    });
+    expect(
+      resolveVisibleAppBox(
+        { width: 393, height: 852 },
+        { width: 393, height: 704.4, offsetLeft: 44.8, offsetTop: 44.8, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 393,
       heightPx: 704,
+      offsetLeftPx: 44,
       offsetTopPx: 44,
     });
 
     // Unfolding to taller dual-screen viewport grows cleanly
-    expect(resolveVisibleAppHeight(900, { height: 900, offsetTop: 0, scale: 1 })).toEqual({
+    expect(
+      resolveVisibleAppBox(
+        { width: 780, height: 900 },
+        { width: 780, height: 900, offsetLeft: 0, offsetTop: 0, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 780,
       heightPx: 900,
+      offsetLeftPx: 0,
       offsetTopPx: 0,
     });
 
-    // Browser accessibility pinch-zoom (scale > 1.02) preserves layout viewport height
-    expect(resolveVisibleAppHeight(844, { height: 422, offsetTop: 120, scale: 2 })).toEqual({
+    // Strict vv.height clip safety on WKWebView dual-monitor portrait:
+    // never exceeds vv.height when WKWebView clips at 669x547, and expands to 669x749 whenever vv.height is 749!
+    expect(
+      resolveVisibleAppBox(
+        {
+          width: 669,
+          height: 547,
+          clientWidth: 871,
+          probeHeight: 547,
+        },
+        { width: 669, height: 547, offsetLeft: 0, offsetTop: 0, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 669,
+      heightPx: 547,
+      offsetLeftPx: 0,
+      offsetTopPx: 0,
+    });
+    expect(
+      resolveVisibleAppBox(
+        {
+          width: 669,
+          height: 547,
+          clientWidth: 871,
+          probeHeight: 547,
+        },
+        { width: 669, height: 749, offsetLeft: 0, offsetTop: 0, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 669,
+      heightPx: 749,
+      offsetLeftPx: 0,
+      offsetTopPx: 0,
+    });
+
+    expect(
+      resolveVisibleAppBox(
+        {
+          width: 669,
+          height: 749,
+          clientWidth: 871,
+          probeHeight: 547,
+        },
+        { width: 669, height: 749, offsetLeft: 0, offsetTop: 0, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 669,
+      heightPx: 749,
+      offsetLeftPx: 0,
+      offsetTopPx: 0,
+    });
+
+    // Portrait -> landscape rotation never self-ratchets rawW down to stale CSS-shrunk clientWidth (669 vs 871x547)
+    expect(
+      resolveVisibleAppBox(
+        {
+          width: 871,
+          height: 547,
+          clientWidth: 669,
+          probeHeight: 547,
+        },
+        { width: 871, height: 547, offsetLeft: 0, offsetTop: 0, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 871,
+      heightPx: 547,
+      offsetLeftPx: 0,
+      offsetTopPx: 0,
+    });
+
+    // iOS Safari single-monitor floating address bar (probeH: 790 < innerH: 844) stays protected at 790
+    expect(
+      resolveVisibleAppBox(
+        {
+          width: 390,
+          height: 844,
+          clientWidth: 390,
+          probeHeight: 790,
+        },
+        { width: 390, height: 844, offsetLeft: 0, offsetTop: 0, scale: 1 },
+      ),
+    ).toEqual({
+      widthPx: 390,
+      heightPx: 790,
+      offsetLeftPx: 0,
+      offsetTopPx: 0,
+    });
+
+    // Browser accessibility pinch-zoom (scale: 1.8 > 1.02) preserves layout viewport box & zeroes offsets
+    expect(
+      resolveVisibleAppBox(
+        { width: 390, height: 844, clientWidth: 390 },
+        { width: 216.6, height: 468.8, offsetLeft: 65, offsetTop: 120, scale: 1.8 },
+      ),
+    ).toEqual({
+      widthPx: 390,
       heightPx: 844,
+      offsetLeftPx: 0,
       offsetTopPx: 0,
     });
   });
