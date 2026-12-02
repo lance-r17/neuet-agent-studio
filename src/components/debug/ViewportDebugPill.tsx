@@ -22,6 +22,7 @@ function readViewportDebugLines(mode: ViewportMode): string {
       `dvh: ${fallbackH}`,
       `vv: ${fallbackW}x${fallbackH}@1.00 (+0,0)`,
       `app: ${fallbackW}x${fallbackH} (+0,0)`,
+      `outer: ${fallbackW}x${fallbackH}`,
     ].join('\n');
   }
 
@@ -37,6 +38,11 @@ function readViewportDebugLines(mode: ViewportMode): string {
   const parsedCssDvh = rawCssDvh ? parseInt(rawCssDvh, 10) : NaN;
   const dvhPx = Number.isFinite(parsedCssDvh) && parsedCssDvh > 0 ? parsedCssDvh : innerH;
 
+  const rawOuterW = window.outerWidth || 0;
+  const rawOuterH = window.outerHeight || 0;
+  const outerW = Math.round(rawOuterW > 0 ? rawOuterW : innerW);
+  const outerH = Math.round(rawOuterH > 0 ? rawOuterH : innerH);
+
   const vv = window.visualViewport;
   const box = resolveVisibleAppBox(
     {
@@ -44,6 +50,8 @@ function readViewportDebugLines(mode: ViewportMode): string {
       height: window.innerHeight,
       clientWidth: rawClientW > 0 ? rawClientW : undefined,
       probeHeight: dvhPx > 0 ? dvhPx : undefined,
+      outerWidth: rawOuterW > 0 ? rawOuterW : undefined,
+      outerHeight: rawOuterH > 0 ? rawOuterH : undefined,
     },
     vv,
   );
@@ -69,6 +77,7 @@ function readViewportDebugLines(mode: ViewportMode): string {
     `dvh: ${dvhPx}`,
     `vv: ${vvW}x${vvH}@${scaleStr} ${formatOffsetPair(vvOffX, vvOffY)}`,
     `app: ${appW}x${appH} ${formatOffsetPair(appOffX, appOffY)}`,
+    `outer: ${outerW}x${outerH}`,
   ].join('\n');
 }
 

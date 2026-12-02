@@ -10,9 +10,17 @@ export interface SimulatedVisualViewportPatch {
   scale?: number;
 }
 
+export interface SimulatedWindowMetricsPatch {
+  innerWidth?: number;
+  innerHeight?: number;
+  outerWidth?: number;
+  outerHeight?: number;
+}
+
 declare global {
   interface Window {
     __nasSetSimulatedVisualViewport?: (patch: SimulatedVisualViewportPatch) => void;
+    __nasSetSimulatedWindowMetrics?: (patch: SimulatedWindowMetricsPatch) => void;
   }
 }
 
@@ -117,5 +125,59 @@ export async function setVisualViewport(
 ): Promise<void> {
   await page.evaluate((nextPatch) => {
     window.__nasSetSimulatedVisualViewport?.(nextPatch);
+  }, patch);
+}
+
+/**
+ * Simulates `window.innerWidth`/`innerHeight` and `window.outerWidth`/`outerHeight` independently
+ * of Chromium's layout viewport (`document.documentElement.clientWidth` / `100dvh`) so Playwright
+ * can reproduce iOS Chrome (`WKWebView`) swapped-layout portrait states (`client: 871x547`,
+ * `outer: 669x871`, `inner: 669x547`).
+ */
+export async function installSimulatedWindowMetrics(
+  page: Page,
+  initial: SimulatedWindowMetricsPatch,
+): Promise<void> {
+  await page.addInitScript((init) => {
+    const state = {
+      innerWidth: init.innerWidth,
+      innerHeight: init.innerHeight,
+      outerWidth: init.outerWidth,
+      outerHeight: init.outerHeight,
+    };
+
+    for (const key of ['innerWidth', 'innerHeight', 'outerWidth', 'outerHeight'] as const) {
+      if (state[key] !== undefined) {
+        Object.defineProperty(window, key, {
+          configurable: true,
+          enumerable: true,
+          get: () => state[key],
+        });
+      }
+    }
+
+    window.__nasSetSimulatedWindowMetrics = (patch) => {
+      for (const key of ['innerWidth', 'innerHeight', 'outerWidth', 'outerHeight'] as const) {
+        if (patch[key] !== undefined) {
+          if (state[key] === undefined) {
+            Object.defineProperty(window, key, {
+              configurable: true,
+              enumerable: true,
+              get: () => state[key],
+            });
+          }
+          state[key] = patch[key];
+        }
+      }
+    };
+  }, initial);
+}
+
+export async function setSimulatedWindowMetrics(
+  page: Page,
+  patch: SimulatedWindowMetricsPatch,
+): Promise<void> {
+  await page.evaluate((nextPatch) => {
+    window.__nasSetSimulatedWindowMetrics?.(nextPatch);
   }, patch);
 }

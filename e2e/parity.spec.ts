@@ -757,6 +757,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(pill).toContainText('client: 1440x900');
     await expect(pill).toContainText('dvh: 900');
     await expect(pill).toContainText('app: 1440x900 (+0,0)');
+    await expect(pill).toContainText('outer:');
     await assertZeroEmojiInRenderedDom(page, '1440x900 debugViewport=1');
 
     const reserve1440 = await page.evaluate(() =>

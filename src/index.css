@@ -76,11 +76,10 @@ body {
   padding: 0;
   width: var(--app-width, 100dvw);
   max-width: var(--app-width, 100dvw);
-  height: 100vh;
-  height: 100dvh;
-  height: var(--app-height, 100dvh);
-  overflow: hidden;
-  overflow: clip;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-y: hidden;
   overscroll-behavior: none;
 }
 
@@ -102,6 +101,7 @@ body {
   height: 100vh;
   height: 100dvh;
   height: var(--app-height, 100dvh);
+  min-height: var(--app-height, 100dvh);
   min-width: 0;
   container: app-root-shell / inline-size;
   display: flex;
