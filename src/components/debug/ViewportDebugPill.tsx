@@ -4,6 +4,8 @@ import { resolveVisibleAppBox, type ViewportMode } from '../../hooks/useViewport
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
+const DESKTOP_PILL_RESERVE = '108px';
+
 function formatOffsetPair(offX: number, offY: number): string {
   const sx = offX >= 0 ? `+${offX}` : String(offX);
   return `(${sx},${offY})`;
@@ -15,7 +17,9 @@ function readViewportDebugLines(mode: ViewportMode): string {
     const fallbackH = mode === 'mobile' ? 844 : 900;
     return [
       `mode: ${mode}`,
-      `inner: ${fallbackW}x${fallbackH} \u00b7 client: ${fallbackW}x${fallbackH}`,
+      `inner: ${fallbackW}x${fallbackH}`,
+      `client: ${fallbackW}x${fallbackH}`,
+      `dvh: ${fallbackH}`,
       `vv: ${fallbackW}x${fallbackH}@1.00 (+0,0)`,
       `app: ${fallbackW}x${fallbackH} (+0,0)`,
     ].join('\n');
@@ -29,12 +33,17 @@ function readViewportDebugLines(mode: ViewportMode): string {
   const clientW = Math.round(rawClientW > 0 ? rawClientW : innerW);
   const clientH = Math.round(rawClientH > 0 ? rawClientH : innerH);
 
+  const rawCssDvh = docEl?.style?.getPropertyValue?.('--app-dvh') ?? '';
+  const parsedCssDvh = rawCssDvh ? parseInt(rawCssDvh, 10) : NaN;
+  const dvhPx = Number.isFinite(parsedCssDvh) && parsedCssDvh > 0 ? parsedCssDvh : innerH;
+
   const vv = window.visualViewport;
   const box = resolveVisibleAppBox(
     {
       width: window.innerWidth,
       height: window.innerHeight,
       clientWidth: rawClientW > 0 ? rawClientW : undefined,
+      probeHeight: dvhPx > 0 ? dvhPx : undefined,
     },
     vv,
   );
@@ -55,7 +64,9 @@ function readViewportDebugLines(mode: ViewportMode): string {
 
   return [
     `mode: ${mode}`,
-    `inner: ${innerW}x${innerH} \u00b7 client: ${clientW}x${clientH}`,
+    `inner: ${innerW}x${innerH}`,
+    `client: ${clientW}x${clientH}`,
+    `dvh: ${dvhPx}`,
     `vv: ${vvW}x${vvH}@${scaleStr} ${formatOffsetPair(vvOffX, vvOffY)}`,
     `app: ${appW}x${appH} ${formatOffsetPair(appOffX, appOffY)}`,
   ].join('\n');
@@ -74,28 +85,63 @@ export const ViewportDebugPill: React.FC<{
     const docStyle = document.documentElement.style;
     const rootEl = document.getElementById('root');
     if (viewportMode === 'desktop') {
-      docStyle.setProperty('--debug-pill-reserve', '88px');
-      rootEl?.style.setProperty('--debug-pill-reserve', '88px');
+      docStyle.setProperty('--debug-pill-reserve', DESKTOP_PILL_RESERVE);
+      rootEl?.style.setProperty('--debug-pill-reserve', DESKTOP_PILL_RESERVE);
     } else {
       docStyle.removeProperty('--debug-pill-reserve');
       rootEl?.style.removeProperty('--debug-pill-reserve');
     }
 
-    const onViewportChange = () => {
-      forceUpdate();
+    let rafId: number | null = null;
+    let settleTimers: Array<ReturnType<typeof setTimeout>> = [];
+
+    const clearSettleTimers = () => {
+      for (const timer of settleTimers) {
+        clearTimeout(timer);
+      }
+      settleTimers = [];
     };
 
+    const scheduleRefresh = () => {
+      if (rafId !== null) return;
+      if (typeof window.requestAnimationFrame === 'function') {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          forceUpdate();
+        });
+      } else {
+        forceUpdate();
+      }
+    };
+
+    const onOrientationChange = () => {
+      clearSettleTimers();
+      scheduleRefresh();
+      settleTimers.push(
+        setTimeout(scheduleRefresh, 120),
+        setTimeout(scheduleRefresh, 300),
+      );
+    };
+
+    // Refresh once after ViewportCssVarsSync writes initial --app-dvh on mount
+    forceUpdate();
+
     const vv = window.visualViewport;
-    window.addEventListener?.('resize', onViewportChange);
-    window.addEventListener?.('orientationchange', onViewportChange);
-    vv?.addEventListener?.('resize', onViewportChange);
-    vv?.addEventListener?.('scroll', onViewportChange);
+    window.addEventListener?.('resize', scheduleRefresh);
+    window.addEventListener?.('orientationchange', onOrientationChange);
+    vv?.addEventListener?.('resize', scheduleRefresh);
+    vv?.addEventListener?.('scroll', scheduleRefresh);
 
     return () => {
-      window.removeEventListener?.('resize', onViewportChange);
-      window.removeEventListener?.('orientationchange', onViewportChange);
-      vv?.removeEventListener?.('resize', onViewportChange);
-      vv?.removeEventListener?.('scroll', onViewportChange);
+      window.removeEventListener?.('resize', scheduleRefresh);
+      window.removeEventListener?.('orientationchange', onOrientationChange);
+      vv?.removeEventListener?.('resize', scheduleRefresh);
+      vv?.removeEventListener?.('scroll', scheduleRefresh);
+      if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      clearSettleTimers();
       docStyle.removeProperty('--debug-pill-reserve');
       rootEl?.style.removeProperty('--debug-pill-reserve');
     };

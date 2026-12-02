@@ -158,13 +158,17 @@ const DesktopShell: React.FC = () => {
   );
 };
 
+const ViewportCssVarsSync: React.FC = () => {
+  useVisualViewportCssVars();
+  return null;
+};
+
 const WorkspaceShell: React.FC<{ viewportModeOverride?: ViewportMode }> = ({
   viewportModeOverride,
 }) => {
   const theme = useWorkspaceSelector((s) => s.theme);
   const freeze = useWorkspaceSelector((s) => s.freeze);
   const actions = useWorkspaceActions();
-  useVisualViewportCssVars();
   const detectedMode = useViewportMode();
   const viewportMode = viewportModeOverride ?? detectedMode;
 
@@ -210,6 +214,7 @@ export const App: React.FC<{
   viewportMode?: ViewportMode;
 }> = ({ store, viewportMode }) => (
   <WorkspaceProvider store={store}>
+    <ViewportCssVarsSync />
     <WorkspaceShell viewportModeOverride={viewportMode} />
     <ViewportDebugOverlay viewportModeOverride={viewportMode} />
   </WorkspaceProvider>

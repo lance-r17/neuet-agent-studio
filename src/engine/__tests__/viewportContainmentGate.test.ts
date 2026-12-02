@@ -38,7 +38,14 @@ export const VIEWPORT_CONTAINMENT_ALLOWLIST: readonly ContainmentAllowlistEntry[
 export interface ContainmentViolation {
   file: string;
   line: number;
-  rule: 'position-fixed' | 'tailwind-fixed' | 'raw-vw-unit' | 'w-screen' | 'stale-allowlist';
+  rule:
+    | 'position-fixed'
+    | 'tailwind-fixed'
+    | 'raw-vw-unit'
+    | 'w-screen'
+    | 'media-query'
+    | 'tailwind-breakpoint'
+    | 'stale-allowlist';
   snippet: string;
 }
 
@@ -53,6 +60,8 @@ const RAW_VW_RE = /\d*\.?\d+(?:s|l|d)?vw\b/g;
 const ALLOWED_APP_WIDTH_VAR_RE = /var\(\s*--app-width\s*,\s*100dvw\s*\)/g;
 const ALLOWED_ROOT_APP_WIDTH_DECL_RE = /--app-width\s*:\s*100dvw\s*;/g;
 const W_SCREEN_RE = /\b(?:min-|max-)?w-screen\b/g;
+const CSS_MEDIA_QUERY_RE = /@media\b/g;
+const TAILWIND_BREAKPOINT_RE = /(?<![-\w])(?:sm|md|lg|xl|2xl):(?=[!a-z\[])/g;
 
 function isTestPath(relPath: string): boolean {
   return (
@@ -196,6 +205,34 @@ export function scanSourceForViewportViolations(
     });
   }
 
+  // (e) CSS @media queries in src/**/*.css (use @container desktop-shell instead)
+  if (relPath.endsWith('.css')) {
+    CSS_MEDIA_QUERY_RE.lastIndex = 0;
+    for (const match of masked.matchAll(CSS_MEDIA_QUERY_RE)) {
+      const idx = match.index ?? 0;
+      violations.push({
+        file: relPath,
+        line: lineNumberAt(masked, idx),
+        rule: 'media-query',
+        snippet: match[0],
+      });
+    }
+  }
+
+  // (f) Tailwind viewport breakpoint prefixes (sm:, md:, lg:, xl:, 2xl:) in src/**/*.{ts,tsx}
+  if (!relPath.endsWith('.css')) {
+    TAILWIND_BREAKPOINT_RE.lastIndex = 0;
+    for (const match of masked.matchAll(TAILWIND_BREAKPOINT_RE)) {
+      const idx = match.index ?? 0;
+      violations.push({
+        file: relPath,
+        line: lineNumberAt(masked, idx),
+        rule: 'tailwind-breakpoint',
+        snippet: match[0],
+      });
+    }
+  }
+
   return violations;
 }
 
@@ -211,6 +248,7 @@ describe('2D Visual-Viewport Containment Source Gate (Hard Rule 13)', () => {
     expect(files).toContain('src/App.tsx');
     expect(files).toContain('src/components/panels/Modals.tsx');
     expect(files).toContain('src/components/stage/IsoCanvas.tsx');
+    expect(files).toContain('src/components/debug/ViewportDebugPill.tsx');
 
     // Every allowlist entry must reference an actual scanned file
     for (const entry of VIEWPORT_CONTAINMENT_ALLOWLIST) {
@@ -230,7 +268,7 @@ describe('2D Visual-Viewport Containment Source Gate (Hard Rule 13)', () => {
     expect(allViolations).toEqual([]);
   });
 
-  it('rejects every forbidden fixed / vw / w-screen / stale-allowlist pattern and accepts contained equivalents', () => {
+  it('rejects every forbidden fixed / vw / w-screen / @media / tailwind-breakpoint / stale-allowlist pattern and accepts contained equivalents', () => {
     const forbiddenCases: ReadonlyArray<{
       label: string;
       file: string;
@@ -258,7 +296,8 @@ describe('2D Visual-Viewport Containment Source Gate (Hard Rule 13)', () => {
       {
         label: 'Tailwind template literal fixed token',
         file: 'src/synthetic.tsx',
-        source: 'export const X = ({ a }: { a: boolean }) => <div className={`p-2 ${a ? "sm:fixed" : "absolute"}`} />;',
+        source:
+          'export const X = ({ a }: { a: boolean }) => <div className={`p-2 ${a ? "!fixed" : "absolute"}`} />;',
         expectedRule: 'tailwind-fixed',
       },
       {
@@ -309,6 +348,24 @@ describe('2D Visual-Viewport Containment Source Gate (Hard Rule 13)', () => {
         source: 'export const X = () => <div className="max-w-screen" />;',
         expectedRule: 'w-screen',
       },
+      {
+        label: 'CSS @media viewport query',
+        file: 'src/synthetic.css',
+        source: '@media (max-width: 1279px) { .bar { display: none; } }',
+        expectedRule: 'media-query',
+      },
+      {
+        label: 'Tailwind sm: breakpoint prefix',
+        file: 'src/synthetic.tsx',
+        source: 'export const X = () => <span className="hidden sm:inline">Dispatch to:</span>;',
+        expectedRule: 'tailwind-breakpoint',
+      },
+      {
+        label: 'Tailwind lg: / 2xl: breakpoint prefix in helper string',
+        file: 'src/synthetic.ts',
+        source: 'export const GRID_CLS = "grid-cols-1 lg:grid-cols-12 2xl:!gap-6";',
+        expectedRule: 'tailwind-breakpoint',
+      },
     ];
 
     for (const tc of forbiddenCases) {
@@ -329,22 +386,25 @@ describe('2D Visual-Viewport Containment Source Gate (Hard Rule 13)', () => {
       expect.objectContaining({ file: 'src/index.css', rule: 'stale-allowlist' }),
     ]);
 
-    // Valid contained patterns pass with 0 violations
+    // Valid contained patterns (@container, cqw, shell-mode classes, plain TS object keys) pass with 0 violations
     const validCss = [
-      '/* position: fixed and 100vw mentioned in comments are ignored */',
+      '/* position: fixed, 100vw, and @media mentioned in comments are ignored */',
       '.shell {',
       '  position: absolute;',
       '  width: var(--app-width, 100dvw);',
       '  max-width: var(--app-width, 100dvw);',
       '}',
-      '.card { width: clamp(288px, 24cqw, 324px); }',
+      '@container desktop-shell (max-width: 1279px) {',
+      '  .card { width: clamp(288px, 24cqw, 324px); }',
+      '}',
     ].join('\n');
     expect(scanSourceForViewportViolations('src/valid.css', validCss, [])).toEqual([]);
 
     const validTsx = [
-      '// className="fixed" in comments is ignored',
-      'export const Valid = () => (',
-      '  <div className="fixed-header table-fixed absolute inset-0 max-w-[calc(100%-24px)]" />',
+      '// className="fixed sm:inline" in comments is ignored',
+      'const spacing = { sm: 8, md: 12, lg: 16 };',
+      'export const Valid = ({ embedded }: { embedded: boolean }) => (',
+      '  <div data-pad={spacing.sm} className={`fixed-header table-fixed absolute inset-0 ${embedded ? "grid-cols-1" : "grid-cols-2"} max-w-[calc(100%-24px)]`} />',
       ');',
     ].join('\n');
     expect(scanSourceForViewportViolations('src/valid.tsx', validTsx, [])).toEqual([]);

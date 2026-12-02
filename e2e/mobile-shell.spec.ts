@@ -830,6 +830,8 @@ test.describe('WKWebView dual-monitor divergence', () => {
       await expect(pill).toBeVisible();
       await expect(pill).toContainText('mode: mobile');
       await expect(pill).toContainText(`inner: ${layoutW}x844`);
+      await expect(pill).toContainText(`client: ${layoutW}x844`);
+      await expect(pill).toContainText('dvh: 844');
       await expect(pill).toContainText('vv: 390x844@1.00 (+0,0)');
       await expect(pill).toContainText('app: 390x844 (+0,0)');
       await assertZeroEmojiInDom(page, `debugViewport mobile ${layoutW}->390`);
@@ -864,5 +866,73 @@ test.describe('WKWebView dual-monitor divergence', () => {
       expect(rectsOverlap(pillBoxPeek!, topBarBox!)).toBe(false);
       expect(rectsOverlap(pillBoxPeek!, dockBox!)).toBe(false);
     }
+  });
+
+  test('expands MobileShell to full 844px portrait visualViewport height and reframes camera cleanly when rotating from non-portrait (1120x664 -> 980x664 stale layout, vv 390x844)', async ({
+    page,
+  }) => {
+    await installSimulatedVisualViewport(page, {
+      width: 780,
+      height: 664,
+      offsetLeft: 44,
+      offsetTop: 0,
+      scale: 1,
+    });
+    await page.setViewportSize({ width: 1120, height: 664 });
+    await page.goto('./?freeze=1&clock=09:42&debugViewport=1');
+
+    const mobileShell = page.getByTestId('mobile-shell');
+    await expect(mobileShell).toHaveAttribute('data-mobile-orientation', 'landscape');
+    const landscapeZoom = parseCameraTransform(
+      await page.locator('#cameraGroup').getAttribute('transform'),
+    ).scale;
+    expect(landscapeZoom).toBe(1.02);
+
+    // Rotate from non-portrait (1120x664, vv=780x664) -> portrait where WKWebView layout height stays stuck at 664px
+    // while visualViewport settles to the full 390x844 portrait screen
+    await page.setViewportSize({ width: 980, height: 664 });
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('orientationchange'));
+    });
+    await setVisualViewport(page, {
+      width: 390,
+      height: 844,
+      offsetLeft: 0,
+      offsetTop: 0,
+      scale: 1,
+    });
+
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')))
+      .toBe('844px');
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-width')))
+      .toBe('390px');
+
+    await expect(mobileShell).toHaveAttribute('data-mobile-orientation', 'portrait');
+
+    const shellBox = await mobileShell.boundingBox();
+    const dockBox = await page.getByTestId('mobile-dock').boundingBox();
+    expect(shellBox).not.toBeNull();
+    expect(dockBox).not.toBeNull();
+    expect(shellBox!.width).toBe(390);
+    expect(shellBox!.height).toBe(844);
+    expect(dockBox!.y + dockBox!.height).toBeGreaterThanOrEqual(843);
+    expect(dockBox!.y + dockBox!.height).toBeLessThanOrEqual(845);
+
+    // Camera reframes to portrait auto-fit zoom (> 1.85x) across the full 736px stage height instead of stranding 1.02x landscape zoom
+    await expect
+      .poll(async () =>
+        parseCameraTransform(await page.locator('#cameraGroup').getAttribute('transform')).scale,
+      )
+      .toBeGreaterThan(1.85);
+
+    // 6-line ViewportDebugPill reflects stale 980x664 layout/dvh vs full 390x844 vv/app
+    const pill = page.getByTestId('viewport-debug-pill');
+    await expect(pill).toContainText('mode: mobile');
+    await expect(pill).toContainText('inner: 980x664');
+    await expect(pill).toContainText('dvh: 664');
+    await expect(pill).toContainText('vv: 390x844@1.00 (+0,0)');
+    await expect(pill).toContainText('app: 390x844 (+0,0)');
   });
 });

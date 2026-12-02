@@ -56,10 +56,19 @@ export const MobileShell: React.FC = () => {
   const orientation = useViewportOrientation();
   const curTeam = TEAMS.find((t) => t.id === teamId) || TEAMS[0];
   const stageElRef = useRef<HTMLDivElement | null>(null);
-  const initialFramedKeyRef = useRef<string | null>(null);
+  const lastFramedStateRef = useRef<{
+    key: string;
+    winW: number;
+    winH: number;
+  } | null>(null);
 
   const measureStageDimensions = useCallback(() => {
     const el = stageElRef.current;
+    const rawCssDvh =
+      typeof document !== 'undefined' && document.documentElement
+        ? document.documentElement.style?.getPropertyValue?.('--app-dvh') ?? ''
+        : '';
+    const parsedCssDvh = rawCssDvh ? parseInt(rawCssDvh, 10) : NaN;
     const box =
       typeof window !== 'undefined'
         ? resolveVisibleAppBox(
@@ -70,36 +79,60 @@ export const MobileShell: React.FC = () => {
                 typeof document !== 'undefined' && document.documentElement
                   ? document.documentElement.clientWidth
                   : undefined,
+              probeHeight:
+                Number.isFinite(parsedCssDvh) && parsedCssDvh > 0 ? parsedCssDvh : undefined,
             },
             window.visualViewport,
           )
         : null;
     const winW = box?.widthPx ?? 390;
     const winH = box?.heightPx ?? 844;
-    const w = Math.min(el?.clientWidth || winW, winW);
-    const h = Math.min(el?.clientHeight || Math.max(180, winH - 108), winH);
+
+    const rootEl = el?.closest('#root') as HTMLElement | null;
+    const rootMatchesBox =
+      Boolean(rootEl) &&
+      Math.abs(rootEl!.clientWidth - winW) <= 2 &&
+      Math.abs(rootEl!.clientHeight - winH) <= 2;
+
+    const w = rootMatchesBox && el && el.clientWidth > 0 ? Math.min(el.clientWidth, winW) : winW;
+    const fallbackStageH = Math.max(180, winH - 108);
+    const h =
+      rootMatchesBox && el && el.clientHeight > 0
+        ? Math.min(el.clientHeight, winH)
+        : fallbackStageH;
     return { width: w, height: h, winW, winH };
   }, []);
 
   useLayoutEffect(() => {
-    const { width, height } = measureStageDimensions();
-    actions.setStageViewportSize(width, height);
+    const applyMeasurementAndFrame = () => {
+      const { width, height, winW, winH } = measureStageDimensions();
+      actions.setStageViewportSize(width, height);
 
-    const frameKey = `${teamId}:${presetId}:${orientation}`;
-    if (initialFramedKeyRef.current !== frameKey && !pickerTarget) {
-      initialFramedKeyRef.current = frameKey;
-      if (orientation === 'portrait') {
-        actions.framePortraitStage({ width, height, detent: sheetDetent });
-      } else {
-        actions.resetCamera();
+      if (pickerTarget) return;
+      const frameKey = `${teamId}:${presetId}:${orientation}`;
+      const prev = lastFramedStateRef.current;
+      const keyChanged = !prev || prev.key !== frameKey;
+      const portraitSizeSettled =
+        orientation === 'portrait' &&
+        Boolean(prev) &&
+        (Math.abs(winW - prev!.winW) >= 24 || Math.abs(winH - prev!.winH) >= 24);
+
+      if (keyChanged || portraitSizeSettled) {
+        lastFramedStateRef.current = { key: frameKey, winW, winH };
+        if (orientation === 'portrait') {
+          actions.framePortraitStage({ width, height, detent: sheetDetent });
+        } else {
+          actions.resetCamera();
+        }
       }
-    }
+    };
+
+    applyMeasurementAndFrame();
 
     const el = stageElRef.current;
     if (el && typeof ResizeObserver === 'function') {
       const ro = new ResizeObserver(() => {
-        const next = measureStageDimensions();
-        actions.setStageViewportSize(next.width, next.height);
+        applyMeasurementAndFrame();
       });
       ro.observe(el);
       return () => ro.disconnect();

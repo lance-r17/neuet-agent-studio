@@ -754,13 +754,15 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(pill).toBeVisible();
     await expect(pill).toContainText('mode: desktop');
     await expect(pill).toContainText('inner: 1440x900');
+    await expect(pill).toContainText('client: 1440x900');
+    await expect(pill).toContainText('dvh: 900');
     await expect(pill).toContainText('app: 1440x900 (+0,0)');
     await assertZeroEmojiInRenderedDom(page, '1440x900 debugViewport=1');
 
     const reserve1440 = await page.evaluate(() =>
       document.documentElement.style.getPropertyValue('--debug-pill-reserve'),
     );
-    expect(reserve1440).toBe('88px');
+    expect(reserve1440).toBe('108px');
     await assertZeroDesktopSurfaceOverlap(page, '1440x900 debugViewport=1 default');
 
     await page.keyboard.press('[');
