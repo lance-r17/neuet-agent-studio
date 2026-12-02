@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { MODULE_CATALOG } from '../../engine/catalog';
+import { clampApprovalCardPosition } from '../../engine/agentRuntime';
+import { AGENT_ROSTER, MODULE_CATALOG } from '../../engine/catalog';
 import { collectStationGroups } from '../../engine/coordination';
 import type { ToastIcon } from '../../engine/icons';
 import {
@@ -28,6 +29,7 @@ import type {
   DossierRelayState,
   FloatingFx,
   MobileTabId,
+  PendingApprovalGate,
   PickerTarget,
   PropInteractionState,
   PropKey,
@@ -58,6 +60,32 @@ import {
   computeMidpointPinchCamera,
   TAP_MAX_TRAVEL_PX,
 } from './stageGestures';
+import { ApprovalGateOverlayCard } from './ApprovalGateOverlayCard';
+
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+const STAGE_OBSTACLE_SELECTORS = [
+  '[data-testid="desktop-studio-island"]',
+  '[data-testid="desktop-squad-drawer"]',
+  '[data-testid="desktop-environment-bar"]',
+  '[data-testid="desktop-help-popover"]',
+  '[data-testid="desktop-build-panel"]',
+  '[data-testid="desktop-inspector-dock"]',
+  '[data-testid="desktop-bottom-dock"]',
+  '[data-testid="command-mention-popover"]',
+  '[data-testid="viewport-debug-pill"]',
+  '[data-testid="arcade-fuzz-readout"]',
+  '[data-testid="whiteboard-live-rag-badge"]',
+  '[data-testid="output-outbox-station"]',
+  '[data-testid="snap-sheet"]',
+  '[data-testid="quick-dispatch-bar"]',
+  '[data-testid="mobile-reset-camera"]',
+  '[data-testid="mobile-open-command-btn"]',
+  '[data-testid="mobile-zoom-in"]',
+  '[data-testid="mobile-zoom-out"]',
+  '#isoSvg [data-agent-bubble]',
+].join(', ');
 
 const BRIDGE_LOCK_TOOLTIP =
   'Bridge Room Module · Removing this module would split the Floorplan into unreachable islands';
@@ -77,6 +105,11 @@ export interface IsoCanvasProps {
   toast: { icon: ToastIcon; text: string; visible: boolean };
   archivedOutputCount?: number;
   activeDossierRelay?: DossierRelayState | null;
+  pendingApprovalGate?: PendingApprovalGate | null;
+  inspectorOpen?: boolean;
+  squadDrawerOpen?: boolean;
+  desktopHelpOpen?: boolean;
+  commandPopoverOpen?: boolean;
   camX: number;
   camY: number;
   camZoom: number;
@@ -109,6 +142,9 @@ export interface IsoCanvasProps {
   ) => void;
   onCloseRoomPicker: () => void;
   onRemoveRoom: (ru: number, rv: number) => void;
+  onReviewApprovalDraft?: () => void;
+  onApproveGate?: () => void;
+  onRequestGateRevisions?: (feedback: string) => void;
 }
 
 interface ActivePointerRecord {
@@ -140,6 +176,7 @@ function isInteractiveStageEntity(target: Element | null): boolean {
     target.closest('.iso-prop') ||
       target.closest('.iso-agent') ||
       target.closest('.snap-slot') ||
+      target.closest('.approval-gate-card') ||
       target.closest('[data-agent]') ||
       target.closest('[data-room-badge]'),
   );
@@ -160,6 +197,11 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   toast,
   archivedOutputCount = 8,
   activeDossierRelay = null,
+  pendingApprovalGate = null,
+  inspectorOpen = true,
+  squadDrawerOpen = false,
+  desktopHelpOpen = false,
+  commandPopoverOpen = false,
   camX,
   camY,
   camZoom,
@@ -177,6 +219,9 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   onOpenRoomPicker,
   onCloseRoomPicker,
   onRemoveRoom,
+  onReviewApprovalDraft,
+  onApproveGate,
+  onRequestGateRevisions,
 }) => {
   const center = useMemo(() => getRoomsCenterUV(rooms), [rooms]);
 
@@ -797,6 +842,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             showSelectionRing={isSelected}
             showFloorDot={!isSelected && !showAllLabels}
             floorDotColor={ROLES_SPEC[ld.role].color}
+            suppressBubble={pendingApprovalGate?.agentId === id}
           />
         ),
       });
@@ -812,6 +858,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     handleHideTip,
     handleHoverTip,
     handleSelectAgentInternal,
+    pendingApprovalGate?.agentId,
     selectedAgentId,
     showAllLabels,
     wallAndFurnitureQueue,
@@ -919,6 +966,209 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     () => activeAgentIds.some((id) => Boolean(agents[id]?.path?.length)),
     [activeAgentIds, agents],
   );
+
+  const overlayLayerRef = useRef<HTMLDivElement | null>(null);
+  const gateAgent = pendingApprovalGate ? agents[pendingApprovalGate.agentId] : undefined;
+
+  const fallbackGateBox = useMemo(() => {
+    if (!pendingApprovalGate || !gateAgent) return null;
+    const anchorSvg = wPt(gateAgent.u, gateAgent.v, (gateAgent.z || 0) + 68, center);
+    const stageW = viewportMode === 'mobile' ? 390 : 1440;
+    const stageH = viewportMode === 'mobile' ? 736 : 900;
+    const scale = Math.min(stageW / 1520, stageH / 760);
+    const vbX = camX + anchorSvg.x * camZoom;
+    const vbY = camY + anchorSvg.y * camZoom;
+    const anchorX = stageW * 0.5 + vbX * scale;
+    const anchorY = stageH * 0.5 + (vbY - 80) * scale;
+
+    return clampApprovalCardPosition({
+      anchorX,
+      anchorY,
+      stageWidth: stageW,
+      stageHeight: stageH,
+      viewportMode,
+      inspectorOpen,
+      spliceMode,
+      squadDrawerOpen,
+      sheetDetent,
+    });
+  }, [
+    camX,
+    camY,
+    camZoom,
+    center,
+    gateAgent,
+    inspectorOpen,
+    pendingApprovalGate,
+    sheetDetent,
+    spliceMode,
+    squadDrawerOpen,
+    viewportMode,
+  ]);
+
+  const [measuredGateBox, setMeasuredGateBox] = useState<{
+    left: number;
+    top: number;
+    width: number;
+  } | null>(null);
+
+  const recomputeGateOverlayPosition = useCallback(() => {
+    if (!pendingApprovalGate || !gateAgent) {
+      setMeasuredGateBox((prev) => (prev !== null ? null : prev));
+      return;
+    }
+    const vpEl = viewportRef.current;
+    const svg = svgRef.current;
+    const camG = camGroupRef.current;
+    if (!vpEl || !svg || !camG) return;
+
+    const vpRect = vpEl.getBoundingClientRect();
+    const stageW = vpEl.clientWidth || Math.round(vpRect.width) || (viewportMode === 'mobile' ? 390 : 1440);
+    const stageH = vpEl.clientHeight || Math.round(vpRect.height) || (viewportMode === 'mobile' ? 736 : 900);
+
+    const anchorSvg = wPt(gateAgent.u, gateAgent.v, (gateAgent.z || 0) + 68, center);
+    let anchorX: number;
+    let anchorY: number;
+
+    const ctm = camG.getScreenCTM?.();
+    if (ctm && ctm.a > 0) {
+      const pt = svg.createSVGPoint();
+      pt.x = anchorSvg.x;
+      pt.y = anchorSvg.y;
+      const screenPt = pt.matrixTransform(ctm);
+      anchorX = screenPt.x - vpRect.left;
+      anchorY = screenPt.y - vpRect.top;
+    } else {
+      const scale = Math.min(stageW / 1520, stageH / 760);
+      const vbX = camX + anchorSvg.x * camZoom;
+      const vbY = camY + anchorSvg.y * camZoom;
+      anchorX = stageW * 0.5 + vbX * scale;
+      anchorY = stageH * 0.5 + (vbY - 80) * scale;
+    }
+
+    const cardEl = overlayLayerRef.current?.querySelector(
+      '[data-testid="approval-gate-card"]',
+    ) as HTMLElement | null;
+    const cardHeight = cardEl?.offsetHeight || (viewportMode === 'mobile' ? 178 : 184);
+
+    let safeLeft = 0;
+    let safeRight = 0;
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      const rootComputed = window.getComputedStyle(document.documentElement);
+      safeLeft = parseFloat(rootComputed.getPropertyValue('--safe-area-left')) || 0;
+      safeRight = parseFloat(rootComputed.getPropertyValue('--safe-area-right')) || 0;
+    }
+
+    const rootContainer = (vpEl.closest('#root') ?? document.body) as Element;
+    const obstacles: Array<{ left: number; top: number; right: number; bottom: number }> = [];
+    for (const el of Array.from(rootContainer.querySelectorAll(STAGE_OBSTACLE_SELECTORS))) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      obstacles.push({
+        left: rect.left - vpRect.left,
+        top: rect.top - vpRect.top,
+        right: rect.right - vpRect.left,
+        bottom: rect.bottom - vpRect.top,
+      });
+    }
+
+    const clamped = clampApprovalCardPosition({
+      anchorX,
+      anchorY,
+      stageWidth: stageW,
+      stageHeight: stageH,
+      viewportMode,
+      cardHeight,
+      inspectorOpen,
+      spliceMode,
+      squadDrawerOpen,
+      sheetDetent,
+      safeAreaLeft: safeLeft,
+      safeAreaRight: safeRight,
+      obstacles,
+    });
+
+    setMeasuredGateBox((prev) =>
+      prev &&
+      prev.left === clamped.left &&
+      prev.top === clamped.top &&
+      prev.width === clamped.width
+        ? prev
+        : clamped,
+    );
+  }, [
+    camX,
+    camY,
+    camZoom,
+    center,
+    gateAgent,
+    inspectorOpen,
+    pendingApprovalGate,
+    sheetDetent,
+    spliceMode,
+    squadDrawerOpen,
+    viewportMode,
+  ]);
+
+  useIsomorphicLayoutEffect(() => {
+    recomputeGateOverlayPosition();
+  }, [
+    recomputeGateOverlayPosition,
+    desktopHelpOpen,
+    commandPopoverOpen,
+    T.id,
+  ]);
+
+  useIsomorphicLayoutEffect(() => {
+    const vpEl = viewportRef.current;
+    if (!vpEl || !pendingApprovalGate) {
+      return undefined;
+    }
+    const ro =
+      typeof ResizeObserver === 'function'
+        ? new ResizeObserver(() => {
+            recomputeGateOverlayPosition();
+          })
+        : null;
+    if (ro) {
+      ro.observe(vpEl);
+      const cardEl = overlayLayerRef.current?.querySelector('[data-testid="approval-gate-card"]');
+      if (cardEl) {
+        ro.observe(cardEl);
+      }
+      const rootEl = vpEl.closest('#root') ?? document.body;
+      for (const chromeEl of Array.from(
+        rootEl.querySelectorAll(
+          '.desktop-left-column, .desktop-right-column, .desktop-bottom-dock',
+        ),
+      )) {
+        ro.observe(chromeEl);
+      }
+    }
+
+    const mo =
+      typeof MutationObserver === 'function' && typeof document !== 'undefined'
+        ? new MutationObserver(() => {
+            recomputeGateOverlayPosition();
+          })
+        : null;
+    if (mo) {
+      mo.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['style', 'class'],
+      });
+      if (document.head) {
+        mo.observe(document.head, { childList: true });
+      }
+    }
+
+    return () => {
+      ro?.disconnect();
+      mo?.disconnect();
+    };
+  }, [pendingApprovalGate, recomputeGateOverlayPosition]);
+
+  const activeGateBox = measuredGateBox ?? fallbackGateBox;
 
   return (
     <div
@@ -1454,6 +1704,27 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
           </g>
         </g>
       </svg>
+
+      {/* Camera-Synchronized HTML Stage Overlay Layer (NEEDS YOU Approval Gate Cards) */}
+      <div
+        id="stageHtmlOverlayLayer"
+        ref={overlayLayerRef}
+        className="pointer-events-none absolute inset-0 z-[24] overflow-hidden"
+      >
+        {pendingApprovalGate && gateAgent && activeGateBox ? (
+          <ApprovalGateOverlayCard
+            gate={pendingApprovalGate}
+            agentName={AGENT_ROSTER[pendingApprovalGate.agentId].name}
+            left={activeGateBox.left}
+            top={activeGateBox.top}
+            width={activeGateBox.width}
+            theme={T.id}
+            onReviewDraft={() => onReviewApprovalDraft?.()}
+            onApprove={() => onApproveGate?.()}
+            onRequestRevisions={(feedback) => onRequestGateRevisions?.(feedback)}
+          />
+        ) : null}
+      </div>
 
       {/* Hover Prop Tooltip (desktop mouse only) */}
       {tooltip && !pickerTarget ? (

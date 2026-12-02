@@ -32,6 +32,7 @@ export interface AgentSpriteProps {
   showSelectionRing?: boolean;
   showFloorDot?: boolean;
   floorDotColor?: string;
+  suppressBubble?: boolean;
 }
 
 export interface AgentHitTargetProps {
@@ -453,7 +454,9 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
   showSelectionRing,
   showFloorDot = false,
   floorDotColor,
+  suppressBubble = false,
 }) => {
+  const effectiveBubble = suppressBubble ? null : ag.bubble;
   const charId = ag.id;
   const { style: C, skin, skinShade: skinS, armCol, armColS } = resolveCharacterAppearance(
     T,
@@ -623,7 +626,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
               />
             ) : null}
           </g>
-          <AgentBubble bubble={ag.bubble} agentId={charId} bx={20} by={-76} T={T} />
+          <AgentBubble bubble={effectiveBubble} agentId={charId} bx={20} by={-76} T={T} />
         </g>
       </g>
     );
@@ -777,7 +780,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
               </g>
             </g>
           </g>
-          <AgentBubble bubble={ag.bubble} agentId={charId} bx={22 * sofaFlip} by={-82} T={T} />
+          <AgentBubble bubble={effectiveBubble} agentId={charId} bx={22 * sofaFlip} by={-82} T={T} />
         </g>
       </g>
     );
@@ -1143,7 +1146,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
         <ellipse cx={0} cy={2} rx={15} ry={6.5} fill="rgba(15,23,42,0.16)" />
         {floorDot(0, 6.5)}
         <g className={isWalking ? '' : 'anim-agent-bob'}>{charGraphic}</g>
-        <AgentBubble bubble={ag.bubble} agentId={charId} bx={22} by={-84} T={T} />
+        <AgentBubble bubble={effectiveBubble} agentId={charId} bx={22} by={-84} T={T} />
       </g>
     </g>
   );

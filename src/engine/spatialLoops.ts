@@ -580,7 +580,7 @@ export function deriveAuditorScanBeams(
         targetId,
         fromUV: { u: audAg.u, v: audAg.v },
         toUV,
-        stampLabel: 'QA PASS',
+        stampLabel: audAg.status === 'QA REVISE' ? 'QA REVISE' : 'QA PASS',
       });
     }
   }

@@ -18,6 +18,11 @@ export const IsometricStage: React.FC = () => {
   const toast = useWorkspaceSelector((s) => s.toast);
   const archivedOutputCount = useWorkspaceSelector((s) => s.archivedOutputCount);
   const activeDossierRelay = useWorkspaceSelector((s) => s.activeDossierRelay);
+  const pendingApprovalGate = useWorkspaceSelector((s) => s.pendingApprovalGate);
+  const inspectorOpen = useWorkspaceSelector((s) => s.inspectorOpen);
+  const squadDrawerOpen = useWorkspaceSelector((s) => s.squadDrawerOpen);
+  const desktopHelpOpen = useWorkspaceSelector((s) => s.desktopHelpOpen);
+  const commandPopoverOpen = useWorkspaceSelector((s) => s.commandPopoverOpen);
   const camX = useWorkspaceSelector((s) => s.camX);
   const camY = useWorkspaceSelector((s) => s.camY);
   const camZoom = useWorkspaceSelector((s) => s.camZoom);
@@ -73,6 +78,11 @@ export const IsometricStage: React.FC = () => {
         toast={toast}
         archivedOutputCount={archivedOutputCount}
         activeDossierRelay={activeDossierRelay}
+        pendingApprovalGate={pendingApprovalGate}
+        inspectorOpen={inspectorOpen}
+        squadDrawerOpen={squadDrawerOpen}
+        desktopHelpOpen={desktopHelpOpen}
+        commandPopoverOpen={commandPopoverOpen}
         camX={camX}
         camY={camY}
         camZoom={camZoom}
@@ -92,6 +102,9 @@ export const IsometricStage: React.FC = () => {
         onOpenRoomPicker={actions.openRoomPicker}
         onCloseRoomPicker={actions.closeRoomPicker}
         onRemoveRoom={actions.removeRoomAt}
+        onReviewApprovalDraft={() => actions.reviewPendingApprovalDraft()}
+        onApproveGate={actions.approvePendingGate}
+        onRequestGateRevisions={actions.requestApprovalRevisions}
       />
     </main>
   );

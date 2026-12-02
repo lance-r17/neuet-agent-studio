@@ -5,6 +5,7 @@ import { EnvironmentIsland } from './components/desktop/EnvironmentIsland';
 import { FloatingInspectorDock } from './components/desktop/FloatingInspectorDock';
 import { StudioSquadIsland } from './components/desktop/StudioSquadIsland';
 import { MobileShell } from './components/mobile/MobileShell';
+import { CommandBarComposer } from './components/panels/CommandBarComposer';
 import { SquadPanelContent } from './components/panels/LeftSidebar';
 import { WorkspaceModals } from './components/panels/Modals';
 import {
@@ -12,8 +13,10 @@ import {
   ConnectedModulesContent,
   InspectorPanelContent,
 } from './components/panels/RightSidebar';
+import { OutputsPanelContent, ThreadPanelContent } from './components/panels/WorkflowPanels';
 import { IsometricStage } from './components/stage/IsometricStage';
 import { BuildControlsContent, QuickDispatchBar } from './components/stage/StageHud';
+import { SCENARIO_CATALOG } from './engine/agentRuntime';
 import { AGENT_ORDER, TEAMS } from './engine/catalog';
 import {
   useViewportMode,
@@ -46,6 +49,7 @@ const DesktopShell: React.FC = () => {
   const theme = useWorkspaceSelector((s) => s.theme);
   const teamId = useWorkspaceSelector((s) => s.teamId);
   const activeAgentIds = useWorkspaceSelector((s) => s.activeAgentIds);
+  const agentLoadouts = useWorkspaceSelector((s) => s.agentLoadouts);
   const agents = useWorkspaceSelector((s) => s.agents);
   const selectedAgentId = useWorkspaceSelector((s) => s.selectedAgentId);
   const spliceMode = useWorkspaceSelector((s) => s.spliceMode);
@@ -56,6 +60,16 @@ const DesktopShell: React.FC = () => {
   const followSelectedAgent = useWorkspaceSelector((s) => s.followSelectedAgent);
   const camZoom = useWorkspaceSelector((s) => s.camZoom);
   const pinnedClock = useWorkspaceSelector((s) => s.pinnedClock);
+  const workflowRunStatus = useWorkspaceSelector((s) => s.workflowRunStatus);
+  const activeRunTitle = useWorkspaceSelector((s) => s.activeRunTitle);
+  const threadEntries = useWorkspaceSelector((s) => s.threadEntries);
+  const pendingApprovalGate = useWorkspaceSelector((s) => s.pendingApprovalGate);
+  const archivedOutputs = useWorkspaceSelector((s) => s.archivedOutputs);
+  const selectedOutputId = useWorkspaceSelector((s) => s.selectedOutputId);
+  const commandMention = useWorkspaceSelector((s) => s.commandMention);
+  const commandPrompt = useWorkspaceSelector((s) => s.commandPrompt);
+  const commandPopoverOpen = useWorkspaceSelector((s) => s.commandPopoverOpen);
+  const factoryReplayActive = useWorkspaceSelector((s) => s.factoryReplayActive);
   const actions = useWorkspaceActions();
 
   const clockText = useWorkspaceClock(pinnedClock);
@@ -129,9 +143,36 @@ const DesktopShell: React.FC = () => {
             activeTab={desktopInspectorTab}
             activeAgentCount={activeAgentIds.length}
             maxAgentCount={AGENT_ORDER.length}
+            pendingGateCount={pendingApprovalGate ? 1 : 0}
+            outputCount={archivedOutputs.length}
             onOpenChange={(nextOpen) => actions.setInspectorOpen(nextOpen)}
             onTabChange={(nextTab) => actions.setDesktopInspectorTab(nextTab)}
             inspectorSlot={<InspectorPanelContent />}
+            threadSlot={
+              <ThreadPanelContent
+                runStatus={workflowRunStatus}
+                entries={threadEntries}
+                theme={theme}
+                factoryReplayActive={factoryReplayActive}
+                activeRunTitle={activeRunTitle ?? undefined}
+                onRestoreStudioLoadouts={() => actions.restoreStudioLoadouts()}
+                onSelectAgent={(agentId) => actions.selectAgent(agentId)}
+              />
+            }
+            outputsSlot={
+              <OutputsPanelContent
+                outputs={archivedOutputs}
+                pendingApprovalGate={pendingApprovalGate}
+                selectedOutputId={selectedOutputId}
+                theme={theme}
+                onSelectOutput={(id) => actions.selectArchivedOutput(id)}
+                onApprovePendingGate={() => actions.approvePendingGate()}
+                onRequestPendingRevisions={(feedback) => actions.requestApprovalRevisions(feedback)}
+                onRequestOutputRevisions={(outputId, feedback) =>
+                  actions.requestOutputRevisions(outputId, feedback)
+                }
+              />
+            }
             rosterSlot={<ActiveRosterContent />}
           />
         ) : null}
@@ -141,6 +182,23 @@ const DesktopShell: React.FC = () => {
       <div className="desktop-bottom-dock-wrap pointer-events-none absolute inset-x-0 bottom-3 z-[28] flex justify-center">
         <BottomCommandDock
           theme={theme}
+          commandSlot={
+            <CommandBarComposer
+              selectedMention={commandMention}
+              activeAgentIds={activeAgentIds}
+              agentLoadouts={agentLoadouts}
+              promptValue={commandPrompt}
+              runStatus={workflowRunStatus}
+              popoverOpen={commandPopoverOpen}
+              scenarios={[...SCENARIO_CATALOG]}
+              theme={theme}
+              onPromptChange={(value) => actions.setCommandPrompt(value)}
+              onSelectMention={(target) => actions.setCommandMention(target)}
+              onTogglePopover={() => actions.toggleCommandPopover()}
+              onSelectScenario={(scenarioId) => actions.runScenarioPreset(scenarioId)}
+              onSubmitPrompt={() => actions.submitCommandPrompt()}
+            />
+          }
           dispatchSlot={<QuickDispatchBar alwaysShowArcade showDispatchLabel />}
           onResetCamera={() => actions.resetCamera()}
           followSelected={followSelectedAgent}

@@ -200,6 +200,21 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
     expect(parseHarnessParams('?loop=unknown')).toEqual({});
     expect(parseHarnessParams('?loop=')).toEqual({});
   });
+
+  it('parses ?scenario= and ?panel= Step 3 harness parameters while ignoring invalid values', () => {
+    for (const scenario of ['hitl', 'completed', 'factory4', 'factory2'] as const) {
+      expect(parseHarnessParams(`?scenario=${scenario}`)).toEqual({ scenario });
+    }
+    for (const panel of ['inspector', 'thread', 'outputs', 'roster'] as const) {
+      expect(parseHarnessParams(`?panel=${panel}`)).toEqual({ panel });
+    }
+    expect(parseHarnessParams('?scenario=hitl&panel=thread')).toEqual({
+      scenario: 'hitl',
+      panel: 'thread',
+    });
+    expect(parseHarnessParams('?scenario=invalid&panel=unknown')).toEqual({});
+    expect(parseHarnessParams('')).toEqual({});
+  });
 });
 
 describe('Co-located RoomModuleBlueprints Walkability Invariants', () => {

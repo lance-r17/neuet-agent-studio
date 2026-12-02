@@ -6,7 +6,7 @@ export type MobileTabId = 'squads' | 'build' | 'stage' | 'agent' | 'dex';
 
 export type SheetDetent = 'collapsed' | 'peek' | 'half' | 'full';
 
-export type DesktopInspectorTab = 'inspector' | 'roster';
+export type DesktopInspectorTab = StudioInspectorTab;
 
 export type HarnessInspectorParam = 'open' | 'collapsed';
 

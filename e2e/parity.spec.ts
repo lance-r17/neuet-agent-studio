@@ -51,6 +51,8 @@ const DESKTOP_FLOATING_SURFACE_TEST_IDS = [
   'desktop-build-panel',
   'desktop-inspector-dock',
   'desktop-bottom-dock',
+  'command-mention-popover',
+  'approval-gate-card',
   'viewport-debug-pill',
 ] as const;
 
@@ -1091,6 +1093,256 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await page.getByTestId('dispatch-arcade').click();
     await expect(page.locator('#toastText')).toContainText('Arcade & Supply not on Floorplan');
     await expect(page.locator('#toastText')).toContainText('Command Desk');
+
+    expect(errors).toEqual([]);
+  });
+
+  test('executes full Step 3 @Agent prompt -> Thread relay & QA PASS -> camera-tracked Approval Gate -> Review Draft -> Approve & Publish -> OUTPUT #9 flow', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?preset=mega');
+
+    // 1. Open @mention popover, select @Miro, submit prompt
+    await page.getByTestId('command-mention-btn').click();
+    const mentionPopover = page.getByTestId('command-mention-popover');
+    await expect(mentionPopover).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 command-mention-popover open');
+
+    await page.getByTestId('mention-option-miro').click();
+    await expect(mentionPopover).toHaveCount(0);
+    await expect(page.getByTestId('command-mention-btn')).toContainText('@Miro');
+
+    await page
+      .getByTestId('command-prompt-input')
+      .fill('Draft Q4 enterprise launch copy with conversion metrics');
+    await page.getByTestId('command-submit-btn').click();
+
+    // 2. Observe Thread stream: From -> To Dossier relay + QA PASS + Approval Gate pause
+    const inspectorDock = page.getByTestId('desktop-inspector-dock');
+    await expect(inspectorDock).toHaveAttribute('data-inspector-tab', 'thread');
+    const threadPanel = page.getByTestId('workflow-thread-panel');
+    await expect(threadPanel).toBeVisible();
+
+    const gateCard = page.getByTestId('approval-gate-card');
+    await expect(gateCard).toBeVisible({ timeout: 15000 });
+    await expect(gateCard).toHaveAttribute('data-agent-id', 'miro');
+    await expect(page.getByTestId('approval-gate-qa-badge')).toContainText('QA PASS');
+    await expect(page.locator('#stageHtmlOverlayLayer [data-testid="approval-gate-card"]')).toHaveCount(1);
+
+    await expect(threadPanel.locator('[data-event-type="dossier.relayed"]')).toContainText('From');
+    await expect(threadPanel.locator('[data-event-type="dossier.relayed"]')).toContainText('To');
+    await expect(threadPanel.locator('[data-verdict="PASS"]')).toBeVisible();
+
+    // Suppresses Miro's SVG AgentBubble while NEEDS YOU card is open
+    await expect(page.getByTestId('agent-bubble-miro')).toHaveCount(0);
+
+    // 3. Verify approval-gate-card tracks camera pan & zoom via getScreenCTM() while staying inside #stageViewport
+    const boxInitial = await gateCard.boundingBox();
+    expect(boxInitial).not.toBeNull();
+
+    // Collapse right inspector so Miro has wide horizontal travel room during camera pan check
+    await page.getByTestId('desktop-inspector-collapse').click();
+    const boxCollapsed = await gateCard.boundingBox();
+    expect(boxCollapsed).not.toBeNull();
+
+    await page.evaluate(() => {
+      const vp = document.getElementById('stageViewport')!;
+      vp.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          clientX: 600,
+          clientY: 450,
+          bubbles: true,
+        }),
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          clientX: 460,
+          clientY: 510,
+          bubbles: true,
+        }),
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          clientX: 460,
+          clientY: 510,
+          bubbles: true,
+        }),
+      );
+    });
+
+    const boxAfterPan = await gateCard.boundingBox();
+    expect(boxAfterPan).not.toBeNull();
+    expect(
+      boxAfterPan!.x !== boxCollapsed!.x || boxAfterPan!.y !== boxCollapsed!.y,
+      'approval-gate-card boundingBox updates dynamically on camera pan',
+    ).toBe(true);
+    expect(boxAfterPan!.x).toBeGreaterThanOrEqual(0);
+    expect(boxAfterPan!.y).toBeGreaterThanOrEqual(0);
+    expect(boxAfterPan!.x + boxAfterPan!.width).toBeLessThanOrEqual(1440);
+    expect(boxAfterPan!.y + boxAfterPan!.height).toBeLessThanOrEqual(900);
+
+    await page.getByTestId('desktop-zoom-in').click();
+    const boxAfterZoom = await gateCard.boundingBox();
+    expect(boxAfterZoom).not.toBeNull();
+    expect(boxAfterZoom!.x).toBeGreaterThanOrEqual(0);
+    expect(boxAfterZoom!.x + boxAfterZoom!.width).toBeLessThanOrEqual(1440);
+    await page.getByTestId('desktop-camera-reset').click();
+
+    // 4. Click Review Draft -> opens Outputs tab with pending draft Markdown preview
+    await page.getByTestId('approval-gate-review-btn').click();
+    await expect(inspectorDock).toHaveAttribute('data-inspector-open', 'true');
+    await expect(inspectorDock).toHaveAttribute('data-inspector-tab', 'outputs');
+    await expect(page.getByTestId('outputs-pending-draft-card')).toBeVisible();
+    await expect(page.getByTestId('safe-markdown-preview').first()).toContainText(
+      'Draft Q4 enterprise launch copy',
+    );
+
+    // 5. Click Approve & Publish -> seals OUTPUT #9 in Outputs tab & updates Output Outbox on stage
+    await page.getByTestId('approval-gate-approve-btn').click();
+    await expect(gateCard).toHaveCount(0, { timeout: 10000 });
+    const out9 = page.getByTestId('output-entry-9');
+    await expect(out9).toBeVisible({ timeout: 10000 });
+    await expect(out9).toContainText('OUTPUT #9');
+    await expect(page.getByTestId('output-destination-9')).toContainText(
+      'Output Outbox (Arcade & Supply)',
+    );
+    await expect(page.getByTestId('output-outbox-station')).toHaveAttribute(
+      'data-output-count',
+      '9',
+    );
+    await expect(page.getByTestId('output-outbox-station')).toContainText('OUTPUT #9');
+
+    await assertZeroEmojiInRenderedDom(page, 'completed Step 3 workflow');
+    await assertZeroCjkInRenderedDom(page, 'completed Step 3 workflow');
+    expect(errors).toEqual([]);
+  });
+
+  test('replays real issue-4.jsonl Software Factory sprint (REVISE -> PASS, Miro Strategist, Leo Auditor) and enforces Hard Rule 11 non-overlap across 1440x900 & 1024x664', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. Factory Sprint Replay (?scenario=factory4): REVISE -> PASS + FACTORY_SPRINT_LOADOUTS + Restore Studio Loadouts
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(
+      './?freeze=1&clock=09:42&theme=daylight&preset=mega&agent=leo&scenario=factory4&panel=thread',
+    );
+
+    const threadPanel = page.getByTestId('workflow-thread-panel');
+    await expect(threadPanel).toBeVisible();
+    await expect(threadPanel.locator('[data-verdict="REVISE"]')).toHaveCount(1);
+    await expect(threadPanel.locator('[data-verdict="PASS"]')).toHaveCount(1);
+    await expect(threadPanel).toContainText('PR #25');
+
+    // Verify Miro is Strategist and Leo is Auditor during Factory Sprint Replay
+    await page.getByTestId('desktop-tab-roster').click();
+    await expect(page.getByTestId('roster-agent-miro')).toContainText('Strategist');
+    await expect(page.getByTestId('roster-agent-leo')).toContainText('Auditor');
+
+    await page.getByTestId('desktop-tab-thread').click();
+    await page.getByTestId('restore-studio-loadouts-btn').click();
+    await expect(page.getByTestId('restore-studio-loadouts-btn')).toHaveCount(0);
+
+    await page.getByTestId('desktop-tab-roster').click();
+    await expect(page.getByTestId('roster-agent-miro')).toContainText('Creator');
+    await expect(page.getByTestId('roster-agent-leo')).toContainText('Orchestrator');
+
+    // 2. Hard Rule 11 & Stage Foreground Badge Pairwise Non-Overlap across 1440x900 & 1024x664 (+59px insets & ?debugViewport=1)
+    for (const theme of ['daylight', 'cyber'] as const) {
+      for (const vp of [
+        { width: 1440, height: 900 },
+        { width: 1024, height: 664 },
+      ]) {
+        await page.setViewportSize(vp);
+        await page.goto(
+          `./?freeze=1&clock=09:42&theme=${theme}&preset=mega&scenario=hitl&panel=thread&debugViewport=1`,
+        );
+
+        const baseLabel = `${vp.width}x${vp.height} ${theme} ?scenario=hitl`;
+        await expect(page.getByTestId('approval-gate-card')).toBeVisible();
+        await expect(page.getByTestId('agent-bubble-miro')).toHaveCount(0);
+        await assertZeroDesktopSurfaceOverlap(page, `${baseLabel} default`);
+
+        // Stage foreground badge + Approval Gate card + active [data-agent-bubble] pairwise non-overlap
+        const stageSurfaceRects: SurfaceRect[] = [];
+        for (const tid of [
+          'approval-gate-card',
+          'arcade-fuzz-readout',
+          'whiteboard-live-rag-badge',
+          'output-outbox-station',
+        ] as const) {
+          const loc = page.getByTestId(tid);
+          if ((await loc.count()) > 0 && (await loc.isVisible())) {
+            const b = await loc.boundingBox();
+            expect(b, `${tid} boundingBox (${baseLabel})`).not.toBeNull();
+            stageSurfaceRects.push({ id: tid, ...b! });
+          }
+        }
+
+        const bubbles = page.locator('#isoSvg [data-agent-bubble]');
+        const bubbleCount = await bubbles.count();
+        for (let idx = 0; idx < bubbleCount; idx++) {
+          const bLoc = bubbles.nth(idx);
+          const bId = (await bLoc.getAttribute('data-agent-bubble')) || `idx-${idx}`;
+          const bRect = await bLoc.boundingBox();
+          if (bRect) {
+            stageSurfaceRects.push({ id: `agent-bubble-${bId}`, ...bRect });
+          }
+        }
+
+        for (let i = 0; i < stageSurfaceRects.length; i++) {
+          for (let j = i + 1; j < stageSurfaceRects.length; j++) {
+            expect(
+              rectsOverlap(stageSurfaceRects[i], stageSurfaceRects[j]),
+              `Zero stage overlap between ${stageSurfaceRects[i].id} and ${stageSurfaceRects[j].id} (${baseLabel})`,
+            ).toBe(false);
+          }
+        }
+
+        // Open command-mention-popover alongside approval-gate-card + debugViewport=1
+        await page.getByTestId('command-presets-btn').click();
+        await expect(page.getByTestId('command-mention-popover')).toBeVisible();
+        await assertZeroDesktopSurfaceOverlap(page, `${baseLabel} + command-mention-popover`);
+
+        // Opening Squad drawer auto-closes command-mention-popover and keeps approval-gate-card clear
+        await page.keyboard.press('[');
+        await expect(page.getByTestId('command-mention-popover')).toHaveCount(0);
+        await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+        await page.getByTestId('desktop-help-toggle').click();
+        await expect(page.getByTestId('desktop-help-popover')).toBeVisible();
+        await assertZeroDesktopSurfaceOverlap(
+          page,
+          `${baseLabel} + squadDrawer + helpOpen`,
+        );
+
+        // At 1024x664, also verify with 59px horizontal safe-area insets + Outputs tab open
+        if (vp.width === 1024) {
+          await page.addStyleTag({
+            content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
+          });
+          await page.getByTestId('desktop-tab-outputs').click();
+          await expect(page.getByTestId('workflow-outputs-panel')).toBeVisible();
+          await assertZeroDesktopSurfaceOverlap(
+            page,
+            `${baseLabel} + 59px insets + squadDrawer + helpOpen + Outputs`,
+          );
+        }
+
+        await assertZeroEmojiInRenderedDom(page, baseLabel);
+        await assertZeroCjkInRenderedDom(page, baseLabel);
+      }
+    }
 
     expect(errors).toEqual([]);
   });

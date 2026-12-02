@@ -241,4 +241,65 @@ describe('Isolated WorkspaceStore Factory & Deterministic Simulation', () => {
       allLoopsStore.dispose();
     }
   });
+
+  it('wires Step 3 harness scenarios (?scenario=hitl|completed|factory4|factory2 & ?panel=), popover mutual exclusion, and review/approve/revise actions', () => {
+    const hitlStore = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?freeze=1&scenario=hitl&panel=thread'),
+    });
+    const completedStore = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?freeze=1&preset=mega&scenario=completed&panel=outputs'),
+    });
+
+    try {
+      expect(hitlStore.getState().desktopInspectorTab).toBe('thread');
+      expect(hitlStore.getState().mobileAgentSubTab).toBe('thread');
+      expect(hitlStore.getState().workflowRunStatus).toBe('awaiting_approval');
+      expect(hitlStore.getState().pendingApprovalGate).toMatchObject({
+        agentId: 'miro',
+        gateKind: 'pre_publish',
+        qaVerified: true,
+      });
+
+      // Mutual exclusion: opening squadDrawer or spliceMode closes commandPopoverOpen
+      hitlStore.actions.toggleCommandPopover(true);
+      expect(hitlStore.getState().commandPopoverOpen).toBe(true);
+      hitlStore.actions.setSquadDrawerOpen(true);
+      expect(hitlStore.getState().commandPopoverOpen).toBe(false);
+
+      hitlStore.actions.toggleCommandPopover(true);
+      expect(hitlStore.getState().squadDrawerOpen).toBe(false);
+      hitlStore.actions.toggleSpliceMode(true);
+      expect(hitlStore.getState().commandPopoverOpen).toBe(false);
+
+      // Review Draft switches desktopInspectorTab & mobileAgentSubTab to 'outputs'
+      hitlStore.actions.reviewPendingApprovalDraft({ openMobileSheet: true });
+      expect(hitlStore.getState().desktopInspectorTab).toBe('outputs');
+      expect(hitlStore.getState().mobileAgentSubTab).toBe('outputs');
+      expect(hitlStore.getState().mobileTab).toBe('agent');
+      expect(hitlStore.getState().sheetDetent).toBe('half');
+
+      // Completed harness scenario starts with OUTPUT #9 archived on Output Outbox (Arcade & Supply)
+      expect(completedStore.getState().workflowRunStatus).toBe('completed');
+      expect(completedStore.getState().desktopInspectorTab).toBe('outputs');
+      expect(completedStore.getState().archivedOutputCount).toBe(9);
+      expect(completedStore.getState().archivedOutputs).toHaveLength(2);
+      expect(completedStore.getState().archivedOutputs[0]).toMatchObject({
+        number: 9,
+        destinationLabel: 'Output Outbox (Arcade & Supply)',
+        degradedFallback: false,
+      });
+
+      // Request revisions on archived OUTPUT #9 re-opens a live workflow targeting Miro
+      completedStore.actions.requestOutputRevisions('output_9', 'Add enterprise SSO bullet');
+      expect(completedStore.getState().workflowRunStatus).toBe('awaiting_approval');
+      expect(completedStore.getState().pendingApprovalGate?.draftMarkdown).toContain(
+        'Add enterprise SSO bullet',
+      );
+    } finally {
+      hitlStore.dispose();
+      completedStore.dispose();
+    }
+  });
 });

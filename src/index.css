@@ -816,7 +816,7 @@ body[data-rotating="true"] *::after {
   top: calc(100% + 8px);
   left: 0;
   width: 288px;
-  max-height: calc(var(--app-height, 100dvh) - 148px - var(--debug-pill-reserve, 0px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(var(--app-height, 100dvh) - 180px - var(--debug-pill-reserve, 0px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   padding: 12px;
   overflow-y: auto;
   overflow-x: hidden;
@@ -839,7 +839,7 @@ body[data-rotating="true"] *::after {
   position: absolute;
   top: calc(12px + env(safe-area-inset-top, 0px));
   right: calc(12px + var(--safe-area-right));
-  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(108px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -1080,7 +1080,7 @@ body[data-rotating="true"] *::after {
 }
 
 .desktop-inspector-dock__card {
-  width: clamp(288px, 24cqw, 324px);
+  width: clamp(308px, 25cqw, 348px);
   flex: 0 1 auto;
   max-height: 100%;
   min-height: 0;
@@ -1091,12 +1091,12 @@ body[data-rotating="true"] *::after {
 }
 
 .desktop-inspector-dock__header {
-  padding: 8px 10px;
+  padding: 7px 8px;
   border-bottom: 1px solid var(--island-divider);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
@@ -1106,31 +1106,65 @@ body[data-rotating="true"] *::after {
   padding: 2px;
   border-radius: 999px;
   background: var(--island-pill-bg);
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 2px;
 }
 
 .desktop-inspector-dock__tab {
   min-width: 0;
-  flex: 1 1 0%;
-  height: 28px;
-  padding: 0 9px;
+  flex: 0 1 auto;
+  height: 27px;
+  padding: 0 6px;
   border-radius: 999px;
   border: none;
   background: transparent;
   color: var(--chrome-sub, var(--text-sub));
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   transition: background 0.16s ease, color 0.16s ease;
 }
 
 .desktop-inspector-dock__tab[data-active="true"] {
   background: var(--chrome-accent, var(--accent));
+  color: #ffffff;
+}
+
+.desktop-inspector-dock__gate-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #f59e0b;
+  flex-shrink: 0;
+}
+
+.desktop-inspector-dock__tab[data-active="true"] .desktop-inspector-dock__gate-dot {
+  background: #fde68a;
+}
+
+.desktop-inspector-dock__count-pill {
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: var(--chrome-accent-soft, var(--accent-soft));
+  color: var(--chrome-accent, var(--accent));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1.1;
+  flex-shrink: 0;
+}
+
+.desktop-inspector-dock__tab[data-active="true"] .desktop-inspector-dock__count-pill {
+  background: rgba(255, 255, 255, 0.24);
   color: #ffffff;
 }
 
@@ -1154,6 +1188,36 @@ body[data-rotating="true"] *::after {
   gap: 8px;
   overflow-x: auto;
   z-index: 28;
+}
+
+.desktop-bottom-dock--two-row {
+  border-radius: 22px;
+  padding: 5px 8px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  overflow: visible;
+}
+
+.desktop-bottom-dock__command {
+  width: 100%;
+  min-width: 0;
+}
+
+.desktop-bottom-dock__command .command-composer__popover {
+  bottom: calc(100% + 12px) !important;
+  left: 160px !important;
+  max-height: min(240px, calc(var(--app-height, 100dvh) - 210px)) !important;
+}
+
+.desktop-bottom-dock__controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .desktop-bottom-dock__dispatch {
@@ -1319,13 +1383,7 @@ body[data-freeze="true"] .desktop-bottom-dock {
 
 .viewport-debug-pill[data-mode="desktop"] {
   left: calc(12px + var(--safe-area-left));
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-}
-
-@container app-root-shell (max-width: 1279px) {
-  .viewport-debug-pill[data-mode="desktop"] {
-    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
-  }
+  bottom: calc(108px + env(safe-area-inset-bottom, 0px));
 }
 
 .viewport-debug-pill[data-mode="mobile"] {
@@ -2037,6 +2095,18 @@ body[data-freeze="true"] .desktop-bottom-dock {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+}
+
+.workflow-thread__composer {
+  position: relative;
+  z-index: 20;
+}
+
+.workflow-thread__composer .command-composer__popover {
+  top: calc(100% + 6px) !important;
+  bottom: auto !important;
+  width: 100% !important;
+  max-height: 220px !important;
 }
 
 .workflow-thread__header {

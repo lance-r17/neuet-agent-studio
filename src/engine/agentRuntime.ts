@@ -1,0 +1,282 @@
+import type {
+  AgentId,
+  AgentLoadout,
+  ApprovalGateDecision,
+  RuntimeEvent,
+  ScenarioOptionItem,
+  ScenarioPresetId,
+  SheetDetent,
+} from './types';
+
+export interface RuntimeRunRequest {
+  scenarioId?: ScenarioPresetId;
+  prompt?: string;
+  target?: AgentId | 'squad';
+  activeAgentIds?: readonly AgentId[];
+  agentLoadouts?: Readonly<Record<AgentId, AgentLoadout>>;
+  nextOutputNumber?: number;
+  degradedOutboxFallback?: boolean;
+}
+
+export interface ApprovalGateResolution {
+  gateId: string;
+  decision: ApprovalGateDecision;
+  feedback?: string;
+}
+
+export interface AgentRuntimeAdapter {
+  readonly mode: 'mock' | 'live_sse';
+  subscribe(listener: (event: RuntimeEvent) => void): () => void;
+  startRun(request: RuntimeRunRequest): string;
+  resolveApprovalGate(resolution: ApprovalGateResolution): void;
+  advanceByMs?(dtMs: number): boolean;
+  flushNextStep?(): boolean;
+  dispose(): void;
+}
+
+export const FACTORY_SPRINT_AGENT_IDS = ['ara', 'miro', 'zoe', 'kai', 'leo'] as const;
+
+type FactorySprintAgentId = (typeof FACTORY_SPRINT_AGENT_IDS)[number];
+
+export const FACTORY_SPRINT_LOADOUTS: Readonly<Record<FactorySprintAgentId, AgentLoadout>> = {
+  ara: {
+    role: 'orchestrator',
+    primary: 'term_dispatch',
+    mcp: 'mcp_comms',
+    protocol: 'proto_hitl',
+  },
+  miro: {
+    role: 'strategist',
+    primary: 'term_scanner',
+    mcp: 'mcp_search',
+    protocol: 'proto_handoff',
+  },
+  zoe: {
+    role: 'creator',
+    primary: 'term_canvas',
+    mcp: 'mcp_stylus_bridge',
+    protocol: 'proto_handoff',
+  },
+  kai: {
+    role: 'builder',
+    primary: 'term_dev',
+    mcp: 'mcp_sandbox',
+    protocol: 'proto_pair',
+  },
+  leo: {
+    role: 'auditor',
+    primary: 'term_probe',
+    mcp: 'mcp_api',
+    protocol: 'proto_pair',
+  },
+};
+
+export const SCENARIO_CATALOG: readonly ScenarioOptionItem[] = [
+  {
+    id: 'launch_campaign',
+    label: 'September Launch Campaign',
+    badge: '5-Role HITL',
+    description: 'Strategist research Dossier to Creator draft, QA scan, and Approval Gate.',
+    kind: 'scenario',
+  },
+  {
+    id: 'full_stack_feature',
+    label: 'Full-Stack Spatial Feature',
+    badge: 'REVISE -> PASS',
+    description: 'Orchestrator routes Dual-Spec UI and sandbox build through Auditor revision loop.',
+    kind: 'scenario',
+  },
+  {
+    id: 'factory_issue_4',
+    label: 'Sprint #4: Spatial Loops & Outbox',
+    badge: '16 Events',
+    description: 'Replay PR #25 with Auditor REVISE -> PASS loop and Gate 2 sign-off.',
+    kind: 'factory_replay',
+  },
+  {
+    id: 'factory_issue_2',
+    label: 'Sprint #2: Zero-Emoji Vector Kit',
+    badge: '11 Events',
+    description: 'Replay PR #11 across 80 vector glyphs and 10 Agent portraits.',
+    kind: 'factory_replay',
+  },
+  {
+    id: 'factory_issue_3',
+    label: 'Sprint #3: Role-Locked Loadouts',
+    badge: '16 Events',
+    description: 'Replay PR #22 with Gate 1 Spec sign-off and GLOSSARY audit revision.',
+    kind: 'factory_replay',
+  },
+  {
+    id: 'factory_issue_23',
+    label: 'Sprint #23: 2D Viewport Containment',
+    badge: '26 Events',
+    description: 'Replay PR #24 viewport telemetry probe and clip-safe lock.',
+    kind: 'factory_replay',
+  },
+];
+
+interface StageObstacleBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export interface ApprovalCardClampInput {
+  anchorX: number;
+  anchorY: number;
+  stageWidth: number;
+  stageHeight: number;
+  viewportMode: 'desktop' | 'mobile';
+  cardWidth?: number;
+  cardHeight?: number;
+  anchorOffsetY?: number;
+  inspectorOpen?: boolean;
+  spliceMode?: boolean;
+  squadDrawerOpen?: boolean;
+  sheetDetent?: SheetDetent;
+  safeAreaTop?: number;
+  safeAreaRight?: number;
+  safeAreaBottom?: number;
+  safeAreaLeft?: number;
+  obstacles?: readonly StageObstacleBox[];
+}
+
+function boxesIntersect(
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+  obs: StageObstacleBox,
+  pad: number = 6,
+): boolean {
+  const right = left + width;
+  const bottom = top + height;
+  return (
+    left < obs.right + pad &&
+    right > obs.left - pad &&
+    top < obs.bottom + pad &&
+    bottom > obs.top - pad
+  );
+}
+
+/**
+ * Clamps a stage-anchored `NEEDS YOU` Approval Gate card inside safe stage margins so it never
+ * clips outside `#stageViewport` or collides with Desktop floating islands / Mobile chrome.
+ */
+export function clampApprovalCardPosition(input: ApprovalCardClampInput): {
+  left: number;
+  top: number;
+  width: number;
+} {
+  const isMobile = input.viewportMode === 'mobile';
+  const width = input.cardWidth ?? (isMobile ? 244 : 268);
+  const height = Math.max(120, input.cardHeight ?? (isMobile ? 178 : 184));
+  const anchorGap = input.anchorOffsetY ?? 14;
+  const stageW = Math.max(width + 16, Math.round(input.stageWidth));
+  const stageH = Math.max(height + 16, Math.round(input.stageHeight));
+
+  const safeTop = Math.max(0, input.safeAreaTop ?? 0);
+  const safeRight = Math.max(0, input.safeAreaRight ?? 0);
+  const safeBottom = Math.max(0, input.safeAreaBottom ?? 0);
+  const safeLeft = Math.max(0, input.safeAreaLeft ?? 0);
+
+  let minLeft: number;
+  let maxRight: number;
+  let minTop: number;
+  let maxBottom: number;
+
+  if (isMobile) {
+    minLeft = 12 + safeLeft;
+    maxRight = stageW - 12 - safeRight;
+    minTop = (input.spliceMode ? 48 : 12) + safeTop;
+
+    const detent = input.sheetDetent ?? 'collapsed';
+    const outerH = stageH + 108;
+    const mobileBottomReserve =
+      detent === 'full'
+        ? Math.round(outerH * 0.72) + 8
+        : detent === 'half'
+          ? Math.round(outerH * 0.5) - 48
+          : detent === 'peek'
+            ? 118
+            : 96;
+    maxBottom = stageH - mobileBottomReserve - safeBottom;
+  } else {
+    minLeft = input.squadDrawerOpen ? Math.max(312, 308 + safeLeft) : 16 + safeLeft;
+    const inspectorCardW = Math.min(348, Math.max(308, Math.round(stageW * 0.25)));
+    const rightReserve =
+      input.inspectorOpen && !input.spliceMode
+        ? Math.max(360, inspectorCardW + 20 + safeRight)
+        : 16 + safeRight;
+    maxRight = stageW - rightReserve;
+    minTop = 64 + safeTop;
+    maxBottom = stageH - 112 - safeBottom;
+  }
+
+  const maxLeft = Math.max(minLeft, maxRight - width);
+  const maxTop = Math.max(minTop, maxBottom - height);
+
+  const desiredLeft = Math.round(input.anchorX - width * 0.5);
+  const desiredTop = Math.round(input.anchorY - height - anchorGap);
+
+  let clampedLeft = Math.max(minLeft, Math.min(maxLeft, desiredLeft));
+  let clampedTop = Math.max(minTop, Math.min(maxTop, desiredTop));
+
+  const obstacles = input.obstacles;
+  if (obstacles && obstacles.length > 0) {
+    const collidesAny = (lx: number, ty: number) =>
+      obstacles.some((obs) => boxesIntersect(lx, ty, width, height, obs, 4));
+
+    if (collidesAny(clampedLeft, clampedTop)) {
+      let best: { left: number; top: number; dist: number } | null = null;
+      const stepX = 24;
+      const stepY = 20;
+
+      const xCandidates = new Set<number>([clampedLeft, minLeft, maxLeft]);
+      for (let x = minLeft; x <= maxLeft; x += stepX) {
+        xCandidates.add(x);
+      }
+      for (const obs of obstacles) {
+        const leftOf = Math.round(obs.left - width - 6);
+        const rightOf = Math.round(obs.right + 6);
+        if (leftOf >= minLeft && leftOf <= maxLeft) xCandidates.add(leftOf);
+        if (rightOf >= minLeft && rightOf <= maxLeft) xCandidates.add(rightOf);
+      }
+
+      const yCandidates = new Set<number>([clampedTop, minTop, maxTop]);
+      for (let y = minTop; y <= maxTop; y += stepY) {
+        yCandidates.add(y);
+      }
+      for (const obs of obstacles) {
+        const above = Math.round(obs.top - height - 6);
+        const below = Math.round(obs.bottom + 6);
+        if (above >= minTop && above <= maxTop) yCandidates.add(above);
+        if (below >= minTop && below <= maxTop) yCandidates.add(below);
+      }
+
+      for (const ty of yCandidates) {
+        for (const lx of xCandidates) {
+          if (!collidesAny(lx, ty)) {
+            const dist = Math.hypot(lx - clampedLeft, ty - clampedTop);
+            if (!best || dist < best.dist) {
+              best = { left: lx, top: ty, dist };
+            }
+          }
+        }
+      }
+
+      if (best) {
+        clampedLeft = best.left;
+        clampedTop = best.top;
+      }
+    }
+  }
+
+  return {
+    left: Math.round(clampedLeft),
+    top: Math.round(clampedTop),
+    width,
+  };
+}

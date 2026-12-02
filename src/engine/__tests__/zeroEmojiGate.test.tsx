@@ -29,6 +29,8 @@ import type {
   DeskScreenMode,
   DeskSideDockKind,
   ExecutionFieldKind,
+  RuntimeEventType,
+  ScenarioPresetId,
   StationCapability,
   ThemeId,
 } from '../types';
@@ -77,6 +79,29 @@ const RAW_SPATIAL_LOOP_SNAKE_TOKENS: ReadonlyArray<
   'redteam_fuzz',
   'memory_compaction',
 ];
+
+const RAW_STEP3_EVENT_TYPES: readonly RuntimeEventType[] = [
+  'run.started',
+  'task.assigned',
+  'tool.invoked',
+  'dossier.relayed',
+  'qa.completed',
+  'hitl.requested',
+  'hitl.resolved',
+  'output.archived',
+];
+
+const RAW_STEP3_SCENARIO_IDS: readonly ScenarioPresetId[] = [
+  'launch_campaign',
+  'full_stack_feature',
+  'factory_issue_4',
+  'factory_issue_2',
+  'factory_issue_3',
+  'factory_issue_23',
+];
+
+const RAW_STEP3_SNAKE_STATE_RE =
+  /\b(?:awaiting_approval|pre_publish|spec_signoff|merge_signoff)\b/;
 
 function collectNonTestSourceFiles(dir: string): string[] {
   const results: string[] = [];
@@ -134,6 +159,22 @@ function assertZeroLeakedTokensInVisibleText(html: string, context: string) {
       `Raw spatial loop ID "${rawToken}" leaked into visible text (${context})`,
     ).toBe(false);
   }
+  for (const evType of RAW_STEP3_EVENT_TYPES) {
+    expect(
+      visibleText.includes(evType),
+      `Raw RuntimeEventType "${evType}" leaked into visible text (${context})`,
+    ).toBe(false);
+  }
+  for (const scId of RAW_STEP3_SCENARIO_IDS) {
+    expect(
+      visibleText.includes(scId),
+      `Raw ScenarioPresetId "${scId}" leaked into visible text (${context})`,
+    ).toBe(false);
+  }
+  expect(
+    RAW_STEP3_SNAKE_STATE_RE.test(visibleText),
+    `Raw Step 3 status/gate snake_case token leaked into visible text (${context})`,
+  ).toBe(false);
 }
 
 describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Payloads', () => {
@@ -386,6 +427,35 @@ describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Pa
           assertZeroLeakedTokensInVisibleText(loopsHtml, `desktop-loops-all-${theme}`);
         } finally {
           loopsStore.dispose();
+        }
+
+        // Step 3 Approval Gate, Thread, Outputs, Composer Popover & Factory Sprint Replay across all 3 themes
+        for (const step3Query of [
+          `?theme=${theme}&scenario=hitl&panel=thread&freeze=1`,
+          `?theme=${theme}&preset=mega&scenario=completed&panel=outputs&freeze=1`,
+          `?theme=${theme}&preset=mega&scenario=factory4&panel=thread&freeze=1`,
+        ]) {
+          const step3Store = createWorkspaceStore({
+            autoAnimate: false,
+            harness: parseHarnessParams(step3Query),
+          });
+          try {
+            step3Store.actions.toggleCommandPopover(true);
+            const desktopStep3Html = renderToStaticMarkup(
+              <App store={step3Store} viewportMode="desktop" />,
+            );
+            expect(ZERO_EMOJI_RE.test(desktopStep3Html)).toBe(false);
+            assertZeroLeakedTokensInVisibleText(desktopStep3Html, `desktop-${step3Query}`);
+
+            step3Store.actions.selectMobileTab('agent');
+            const mobileStep3Html = renderToStaticMarkup(
+              <App store={step3Store} viewportMode="mobile" />,
+            );
+            expect(ZERO_EMOJI_RE.test(mobileStep3Html)).toBe(false);
+            assertZeroLeakedTokensInVisibleText(mobileStep3Html, `mobile-${step3Query}`);
+          } finally {
+            step3Store.dispose();
+          }
         }
       }
     } finally {

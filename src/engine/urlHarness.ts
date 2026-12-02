@@ -7,9 +7,11 @@ import type {
   AgentPose,
   AgentRuntimeState,
   BubbleKind,
+  DesktopInspectorTab,
   DossierRelayState,
   EditableLoadoutSlotId,
   HarnessInspectorParam,
+  HarnessScenarioParam,
   MobileTabId,
   RoomModuleInstance,
   SheetDetent,
@@ -43,6 +45,8 @@ export interface HarnessParams {
   slot?: EditableLoadoutSlotId;
   debugViewport?: boolean;
   loop?: SpatialLoopPreset;
+  scenario?: HarnessScenarioParam;
+  panel?: DesktopInspectorTab;
 }
 
 const VALID_THEMES: ReadonlySet<ThemeId> = new Set(['daylight', 'cyber', 'watercolor']);
@@ -60,6 +64,18 @@ const VALID_LOOPS: ReadonlySet<SpatialLoopPreset> = new Set([
   'qa',
   'fields',
   'all',
+]);
+const VALID_SCENARIOS: ReadonlySet<HarnessScenarioParam> = new Set([
+  'hitl',
+  'completed',
+  'factory4',
+  'factory2',
+]);
+const VALID_PANELS: ReadonlySet<DesktopInspectorTab> = new Set([
+  'inspector',
+  'thread',
+  'outputs',
+  'roster',
 ]);
 const CLOCK_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
@@ -153,6 +169,16 @@ export function parseHarnessParams(search: string): HarnessParams {
   const rawLoop = params.get('loop')?.trim() as SpatialLoopPreset | undefined;
   if (rawLoop && VALID_LOOPS.has(rawLoop)) {
     result.loop = rawLoop;
+  }
+
+  const rawScenario = params.get('scenario')?.trim() as HarnessScenarioParam | undefined;
+  if (rawScenario && VALID_SCENARIOS.has(rawScenario)) {
+    result.scenario = rawScenario;
+  }
+
+  const rawPanel = params.get('panel')?.trim() as DesktopInspectorTab | undefined;
+  if (rawPanel && VALID_PANELS.has(rawPanel)) {
+    result.panel = rawPanel;
   }
 
   return result;
