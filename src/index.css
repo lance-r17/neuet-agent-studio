@@ -1598,3 +1598,31 @@ body[data-freeze="true"] .desktop-bottom-dock {
   background: rgba(255, 255, 255, 0.22);
   color: #ffffff;
 }
+
+/* ================= Spatial Loop Flow & Execution Field Animations ================= */
+@keyframes nasDashFlow {
+  from {
+    stroke-dashoffset: 20;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes nasFieldPulse {
+  0%,
+  100% {
+    opacity: 0.88;
+  }
+  50% {
+    opacity: 0.56;
+  }
+}
+
+.anim-dash {
+  animation: nasDashFlow 1.35s linear infinite;
+}
+
+.anim-field-pulse {
+  animation: nasFieldPulse 2.8s ease-in-out infinite;
+}
