@@ -1714,6 +1714,64 @@ function parseMarkdownTableCells(line) {
     .map((cell) => cell.trim());
 }
 
+const CANONICAL_EVIDENCE_SCENES = [
+  'stage-daylight',
+  'inspector-cyber',
+  'space-edit-watercolor',
+  'role-codex',
+];
+const CANONICAL_EVIDENCE_SCENE_SET = new Set(CANONICAL_EVIDENCE_SCENES);
+
+/**
+ * Checks whether an evidence image filename corresponds to a row's Scene & Viewport.
+ * @param {string} fileName
+ * @param {string} sceneSlug
+ * @param {{ isCanonicalDesktop: boolean; isCanonicalMobile: boolean; isDesktopKind: boolean; isMobileKind: boolean }} viewportInfo
+ */
+function matchesExpectedEvidenceFilename(fileName, sceneSlug, viewportInfo) {
+  const lower = fileName.toLowerCase();
+  if (viewportInfo.isCanonicalDesktop) {
+    return lower === `${sceneSlug}-desktop.png`;
+  }
+  if (viewportInfo.isCanonicalMobile) {
+    return lower === `${sceneSlug}-mobile.png`;
+  }
+  if (lower === `${sceneSlug}.png`) {
+    return true;
+  }
+  if (!lower.startsWith(`${sceneSlug}-`) || !lower.endsWith('.png')) {
+    return false;
+  }
+  const viewportId = lower.slice(sceneSlug.length + 1, -4);
+  if (!/^[a-z0-9][a-z0-9_-]*$/.test(viewportId)) {
+    return false;
+  }
+  if (viewportInfo.isDesktopKind && viewportId === 'mobile') {
+    return false;
+  }
+  if (viewportInfo.isMobileKind && viewportId === 'desktop') {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Checks whether non-table, non-comment PR prose explicitly declares a control scene or Redesign-PR Control Clause.
+ * @param {string} body
+ */
+function hasExplicitVisualControlDeclaration(body) {
+  const withoutComments = body.replace(/<!--[\s\S]*?-->/g, '');
+  const prose = withoutComments
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('|'))
+    .join('\n');
+  const explicitSceneControlRe =
+    /(?:\b(?:same-theme\s+)?control(?:\s+scene(?:s)?|\s+shot(?:s)?)?\b[^\n]*\b(?:stage-daylight|inspector-cyber|space-edit-watercolor|role-codex)\b|\b(?:stage-daylight|inspector-cyber|space-edit-watercolor|role-codex)\b[^\n]*\b(?:same-theme\s+)?control(?:\s+scene(?:s)?|\s+shot(?:s)?)?\b)/i;
+  const explicitRedesignClauseRe =
+    /\b(?:Redesign-PR\s+Control\s+Clause|Same-Shell\s+Control(?:\s+Note)?|untouched[- ]shell\s+control|unchanged[- ]shell\s+control)\b[^\n]{12,}/i;
+  return explicitSceneControlRe.test(prose) || explicitRedesignClauseRe.test(prose);
+}
+
 function extractEvidenceImageUrl(cellText, prNumber, headOid, expectedKind) {
   const imgMatch = /<img\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/i.exec(cellText);
   if (!imgMatch) {
@@ -1756,7 +1814,7 @@ function extractEvidenceImageUrl(cellText, prNumber, headOid, expectedKind) {
       reason: `${expectedKind} image URL SHA "${urlSha}" does not match PR headRefOid "${headOid}".`,
     };
   }
-  return { ok: true, url: src };
+  return { ok: true, url: src, fileName: m[4] };
 }
 
 /**
@@ -1845,10 +1903,14 @@ export function verifyPrEvidence(prData) {
     const lines = afterHeading.split('\n');
     let sawHeader = false;
     let sawSeparator = false;
+    let totalDataRows = 0;
     let validRowCount = 0;
-    let invalidTableRows = 0;
     let hasDesktop1440 = false;
     let hasMobile390 = false;
+    const seenRowKeys = new Set();
+    const canonicalDesktopSeen = new Set();
+    const canonicalMobileSeen = new Set();
+    let hasLowDiffCanonicalControl = false;
 
     for (const rawLine of lines) {
       const trimmed = rawLine.trim();
@@ -1907,8 +1969,9 @@ export function verifyPrEvidence(prData) {
         continue;
       }
 
+      totalDataRows += 1;
+
       if (!cells || cells.length !== 5) {
-        invalidTableRows += 1;
         errors.push(
           makeIssue(
             `pr#${prData.number}`,
@@ -1922,6 +1985,7 @@ export function verifyPrEvidence(prData) {
       }
 
       const sceneName = cells[0].replace(/^`+|`+$/g, '').trim();
+      const sceneSlug = sceneName.toLowerCase();
       const viewportText = cells[1].trim();
       const beforeCell = cells[2];
       const afterCell = cells[3];
@@ -1933,7 +1997,13 @@ export function verifyPrEvidence(prData) {
         errors.push(makeIssue(`pr#${prData.number}`, 1, 'visual-evidence-scene', 'pr-invalid-visual-evidence-row', 'Visual Evidence row has empty Scene cell.'));
       }
 
-      if (!/^(?:(?:Desktop|Mobile)\s*\(\d+x\d+(?:,\s*[^)]+)?\)|\d+x\d+)$/i.test(viewportText)) {
+      const viewportValid = /^(?:(?:Desktop|Mobile)\s*\(\d+x\d+(?:,\s*[^)]+)?\)|\d+x\d+)$/i.test(viewportText);
+      const isCanonicalDesktop = /^(?:Desktop\s*\(\s*1440x900\s*\)|1440x900)$/i.test(viewportText);
+      const isCanonicalMobile = /^(?:Mobile\s*\(\s*390x844\s*\)|390x844)$/i.test(viewportText);
+      const isDesktopKind = /^Desktop\b/i.test(viewportText) || isCanonicalDesktop;
+      const isMobileKind = /^Mobile\b/i.test(viewportText) || isCanonicalMobile;
+
+      if (!viewportValid) {
         rowValid = false;
         errors.push(
           makeIssue(
@@ -1944,12 +2014,28 @@ export function verifyPrEvidence(prData) {
             `Invalid Viewport cell "${viewportText}" (expected Desktop (1440x900) / Mobile (390x844) / <W>x<H>).`,
           ),
         );
-      } else {
-        if (/^(?:Desktop\s*\(\s*1440x900\b|1440x900$)/i.test(viewportText)) {
-          hasDesktop1440 = true;
-        }
-        if (/^(?:Mobile\s*\(\s*390x844\b|390x844$)/i.test(viewportText)) {
-          hasMobile390 = true;
+      }
+
+      if (sceneName && viewportValid) {
+        const normalizedViewport = isCanonicalDesktop
+          ? 'desktop (1440x900)'
+          : isCanonicalMobile
+            ? 'mobile (390x844)'
+            : viewportText.toLowerCase().replace(/\s+/g, ' ');
+        const rowKey = `${sceneSlug}::${normalizedViewport}`;
+        if (seenRowKeys.has(rowKey)) {
+          rowValid = false;
+          errors.push(
+            makeIssue(
+              `pr#${prData.number}`,
+              1,
+              'visual-evidence-table',
+              'pr-duplicate-visual-evidence-row',
+              `Duplicate Visual Evidence row for (${sceneName}, ${viewportText}).`,
+            ),
+          );
+        } else {
+          seenRowKeys.add(rowKey);
         }
       }
 
@@ -1965,19 +2051,71 @@ export function verifyPrEvidence(prData) {
         errors.push(makeIssue(`pr#${prData.number}`, 1, 'visual-evidence-after', afterImg.rule, afterImg.reason));
       }
 
-      if (beforeImg.ok && afterImg.ok && beforeImg.url === afterImg.url) {
-        rowValid = false;
-        errors.push(
-          makeIssue(
-            `pr#${prData.number}`,
-            1,
-            'visual-evidence-table',
-            'pr-invalid-visual-evidence-row',
-            'Before and After cells must reference distinct image URLs.',
-          ),
-        );
+      if (beforeImg.ok && afterImg.ok) {
+        if (beforeImg.url === afterImg.url) {
+          rowValid = false;
+          errors.push(
+            makeIssue(
+              `pr#${prData.number}`,
+              1,
+              'visual-evidence-table',
+              'pr-invalid-visual-evidence-row',
+              'Before and After cells must reference distinct image URLs.',
+            ),
+          );
+        }
+        if (beforeImg.fileName.toLowerCase() !== afterImg.fileName.toLowerCase()) {
+          rowValid = false;
+          errors.push(
+            makeIssue(
+              `pr#${prData.number}`,
+              1,
+              'visual-evidence-table',
+              'pr-mismatched-visual-evidence-filename',
+              `Before filename "${beforeImg.fileName}" does not match After filename "${afterImg.fileName}" for (${sceneName || '<empty>'}, ${viewportText}).`,
+            ),
+          );
+        }
       }
 
+      if (sceneName && viewportValid) {
+        const viewportInfo = {
+          isCanonicalDesktop,
+          isCanonicalMobile,
+          isDesktopKind,
+          isMobileKind,
+        };
+        if (beforeImg.ok && !matchesExpectedEvidenceFilename(beforeImg.fileName, sceneSlug, viewportInfo)) {
+          rowValid = false;
+          errors.push(
+            makeIssue(
+              `pr#${prData.number}`,
+              1,
+              'visual-evidence-before',
+              'pr-mismatched-visual-evidence-filename',
+              `Before image "${beforeImg.fileName}" does not match Scene "${sceneName}" and Viewport "${viewportText}".`,
+            ),
+          );
+        }
+        if (
+          afterImg.ok &&
+          (!beforeImg.ok || afterImg.fileName.toLowerCase() !== beforeImg.fileName.toLowerCase()) &&
+          !matchesExpectedEvidenceFilename(afterImg.fileName, sceneSlug, viewportInfo)
+        ) {
+          rowValid = false;
+          errors.push(
+            makeIssue(
+              `pr#${prData.number}`,
+              1,
+              'visual-evidence-after',
+              'pr-mismatched-visual-evidence-filename',
+              `After image "${afterImg.fileName}" does not match Scene "${sceneName}" and Viewport "${viewportText}".`,
+            ),
+          );
+        }
+      }
+
+      let diffValue = Number.NaN;
       if (!/^`?\d+(?:\.\d+)?%`?$/.test(diffCell)) {
         rowValid = false;
         errors.push(
@@ -1989,16 +2127,36 @@ export function verifyPrEvidence(prData) {
             `Invalid Pixel Diff % cell "${diffCell}" (expected numeric percentage like 0.00%).`,
           ),
         );
+      } else {
+        diffValue = Number.parseFloat(diffCell.replace(/[`%\s]/g, ''));
       }
 
       if (rowValid) {
         validRowCount += 1;
-      } else {
-        invalidTableRows += 1;
+        if (isCanonicalDesktop) {
+          hasDesktop1440 = true;
+          if (CANONICAL_EVIDENCE_SCENE_SET.has(sceneSlug)) {
+            canonicalDesktopSeen.add(sceneSlug);
+          }
+        }
+        if (isCanonicalMobile) {
+          hasMobile390 = true;
+          if (CANONICAL_EVIDENCE_SCENE_SET.has(sceneSlug)) {
+            canonicalMobileSeen.add(sceneSlug);
+          }
+        }
+        if (
+          (isCanonicalDesktop || isCanonicalMobile) &&
+          CANONICAL_EVIDENCE_SCENE_SET.has(sceneSlug) &&
+          Number.isFinite(diffValue) &&
+          diffValue <= 0.05
+        ) {
+          hasLowDiffCanonicalControl = true;
+        }
       }
     }
 
-    if (!sawHeader || !sawSeparator || validRowCount === 0) {
+    if (!sawHeader || !sawSeparator || totalDataRows === 0) {
       errors.push(
         makeIssue(
           `pr#${prData.number}`,
@@ -2008,16 +2166,51 @@ export function verifyPrEvidence(prData) {
           'Visual Evidence heading must be followed by a valid 5-column Before | After | Pixel Diff % Markdown table.',
         ),
       );
-    } else if (invalidTableRows === 0 && (validRowCount < 8 || !hasDesktop1440 || !hasMobile390)) {
-      errors.push(
-        makeIssue(
-          `pr#${prData.number}`,
-          1,
-          'visual-evidence-coverage',
-          'pr-incomplete-visual-evidence-coverage',
-          `Visual Evidence matrix requires >= 8 valid rows covering both Desktop (1440x900) and Mobile (390x844) (got ${validRowCount} rows, desktop1440=${hasDesktop1440}, mobile390=${hasMobile390}).`,
-        ),
-      );
+    } else {
+      if (validRowCount < 8 || !hasDesktop1440 || !hasMobile390) {
+        errors.push(
+          makeIssue(
+            `pr#${prData.number}`,
+            1,
+            'visual-evidence-coverage',
+            'pr-incomplete-visual-evidence-coverage',
+            `Visual Evidence matrix requires >= 8 valid rows covering both Desktop (1440x900) and Mobile (390x844) (got ${validRowCount} valid rows, desktop1440=${hasDesktop1440}, mobile390=${hasMobile390}).`,
+          ),
+        );
+      }
+
+      const missingCanonicalPairs = [];
+      for (const scene of CANONICAL_EVIDENCE_SCENES) {
+        if (!canonicalDesktopSeen.has(scene)) {
+          missingCanonicalPairs.push(`(${scene}, Desktop (1440x900))`);
+        }
+        if (!canonicalMobileSeen.has(scene)) {
+          missingCanonicalPairs.push(`(${scene}, Mobile (390x844))`);
+        }
+      }
+      if (missingCanonicalPairs.length > 0) {
+        errors.push(
+          makeIssue(
+            `pr#${prData.number}`,
+            1,
+            'visual-evidence-canonical-scenes',
+            'pr-missing-canonical-evidence-scenes',
+            `Visual Evidence matrix must include all 4 canonical scenes on both Desktop (1440x900) and Mobile (390x844); missing ${missingCanonicalPairs.join(', ')}.`,
+          ),
+        );
+      }
+
+      if (validRowCount > 0 && !hasLowDiffCanonicalControl && !hasExplicitVisualControlDeclaration(body)) {
+        errors.push(
+          makeIssue(
+            `pr#${prData.number}`,
+            1,
+            'visual-evidence-control',
+            'pr-missing-visual-evidence-control',
+            'Visual Evidence requires >= 1 canonical scene row with Pixel Diff <= 0.05% OR an explicit same-theme control-scene / Redesign-PR Control Clause declaration in the PR body.',
+          ),
+        );
+      }
     }
 
     return {

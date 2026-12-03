@@ -543,6 +543,181 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       }).errors.some((e) => e.rule === 'pr-incomplete-visual-evidence-coverage'),
     ).toBe(true);
 
+    // Positive custom --viewport matrix (8 canonical rows + targeted & suffixed custom shots) PASSES
+    const customBaseRaw = `https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-29/${shortHead}`;
+    const customViewportBody = [
+      buildCanonicalEvidenceTable(29, shortHead),
+      `| \`duo-portrait\` | Mobile (980x844, vv 390x844) | <img src="${customBaseRaw}/before/duo-portrait.png" width="280" /> | <img src="${customBaseRaw}/after/duo-portrait.png" width="280" /> | \`15.25%\` |`,
+      `| \`stage-daylight\` | Desktop (1024x664) | <img src="${customBaseRaw}/before/stage-daylight-compact.png" width="280" /> | <img src="${customBaseRaw}/after/stage-daylight-compact.png" width="280" /> | \`1.20%\` |`,
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: customViewportBody,
+      }).ok,
+    ).toBe(true);
+
+    // Audit Revision 2 counterexample (a): 8 duplicate same-scene rows pointing to not-a-real-scene.png FAILS
+    const dupSameSceneRows = [
+      ...Array.from({ length: 4 }, () => `| \`same-scene\` | Desktop (1440x900) | <img src="${customBaseRaw}/before/not-a-real-scene.png" width="320" /> | <img src="${customBaseRaw}/after/not-a-real-scene.png" width="320" /> | \`0.00%\` |`),
+      ...Array.from({ length: 4 }, () => `| \`same-scene\` | Mobile (390x844) | <img src="${customBaseRaw}/before/not-a-real-scene.png" width="160" /> | <img src="${customBaseRaw}/after/not-a-real-scene.png" width="160" /> | \`0.00%\` |`),
+    ];
+    const dupSameSceneBody = [
+      `### Visual Evidence (\`origin/main\` @ \`e5ce8ec\` -> \`HEAD\` @ \`${shortHead}\`)`,
+      '',
+      '| Scene | Viewport | Before (`origin/main`) | After (`HEAD`) | Pixel Diff % |',
+      '| :--- | :--- | :---: | :---: | :---: |',
+      ...dupSameSceneRows,
+    ].join('\n');
+    const dupSameSceneRes = verifyPrEvidence({
+      number: 29,
+      headRefOid: fullHead,
+      files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+      body: dupSameSceneBody,
+    });
+    expect(dupSameSceneRes.ok).toBe(false);
+    expect(dupSameSceneRes.errors.some((e) => e.rule === 'pr-duplicate-visual-evidence-row')).toBe(true);
+    expect(dupSameSceneRes.errors.some((e) => e.rule === 'pr-mismatched-visual-evidence-filename')).toBe(true);
+    expect(dupSameSceneRes.errors.some((e) => e.rule === 'pr-missing-canonical-evidence-scenes')).toBe(true);
+
+    // Audit Revision 2 counterexample (b): Scene/Viewport/Before-After filename mismatches FAIL
+    const mismatchedSceneFilename = buildCanonicalEvidenceTable(29, shortHead).replaceAll(
+      '/stage-daylight-desktop.png',
+      '/inspector-cyber-desktop.png',
+    );
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: mismatchedSceneFilename,
+      }).errors.some((e) => e.rule === 'pr-mismatched-visual-evidence-filename'),
+    ).toBe(true);
+
+    const mismatchedViewportSuffix = buildCanonicalEvidenceTable(29, shortHead).replaceAll(
+      '/role-codex-mobile.png',
+      '/role-codex-desktop.png',
+    );
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: mismatchedViewportSuffix,
+      }).errors.some((e) => e.rule === 'pr-mismatched-visual-evidence-filename'),
+    ).toBe(true);
+
+    const customCrossRoleMismatch = [
+      buildCanonicalEvidenceTable(29, shortHead),
+      `| \`stage-daylight\` | Desktop (1024x664) | <img src="${customBaseRaw}/before/stage-daylight-mobile.png" width="280" /> | <img src="${customBaseRaw}/after/stage-daylight-mobile.png" width="280" /> | \`1.20%\` |`,
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: customCrossRoleMismatch,
+      }).errors.some((e) => e.rule === 'pr-mismatched-visual-evidence-filename'),
+    ).toBe(true);
+
+    const beforeAfterFilenameMismatch = buildCanonicalEvidenceTable(29, shortHead).replace(
+      '/after/stage-daylight-desktop.png',
+      '/after/inspector-cyber-desktop.png',
+    );
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: beforeAfterFilenameMismatch,
+      }).errors.some((e) => e.rule === 'pr-mismatched-visual-evidence-filename'),
+    ).toBe(true);
+
+    // Audit Revision 2 counterexample (c): 8 unique non-canonical scenes FAIL
+    const nonCanonicalScenes = ['custom-1', 'custom-2', 'custom-3', 'custom-4'];
+    const nonCanonicalBody = [
+      `### Visual Evidence (\`origin/main\` @ \`e5ce8ec\` -> \`HEAD\` @ \`${shortHead}\`)`,
+      '',
+      '| Scene | Viewport | Before (`origin/main`) | After (`HEAD`) | Pixel Diff % |',
+      '| :--- | :--- | :---: | :---: | :---: |',
+      ...nonCanonicalScenes.flatMap((scene) => [
+        `| \`${scene}\` | Desktop (1440x900) | <img src="${customBaseRaw}/before/${scene}-desktop.png" width="320" /> | <img src="${customBaseRaw}/after/${scene}-desktop.png" width="320" /> | \`0.00%\` |`,
+        `| \`${scene}\` | Mobile (390x844) | <img src="${customBaseRaw}/before/${scene}-mobile.png" width="160" /> | <img src="${customBaseRaw}/after/${scene}-mobile.png" width="160" /> | \`0.00%\` |`,
+      ]),
+    ].join('\n');
+    const nonCanonicalRes = verifyPrEvidence({
+      number: 29,
+      headRefOid: fullHead,
+      files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+      body: nonCanonicalBody,
+    });
+    expect(nonCanonicalRes.ok).toBe(false);
+    expect(nonCanonicalRes.errors.some((e) => e.rule === 'pr-missing-canonical-evidence-scenes')).toBe(true);
+
+    // Audit Revision 2 counterexample (d): all diffs > 0.05% with no prose control declaration FAILS (even with HTML comment spoof)
+    const highDiffNoControlBody = [
+      '<!-- Redesign-PR Control Clause: spoofed hidden comment -->',
+      buildCanonicalEvidenceTable(29, shortHead, shortHead, { diffText: '`14.20%`' }),
+    ].join('\n');
+    const highDiffNoControlRes = verifyPrEvidence({
+      number: 29,
+      headRefOid: fullHead,
+      files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+      body: highDiffNoControlBody,
+    });
+    expect(highDiffNoControlRes.ok).toBe(false);
+    expect(highDiffNoControlRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence-control')).toBe(true);
+
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: buildCanonicalEvidenceTable(29, shortHead, shortHead, { diffText: '`0.06%`' }),
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+    ).toBe(true);
+
+    // Explicit same-theme control-scene OR Redesign-PR Control Clause OR <= 0.05% canonical row PASSES
+    const withSameThemeControl = [
+      'Control scene: `role-codex` (same-theme control; shared top bar updated across all scenes).',
+      buildCanonicalEvidenceTable(29, shortHead, shortHead, { diffText: '`14.20%`' }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: withSameThemeControl,
+      }).ok,
+    ).toBe(true);
+
+    const withRedesignControlClause = [
+      '> **Redesign-PR Control Clause**: Full Desktop + Mobile shell refresh; verified via consecutive After revision pixel diffs.',
+      buildCanonicalEvidenceTable(29, shortHead, shortHead, { diffText: '`14.20%`' }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: withRedesignControlClause,
+      }).ok,
+    ).toBe(true);
+
+    const sevenHighOneControlRow = buildCanonicalEvidenceTable(29, shortHead, shortHead, {
+      diffText: '`14.20%`',
+    }).replace('| `14.20%` |', '| `0.05%` |');
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: sevenHighOneControlRow,
+      }).ok,
+    ).toBe(true);
+
     // Zero-render-delta PR with Hard Rule 9 Exemption PASSES; any non-test src/** / public/** / vite.config.* FAILS exemption
     const exemptBody = [
       '## Hard Rule 9 Visual-Evidence Exemption',
