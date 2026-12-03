@@ -639,7 +639,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
         ink: '#3b2e26',
         araHair: '#d96b38',
         expectHeadphones: false,
-        expectBeret: true,
+        expectBeret: false,
       },
     ] as const;
 
