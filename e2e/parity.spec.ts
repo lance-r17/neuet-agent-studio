@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installSimulatedVisualViewport } from './support/simulateWkWebView';
+import {
+  installSimulatedVisualViewport,
+  setSimulatedVisualViewport,
+} from './support/simulateWkWebView';
 
 const FORBIDDEN_EMOJI_PATTERN =
   '[\\u{1F000}-\\u{1FAFF}\\u2600-\\u27BF\\u2B00-\\u2BFF\\uFE0F\\u200D\\u2713\\u2715\\u2726\\u25CF\\u25CB\\u2600\\u2615\\u26A0\\u26A1\\u2190\\u2192\\u21BB\\u23F0\\u{1F504}]';
@@ -1489,5 +1492,182 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await assertZeroDesktopSurfaceOverlap(page, '1024x664 post-mobile return');
 
     expect(errors).toEqual([]);
+  });
+
+  test('exposes all 13 Factory Sprint Replays in scrollable CommandBarComposer across 1440x900 & 1024x664 and executes Issue #5 PR #26 replay', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    const expectedScenarioTestIds = [
+      'scenario-option-launch_campaign',
+      'scenario-option-full_stack_feature',
+      'scenario-option-factory_issue_4',
+      'scenario-option-factory_issue_2',
+      'scenario-option-factory_issue_3',
+      'scenario-option-factory_issue_23',
+      'scenario-option-factory_issue_5',
+      'scenario-option-factory_issue_9',
+      'scenario-option-factory_issue_12',
+      'scenario-option-factory_issue_14',
+      'scenario-option-factory_issue_16',
+      'scenario-option-factory_issue_18',
+      'scenario-option-factory_issue_20',
+      'scenario-option-factory_issue_27',
+      'scenario-option-factory_issue_28',
+    ] as const;
+
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 1024, height: 664 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto('./?preset=mega');
+      await page.getByTestId('command-presets-btn').click();
+      const popover = page.getByTestId('command-mention-popover');
+      await expect(popover).toBeVisible();
+      await assertZeroDesktopSurfaceOverlap(page, `${vp.width}x${vp.height} 13-trace popover open`);
+
+      const metrics = await popover.evaluate((el) => ({
+        clientHeight: el.clientHeight,
+        scrollHeight: el.scrollHeight,
+        clientWidth: el.clientWidth,
+        scrollWidth: el.scrollWidth,
+      }));
+      expect(metrics.clientHeight).toBeLessThanOrEqual(302);
+      expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+      expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
+
+      const renderedIds = await popover
+        .locator('[data-testid^="scenario-option-"]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
+      expect(renderedIds).toEqual([...expectedScenarioTestIds]);
+    }
+
+    // Run Issue #5 replay on 1440x900 through PR #26 Gate 2 -> OUTPUT #9
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?preset=mega');
+    await page.getByTestId('command-presets-btn').click();
+    const issue5Btn = page.getByTestId('scenario-option-factory_issue_5');
+    await issue5Btn.scrollIntoViewIfNeeded();
+    await issue5Btn.click();
+
+    const gateCard = page.getByTestId('approval-gate-card');
+    await expect(gateCard).toBeVisible({ timeout: 15_000 });
+    const threadPanel = page.getByTestId('workflow-thread-panel');
+    await expect(threadPanel.locator('[data-verdict="REVISE"]')).toHaveCount(1);
+    await expect(threadPanel.locator('[data-verdict="PASS"]')).toHaveCount(1);
+    await expect(threadPanel).toContainText('PR #26');
+
+    await page.getByTestId('approval-gate-approve-btn').click();
+    await expect(gateCard).toHaveCount(0, { timeout: 10_000 });
+    await page.getByTestId('desktop-tab-outputs').click();
+    const out9 = page.getByTestId('output-entry-9');
+    await expect(out9).toBeVisible({ timeout: 10_000 });
+    await expect(out9).toContainText('PR #26');
+    await expect(out9).toContainText('0010-issue-5-step3-runtime-and-hitl-loop.md');
+
+    await page.getByTestId('desktop-tab-thread').click();
+    await page.getByTestId('restore-studio-loadouts-btn').click();
+    await expect(page.getByTestId('restore-studio-loadouts-btn')).toHaveCount(0);
+
+    expect(errors).toEqual([]);
+  });
+
+  test('installs shared WKWebView visualViewport shim on both BrowserContext and Page with resize/scroll + quiet controls', async ({
+    browser,
+    page,
+  }) => {
+    const context = await browser.newContext({ viewport: { width: 871, height: 547 } });
+    try {
+      await installSimulatedVisualViewport(context, {
+        width: 669,
+        height: 547,
+        offsetLeft: 4,
+        pageLeft: 40,
+      });
+      const ctxPage = await context.newPage();
+      await ctxPage.goto('./?freeze=1&clock=09:42&theme=cyber&debugViewport=1');
+      await expect(ctxPage.locator('body')).toHaveAttribute('data-viewport-mode', 'mobile');
+
+      const initialResult = await ctxPage.evaluate(() => {
+        const vv = window.visualViewport!;
+        const events: string[] = [];
+        const onResize = () => events.push('listener:resize');
+        const onScroll = () => events.push('listener:scroll');
+        vv.addEventListener('resize', onResize);
+        vv.addEventListener('scroll', onScroll);
+        vv.onresize = () => events.push('prop:resize');
+        vv.onscroll = () => events.push('prop:scroll');
+
+        window.__nasSetSimulatedVisualViewport?.({ offsetTop: 14 });
+        const afterDefaultEvents = [...events];
+        const snapshotAfterDefault = {
+          width: vv.width,
+          height: vv.height,
+          offsetLeft: vv.offsetLeft,
+          pageLeft: vv.pageLeft,
+          offsetTop: vv.offsetTop,
+          pageTop: vv.pageTop,
+        };
+
+        events.length = 0;
+        window.__nasSetSimulatedVisualViewport?.(
+          { width: 700, pageLeft: 55 },
+          { emitEvents: false },
+        );
+        const afterQuietEvents = [...events];
+
+        vv.removeEventListener('resize', onResize);
+        window.__nasSetSimulatedVisualViewport?.({ scale: 1.25 });
+        const afterRemovalEvents = [...events];
+
+        return {
+          snapshotAfterDefault,
+          afterDefaultEvents,
+          afterQuietEvents,
+          afterRemovalEvents,
+          finalWidth: vv.width,
+          finalPageLeft: vv.pageLeft,
+          finalScale: vv.scale,
+        };
+      });
+
+      expect(initialResult.snapshotAfterDefault).toEqual({
+        width: 669,
+        height: 547,
+        offsetLeft: 4,
+        pageLeft: 40,
+        offsetTop: 14,
+        pageTop: 14,
+      });
+      expect(initialResult.afterDefaultEvents).toEqual([
+        'listener:resize',
+        'prop:resize',
+        'listener:scroll',
+        'prop:scroll',
+      ]);
+      expect(initialResult.afterQuietEvents).toEqual([]);
+      expect(initialResult.afterRemovalEvents).toEqual([
+        'prop:resize',
+        'listener:scroll',
+        'prop:scroll',
+      ]);
+      expect(initialResult.finalWidth).toBe(700);
+      expect(initialResult.finalPageLeft).toBe(55);
+      expect(initialResult.finalScale).toBe(1.25);
+    } finally {
+      await context.close();
+    }
+
+    // Also verify Page-level installation + setSimulatedVisualViewport wrapper
+    await installSimulatedVisualViewport(page, { width: 669, height: 547 });
+    await page.setViewportSize({ width: 871, height: 547 });
+    await page.goto('./?freeze=1&clock=09:42&debugViewport=1');
+    await setSimulatedVisualViewport(page, { width: 669, height: 749, scale: 1 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')))
+      .toBe('749px');
   });
 });

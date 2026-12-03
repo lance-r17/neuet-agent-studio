@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { installSimulatedVisualViewportInitScript } from '../../../scripts/lib/simulate-visual-viewport.mjs';
 import { ROOM_BLUEPRINTS } from '../blueprints/roomBlueprints';
 import { AGENT_ORDER, createDefaultLoadout, PRESET_LAYOUTS } from '../catalog';
 import {
@@ -214,6 +215,119 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
     });
     expect(parseHarnessParams('?scenario=invalid&panel=unknown')).toEqual({});
     expect(parseHarnessParams('')).toEqual({});
+  });
+
+  it('parses all 15 documented URL harness parameters cleanly and ignores invalid entries', () => {
+    const parsedAll15 = parseHarnessParams(
+      '?freeze=1&clock=09:42&theme=watercolor&preset=mega&agent=leo&splice=1&tab=agent&detent=full&labels=all&inspector=collapsed&slot=protocol&debugViewport=1&loop=all&scenario=factory4&panel=outputs',
+    );
+    expect(Object.keys(parsedAll15).sort()).toEqual([
+      'agent',
+      'clock',
+      'debugViewport',
+      'detent',
+      'freeze',
+      'inspector',
+      'labels',
+      'loop',
+      'panel',
+      'preset',
+      'scenario',
+      'slot',
+      'splice',
+      'tab',
+      'theme',
+    ]);
+    expect(parsedAll15).toEqual({
+      freeze: true,
+      clock: '09:42',
+      theme: 'watercolor',
+      preset: 'mega',
+      agent: 'leo',
+      splice: true,
+      tab: 'agent',
+      detent: 'full',
+      labels: 'all',
+      inspector: 'collapsed',
+      slot: 'protocol',
+      debugViewport: true,
+      loop: 'all',
+      scenario: 'factory4',
+      panel: 'outputs',
+    });
+  });
+
+  it('drives shared installSimulatedVisualViewportInitScript defaults, resize/scroll events, quiet mutations, page offsets, and listener removal', () => {
+    const origWindow = (globalThis as { window?: unknown }).window;
+    const mockWindow: Record<string, unknown> = {};
+    (globalThis as { window?: unknown }).window = mockWindow;
+
+    try {
+      installSimulatedVisualViewportInitScript({ width: 669, height: 547 });
+      const vv = mockWindow.visualViewport as VisualViewport;
+      const setVv = mockWindow.__nasSetSimulatedVisualViewport as (
+        patch: {
+          width?: number;
+          height?: number;
+          offsetLeft?: number;
+          offsetTop?: number;
+          pageLeft?: number;
+          pageTop?: number;
+          scale?: number;
+        },
+        options?: { emitEvents?: boolean },
+      ) => void;
+
+      expect(vv.width).toBe(669);
+      expect(vv.height).toBe(547);
+      expect(vv.offsetLeft).toBe(0);
+      expect(vv.offsetTop).toBe(0);
+      expect(vv.pageLeft).toBe(0);
+      expect(vv.pageTop).toBe(0);
+      expect(vv.scale).toBe(1);
+
+      const events: string[] = [];
+      const onAddResize = () => events.push('listener:resize');
+      const onAddScroll = () => events.push('listener:scroll');
+      vv.addEventListener('resize', onAddResize);
+      vv.addEventListener('scroll', onAddScroll);
+      vv.onresize = () => events.push('prop:resize');
+      vv.onscroll = () => events.push('prop:scroll');
+
+      // Default emitEvents: true fires resize (listener then prop) then scroll (listener then prop)
+      setVv({ offsetLeft: 12, offsetTop: 8 });
+      expect(vv.offsetLeft).toBe(12);
+      expect(vv.pageLeft).toBe(12);
+      expect(vv.offsetTop).toBe(8);
+      expect(vv.pageTop).toBe(8);
+      expect(events).toEqual([
+        'listener:resize',
+        'prop:resize',
+        'listener:scroll',
+        'prop:scroll',
+      ]);
+
+      // Quiet mutation (emitEvents: false) updates explicit page positions without firing listeners
+      events.length = 0;
+      setVv({ width: 700, pageLeft: 44, pageTop: 22 }, { emitEvents: false });
+      expect(vv.width).toBe(700);
+      expect(vv.offsetLeft).toBe(12);
+      expect(vv.pageLeft).toBe(44);
+      expect(vv.pageTop).toBe(22);
+      expect(events).toEqual([]);
+
+      // removeEventListener unregisters cleanly
+      vv.removeEventListener('resize', onAddResize);
+      setVv({ scale: 1.5 });
+      expect(vv.scale).toBe(1.5);
+      expect(events).toEqual(['prop:resize', 'listener:scroll', 'prop:scroll']);
+    } finally {
+      if (origWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        (globalThis as { window?: unknown }).window = origWindow;
+      }
+    }
   });
 });
 

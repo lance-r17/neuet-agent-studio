@@ -1,10 +1,15 @@
-import type {
-  AgentRuntimeAdapter,
-  ApprovalGateResolution,
-  RuntimeRunRequest,
+import {
+  type AgentRuntimeAdapter,
+  type ApprovalGateResolution,
+  isKnownScenarioPresetId,
+  type RuntimeRunRequest,
 } from './agentRuntime';
 import { AGENT_ORDER, AGENT_ROSTER, createDefaultLoadout } from './catalog';
-import { getFactoryTraceByIssue, sanitizeTraceText } from './factoryTraceLoader';
+import {
+  getFactoryTraceByIssue,
+  resolveFactoryReplayIssueNumber,
+  sanitizeTraceText,
+} from './factoryTraceLoader';
 import { MCP_MODULES, ROLES_SPEC } from './roles';
 import type {
   AgentId,
@@ -12,7 +17,6 @@ import type {
   ApprovalGateKind,
   RoleId,
   RuntimeEvent,
-  ScenarioPresetId,
 } from './types';
 
 interface ScheduledStep {
@@ -39,13 +43,6 @@ interface PausedGateContext {
 }
 
 const DEFAULT_STEP_MS = 520;
-
-const FACTORY_SCENARIO_TO_ISSUE: Readonly<Partial<Record<ScenarioPresetId, number>>> = {
-  factory_issue_4: 4,
-  factory_issue_2: 2,
-  factory_issue_3: 3,
-  factory_issue_23: 23,
-};
 
 function makeIsoTs(minuteOffset: number, secondOffset: number): string {
   const totalSec = 9 * 3600 + 42 * 60 + minuteOffset * 60 + secondOffset;
@@ -724,30 +721,55 @@ function buildFactoryTraceSteps(
   issueNumber: number,
   outputNumber: number,
   degradedOutboxFallback: boolean,
-): { steps: ScheduledStep[]; gateContext: PausedGateContext | null } {
+): {
+  steps: ScheduledStep[];
+  gateContext: PausedGateContext | null;
+  completeOnDrainRunId: string | null;
+} {
   const loaded = getFactoryTraceByIssue(issueNumber);
   if (!loaded) {
-    return buildLaunchCampaignSteps(`run_fallback_${issueNumber}`, outputNumber, degradedOutboxFallback);
+    return {
+      ...buildLaunchCampaignSteps(`run_fallback_${issueNumber}`, outputNumber, degradedOutboxFallback),
+      completeOnDrainRunId: null,
+    };
   }
 
-  // Locate the final coarse `merge_signoff` Approval Gate so historical mid-sprint gates stream cleanly
-  // while the concluding Gate 2 Merge & Live-Preview sign-off pauses interactively for the user.
+  // Locate the final `merge_signoff` Approval Gate with a matching historical approval so earlier
+  // mid-sprint checkpoints remain historical in `Thread` and only the final Gate 2 is interactive.
   let pauseIdx = -1;
+  let matchedResolvedOffset = -1;
   for (let i = loaded.events.length - 1; i >= 0; i--) {
     const ev = loaded.events[i];
     if (ev.event === 'hitl.requested' && ev.gateKind === 'merge_signoff') {
-      pauseIdx = i;
-      break;
+      const tail = loaded.events.slice(i + 1);
+      const exactApprovedIdx = tail.findIndex(
+        (postEv) =>
+          postEv.event === 'hitl.resolved' &&
+          postEv.gateKind === 'merge_signoff' &&
+          postEv.decision === 'approved',
+      );
+      if (exactApprovedIdx !== -1) {
+        pauseIdx = i;
+        matchedResolvedOffset = exactApprovedIdx;
+        break;
+      }
+      if (pauseIdx === -1) {
+        pauseIdx = i;
+      }
     }
   }
 
   if (pauseIdx === -1) {
+    const hasArchiveEvent = loaded.events.some((ev) => ev.event === 'output.archived');
     return {
       steps: loaded.events.map((ev, idx) => ({
         delayMs: idx === 0 ? 0 : 380,
         event: ev,
       })),
       gateContext: null,
+      completeOnDrainRunId: hasArchiveEvent
+        ? null
+        : (loaded.events[0]?.runId ?? `factory_issue_${issueNumber}`),
     };
   }
 
@@ -762,12 +784,14 @@ function buildFactoryTraceSteps(
 
   // Strip ONLY the single `hitl.resolved` corresponding to the interactive Gate 2 approval so all
   // other owner Gate 2 revision / telemetry events remain faithfully in `Thread`.
-  let strippedResolvedIdx = -1;
-  for (let i = postEvents.length - 1; i >= 0; i--) {
-    const e = postEvents[i];
-    if (e.event === 'hitl.resolved' && e.decision === 'approved') {
-      strippedResolvedIdx = i;
-      break;
+  let strippedResolvedIdx = matchedResolvedOffset;
+  if (strippedResolvedIdx === -1) {
+    for (let i = postEvents.length - 1; i >= 0; i--) {
+      const e = postEvents[i];
+      if (e.event === 'hitl.resolved' && e.decision === 'approved') {
+        strippedResolvedIdx = i;
+        break;
+      }
     }
   }
   if (strippedResolvedIdx === -1) {
@@ -818,18 +842,28 @@ function buildFactoryTraceSteps(
       }),
   };
 
-  return { steps, gateContext };
+  return { steps, gateContext, completeOnDrainRunId: null };
+}
+
+export interface MockScenarioAdapterOptions {
+  onReplayDrained?: (runId: string) => void;
 }
 
 export class MockScenarioAdapter implements AgentRuntimeAdapter {
   readonly mode = 'mock' as const;
 
+  private readonly onReplayDrained?: (runId: string) => void;
   private readonly listeners = new Set<(event: RuntimeEvent) => void>();
   private queue: ScheduledStep[] = [];
   private pendingGateTemplate: PausedGateContext | null = null;
   private activePausedGate: PausedGateContext | null = null;
+  private completeOnDrainRunId: string | null = null;
   private elapsedMs = 0;
   private runSeq = 0;
+
+  constructor(options: MockScenarioAdapterOptions = {}) {
+    this.onReplayDrained = options.onReplayDrained;
+  }
 
   subscribe(listener: (event: RuntimeEvent) => void): () => void {
     this.listeners.add(listener);
@@ -845,6 +879,9 @@ export class MockScenarioAdapter implements AgentRuntimeAdapter {
   }
 
   startRun(request: RuntimeRunRequest): string {
+    if (request.scenarioId !== undefined && !isKnownScenarioPresetId(request.scenarioId)) {
+      return '';
+    }
     const runId = `run_${++this.runSeq}`;
     const outputNumber = request.nextOutputNumber ?? 9;
     const degradedOutboxFallback = Boolean(request.degradedOutboxFallback);
@@ -859,12 +896,17 @@ export class MockScenarioAdapter implements AgentRuntimeAdapter {
     const activeIds = request.activeAgentIds ?? ['ara', 'miro', 'remi', 'luna'];
 
     this.activePausedGate = null;
+    this.completeOnDrainRunId = null;
     this.elapsedMs = 0;
 
-    let built: { steps: ScheduledStep[]; gateContext: PausedGateContext | null };
+    let built: {
+      steps: ScheduledStep[];
+      gateContext: PausedGateContext | null;
+      completeOnDrainRunId?: string | null;
+    };
 
     if (request.scenarioId) {
-      const factoryIssue = FACTORY_SCENARIO_TO_ISSUE[request.scenarioId];
+      const factoryIssue = resolveFactoryReplayIssueNumber(request.scenarioId);
       if (factoryIssue !== undefined) {
         built = buildFactoryTraceSteps(factoryIssue, outputNumber, degradedOutboxFallback);
       } else if (request.scenarioId === 'full_stack_feature') {
@@ -893,6 +935,7 @@ export class MockScenarioAdapter implements AgentRuntimeAdapter {
 
     this.queue = [...built.steps];
     this.pendingGateTemplate = built.gateContext;
+    this.completeOnDrainRunId = built.completeOnDrainRunId ?? null;
 
     // Emit immediate t=0 steps synchronously so run.started appears immediately
     while (this.queue.length > 0 && this.queue[0].delayMs <= 0 && !this.activePausedGate) {
@@ -913,6 +956,15 @@ export class MockScenarioAdapter implements AgentRuntimeAdapter {
         ...this.pendingGateTemplate,
         gateId: next.event.gateId ?? this.pendingGateTemplate.gateId,
       };
+    }
+    if (
+      this.queue.length === 0 &&
+      !this.activePausedGate &&
+      this.completeOnDrainRunId !== null
+    ) {
+      const drainedRunId = this.completeOnDrainRunId;
+      this.completeOnDrainRunId = null;
+      this.onReplayDrained?.(drainedRunId);
     }
     return true;
   }
@@ -1135,6 +1187,7 @@ export class MockScenarioAdapter implements AgentRuntimeAdapter {
     this.queue = [];
     this.activePausedGate = null;
     this.pendingGateTemplate = null;
+    this.completeOnDrainRunId = null;
     this.listeners.clear();
   }
 }

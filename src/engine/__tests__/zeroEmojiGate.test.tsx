@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
+import { SCENARIO_CATALOG } from '../agentRuntime';
 import { ROOM_BLUEPRINTS } from '../blueprints/roomBlueprints';
 import {
   AGENT_ORDER,
@@ -91,14 +92,7 @@ const RAW_STEP3_EVENT_TYPES: readonly RuntimeEventType[] = [
   'output.archived',
 ];
 
-const RAW_STEP3_SCENARIO_IDS: readonly ScenarioPresetId[] = [
-  'launch_campaign',
-  'full_stack_feature',
-  'factory_issue_4',
-  'factory_issue_2',
-  'factory_issue_3',
-  'factory_issue_23',
-];
+const RAW_STEP3_SCENARIO_IDS: readonly ScenarioPresetId[] = SCENARIO_CATALOG.map((item) => item.id);
 
 const RAW_STEP3_SNAKE_STATE_RE =
   /\b(?:awaiting_approval|pre_publish|spec_signoff|merge_signoff)\b/;

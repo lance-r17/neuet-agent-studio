@@ -5,11 +5,13 @@ import type {
   AgentId,
   ApprovalGateKind,
   AuditVerdict,
+  FactoryReplayScenarioId,
   McpModuleId,
   ProtocolId,
   RoleId,
   RuntimeEvent,
   RuntimeEventType,
+  ScenarioOptionItem,
 } from './types';
 
 const RAW_TRACE_FILES = import.meta.glob('../../docs/factory/traces/issue-*.jsonl', {
@@ -81,6 +83,7 @@ export interface LoadedFactoryTrace {
   issueNumber: number;
   fileName: string;
   title: string;
+  recordedEventCount: number;
   events: RuntimeEvent[];
 }
 
@@ -88,6 +91,7 @@ const ISSUE_TITLES: Readonly<Record<number, string>> = {
   2: 'Sprint #2: Zero-Emoji Vector Icon & Portrait Kit',
   3: 'Sprint #3: 5-Role Locked Loadouts & MCP Whitelists',
   4: 'Sprint #4: Spatial Loops, Execution Fields & Outbox',
+  5: 'Sprint #5: Step 3 Runtime, Thread & Approval Gate Loop',
   9: 'Sprint #9: Self-Hosting 5-Role Software Factory',
   12: 'Sprint #12: Factory Trust Policy & Strict Export Gate',
   14: 'Sprint #14: Mobile Responsive Shell & Visual Evidence',
@@ -95,6 +99,67 @@ const ISSUE_TITLES: Readonly<Record<number, string>> = {
   18: 'Sprint #18: Full-Bleed Desktop Floating Islands',
   20: 'Sprint #20: Pairwise Chrome Non-Overlap & Fallback Rules',
   23: 'Sprint #23: 2D Visual-Viewport Containment Lock',
+  27: 'Sprint #27: Ara Hair Parity, Station Occlusion & Dock Chin',
+  28: 'Sprint #28: Deterministic Factory Harness Evolution',
+};
+
+const FEATURED_REPLAY_ISSUE_ORDER: readonly number[] = [4, 2, 3, 23];
+
+const FACTORY_REPLAY_COPY_OVERRIDES: Readonly<
+  Record<number, { label: string; description: string }>
+> = {
+  4: {
+    label: 'Sprint #4: Spatial Loops & Outbox',
+    description: 'Replay PR #25 with Auditor REVISE -> PASS loop and Gate 2 sign-off.',
+  },
+  2: {
+    label: 'Sprint #2: Zero-Emoji Vector Kit',
+    description: 'Replay PR #11 across 80 vector glyphs and 10 Agent portraits.',
+  },
+  3: {
+    label: 'Sprint #3: Role-Locked Loadouts',
+    description: 'Replay PR #22 with Gate 1 Spec sign-off and GLOSSARY audit revision.',
+  },
+  23: {
+    label: 'Sprint #23: 2D Viewport Containment',
+    description: 'Replay PR #24 viewport telemetry probe and clip-safe lock.',
+  },
+  5: {
+    label: 'Sprint #5: Runtime & Approval Gate Loop',
+    description: 'Replay PR #26 runtime loop with Auditor REVISE -> PASS and Output #9 archival.',
+  },
+  9: {
+    label: 'Sprint #9: 5-Role Software Factory',
+    description: 'Replay ADR-0003 Software Factory design, Spec sign-off, and Field Report #0000.',
+  },
+  12: {
+    label: 'Sprint #12: Trust Policy & Export Gate',
+    description: 'Replay PR #13 with Gate 1 trust policy sign-off and strict export checks.',
+  },
+  14: {
+    label: 'Sprint #14: Mobile Shell & Visual Evidence',
+    description: 'Replay PR #15 mobile shell, dual Gate 2 revisions, and visual proof.',
+  },
+  16: {
+    label: 'Sprint #16: Layering Guard & Charters',
+    description: 'Replay PR #17 module layering guard and Role charter documentation.',
+  },
+  18: {
+    label: 'Sprint #18: Desktop Floating Islands',
+    description: 'Replay PR #19 floating glass chrome with Fallback Auditor REVISE -> PASS.',
+  },
+  20: {
+    label: 'Sprint #20: Chrome Non-Overlap Rules',
+    description: 'Replay PR #21 pairwise overlap contracts, Gate 1 sign-off, and charter sync.',
+  },
+  27: {
+    label: 'Sprint #27: Hair, Occlusion & Dock Chin',
+    description: 'Replay PR #33 watercolor hair parity, Station occlusion, and mobile dock blend.',
+  },
+  28: {
+    label: 'Sprint #28: Factory Harness Evolution',
+    description: 'Replay PR #30 deterministic factory gates, Spec sign-off, and Option B audit.',
+  },
 };
 
 function capitalizeWord(word: string): string {
@@ -348,22 +413,25 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
 
   const parsedLines: RawTraceLine[] = nonEmptyLines.map((line) => JSON.parse(line) as RawTraceLine);
   const firstTs = parsedLines[0]?.ts ?? '2026-12-02T09:42:00Z';
+  const startsWithRecordedRunStarted = parsedLines[0]?.event === 'run.started';
 
-  const events: RuntimeEvent[] = [
-    {
-      ts: firstTs,
-      runId,
-      issue: issueNumber,
-      event: 'run.started',
-      from: 'ara',
-      agentId: 'ara',
-      role: 'orchestrator',
-      station: 'command',
-      target: 'squad',
-      title: sprintTitle,
-      summary: `Loaded 5-Role Software Factory sprint trace (${parsedLines.length} recorded events) onto the Floorplan.`,
-    },
-  ];
+  const events: RuntimeEvent[] = startsWithRecordedRunStarted
+    ? []
+    : [
+        {
+          ts: firstTs,
+          runId,
+          issue: issueNumber,
+          event: 'run.started',
+          from: 'ara',
+          agentId: 'ara',
+          role: 'orchestrator',
+          station: 'command',
+          target: 'squad',
+          title: sprintTitle,
+          summary: `Loaded 5-Role Software Factory sprint trace (${parsedLines.length} recorded events) onto the Floorplan.`,
+        },
+      ];
 
   parsedLines.forEach((raw, idx) => {
     const rawEv = raw.event ?? '';
@@ -411,7 +479,11 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
           agentId: primaryAgentId,
           role,
           station,
-          title: deriveEventTitle(eventType, normFrom.actor, normTo.actor, raw),
+          ...(startsWithRecordedRunStarted && idx === 0 ? { target: 'squad' as const } : {}),
+          title:
+            startsWithRecordedRunStarted && idx === 0
+              ? sprintTitle
+              : deriveEventTitle(eventType, normFrom.actor, normTo.actor, raw),
           summary: cleanedSummary || sprintTitle,
         });
         break;
@@ -624,6 +696,7 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
     issueNumber,
     fileName,
     title: sprintTitle,
+    recordedEventCount: parsedLines.length,
     events,
   };
 }
@@ -639,6 +712,58 @@ const LOADED_TRACES_BY_ISSUE: ReadonlyMap<number, LoadedFactoryTrace> = (() => {
   }
   return map;
 })();
+
+export interface FactoryReplayDescriptor extends ScenarioOptionItem {
+  id: FactoryReplayScenarioId;
+  issueNumber: number;
+  kind: 'factory_replay';
+}
+
+function buildFactoryReplayDescriptor(trace: LoadedFactoryTrace): FactoryReplayDescriptor {
+  const copy = FACTORY_REPLAY_COPY_OVERRIDES[trace.issueNumber];
+  const count = trace.recordedEventCount;
+  return {
+    id: `factory_issue_${trace.issueNumber}`,
+    issueNumber: trace.issueNumber,
+    label: copy?.label ?? `Sprint #${trace.issueNumber}: Factory Replay`,
+    badge: `${count} ${count === 1 ? 'Event' : 'Events'}`,
+    description:
+      copy?.description ??
+      `Replay archived Software Factory sprint trace for Issue #${trace.issueNumber}.`,
+    kind: 'factory_replay',
+  };
+}
+
+export const FACTORY_REPLAY_DESCRIPTORS: readonly FactoryReplayDescriptor[] = (() => {
+  const ordered: FactoryReplayDescriptor[] = [];
+  const seen = new Set<number>();
+
+  for (const featuredIssue of FEATURED_REPLAY_ISSUE_ORDER) {
+    const trace = LOADED_TRACES_BY_ISSUE.get(featuredIssue);
+    if (trace) {
+      ordered.push(buildFactoryReplayDescriptor(trace));
+      seen.add(featuredIssue);
+    }
+  }
+
+  const remainingTraces = Array.from(LOADED_TRACES_BY_ISSUE.values())
+    .filter((trace) => !seen.has(trace.issueNumber))
+    .sort((a, b) => a.issueNumber - b.issueNumber);
+
+  for (const trace of remainingTraces) {
+    ordered.push(buildFactoryReplayDescriptor(trace));
+  }
+
+  return ordered;
+})();
+
+const FACTORY_REPLAY_ISSUE_BY_ID: ReadonlyMap<string, number> = new Map(
+  FACTORY_REPLAY_DESCRIPTORS.map((descriptor) => [descriptor.id, descriptor.issueNumber]),
+);
+
+export function resolveFactoryReplayIssueNumber(scenarioId: string): number | undefined {
+  return FACTORY_REPLAY_ISSUE_BY_ID.get(scenarioId);
+}
 
 export function getAllFactoryTraces(): LoadedFactoryTrace[] {
   return Array.from(LOADED_TRACES_BY_ISSUE.values()).sort(

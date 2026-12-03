@@ -20,7 +20,6 @@ import type {
   MobileAgentSubTab,
   MobileTabId,
   PropKey,
-  RoomKind,
   RoomModuleInstance,
   SheetDetent,
   ThemeId,
@@ -454,11 +453,13 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
       const roomsForBounds: RoomModuleInstance[] = state.spliceMode
         ? [
             ...state.rooms,
-            ...computeSnapCandidates(state.rooms).map((c) => ({
-              ru: c.ru,
-              rv: c.rv,
-              kind: 'pod_cmd' as RoomKind,
-            })),
+            ...computeSnapCandidates(state.rooms).map(
+              (c): RoomModuleInstance => ({
+                ru: c.ru,
+                rv: c.rv,
+                kind: 'cmd',
+              }),
+            ),
           ]
         : state.rooms;
       const bounds = computeRoomsWorldBounds(roomsForBounds);

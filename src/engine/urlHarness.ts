@@ -86,9 +86,9 @@ function parseBooleanFlag(raw: string | null): boolean | undefined {
 }
 
 /**
- * Pure parser for the 13 deterministic URL harness query parameters:
+ * Pure parser for the 15 deterministic URL harness query parameters:
  * `freeze`, `clock`, `theme`, `preset`, `agent`, `splice`, `tab`, `detent`, `labels`, `inspector`,
- * `slot`, `debugViewport`, and `loop`.
+ * `slot`, `debugViewport`, `loop`, `scenario`, and `panel`.
  *
  * Invalid or unrecognized parameter values are ignored cleanly without throwing.
  */

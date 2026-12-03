@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentRuntimeAdapter, ApprovalGateResolution, RuntimeRunRequest } from '../../engine/agentRuntime';
 import { getRoomsCenterUV, wPt } from '../../engine/isometric';
@@ -678,6 +681,30 @@ describe('WorkspaceStore Regression Fixtures (C2 & C3 Pre-Slice Baseline)', () =
       } finally {
         s.dispose();
       }
+    }
+  });
+
+  it('forbids invalid pod_cmd tokens and raw RoomKind type assertions across non-test src/', () => {
+    const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const abs = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== '__tests__') walk(abs);
+          continue;
+        }
+        if (/\.(ts|tsx)$/.test(entry.name) && !/\.(test|spec)\.(ts|tsx)$/.test(entry.name)) {
+          files.push(abs);
+        }
+      }
+    };
+    walk(srcRoot);
+
+    for (const absPath of files) {
+      const content = fs.readFileSync(absPath, 'utf8');
+      expect(content, `${absPath} must not reference pod_cmd`).not.toContain('pod_cmd');
+      expect(content, `${absPath} must not cast as RoomKind`).not.toMatch(/\bas\s+RoomKind\b/);
     }
   });
 });

@@ -2,6 +2,8 @@ import {
   type AgentRuntimeAdapter,
   FACTORY_SPRINT_AGENT_IDS,
   FACTORY_SPRINT_LOADOUTS,
+  isKnownFactoryReplayId,
+  isKnownScenarioPresetId,
 } from '../../engine/agentRuntime';
 import { AGENT_ORDER, AGENT_ROSTER } from '../../engine/catalog';
 import type { ToastIcon } from '../../engine/icons';
@@ -84,7 +86,27 @@ export function createRuntimeSlice({
   chrome,
   ensureAnimationLoop,
 }: RuntimeSliceDeps) {
-  const adapter: AgentRuntimeAdapter = customAdapter ?? new MockScenarioAdapter();
+  let activeRunId: string | null = null;
+
+  function handleFactoryReplayDrained(drainedRunId: string) {
+    if (stateAccess.isDisposed()) return;
+    const state = stateAccess.getState();
+    if (
+      !state.factoryReplayActive ||
+      state.workflowRunStatus !== 'running' ||
+      state.pendingApprovalGate !== null ||
+      activeRunId !== drainedRunId
+    ) {
+      return;
+    }
+    stateAccess.commit({ workflowRunStatus: 'completed' });
+  }
+
+  const adapter: AgentRuntimeAdapter =
+    customAdapter ??
+    new MockScenarioAdapter({
+      onReplayDrained: handleFactoryReplayDrained,
+    });
 
   let threadSeq = 1;
   let instantChoreographySnap = false;
@@ -274,12 +296,14 @@ export function createRuntimeSlice({
 
     switch (ev.event) {
       case 'run.started': {
+        activeRunId = runId;
         nextStatus = 'running';
         nextGate = null;
         nextRunTitle = ev.title ?? 'Workflow Run';
-        if (fromAgentId) {
+        const startActor = fromAgentId ?? (isValidAgentId(ev.agentId) ? ev.agentId : undefined);
+        if (startActor) {
           const fb = spatial.routeWorkflowAgentMut(
-            fromAgentId,
+            startActor,
             ev.station ?? 'command',
             nextActiveIds,
             nextAgents,
@@ -824,6 +848,7 @@ export function createRuntimeSlice({
       unsubscribeAdapter = null;
     }
     adapter.dispose();
+    activeRunId = null;
     workflowCountedRelays.clear();
     relayThreadEntryMap.clear();
     preReplaySnapshot = null;
@@ -892,7 +917,10 @@ export function createRuntimeSlice({
     },
 
     runScenarioPreset(scenarioId: ScenarioPresetId) {
-      const isFactoryReplay = scenarioId.startsWith('factory_issue_');
+      if (!isKnownScenarioPresetId(scenarioId)) {
+        return;
+      }
+      const isFactoryReplay = isKnownFactoryReplayId(scenarioId);
       if (isFactoryReplay) {
         applyFactorySprintLoadoutOverride();
       } else if (stateAccess.getState().factoryReplayActive && preReplaySnapshot) {
