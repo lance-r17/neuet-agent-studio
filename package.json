@@ -12,6 +12,7 @@
     "typecheck": "tsc -b",
     "check:exports": "knip",
     "check:zero-emoji": "node scripts/check-zero-emoji.mjs",
+    "check:factory": "node scripts/check-factory.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",

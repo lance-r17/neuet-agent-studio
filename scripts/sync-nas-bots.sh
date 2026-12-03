@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # sync-nas-bots.sh — Sync repo-owned NAS Software Factory SOUL.md charters,
-# shared `nas-factory-protocol` skill, and optional Single-Flight Queue automation
-# into local Orca Bots (~/.orca/bots/*).
+# shared managed skills (`nas-factory-protocol`, `audit-checks`), and optional
+# Single-Flight Queue automation into local Orca Bots (~/.orca/bots/*).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ORCA_BIN="${ORCA_CLI_COMMAND:-/home/node/.config/orca/cli/bin/orca}"
 BOTS_ROOT="${HOME}/.orca/bots"
-SKILL_SRC="${REPO_ROOT}/docs/factory/skills/nas-factory-protocol"
+SKILLS_ROOT="${REPO_ROOT}/docs/factory/skills"
+MANAGED_SKILLS=("nas-factory-protocol" "audit-checks")
 
 SYNC_AUTOMATION=0
 if [[ "${1:-}" == "--sync-automation" ]]; then
@@ -65,9 +66,11 @@ for role_key in ara-orchestrator miro-strategist zoe-creator kai-builder leo-aud
   if bot_home="$(find_bot_home_by_name "$bot_name")"; then
     cp "$soul_src" "${bot_home}/SOUL.md"
     mkdir -p "${bot_home}/skills"
-    rm -rf "${bot_home}/skills/nas-factory-protocol"
-    cp -R "$SKILL_SRC" "${bot_home}/skills/nas-factory-protocol"
-    printf "%-28s %-13s %-12s %s\n" "$bot_name" "$expected_agent (got: $is_listed)" "active" "Synced SOUL.md + nas-factory-protocol skill -> ${bot_home}"
+    for skill_name in "${MANAGED_SKILLS[@]}"; do
+      rm -rf "${bot_home}/skills/${skill_name}"
+      cp -R "${SKILLS_ROOT}/${skill_name}" "${bot_home}/skills/${skill_name}"
+    done
+    printf "%-28s %-13s %-12s %s\n" "$bot_name" "$expected_agent (got: $is_listed)" "active" "Synced SOUL.md + [${MANAGED_SKILLS[*]}] -> ${bot_home}"
   else
     printf "%-28s %-13s %-12s %s\n" "$bot_name" "$expected_agent" "listed" "Home folder not found under ${BOTS_ROOT}"
   fi
