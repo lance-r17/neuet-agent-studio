@@ -61,7 +61,9 @@ async function assertNoHorizontalOverflowAndUniqueIds(page: Page, label: string)
 
 async function assertMobileChromeNonOverlap(page: Page, label: string) {
   const topBarBox = await page.getByTestId('mobile-top-bar').boundingBox();
-  const sheetBox = await page.getByTestId('snap-sheet').boundingBox();
+  const sheetLoc = page.getByTestId('snap-sheet');
+  const sheetBox = await sheetLoc.boundingBox();
+  const sheetDetent = await sheetLoc.getAttribute('data-sheet-detent');
   const dockBox = await page.getByTestId('mobile-dock').boundingBox();
 
   expect(topBarBox, `mobile-top-bar boundingBox (${label})`).not.toBeNull();
@@ -79,6 +81,49 @@ async function assertMobileChromeNonOverlap(page: Page, label: string) {
     sheetBox!.y + sheetBox!.height,
     `snap-sheet bottom <= mobile-dock top (${label})`,
   ).toBeLessThanOrEqual(dockBox!.y + 1);
+
+  const boxesOverlap = (
+    a: { x: number; y: number; width: number; height: number },
+    b: { x: number; y: number; width: number; height: number },
+  ) =>
+    a.x < b.x + b.width - 1 &&
+    a.x + a.width > b.x + 1 &&
+    a.y < b.y + b.height - 1 &&
+    a.y + a.height > b.y + 1;
+
+  const gateLoc = page.getByTestId('approval-gate-card');
+  if ((await gateLoc.count()) > 0 && (await gateLoc.isVisible())) {
+    const gateBox = await gateLoc.boundingBox();
+    expect(gateBox, `approval-gate-card boundingBox (${label})`).not.toBeNull();
+    expect(
+      boxesOverlap(gateBox!, topBarBox!),
+      `approval-gate-card must not overlap mobile-top-bar (${label})`,
+    ).toBe(false);
+    expect(
+      boxesOverlap(gateBox!, dockBox!),
+      `approval-gate-card must not overlap mobile-dock (${label})`,
+    ).toBe(false);
+    if (sheetDetent && sheetDetent !== 'collapsed') {
+      expect(
+        boxesOverlap(gateBox!, sheetBox!),
+        `approval-gate-card must not overlap open snap-sheet (${label})`,
+      ).toBe(false);
+    }
+  }
+
+  const popLoc = page.getByTestId('command-mention-popover');
+  if ((await popLoc.count()) > 0 && (await popLoc.isVisible())) {
+    const popBox = await popLoc.boundingBox();
+    expect(popBox, `command-mention-popover boundingBox (${label})`).not.toBeNull();
+    expect(
+      boxesOverlap(popBox!, topBarBox!),
+      `command-mention-popover must not overlap mobile-top-bar (${label})`,
+    ).toBe(false);
+    expect(
+      boxesOverlap(popBox!, dockBox!),
+      `command-mention-popover must not overlap mobile-dock (${label})`,
+    ).toBe(false);
+  }
 }
 
 function parseCameraTransform(transformAttr: string | null): {
@@ -1084,5 +1129,161 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await expect(page.getByTestId('picker-bridge-lock-note')).toBeVisible();
     await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile 390x844 lshape bridge picker');
     await assertMobileChromeNonOverlap(page, 'mobile 390x844 lshape bridge picker');
+  });
+
+  test('supports Mobile Step 3 Prompt pill, Approval Gate non-overlap at 390x844, Outputs archival, and soft-keyboard camera preservation', async ({
+    page,
+  }) => {
+    const rectsOverlap = (
+      a: { x: number; y: number; width: number; height: number },
+      b: { x: number; y: number; width: number; height: number },
+    ) =>
+      a.x < b.x + b.width &&
+      a.x + a.width > b.x &&
+      a.y < b.y + b.height &&
+      a.y + a.height > b.y;
+
+    await installSimulatedVisualViewport(page, {
+      width: 390,
+      height: 844,
+      offsetLeft: 0,
+      offsetTop: 0,
+      scale: 1,
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    // 1. Mobile 390x844 ?scenario=hitl: verify 244px approval-gate-card non-overlap against all mobile stage controls
+    await page.goto('./?freeze=1&clock=09:42&preset=mega&scenario=hitl');
+    const gateCard = page.getByTestId('approval-gate-card');
+    await expect(gateCard).toBeVisible();
+    const gateBox = await gateCard.boundingBox();
+    expect(gateBox).not.toBeNull();
+    expect(Math.round(gateBox!.width)).toBe(244);
+    expect(gateBox!.x).toBeGreaterThanOrEqual(0);
+    expect(gateBox!.x + gateBox!.width).toBeLessThanOrEqual(390);
+
+    for (const chromeId of [
+      'mobile-top-bar',
+      'mobile-reset-camera',
+      'mobile-open-command-btn',
+      'mobile-zoom-in',
+      'mobile-zoom-out',
+      'quick-dispatch-bar',
+      'mobile-dock',
+    ] as const) {
+      const cBox = await page.getByTestId(chromeId).boundingBox();
+      expect(cBox, `${chromeId} visible at 390x844`).not.toBeNull();
+      expect(
+        rectsOverlap(gateBox!, cBox!),
+        `approval-gate-card must not overlap ${chromeId} on 390x844`,
+      ).toBe(false);
+    }
+
+    // 2. Tap Review Draft -> opens SnapSheet to Outputs sub-tab (hiding stage approval-gate-card) -> Approve & Publish -> OUTPUT #9
+    await page.getByTestId('approval-gate-review-btn').tap();
+    await expect(page.locator('#stageViewport')).toHaveAttribute('data-mobile-tab', 'agent');
+    await expect(page.getByTestId('mobile-subtab-outputs')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('approval-gate-card')).toHaveCount(0);
+    await expect(page.getByTestId('outputs-pending-draft-card')).toBeVisible();
+    await assertMobileChromeNonOverlap(page, 'mobile 390x844 outputs review sheet');
+
+    await page.getByTestId('outputs-approve-btn').tap();
+    await expect(page.getByTestId('output-entry-9')).toBeVisible();
+    await expect(page.getByTestId('output-destination-9')).toContainText(
+      'Output Outbox (Arcade & Supply)',
+    );
+    await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile 390x844 output #9 archived');
+    await assertZeroEmojiInDom(page, 'mobile 390x844 output #9 archived');
+    await assertZeroCjkInDom(page, 'mobile 390x844 output #9 archived');
+
+    // Collapse back to Stage and verify QuickDispatchBar retains exact 5 dispatch chips
+    await page.getByTestId('dock-stage').tap();
+    await expect(page.locator('[data-testid="quick-dispatch-bar"] [data-testid^="dispatch-"]')).toHaveCount(5);
+
+    // 3. Pan & zoom camera manually, open Prompt composer, focus input, and simulate iOS virtual keyboard height shrink (844 -> 500 -> 844)
+    await page.getByTestId('mobile-zoom-in').tap();
+    await page.evaluate(() => {
+      const vp = document.getElementById('stageViewport')!;
+      vp.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 31,
+          pointerType: 'touch',
+          clientX: 210,
+          clientY: 320,
+          bubbles: true,
+        }),
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          pointerId: 31,
+          pointerType: 'touch',
+          clientX: 145,
+          clientY: 265,
+          bubbles: true,
+        }),
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          pointerId: 31,
+          pointerType: 'touch',
+          clientX: 145,
+          clientY: 265,
+          bubbles: true,
+        }),
+      );
+    });
+
+    const userCustomCam = parseCameraTransform(
+      await page.locator('#cameraGroup').getAttribute('transform'),
+    );
+
+    await page.getByTestId('mobile-open-command-btn').tap();
+    await expect(page.getByTestId('mobile-subtab-thread')).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId('command-presets-btn').tap();
+    await expect(page.getByTestId('command-mention-popover')).toBeVisible();
+    await assertMobileChromeNonOverlap(page, 'mobile 390x844 thread command-mention-popover open');
+    await page.getByTestId('command-presets-btn').tap();
+    await expect(page.getByTestId('command-mention-popover')).toHaveCount(0);
+
+    const promptInput = page.getByTestId('command-prompt-input');
+    await promptInput.focus();
+    await promptInput.fill('@Squad Verify keyboard camera guard');
+
+    // Shrink visualViewport & layout height from 844px -> 500px while input is focused
+    await page.setViewportSize({ width: 390, height: 500 });
+    await setVisualViewport(page, {
+      width: 390,
+      height: 500,
+      offsetLeft: 0,
+      offsetTop: 0,
+      scale: 1,
+    });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')))
+      .toBe('500px');
+
+    const camDuringKeyboard = parseCameraTransform(
+      await page.locator('#cameraGroup').getAttribute('transform'),
+    );
+    expect(camDuringKeyboard).toEqual(userCustomCam);
+
+    // Blur input and restore keyboard height 500px -> 844px -> camera STILL stays preserved!
+    await promptInput.blur();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setVisualViewport(page, {
+      width: 390,
+      height: 844,
+      offsetLeft: 0,
+      offsetTop: 0,
+      scale: 1,
+    });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')))
+      .toBe('844px');
+
+    const camAfterKeyboardDismiss = parseCameraTransform(
+      await page.locator('#cameraGroup').getAttribute('transform'),
+    );
+    expect(camAfterKeyboardDismiss).toEqual(userCustomCam);
   });
 });

@@ -1,4 +1,5 @@
 import React, { useCallback, useLayoutEffect, useRef } from 'react';
+import { SCENARIO_CATALOG } from '../../engine/agentRuntime';
 import { TEAMS } from '../../engine/catalog';
 import { THEMES } from '../../engine/themes';
 import type { AgentId, PropKey } from '../../engine/types';
@@ -9,6 +10,7 @@ import {
 import { useWorkspaceClock } from '../../hooks/useWorkspaceClock';
 import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
+import { CommandBarComposer } from '../panels/CommandBarComposer';
 import { SquadPanelContent } from '../panels/LeftSidebar';
 import {
   ManageTeamContent,
@@ -20,11 +22,58 @@ import {
   ConnectedModulesContent,
   InspectorPanelContent,
 } from '../panels/RightSidebar';
+import {
+  MobileAgentSubTabBar,
+  OutputsPanelContent,
+  ThreadPanelContent,
+} from '../panels/WorkflowPanels';
 import { IsoCanvas } from '../stage/IsoCanvas';
 import { BuildControlsContent, QuickDispatchBar } from '../stage/StageHud';
 import { MobileDock } from './MobileDock';
 import { MobileTopBar } from './MobileTopBar';
 import { SnapSheet } from './SnapSheet';
+
+const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
+  'button',
+  'checkbox',
+  'color',
+  'file',
+  'hidden',
+  'image',
+  'radio',
+  'range',
+  'reset',
+  'submit',
+]);
+
+/**
+ * Returns `true` when `doc.activeElement` is a text-entry control (`<input>` non-button types,
+ * `<textarea>`, or `contenteditable`) so iOS/Android soft-keyboard height shrinks never reset
+ * the user's manual camera pan/zoom in `MobileShell`.
+ */
+export function isTextEntryElementFocused(doc?: Document): boolean {
+  const targetDoc = doc ?? (typeof document !== 'undefined' ? document : undefined);
+  const active = targetDoc?.activeElement as HTMLElement | null | undefined;
+  if (!active || typeof active !== 'object') {
+    return false;
+  }
+  if (active.isContentEditable) {
+    return true;
+  }
+  const contentEditableAttr = active.getAttribute?.('contenteditable');
+  if (contentEditableAttr === '' || contentEditableAttr === 'true') {
+    return true;
+  }
+  const tag = (active.tagName || '').toLowerCase();
+  if (tag === 'textarea') {
+    return true;
+  }
+  if (tag === 'input') {
+    const inputType = (active.getAttribute?.('type') || 'text').toLowerCase();
+    return !NON_TEXT_INPUT_TYPES.has(inputType);
+  }
+  return false;
+}
 
 export const MobileShell: React.FC = () => {
   const theme = useWorkspaceSelector((s) => s.theme);
@@ -43,6 +92,17 @@ export const MobileShell: React.FC = () => {
   const toast = useWorkspaceSelector((s) => s.toast);
   const archivedOutputCount = useWorkspaceSelector((s) => s.archivedOutputCount);
   const activeDossierRelay = useWorkspaceSelector((s) => s.activeDossierRelay);
+  const workflowRunStatus = useWorkspaceSelector((s) => s.workflowRunStatus);
+  const activeRunTitle = useWorkspaceSelector((s) => s.activeRunTitle);
+  const threadEntries = useWorkspaceSelector((s) => s.threadEntries);
+  const pendingApprovalGate = useWorkspaceSelector((s) => s.pendingApprovalGate);
+  const archivedOutputs = useWorkspaceSelector((s) => s.archivedOutputs);
+  const selectedOutputId = useWorkspaceSelector((s) => s.selectedOutputId);
+  const commandMention = useWorkspaceSelector((s) => s.commandMention);
+  const commandPrompt = useWorkspaceSelector((s) => s.commandPrompt);
+  const commandPopoverOpen = useWorkspaceSelector((s) => s.commandPopoverOpen);
+  const mobileAgentSubTab = useWorkspaceSelector((s) => s.mobileAgentSubTab);
+  const factoryReplayActive = useWorkspaceSelector((s) => s.factoryReplayActive);
   const manageTeamModalOpen = useWorkspaceSelector((s) => s.manageTeamModalOpen);
   const camX = useWorkspaceSelector((s) => s.camX);
   const camY = useWorkspaceSelector((s) => s.camY);
@@ -108,16 +168,24 @@ export const MobileShell: React.FC = () => {
   useLayoutEffect(() => {
     const applyMeasurementAndFrame = () => {
       const { width, height, winW, winH } = measureStageDimensions();
+      const textEntryFocused =
+        typeof document !== 'undefined' && isTextEntryElementFocused(document);
       actions.setStageViewportSize(width, height);
 
       if (pickerTarget) return;
       const frameKey = `${teamId}:${presetId}:${orientation}`;
       const prev = lastFramedStateRef.current;
       const keyChanged = !prev || prev.key !== frameKey;
+
+      if (textEntryFocused && !keyChanged) {
+        return;
+      }
+
       const portraitSizeSettled =
         orientation === 'portrait' &&
         Boolean(prev) &&
-        (Math.abs(winW - prev!.winW) >= 24 || Math.abs(winH - prev!.winH) >= 24);
+        (Math.abs(winW - prev!.winW) >= 24 ||
+          (!textEntryFocused && Math.abs(winH - prev!.winH) >= 24));
 
       if (keyChanged || portraitSizeSettled) {
         lastFramedStateRef.current = { key: frameKey, winW, winH };
@@ -155,6 +223,7 @@ export const MobileShell: React.FC = () => {
   const handleSelectAgentOnStage = useCallback(
     (id: AgentId) => {
       actions.selectAgent(id);
+      actions.setMobileAgentSubTab('inspector');
       actions.openMobilePeek();
     },
     [actions],
@@ -172,6 +241,7 @@ export const MobileShell: React.FC = () => {
       },
     ) => {
       actions.handlePropClick(propKey, opts);
+      actions.setMobileAgentSubTab('inspector');
       actions.openMobilePeek();
     },
     [actions],
@@ -206,6 +276,12 @@ export const MobileShell: React.FC = () => {
       case 'build':
         return pickerTarget ? 'Room Module Picker' : 'Build & Floorplan';
       case 'agent':
+        if (sheetDetent !== 'peek' && mobileAgentSubTab === 'thread') {
+          return 'Workflow Thread';
+        }
+        if (sheetDetent !== 'peek' && mobileAgentSubTab === 'outputs') {
+          return 'Verified Outputs';
+        }
         return 'Inspector & Loadout';
       case 'dex':
         return 'Role Loadouts';
@@ -290,11 +366,70 @@ export const MobileShell: React.FC = () => {
       );
     }
 
+    if (sheetDetent === 'peek') {
+      return (
+        <InspectorPanelContent
+          compactPeek
+          onExpandFromPeek={() => actions.setSheetDetent('half')}
+        />
+      );
+    }
+
     return (
-      <InspectorPanelContent
-        compactPeek={sheetDetent === 'peek'}
-        onExpandFromPeek={() => actions.setSheetDetent('half')}
-      />
+      <div className="space-y-2.5">
+        <MobileAgentSubTabBar
+          activeSubTab={mobileAgentSubTab}
+          onSelectSubTab={(sub) => actions.setMobileAgentSubTab(sub)}
+          pendingGateCount={pendingApprovalGate ? 1 : 0}
+          outputCount={archivedOutputs.length}
+          theme={theme}
+        />
+
+        {mobileAgentSubTab === 'thread' ? (
+          <ThreadPanelContent
+            runStatus={workflowRunStatus}
+            entries={threadEntries}
+            theme={theme}
+            factoryReplayActive={factoryReplayActive}
+            activeRunTitle={activeRunTitle ?? undefined}
+            onRestoreStudioLoadouts={() => actions.restoreStudioLoadouts()}
+            onSelectAgent={(agentId) => actions.selectAgent(agentId)}
+            composerSlot={
+              <CommandBarComposer
+                compact
+                selectedMention={commandMention}
+                activeAgentIds={activeAgentIds}
+                agentLoadouts={agentLoadouts}
+                promptValue={commandPrompt}
+                runStatus={workflowRunStatus}
+                popoverOpen={commandPopoverOpen}
+                scenarios={[...SCENARIO_CATALOG]}
+                theme={theme}
+                onPromptChange={(val) => actions.setCommandPrompt(val)}
+                onSelectMention={(target) => actions.setCommandMention(target)}
+                onTogglePopover={() => actions.toggleCommandPopover()}
+                onSelectScenario={(scenarioId) => actions.runScenarioPreset(scenarioId)}
+                onSubmitPrompt={() => actions.submitCommandPrompt()}
+              />
+            }
+          />
+        ) : mobileAgentSubTab === 'outputs' ? (
+          <OutputsPanelContent
+            outputs={archivedOutputs}
+            pendingApprovalGate={pendingApprovalGate}
+            selectedOutputId={selectedOutputId}
+            theme={theme}
+            onSelectOutput={(id) => actions.selectArchivedOutput(id)}
+            onApprovePendingGate={() => actions.approvePendingGate()}
+            onRequestPendingRevisions={(feedback) => actions.requestApprovalRevisions(feedback)}
+            onRequestOutputRevisions={(outputId, feedback) =>
+              actions.requestOutputRevisions(outputId, feedback)
+            }
+          />
+        ) : (
+          <InspectorPanelContent />
+        )}
+      </div>
     );
   };
 
@@ -357,6 +492,8 @@ export const MobileShell: React.FC = () => {
           toast={toast}
           archivedOutputCount={archivedOutputCount}
           activeDossierRelay={activeDossierRelay}
+          pendingApprovalGate={sheetDetent === 'collapsed' ? pendingApprovalGate : null}
+          commandPopoverOpen={commandPopoverOpen}
           camX={camX}
           camY={camY}
           camZoom={camZoom}
@@ -376,21 +513,45 @@ export const MobileShell: React.FC = () => {
           onOpenRoomPicker={handleOpenRoomPicker}
           onCloseRoomPicker={actions.closeRoomPicker}
           onRemoveRoom={actions.removeRoomAt}
+          onReviewApprovalDraft={() =>
+            actions.reviewPendingApprovalDraft({ openMobileSheet: true })
+          }
+          onApproveGate={actions.approvePendingGate}
+          onRequestGateRevisions={actions.requestApprovalRevisions}
         />
 
         {sheetDetent === 'collapsed' ? (
           <div className="absolute bottom-2 left-2.5 right-2.5 z-20 flex flex-col gap-1.5 pointer-events-none">
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                data-testid="mobile-reset-camera"
-                aria-label="Reset camera view"
-                onClick={handleMobileResetCamera}
-                className="pointer-events-auto px-2.5 py-1 rounded-full ui-card text-[11px] font-semibold inline-flex items-center gap-1"
-              >
-                <VectorIconSvg icon="ui_reset_view" size={13} className="pointer-events-none" />
-                <span>Fit</span>
-              </button>
+            <div className="flex items-center justify-between gap-2">
+              <div className="pointer-events-auto flex items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="mobile-reset-camera"
+                  aria-label="Reset camera view"
+                  onClick={handleMobileResetCamera}
+                  className="px-2.5 py-1 rounded-full ui-card text-[11px] font-semibold inline-flex items-center gap-1"
+                >
+                  <VectorIconSvg icon="ui_reset_view" size={13} className="pointer-events-none" />
+                  <span>Fit</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="mobile-open-command-btn"
+                  aria-label="Open workflow command prompt"
+                  onClick={() => actions.openMobileCommandComposer()}
+                  className="px-2.5 py-1 rounded-full ui-card text-[11px] font-semibold inline-flex items-center gap-1"
+                >
+                  <VectorIconSvg
+                    icon="term_dispatch"
+                    size={13}
+                    theme={theme}
+                    className="pointer-events-none"
+                  />
+                  <span>Prompt</span>
+                </button>
+              </div>
+
               <div className="pointer-events-auto flex items-center gap-1.5">
                 <button
                   type="button"

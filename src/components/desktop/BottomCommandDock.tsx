@@ -4,6 +4,7 @@ import { VectorIconSvg } from '../icons/VectorIconSvg';
 
 export interface BottomCommandDockProps {
   theme: ThemeId;
+  commandSlot?: ReactNode;
   dispatchSlot: ReactNode;
   onResetCamera: () => void;
   followSelected: boolean;
@@ -19,6 +20,7 @@ export interface BottomCommandDockProps {
 
 export function BottomCommandDock({
   theme,
+  commandSlot,
   dispatchSlot,
   onResetCamera,
   followSelected,
@@ -31,19 +33,15 @@ export function BottomCommandDock({
   detailLabel,
   className,
 }: BottomCommandDockProps): ReactElement {
-  const rootClassName = className
-    ? `desktop-island desktop-bottom-dock ${className}`
+  const layoutClass = commandSlot
+    ? 'desktop-island desktop-bottom-dock desktop-bottom-dock--two-row'
     : 'desktop-island desktop-bottom-dock';
+  const rootClassName = className ? `${layoutClass} ${className}` : layoutClass;
   const resolvedDetailLabel =
     detailLabel ?? (zoomPercent !== undefined ? `${Math.round(zoomPercent)}%` : '140% Detail');
 
-  return (
-    <section
-      data-testid="desktop-bottom-dock"
-      data-theme={theme}
-      aria-label="Quick dispatch and camera controls"
-      className={rootClassName}
-    >
+  const controlsContent = (
+    <>
       <div className="desktop-bottom-dock__dispatch">{dispatchSlot}</div>
 
       <span className="desktop-island__divider" aria-hidden="true" />
@@ -129,6 +127,24 @@ export function BottomCommandDock({
           </button>
         </div>
       </div>
+    </>
+  );
+
+  return (
+    <section
+      data-testid="desktop-bottom-dock"
+      data-theme={theme}
+      aria-label="Quick dispatch and camera controls"
+      className={rootClassName}
+    >
+      {commandSlot ? (
+        <>
+          <div className="desktop-bottom-dock__command">{commandSlot}</div>
+          <div className="desktop-bottom-dock__controls">{controlsContent}</div>
+        </>
+      ) : (
+        controlsContent
+      )}
     </section>
   );
 }
