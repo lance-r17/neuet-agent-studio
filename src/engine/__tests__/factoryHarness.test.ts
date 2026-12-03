@@ -1460,6 +1460,47 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         'utf8',
       );
       expect(validateSchemaTemplates(tmp).errors).toEqual([]);
+
+      // Revision 12: Raw-line-first block opener classification around <!--note--> and <custom-widget><!--note-->
+      // Positive: <custom-widget><!--note--> does NOT match TYPE7 on rawLine, so next-line jsonl fence remains visible
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(jsonlFenceRe, `<custom-widget><!--note-->\n${validJsonlBlock}`),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
+
+      // Positive: <!--note--><custom-widget> consumes only the Type-2 comment line, leaving next-line jsonl fence visible
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(jsonlFenceRe, `<!--note--><custom-widget>\n${validJsonlBlock}`),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
+
+      // Negative: <custom-widget><!-- unclosed masks following lines until EOF
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(jsonlFenceRe, `<custom-widget><!-- unclosed\n${validJsonlBlock}`),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
+
+      // Negative: same-line <!--note-->```jsonl is swallowed by the Type-2 HTML block line
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(jsonlFenceRe, `<!--note-->${validJsonlBlock}`),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
+
+      // Negative: multi-line Type-2 closing line <!-- start\nend -->```jsonl consumes the entire closing line
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(jsonlFenceRe, `<!-- start\nend -->${validJsonlBlock}`),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
     });
 
     // Revision 10 (Fix 2): Zero-skip recursive glossary enforcement across all SIM ledger fields (including scope, evidence, custom/nested keys)
@@ -2234,6 +2275,37 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         body: `Use inline \`<div>\` and \`<!--\` tokens in prose safely.\n\n${pr24Payload.body}`,
       }),
     ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
+
+    // Audit Revision 12: Raw-line-first block classification in PR bodies (<custom-widget><!--note--> vs Type-2 / Type-7)
+    expect(
+      verifyPrEvidence({
+        ...pr24Payload,
+        body: `${pr24Payload.body.slice(0, pr24HeadingIdx)}<custom-widget><!--note-->\n${pr24Payload.body.slice(pr24HeadingIdx)}`,
+      }),
+    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
+
+    expect(
+      verifyPrEvidence({
+        ...pr24Payload,
+        body: `${pr24Payload.body.slice(0, pr24HeadingIdx)}<!--note--><custom-widget>\n${pr24Payload.body.slice(pr24HeadingIdx)}`,
+      }),
+    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
+
+    for (const [label, hiddenHeadingPrefix] of [
+      ['same-line Type-2 comment before heading', '<!--note-->'],
+      ['multi-line Type-2 closing line before heading', '<!-- start\nend -->'],
+      ['unclosed Type-7 block before heading', '<custom-widget>\n'],
+    ] as const) {
+      const rev12FailRes = verifyPrEvidence({
+        ...pr24Payload,
+        body: `${pr24Payload.body.slice(0, pr24HeadingIdx)}${hiddenHeadingPrefix}${pr24Payload.body.slice(pr24HeadingIdx)}`,
+      });
+      expect(rev12FailRes.ok, `Expected ${label} to FAIL`).toBe(false);
+      expect(
+        rev12FailRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence'),
+        `Expected pr-missing-visual-evidence on ${label}`,
+      ).toBe(true);
+    }
 
     // Audit Revision 6 (Fix 3): Never silently drop out-of-range cited percentages (`25%` / `50%`) in Shell or Scene clauses
     const shellOutOfBoundsPctBody = [

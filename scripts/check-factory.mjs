@@ -1171,22 +1171,153 @@ const TYPE7_COMPLETE_HTML_TAG_RE =
   /^[ ]{0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^'\n]*'|"[^"\n]*"))?)*[ \t]*\/?>|<\/[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$/;
 
 /**
- * Strips HTML comments (closed & unclosed), Type 1-5/6/7 raw HTML blocks, container HTML tags,
- * and CommonMark §4.4 indented code blocks line-for-line while preserving visible top-level
- * fenced code blocks (1-to-1 line numbers preserved). Any fence hidden inside an HTML comment,
- * HTML block, container, or indented code block is stripped rather than emitted.
+ * Strips §2.4 backslash escapes verbatim, matched inline backtick code spans verbatim,
+ * and Type 2-5 delimited HTML comments/declarations across a single line.
+ * @param {string} rawText
+ * @param {'-->' | ']]>' | '?>' | '>' | null} [startDelimitedEnd]
+ * @returns {{ text: string; inDelimitedEnd: '-->' | ']]>' | '?>' | '>' | null }}
+ */
+function stripInlineEscapesAndComments(rawText, startDelimitedEnd = null) {
+  let text = '';
+  let idx = 0;
+  let inDelimitedEnd = startDelimitedEnd;
+
+  while (idx < rawText.length) {
+    if (inDelimitedEnd) {
+      const closeIdx = rawText.indexOf(inDelimitedEnd, idx);
+      if (closeIdx === -1) {
+        idx = rawText.length;
+        break;
+      }
+      idx = closeIdx + inDelimitedEnd.length;
+      inDelimitedEnd = null;
+      continue;
+    }
+
+    if (rawText[idx] === '\\' && idx + 1 < rawText.length && isAsciiPunctuation(rawText[idx + 1])) {
+      text += rawText.slice(idx, idx + 2);
+      idx += 2;
+      continue;
+    }
+
+    if (rawText[idx] === '`') {
+      const endIdx = findInlineCodeSpanEnd(rawText, idx, rawText.length);
+      if (endIdx !== -1) {
+        text += rawText.slice(idx, endIdx);
+        idx = endIdx;
+        continue;
+      }
+      let runEnd = idx;
+      while (runEnd < rawText.length && rawText[runEnd] === '`') runEnd += 1;
+      text += rawText.slice(idx, runEnd);
+      idx = runEnd;
+      continue;
+    }
+
+    if (rawText.startsWith('<!--', idx)) {
+      const closeIdx = rawText.indexOf('-->', idx + 4);
+      if (closeIdx === -1) {
+        inDelimitedEnd = '-->';
+        break;
+      }
+      idx = closeIdx + 3;
+      continue;
+    }
+
+    if (rawText.startsWith('<![CDATA[', idx)) {
+      const closeIdx = rawText.indexOf(']]>', idx + 9);
+      if (closeIdx === -1) {
+        inDelimitedEnd = ']]>';
+        break;
+      }
+      idx = closeIdx + 3;
+      continue;
+    }
+
+    if (rawText.startsWith('<?', idx)) {
+      const closeIdx = rawText.indexOf('?>', idx + 2);
+      if (closeIdx === -1) {
+        inDelimitedEnd = '?>';
+        break;
+      }
+      idx = closeIdx + 2;
+      continue;
+    }
+
+    if (rawText[idx] === '<' && /^<![A-Za-z]/.test(rawText.slice(idx, idx + 3))) {
+      const closeIdx = rawText.indexOf('>', idx + 2);
+      if (closeIdx === -1) {
+        inDelimitedEnd = '>';
+        break;
+      }
+      idx = closeIdx + 1;
+      continue;
+    }
+
+    text += rawText[idx];
+    idx += 1;
+  }
+
+  return { text, inDelimitedEnd };
+}
+
+/**
+ * Updates the open raw-HTML container tag stack from a code-masked, comment-masked line.
+ * @param {string} lineNoCode
+ * @param {string[]} containerStack
+ * @returns {boolean}
+ */
+function updateContainerStackFromHtml(lineNoCode, containerStack) {
+  let hadContainerTag = false;
+  const tagRe = /<(\/)?([A-Za-z][A-Za-z0-9-]*)(?:\s[^<>]*)?(\/?)>/g;
+  for (const m of lineNoCode.matchAll(tagRe)) {
+    const isClosing = Boolean(m[1]);
+    const tagName = m[2].toLowerCase();
+    const isSelfClosing = m[3] === '/';
+    if (!RAW_HTML_CONTAINER_TAGS.has(tagName)) continue;
+    hadContainerTag = true;
+    if (isSelfClosing) continue;
+    if (!isClosing) {
+      containerStack.push(tagName);
+    } else {
+      for (let s = containerStack.length - 1; s >= 0; s--) {
+        if (containerStack[s] === tagName) {
+          containerStack.splice(s, 1);
+          break;
+        }
+      }
+    }
+  }
+
+  const unclosedContainerOpener = /<([A-Za-z][A-Za-z0-9-]*)(?:\s[^<>]*)?$/.exec(lineNoCode);
+  if (unclosedContainerOpener && RAW_HTML_CONTAINER_TAGS.has(unclosedContainerOpener[1].toLowerCase())) {
+    containerStack.push(unclosedContainerOpener[1].toLowerCase());
+    hadContainerTag = true;
+  }
+
+  return hadContainerTag;
+}
+
+/**
+ * CommonMark §4.4 / §4.5 / §4.6 / §2.4 raw-line-first hidden-block stripper:
+ * classifies line-start fences, Type 1-7 HTML blocks (including TYPE7_COMPLETE_HTML_TAG_RE),
+ * and §4.4 indented code lines on the raw unstripped line before inline comment/escape scanning.
+ * Preserves 1-to-1 line numbering and keeps visible top-level fences intact when `preserveFences` is true.
  * @param {string} markdown
+ * @param {{ preserveFences: boolean }} options
  * @returns {string}
  */
-function stripHtmlCommentsAndContainersPreservingFences(markdown) {
+function stripCommonMarkHiddenBlocks(markdown, { preserveFences }) {
   const rawLines = String(markdown ?? '').replace(/\r\n/g, '\n').split('\n');
   const outLines = [];
-  /** @type {{ char: string; len: number; lang: string } | null} */
+  /** @type {{ char: string; len: number; quoteDepth: number } | null} */
   let inFence = null;
   /** @type {string | null} */
   let inType1Tag = null;
   /** @type {'-->' | ']]>' | '?>' | '>' | null} */
-  let inDelimitedHtmlEnd = null;
+  let inBlockDelimitedEnd = null;
+  /** @type {'-->' | ']]>' | '?>' | '>' | null} */
+  let inInlineDelimitedEnd = null;
   let inHtmlBlockUntilBlankLine = false;
   /** @type {string[]} */
   const containerStack = [];
@@ -1197,21 +1328,56 @@ function stripHtmlCommentsAndContainersPreservingFences(markdown) {
 
   for (const rawLine of rawLines) {
     if (inFence) {
-      outLines.push(rawLine);
-      const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
-      if (closeRe.test(rawLine.trimEnd())) {
-        inFence = null;
-        canStartIndentedCode = true;
-        canStartType7 = true;
-        listContentIndent = null;
+      if (inFence.quoteDepth > 0) {
+        let rem = rawLine;
+        let q = 0;
+        while (q < inFence.quoteDepth) {
+          const m = /^[ ]{0,3}>[ ]?(.*)$/.exec(rem);
+          if (!m) break;
+          rem = m[1];
+          q += 1;
+        }
+        if (q < inFence.quoteDepth) {
+          inFence = null;
+        } else {
+          const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
+          if (closeRe.test(rem.trimEnd())) {
+            inFence = null;
+            canStartIndentedCode = true;
+            canStartType7 = true;
+            listContentIndent = null;
+          }
+          outLines.push('');
+          continue;
+        }
+      } else {
+        outLines.push(preserveFences ? rawLine : '');
+        const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
+        if (closeRe.test(rawLine.trimEnd())) {
+          inFence = null;
+          canStartIndentedCode = true;
+          canStartType7 = true;
+          listContentIndent = null;
+        }
+        continue;
       }
-      continue;
     }
 
     if (inType1Tag) {
       const closeTagRe = new RegExp(`</${inType1Tag}(?:\\s[^>]*)?>`, 'i');
       if (closeTagRe.test(rawLine)) {
         inType1Tag = null;
+        canStartIndentedCode = true;
+        canStartType7 = true;
+        listContentIndent = null;
+      }
+      outLines.push('');
+      continue;
+    }
+
+    if (inBlockDelimitedEnd) {
+      if (rawLine.includes(inBlockDelimitedEnd)) {
+        inBlockDelimitedEnd = null;
         canStartIndentedCode = true;
         canStartType7 = true;
         listContentIndent = null;
@@ -1231,7 +1397,35 @@ function stripHtmlCommentsAndContainersPreservingFences(markdown) {
       continue;
     }
 
-    if (!inDelimitedHtmlEnd && /^[ \t]*$/.test(rawLine)) {
+    if (inInlineDelimitedEnd) {
+      const closeIdx = rawLine.indexOf(inInlineDelimitedEnd);
+      if (closeIdx === -1) {
+        outLines.push('');
+        continue;
+      }
+      const afterClose = rawLine.slice(closeIdx + inInlineDelimitedEnd.length);
+      inInlineDelimitedEnd = null;
+      const tailScan = stripInlineEscapesAndComments(afterClose, null);
+      inInlineDelimitedEnd = tailScan.inDelimitedEnd;
+      if (containerStack.length > 0) {
+        updateContainerStackFromHtml(stripInlineCodeSpansFromLine(tailScan.text), containerStack);
+        outLines.push('');
+        continue;
+      }
+      if (/^[ \t]*$/.test(tailScan.text) || /^[ \t]*(?:#{1,6}(?:[ \t]|$)|`{3,}|~{3,}|\|)/.test(tailScan.text)) {
+        outLines.push('');
+        canStartIndentedCode = /^[ \t]*$/.test(tailScan.text);
+        canStartType7 = canStartIndentedCode;
+        listContentIndent = null;
+      } else {
+        outLines.push(tailScan.text);
+        canStartIndentedCode = false;
+        canStartType7 = false;
+      }
+      continue;
+    }
+
+    if (/^[ \t]*$/.test(rawLine)) {
       inHtmlBlockUntilBlankLine = false;
       canStartIndentedCode = true;
       canStartType7 = true;
@@ -1239,110 +1433,51 @@ function stripHtmlCommentsAndContainersPreservingFences(markdown) {
       continue;
     }
 
-    if (!inDelimitedHtmlEnd && containerStack.length === 0) {
-      const indentCols = getLeadingIndentCols(rawLine);
-      if (listContentIndent !== null && indentCols < listContentIndent) {
+    if (containerStack.length > 0) {
+      const containerScan = stripInlineEscapesAndComments(rawLine, null);
+      inInlineDelimitedEnd = containerScan.inDelimitedEnd;
+      updateContainerStackFromHtml(stripInlineCodeSpansFromLine(containerScan.text), containerStack);
+      outLines.push('');
+      continue;
+    }
+
+    const indentCols = getLeadingIndentCols(rawLine);
+    if (listContentIndent !== null && indentCols < listContentIndent) {
+      listContentIndent = null;
+    }
+    const requiredCodeIndent = listContentIndent !== null ? listContentIndent + 4 : 4;
+    if (canStartIndentedCode && indentCols >= requiredCodeIndent) {
+      outLines.push('');
+      continue;
+    }
+
+    if (!preserveFences) {
+      const quotedOpenMatch =
+        /^[ ]{0,3}((?:>[ ]?)+)[ ]{0,3}(`{3,})[^`]*$/.exec(rawLine) ||
+        /^[ ]{0,3}((?:>[ ]?)+)[ ]{0,3}(~{3,}).*$/.exec(rawLine);
+      if (quotedOpenMatch) {
+        const quoteDepth = (quotedOpenMatch[1].match(/>/g) ?? []).length;
+        inFence = { char: quotedOpenMatch[2][0], len: quotedOpenMatch[2].length, quoteDepth };
         listContentIndent = null;
-      }
-      const requiredCodeIndent = listContentIndent !== null ? listContentIndent + 4 : 4;
-      if (canStartIndentedCode && indentCols >= requiredCodeIndent) {
         outLines.push('');
         continue;
       }
     }
 
-    let line = '';
-    let idx = 0;
-    while (idx < rawLine.length) {
-      if (inDelimitedHtmlEnd) {
-        const closeIdx = rawLine.indexOf(inDelimitedHtmlEnd, idx);
-        if (closeIdx === -1) {
-          idx = rawLine.length;
-          break;
-        }
-        idx = closeIdx + inDelimitedHtmlEnd.length;
-        inDelimitedHtmlEnd = null;
-        continue;
-      }
-
-      if (rawLine[idx] === '\\' && idx + 1 < rawLine.length && isAsciiPunctuation(rawLine[idx + 1])) {
-        line += rawLine.slice(idx, idx + 2);
-        idx += 2;
-        continue;
-      }
-
-      if (rawLine[idx] === '`') {
-        const endIdx = findInlineCodeSpanEnd(rawLine, idx, rawLine.length);
-        if (endIdx !== -1) {
-          line += rawLine.slice(idx, endIdx);
-          idx = endIdx;
-          continue;
-        }
-        let runEnd = idx;
-        while (runEnd < rawLine.length && rawLine[runEnd] === '`') runEnd += 1;
-        line += rawLine.slice(idx, runEnd);
-        idx = runEnd;
-        continue;
-      }
-
-      if (rawLine.startsWith('<!--', idx)) {
-        const closeIdx = rawLine.indexOf('-->', idx + 4);
-        if (closeIdx === -1) {
-          inDelimitedHtmlEnd = '-->';
-          break;
-        }
-        idx = closeIdx + 3;
-        continue;
-      }
-
-      if (rawLine.startsWith('<![CDATA[', idx)) {
-        const closeIdx = rawLine.indexOf(']]>', idx + 9);
-        if (closeIdx === -1) {
-          inDelimitedHtmlEnd = ']]>';
-          break;
-        }
-        idx = closeIdx + 3;
-        continue;
-      }
-
-      if (rawLine.startsWith('<?', idx)) {
-        const closeIdx = rawLine.indexOf('?>', idx + 2);
-        if (closeIdx === -1) {
-          inDelimitedHtmlEnd = '?>';
-          break;
-        }
-        idx = closeIdx + 2;
-        continue;
-      }
-
-      if (rawLine[idx] === '<' && /^<![A-Za-z]/.test(rawLine.slice(idx, idx + 3))) {
-        const closeIdx = rawLine.indexOf('>', idx + 2);
-        if (closeIdx === -1) {
-          inDelimitedHtmlEnd = '>';
-          break;
-        }
-        idx = closeIdx + 1;
-        continue;
-      }
-
-      line += rawLine[idx];
-      idx += 1;
-    }
-
-    if (/^[ \t]*$/.test(line)) {
-      canStartIndentedCode = true;
-      canStartType7 = true;
+    const openMatch =
+      /^[ ]{0,3}(`{3,})[^`]*$/.exec(rawLine) || /^[ ]{0,3}(~{3,}).*$/.exec(rawLine);
+    if (openMatch) {
+      inFence = { char: openMatch[1][0], len: openMatch[1].length, quoteDepth: 0 };
       listContentIndent = null;
-      outLines.push('');
+      outLines.push(preserveFences ? rawLine : '');
       continue;
     }
 
-    const lineNoCode = stripInlineCodeSpansFromLine(line);
-    const type1Open = /<(pre|script|style|textarea)(?=[\s/>]|$)/i.exec(lineNoCode);
-    if (type1Open) {
-      const closeSameLineRe = new RegExp(`</${type1Open[1]}(?:\\s[^>]*)?>`, 'i');
-      if (!closeSameLineRe.test(lineNoCode.slice(type1Open.index + type1Open[0].length))) {
-        inType1Tag = type1Open[1].toLowerCase();
+    const type1BlockOpen = /^[ ]{0,3}<(pre|script|style|textarea)(?=[\s/>]|$)/i.exec(rawLine);
+    if (type1BlockOpen) {
+      const closeSameLineRe = new RegExp(`</${type1BlockOpen[1]}(?:\\s[^>]*)?>`, 'i');
+      if (!closeSameLineRe.test(rawLine.slice(type1BlockOpen[0].length))) {
+        inType1Tag = type1BlockOpen[1].toLowerCase();
       } else {
         canStartIndentedCode = true;
         canStartType7 = true;
@@ -1352,59 +1487,90 @@ function stripHtmlCommentsAndContainersPreservingFences(markdown) {
       continue;
     }
 
-    const startsType6 = TYPE6_HTML_BLOCK_RE.test(lineNoCode);
-    const wasInsideContainer = containerStack.length > 0;
-    let hadContainerTagOnLine = false;
-
-    const tagRe = /<(\/)?([A-Za-z][A-Za-z0-9-]*)(?:\s[^<>]*)?(\/?)>/g;
-    for (const m of lineNoCode.matchAll(tagRe)) {
-      const isClosing = Boolean(m[1]);
-      const tagName = m[2].toLowerCase();
-      const isSelfClosing = m[3] === '/';
-      if (!RAW_HTML_CONTAINER_TAGS.has(tagName)) continue;
-      hadContainerTagOnLine = true;
-      if (isSelfClosing) continue;
-      if (!isClosing) {
-        containerStack.push(tagName);
+    const type2Open = /^[ ]{0,3}<!--/.exec(rawLine);
+    if (type2Open) {
+      if (!rawLine.includes('-->', type2Open[0].length)) {
+        inBlockDelimitedEnd = '-->';
       } else {
-        for (let s = containerStack.length - 1; s >= 0; s--) {
-          if (containerStack[s] === tagName) {
-            containerStack.splice(s, 1);
-            break;
-          }
-        }
+        canStartIndentedCode = true;
+        canStartType7 = true;
+        listContentIndent = null;
       }
-    }
-
-    const unclosedContainerOpener = /<([A-Za-z][A-Za-z0-9-]*)(?:\s[^<>]*)?$/.exec(lineNoCode);
-    if (unclosedContainerOpener && RAW_HTML_CONTAINER_TAGS.has(unclosedContainerOpener[1].toLowerCase())) {
-      containerStack.push(unclosedContainerOpener[1].toLowerCase());
-      hadContainerTagOnLine = true;
-    }
-
-    const startsType7 =
-      canStartType7 &&
-      containerStack.length === 0 &&
-      !hadContainerTagOnLine &&
-      TYPE7_COMPLETE_HTML_TAG_RE.test(lineNoCode);
-
-    if (startsType6 || startsType7) {
-      inHtmlBlockUntilBlankLine = true;
-    }
-
-    if (inHtmlBlockUntilBlankLine || wasInsideContainer || containerStack.length > 0 || hadContainerTagOnLine) {
       outLines.push('');
       continue;
     }
 
-    const openMatch =
-      /^[ ]{0,3}(`{3,})([^`]*)$/.exec(line) || /^[ ]{0,3}(~{3,})(.*)$/.exec(line);
-    if (openMatch) {
-      const info = openMatch[2].trim();
-      const lang = info ? info.split(/\s+/)[0].toLowerCase() : '';
-      inFence = { char: openMatch[1][0], len: openMatch[1].length, lang };
+    const type5Open = /^[ ]{0,3}<!\[CDATA\[/.exec(rawLine);
+    if (type5Open) {
+      if (!rawLine.includes(']]>', type5Open[0].length)) {
+        inBlockDelimitedEnd = ']]>';
+      } else {
+        canStartIndentedCode = true;
+        canStartType7 = true;
+        listContentIndent = null;
+      }
+      outLines.push('');
+      continue;
+    }
+
+    const type3Open = /^[ ]{0,3}<\?/.exec(rawLine);
+    if (type3Open) {
+      if (!rawLine.includes('?>', type3Open[0].length)) {
+        inBlockDelimitedEnd = '?>';
+      } else {
+        canStartIndentedCode = true;
+        canStartType7 = true;
+        listContentIndent = null;
+      }
+      outLines.push('');
+      continue;
+    }
+
+    const type4Open = /^[ ]{0,3}<![A-Za-z]/.exec(rawLine);
+    if (type4Open) {
+      if (!rawLine.includes('>', type4Open[0].length)) {
+        inBlockDelimitedEnd = '>';
+      } else {
+        canStartIndentedCode = true;
+        canStartType7 = true;
+        listContentIndent = null;
+      }
+      outLines.push('');
+      continue;
+    }
+
+    const rawLineNoCode = stripInlineCodeSpansFromLine(rawLine);
+    const startsType6 = TYPE6_HTML_BLOCK_RE.test(rawLineNoCode);
+    const startsType7 =
+      canStartType7 && !startsType6 && TYPE7_COMPLETE_HTML_TAG_RE.test(rawLineNoCode);
+    if (startsType7) {
+      inHtmlBlockUntilBlankLine = true;
+      outLines.push('');
+      continue;
+    }
+    if (startsType6) {
+      const sameLineCommentMasked = stripInlineEscapesAndComments(rawLine, null).text;
+      updateContainerStackFromHtml(stripInlineCodeSpansFromLine(sameLineCommentMasked), containerStack);
+      inHtmlBlockUntilBlankLine = true;
+      outLines.push('');
+      continue;
+    }
+
+    const inlineScan = stripInlineEscapesAndComments(rawLine, null);
+    inInlineDelimitedEnd = inlineScan.inDelimitedEnd;
+    const line = inlineScan.text;
+    const lineNoCode = stripInlineCodeSpansFromLine(line);
+    const hadContainerTagOnLine = updateContainerStackFromHtml(lineNoCode, containerStack);
+    if (containerStack.length > 0 || hadContainerTagOnLine) {
+      outLines.push('');
+      continue;
+    }
+
+    if (/^[ \t]*$/.test(line)) {
+      canStartIndentedCode = true;
+      canStartType7 = true;
       listContentIndent = null;
-      outLines.push(line);
+      outLines.push('');
       continue;
     }
 
@@ -1446,6 +1612,17 @@ function stripHtmlCommentsAndContainersPreservingFences(markdown) {
   }
 
   return outLines.join('\n');
+}
+
+/**
+ * Strips HTML comments (closed & unclosed), Type 1-7 raw HTML blocks, container HTML tags,
+ * and CommonMark §4.4 indented code blocks line-for-line while preserving visible top-level
+ * fenced code blocks (1-to-1 line numbers preserved).
+ * @param {string} markdown
+ * @returns {string}
+ */
+function stripHtmlCommentsAndContainersPreservingFences(markdown) {
+  return stripCommonMarkHiddenBlocks(markdown, { preserveFences: true });
 }
 
 function parseMarkdownStructure(text) {
@@ -2185,8 +2362,6 @@ function getRequiredCanonicalEvidenceScenes(prNumber) {
 const TYPE6_HTML_BLOCK_RE =
   /^[ ]{0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul|template|noscript|svg|math)(?=[\s/>]|$)/i;
 
-const TYPE7_HTML_BLOCK_RE = /^[ ]{0,3}<\/?[A-Za-z][A-Za-z0-9-]*(?:\s+[^<>]*)?>[ \t]*$/;
-
 const RAW_HTML_CONTAINER_TAGS = new Set([
   'div',
   'details',
@@ -2325,262 +2500,13 @@ function stripInlineCodeSpansFromLine(line) {
 
 /**
  * CommonMark-faithful block/inline precedence stripper:
- * 1. Fenced code blocks (0-3 leading spaces or blockquoted fences)
- * 2. §4.4 indented code blocks (before HTML comment/block scanning so `    <!--` or `    <div>` renders as code)
- * 3. §2.4 backslash escapes + inline code spans + Type 1-5 HTML blocks (`\<!--` / `` `<!--` `` preserved; `\\<!--` / `` \`<!-- `` stripped)
- * 4. Type 6-7 HTML blocks and raw HTML container blocks across blank lines (`\<div>` preserved; `<div>` / `\\<div>` stripped)
+ * delegates to `stripCommonMarkHiddenBlocks` with `preserveFences: false` so line-start fences,
+ * Type 1-7 HTML blocks, containers, and §4.4 indented code lines are classified on raw lines before
+ * inline comment masking while preserving inline code literals and backslash escapes.
  * @param {string} markdown
  */
 function stripMarkdownCommentsAndFences(markdown) {
-  const rawLines = String(markdown ?? '').replace(/\r\n/g, '\n').split('\n');
-  const unfencedLines = [];
-  /** @type {{ char: string; len: number; quoteDepth: number } | null} */
-  let inFence = null;
-
-  for (const line of rawLines) {
-    if (inFence) {
-      if (inFence.quoteDepth > 0) {
-        let rem = line;
-        let q = 0;
-        while (q < inFence.quoteDepth) {
-          const m = /^[ ]{0,3}>[ ]?(.*)$/.exec(rem);
-          if (!m) break;
-          rem = m[1];
-          q += 1;
-        }
-        if (q < inFence.quoteDepth) {
-          inFence = null;
-        } else {
-          const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
-          if (closeRe.test(rem)) {
-            inFence = null;
-          }
-          unfencedLines.push('');
-          continue;
-        }
-      } else {
-        const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
-        if (closeRe.test(line)) {
-          inFence = null;
-        }
-        unfencedLines.push('');
-        continue;
-      }
-    }
-
-    const quotedOpenMatch =
-      /^[ ]{0,3}((?:>[ ]?)+)[ ]{0,3}(`{3,})[^`]*$/.exec(line) ||
-      /^[ ]{0,3}((?:>[ ]?)+)[ ]{0,3}(~{3,}).*$/.exec(line);
-    if (quotedOpenMatch) {
-      const quoteDepth = (quotedOpenMatch[1].match(/>/g) ?? []).length;
-      inFence = { char: quotedOpenMatch[2][0], len: quotedOpenMatch[2].length, quoteDepth };
-      unfencedLines.push('');
-      continue;
-    }
-
-    const openMatch = /^[ ]{0,3}(`{3,})[^`]*$/.exec(line) || /^[ ]{0,3}(~{3,}).*$/.exec(line);
-    if (openMatch) {
-      inFence = { char: openMatch[1][0], len: openMatch[1].length, quoteDepth: 0 };
-      unfencedLines.push('');
-      continue;
-    }
-
-    unfencedLines.push(line);
-  }
-
-  // Pass 2: CommonMark §4.4 indented code blocks before scanning Type 1-5/6-7 HTML blocks
-  const unindentedLines = [];
-  let canStartIndentedCode = true;
-  /** @type {number | null} */
-  let listContentIndent = null;
-
-  for (const line of unfencedLines) {
-    if (/^[ \t]*$/.test(line)) {
-      unindentedLines.push('');
-      canStartIndentedCode = true;
-      continue;
-    }
-
-    const indentCols = getLeadingIndentCols(line);
-    if (listContentIndent !== null && indentCols < listContentIndent) {
-      listContentIndent = null;
-    }
-    const requiredCodeIndent = listContentIndent !== null ? listContentIndent + 4 : 4;
-
-    if (canStartIndentedCode && indentCols >= requiredCodeIndent) {
-      unindentedLines.push('');
-      continue;
-    }
-
-    unindentedLines.push(line);
-
-    const isAtxHeading = /^[ ]{0,3}#{1,6}(?:[ \t]|$)/.test(line);
-    const isThematicBreak = /^[ ]{0,3}(?:([-*_])(?:[ \t]*\1){2,})[ \t]*$/.test(line);
-    if (isAtxHeading || isThematicBreak) {
-      canStartIndentedCode = true;
-      continue;
-    }
-
-    const listMatch = /^([ ]{0,3})([-*+]|\d{1,9}[.)])([ \t]*)(.*)$/.exec(line);
-    const baseThreshold = listContentIndent ?? 0;
-    if (
-      listMatch &&
-      getLeadingIndentCols(listMatch[1]) - baseThreshold <= 3 &&
-      (listMatch[3].length > 0 || listMatch[4].length === 0)
-    ) {
-      const markerCols = getLeadingIndentCols(listMatch[1]) + listMatch[2].length;
-      let wsCols = 0;
-      let col = markerCols;
-      for (const wch of listMatch[3]) {
-        const adv = wch === '\t' ? 4 - (col % 4) : 1;
-        wsCols += adv;
-        col += adv;
-      }
-      const paddedCols = wsCols === 0 || wsCols >= 5 ? 1 : wsCols;
-      listContentIndent = markerCols + paddedCols;
-      canStartIndentedCode = false;
-      continue;
-    }
-
-    canStartIndentedCode = false;
-  }
-
-  // Pass 3: Character-level §2.4 backslash escapes + inline code spans + Type 1-5 HTML blocks
-  const text = unindentedLines.join('\n');
-  let type15Stripped = '';
-  let i = 0;
-
-  while (i < text.length) {
-    if (text[i] === '\\' && i + 1 < text.length && isAsciiPunctuation(text[i + 1])) {
-      type15Stripped += text.slice(i, i + 2);
-      i += 2;
-      continue;
-    }
-
-    if (text[i] === '`') {
-      const rest = text.slice(i);
-      let runEnd = i;
-      while (runEnd < text.length && text[runEnd] === '`') runEnd += 1;
-      const blankMatch = /\n[ \t]*\n/.exec(text.slice(runEnd));
-      const limit = blankMatch ? runEnd + blankMatch.index : text.length;
-      const matchedCloseEnd = findInlineCodeSpanEnd(text, i, limit);
-      if (matchedCloseEnd !== -1) {
-        type15Stripped += text.slice(i, matchedCloseEnd);
-        i = matchedCloseEnd;
-        continue;
-      }
-      type15Stripped += rest.slice(0, runEnd - i);
-      i = runEnd;
-      continue;
-    }
-
-    if (text.startsWith('<!--', i)) {
-      const closeIdx = text.indexOf('-->', i + 4);
-      if (closeIdx === -1) break;
-      if (text.slice(i, closeIdx + 3).includes('\n')) type15Stripped += '\n';
-      i = closeIdx + 3;
-      continue;
-    }
-
-    if (text.startsWith('<![CDATA[', i)) {
-      const closeIdx = text.indexOf(']]>', i + 9);
-      if (closeIdx === -1) break;
-      if (text.slice(i, closeIdx + 3).includes('\n')) type15Stripped += '\n';
-      i = closeIdx + 3;
-      continue;
-    }
-
-    if (text.startsWith('<?', i)) {
-      const closeIdx = text.indexOf('?>', i + 2);
-      if (closeIdx === -1) break;
-      if (text.slice(i, closeIdx + 2).includes('\n')) type15Stripped += '\n';
-      i = closeIdx + 2;
-      continue;
-    }
-
-    if (text[i] === '<' && /^<![A-Za-z]/.test(text.slice(i, i + 3))) {
-      const closeIdx = text.indexOf('>', i + 2);
-      if (closeIdx === -1) break;
-      if (text.slice(i, closeIdx + 1).includes('\n')) type15Stripped += '\n';
-      i = closeIdx + 1;
-      continue;
-    }
-
-    if (text[i] === '<') {
-      const type1Open = /^<(pre|script|style|textarea)(?=[\s/>]|$)/i.exec(text.slice(i, i + 16));
-      if (type1Open) {
-        const closeRe = new RegExp(`</${type1Open[1]}(?:\\s[^>]*)?>`, 'i');
-        const closeMatch = closeRe.exec(text.slice(i + type1Open[0].length));
-        if (!closeMatch) break;
-        const endPos = i + type1Open[0].length + closeMatch.index + closeMatch[0].length;
-        if (text.slice(i, endPos).includes('\n')) type15Stripped += '\n';
-        i = endPos;
-        continue;
-      }
-    }
-
-    type15Stripped += text[i];
-    i += 1;
-  }
-
-  // Pass 4: CommonMark Type 6-7 HTML blocks and raw HTML container tags across blank lines
-  const lines = type15Stripped.split('\n');
-  const finalLines = [];
-  let inType67Block = false;
-  /** @type {string[]} */
-  const containerStack = [];
-
-  for (const line of lines) {
-    if (/^\s*$/.test(line)) {
-      inType67Block = false;
-      finalLines.push('');
-      continue;
-    }
-
-    const isIndentedCode = /^(?: {4,}|\t)/.test(line);
-    const lineNoCode = stripInlineCodeSpansFromLine(line);
-    const startsType67 =
-      !isIndentedCode &&
-      (TYPE6_HTML_BLOCK_RE.test(lineNoCode) || TYPE7_HTML_BLOCK_RE.test(lineNoCode));
-
-    const wasInsideContainer = containerStack.length > 0;
-    let hadContainerTagOnLine = false;
-
-    if (!isIndentedCode) {
-      const tagRe = /<(\/)?([A-Za-z][A-Za-z0-9-]*)(?:\s[^<>]*)?(\/?)>/g;
-      for (const m of lineNoCode.matchAll(tagRe)) {
-        const isClosing = Boolean(m[1]);
-        const tagName = m[2].toLowerCase();
-        const isSelfClosing = m[3] === '/';
-        if (!RAW_HTML_CONTAINER_TAGS.has(tagName)) continue;
-        hadContainerTagOnLine = true;
-        if (isSelfClosing) continue;
-        if (!isClosing) {
-          containerStack.push(tagName);
-        } else {
-          for (let idx = containerStack.length - 1; idx >= 0; idx--) {
-            if (containerStack[idx] === tagName) {
-              containerStack.splice(idx, 1);
-              break;
-            }
-          }
-        }
-      }
-    }
-
-    if (startsType67) {
-      inType67Block = true;
-    }
-
-    if (inType67Block || wasInsideContainer || containerStack.length > 0 || hadContainerTagOnLine) {
-      finalLines.push('');
-      continue;
-    }
-
-    finalLines.push(line);
-  }
-
-  return finalLines.join('\n');
+  return stripCommonMarkHiddenBlocks(markdown, { preserveFences: false });
 }
 
 /**
