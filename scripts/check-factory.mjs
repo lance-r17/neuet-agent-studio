@@ -199,8 +199,38 @@ const TRACE_PROSE_EXCEPTIONS = [
   {
     id: 'trace-sync-script',
     term: 'bot',
-    pattern: /scripts\/sync-nas-bots\.sh/g,
+    pattern: /(?:(?:\.\/)?scripts\/)?sync-nas-bots\.sh\b/g,
     reason: 'Exact repository script filename.',
+  },
+  {
+    id: 'trace-bot-home-path',
+    term: 'bot',
+    pattern: /~\/\.orca\/bots(?:\/[^\s`)"',;]+)?/g,
+    reason: 'Exact Orca host bot storage path.',
+  },
+  {
+    id: 'trace-repo-bots-dir',
+    term: 'bot',
+    pattern: /docs\/factory\/bots(?:\/[^\s`)"',;]+)?/g,
+    reason: 'Exact repository directory path for Role adapter charters.',
+  },
+  {
+    id: 'trace-orca-bot-cli',
+    term: 'bot',
+    pattern: /\borca\s+bot\b/g,
+    reason: 'Exact Orca host bot CLI subcommand prefix.',
+  },
+  {
+    id: 'trace-bot-role-addr',
+    term: 'bot',
+    pattern: /\bbot:(?:NAS\s+[A-Za-z]+\s+\([A-Za-z]+\)|[A-Za-z0-9_.-]+)/g,
+    reason: 'Exact Orca orchestration --to bot selector.',
+  },
+  {
+    id: 'trace-github-actions-bot',
+    term: 'bot',
+    pattern: /\bgithub-actions\[bot\]/g,
+    reason: 'Exact GitHub Actions commit author identifier.',
   },
   {
     id: 'trace-pnpm-build',
@@ -215,6 +245,80 @@ const TRACE_PROSE_EXCEPTIONS = [
     reason: 'Exact GitHub Actions job name.',
   },
 ];
+
+const TRACE_GLOSSARY_SKIP_KEYS = new Set([
+  'event',
+  'id',
+  'runId',
+  'traceId',
+  'issue',
+  'pr',
+  'sha',
+  'commit',
+  'mergeCommit',
+  'timestamp',
+  'ts',
+  'at',
+  'from',
+  'to',
+  'role',
+  'station',
+  'agentId',
+  'auditorId',
+  'targetAgentId',
+  'authorId',
+  'fromAgentId',
+  'toAgentId',
+  'target',
+  'gate',
+  'gateKind',
+  'gateId',
+  'verdict',
+  'decision',
+  'tool',
+  'mcp',
+  'protocol',
+  'fieldReport',
+  'status',
+  'url',
+  'path',
+  'file',
+  'files',
+  'branch',
+  'evidenceBranch',
+  'scenarioId',
+  'outputId',
+]);
+
+/**
+ * Recursively collects human-visible string fields from a strict trace row while skipping machine enum/ID/path/URL keys.
+ * @param {unknown} value
+ * @param {string} [fieldPath]
+ * @param {Array<{ field: string; text: string }>} [out]
+ * @returns {Array<{ field: string; text: string }>}
+ */
+function collectStrictTraceHumanStrings(value, fieldPath = '', out = []) {
+  if (typeof value === 'string') {
+    if (value.trim()) {
+      out.push({ field: fieldPath || 'row', text: value });
+    }
+    return out;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      collectStrictTraceHumanStrings(value[i], `${fieldPath}[${i}]`, out);
+    }
+    return out;
+  }
+  if (value && typeof value === 'object') {
+    for (const [key, child] of Object.entries(value)) {
+      if (TRACE_GLOSSARY_SKIP_KEYS.has(key)) continue;
+      const nextPath = fieldPath ? `${fieldPath}.${key}` : key;
+      collectStrictTraceHumanStrings(child, nextPath, out);
+    }
+  }
+  return out;
+}
 
 const DOC_PROSE_EXCEPTIONS = [
   {
@@ -764,9 +868,8 @@ function validateStrictCanonicalTraceRow(relPath, lineNumber, rawObj, expectedIs
     }
   }
 
-  for (const field of ['summary', 'title', 'feedback', 'dossierKind', 'auditEngine']) {
-    if (typeof rawObj[field] !== 'string' || !rawObj[field]) continue;
-    const leaks = glossaryMatcher.findMatches(rawObj[field], {
+  for (const { field, text } of collectStrictTraceHumanStrings(rawObj)) {
+    const leaks = glossaryMatcher.findMatches(text, {
       context: `${relPath}:${lineNumber}:${field}`,
       exceptions: TRACE_PROSE_EXCEPTIONS,
     });
@@ -1714,13 +1817,91 @@ function parseMarkdownTableCells(line) {
     .map((cell) => cell.trim());
 }
 
+const LEGACY_PRE_PR22_CANONICAL_EVIDENCE_SCENES = [
+  'stage-daylight',
+  'inspector-cyber',
+  'space-edit-watercolor',
+  'squads-synergy-dex',
+];
+
 const CANONICAL_EVIDENCE_SCENES = [
   'stage-daylight',
   'inspector-cyber',
   'space-edit-watercolor',
   'role-codex',
 ];
-const CANONICAL_EVIDENCE_SCENE_SET = new Set(CANONICAL_EVIDENCE_SCENES);
+
+/**
+ * Selects the canonical 4-scene evidence matrix by PR epoch.
+ * Historical PRs < 22 predate Issue #3 / `role-codex` and used `squads-synergy-dex`.
+ * PRs >= 22 (and unknown PR numbers) strictly require `role-codex`.
+ * @param {number | null | undefined} prNumber
+ */
+function getRequiredCanonicalEvidenceScenes(prNumber) {
+  const num = prNumber === null || prNumber === undefined ? Number.NaN : Number(prNumber);
+  if (Number.isInteger(num) && num > 0 && num < 22) {
+    return LEGACY_PRE_PR22_CANONICAL_EVIDENCE_SCENES;
+  }
+  return CANONICAL_EVIDENCE_SCENES;
+}
+
+/**
+ * Strips fenced code blocks (``` / ~~~) and HTML comments (including unclosed trailing `<!--`) while preserving inline backticks.
+ * @param {string} markdown
+ */
+function stripHtmlCommentsAndCodeFences(markdown) {
+  const lines = String(markdown ?? '').replace(/\r\n/g, '\n').split('\n');
+  const output = [];
+  /** @type {{ char: string; len: number } | null} */
+  let inFence = null;
+  let inHtmlComment = false;
+
+  for (const line of lines) {
+    if (!inHtmlComment) {
+      if (!inFence) {
+        const openMatch = /^[ ]{0,3}(`{3,})[^`]*$/.exec(line) || /^[ ]{0,3}(~{3,}).*$/.exec(line);
+        if (openMatch) {
+          inFence = { char: openMatch[1][0], len: openMatch[1].length };
+          output.push('');
+          continue;
+        }
+      } else {
+        const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
+        if (closeRe.test(line)) {
+          inFence = null;
+        }
+        output.push('');
+        continue;
+      }
+    }
+
+    let pos = 0;
+    let cleaned = '';
+    while (pos < line.length) {
+      if (inHtmlComment) {
+        const endIdx = line.indexOf('-->', pos);
+        if (endIdx === -1) {
+          pos = line.length;
+          break;
+        }
+        inHtmlComment = false;
+        pos = endIdx + 3;
+      } else {
+        const startIdx = line.indexOf('<!--', pos);
+        if (startIdx === -1) {
+          cleaned += line.slice(pos);
+          break;
+        }
+        cleaned += line.slice(pos, startIdx);
+        inHtmlComment = true;
+        pos = startIdx + 4;
+      }
+    }
+    output.push(cleaned);
+  }
+
+  return output.join('\n');
+}
 
 /**
  * Checks whether an evidence image filename corresponds to a row's Scene & Viewport.
@@ -1755,21 +1936,160 @@ function matchesExpectedEvidenceFilename(fileName, sceneSlug, viewportInfo) {
   return true;
 }
 
+const SHELL_CONTROL_LABEL_RE =
+  /^(?:Hard\s+Rule\s+9\s+)?(?:Redesign-PR\s+Control\s+Clause|Same-Shell\s+Control(?:\s+Note)?|Untouched[- ]Shell\s+Control(?:\s+Note)?|Unchanged[- ]Shell\s+Control(?:\s+Note)?)\b/i;
+
+const SCENE_CONTROL_LABEL_RE =
+  /^(?:Hard\s+Rule\s+9\s+)?(?:Same-Theme\s+Control(?:\s+Scene(?:s)?|\s+Shot(?:s)?|\s+Note)?|Control\s+Scene(?:s)?(?:\s+Note)?|Control\s+Shot(?:s)?(?:\s+Note)?)\b/i;
+
+const NO_CONTROL_NEGATION_RE =
+  /\b(?:no\s+(?:unchanged|untouched)\s+shell(?:\s+(?:or|and|\/)\s+control)?\b|no\s+(?:desktop|mobile)\s+(?:unchanged\s+|untouched\s+|same-shell\s+)?control\b|no\s+(?:same-theme|same-shell|unchanged|untouched)?\s*control(?:\s+(?:scene|shot|shell|baseline|row)s?)?\s+(?:was|were|is|are|captured|included|provided|present|available|exists?)\b|no\s+(?:same-theme|same-shell|unchanged|untouched)?\s*control(?:\s+(?:scene|shot|shell|baseline|row)s?)?(?:\s*[.,;!?]|\s*$)|without\s+(?:a\s+|any\s+)?(?:unchanged\s+|untouched\s+)?control\b|none\s+captured\b|no\s+baseline(?:\s+(?:was|were|captured|included|provided|available))?\b|control(?:\s+(?:scene|shot|shell|baseline|row)s?)?\s+(?:was|were)\s+(?:not\s+captured|omitted|skipped)\b|zero\s+control(?:s|\s+scenes?|\s+shots?)\b)\b/i;
+
 /**
- * Checks whether non-table, non-comment PR prose explicitly declares a control scene or Redesign-PR Control Clause.
- * @param {string} body
+ * Extracts multi-line Shell-Control and Scene-Control blocks up to the Markdown table, next heading, or HR.
+ * @param {string} cleanBody
+ * @returns {Array<{ mode: 'shell' | 'scene'; plainFull: string; plainBody: string }>}
  */
-function hasExplicitVisualControlDeclaration(body) {
-  const withoutComments = body.replace(/<!--[\s\S]*?-->/g, '');
-  const prose = withoutComments
-    .split('\n')
-    .filter((line) => !line.trim().startsWith('|'))
-    .join('\n');
-  const explicitSceneControlRe =
-    /(?:\b(?:same-theme\s+)?control(?:\s+scene(?:s)?|\s+shot(?:s)?)?\b[^\n]*\b(?:stage-daylight|inspector-cyber|space-edit-watercolor|role-codex)\b|\b(?:stage-daylight|inspector-cyber|space-edit-watercolor|role-codex)\b[^\n]*\b(?:same-theme\s+)?control(?:\s+scene(?:s)?|\s+shot(?:s)?)?\b)/i;
-  const explicitRedesignClauseRe =
-    /\b(?:Redesign-PR\s+Control\s+Clause|Same-Shell\s+Control(?:\s+Note)?|untouched[- ]shell\s+control|unchanged[- ]shell\s+control)\b[^\n]{12,}/i;
-  return explicitSceneControlRe.test(prose) || explicitRedesignClauseRe.test(prose);
+function extractControlClauseBlocks(cleanBody) {
+  const lines = cleanBody.split('\n');
+  /** @type {Array<{ mode: 'shell' | 'scene'; plainFull: string; plainBody: string }>} */
+  const blocks = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const strippedPrefix = lines[i]
+      .trim()
+      .replace(/^(?:>\s*)+/, '')
+      .replace(/^(?:[-*+]\s+|#{1,6}\s+)/, '')
+      .replace(/[*_`]/g, '')
+      .trim();
+
+    /** @type {'shell' | 'scene' | null} */
+    let mode = null;
+    if (SHELL_CONTROL_LABEL_RE.test(strippedPrefix)) {
+      mode = 'shell';
+    } else if (SCENE_CONTROL_LABEL_RE.test(strippedPrefix)) {
+      mode = 'scene';
+    }
+    if (!mode) continue;
+
+    const collected = [lines[i]];
+    for (let j = i + 1; j < lines.length; j++) {
+      const nextTrimmed = lines[j].trim();
+      if (nextTrimmed.startsWith('|') || /^#{1,6}\s+/.test(nextTrimmed) || /^[-*_]{3,}$/.test(nextTrimmed)) {
+        break;
+      }
+      collected.push(lines[j]);
+    }
+
+    const plainFull = collected
+      .map((l) => l.replace(/^\s*(?:>\s*)+/, '').replace(/[*_`]/g, ''))
+      .join('\n')
+      .trim();
+    const firstColonIdx = plainFull.indexOf(':');
+    const plainBody =
+      firstColonIdx !== -1 && firstColonIdx < 100
+        ? plainFull.slice(firstColonIdx + 1).trim()
+        : plainFull;
+
+    blocks.push({ mode, plainFull, plainBody });
+  }
+
+  return blocks;
+}
+
+/**
+ * Validates substantive multi-line control prose and bounded control diff when all rows exceed 0.05%.
+ * @param {string} cleanBody
+ * @param {Array<{ sceneSlug: string; isDesktopKind: boolean; isMobileKind: boolean; diffValue: number }>} validRows
+ */
+function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
+  const blocks = extractControlClauseBlocks(cleanBody);
+  if (blocks.length === 0) {
+    return false;
+  }
+
+  if (blocks.some((b) => NO_CONTROL_NEGATION_RE.test(b.plainFull))) {
+    return false;
+  }
+
+  const rowScenes = Array.from(new Set(validRows.map((r) => r.sceneSlug)));
+
+  for (const block of blocks) {
+    const compactBody = block.plainBody.replace(/\s+/g, ' ').trim();
+    if (compactBody.length < 30) {
+      continue;
+    }
+
+    if (block.mode === 'shell') {
+      const mentionsDesktop = /\bdesktop\b/i.test(block.plainFull);
+      const mentionsMobile = /\bmobile\b/i.test(block.plainFull);
+      const identifiesRedesignedShell =
+        /\b(?:redesign(?:ed|ing|s)?|overhaul(?:ed)?|refactor(?:ed)?|rewrit(?:e|ten)|updated|changed|replaced|modified|refresh(?:ed|ing)?|re-?layout|restyl(?:ed|ing)?|revamp(?:ed)?|new\s+shell)\b/i.test(
+          compactBody,
+        );
+      const identifiesControlShell =
+        /\b(?:unchanged|untouched|preserved|intact|unmodified|serves?\s+as\s+(?:the\s+)?(?:untouched\s+|unchanged\s+|same-shell\s+)?control|control\s+shell|same-shell\s+control)\b/i.test(
+          block.plainFull,
+        );
+      const explainsNonzeroDiff =
+        /\b(?:because|reflect(?:s|ing)?|due\s+to|caused\s+by|from|intentional(?:ly)?|only|explain(?:s|ing)?|non-?zero|diff(?:s|erence)?|delta(?:s)?|anti-?alias|sub-?pixel|font|hinting|harness|chrome|layout|border|padding|re-?render|shift|drift)\b/i.test(
+          compactBody,
+        );
+
+      if (!mentionsDesktop || !mentionsMobile || !identifiesRedesignedShell || !identifiesControlShell || !explainsNonzeroDiff) {
+        continue;
+      }
+
+      const mobileIsControl =
+        /\bmobile\b[^.;\n]{0,120}\b(?:unchanged|untouched|control|intact|preserved|unmodified)\b|\b(?:unchanged|untouched|same-shell|control)\b[^.;\n]{0,120}\bmobile\b/i.test(
+          block.plainFull,
+        );
+      const desktopIsControl =
+        /\bdesktop\b[^.;\n]{0,120}\b(?:unchanged|untouched|control|intact|preserved|unmodified)\b|\b(?:unchanged|untouched|same-shell|control)\b[^.;\n]{0,120}\bdesktop\b/i.test(
+          block.plainFull,
+        );
+
+      let boundedControlOk = false;
+      if (mobileIsControl && !desktopIsControl) {
+        boundedControlOk = validRows.some((r) => r.isMobileKind && Number.isFinite(r.diffValue) && r.diffValue <= 1.0);
+      } else if (desktopIsControl && !mobileIsControl) {
+        boundedControlOk = validRows.some((r) => r.isDesktopKind && Number.isFinite(r.diffValue) && r.diffValue <= 1.0);
+      } else {
+        boundedControlOk = validRows.some(
+          (r) => (r.isDesktopKind || r.isMobileKind) && Number.isFinite(r.diffValue) && r.diffValue <= 1.0,
+        );
+      }
+
+      if (boundedControlOk) {
+        return true;
+      }
+      continue;
+    }
+
+    if (block.mode === 'scene') {
+      const namesCapturedScene = rowScenes.some((slug) => {
+        const escaped = slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return new RegExp(`(?<![A-Za-z0-9_-])${escaped}(?![A-Za-z0-9_-])`, 'i').test(block.plainFull);
+      });
+      const explainsNonzeroDiff =
+        /\b(?:because|reflect(?:s|ing)?|intentional(?:ly)?|expected|due\s+to|caused\s+by|targeted|updates?|changes?|adds?|modif(?:y|ies|ied)|non-?zero|delta(?:s)?|diff(?:s)?)\b/i.test(
+          compactBody,
+        );
+      const statesInvariantsPreserved =
+        /\b(?:preserv(?:e|es|ed|ing)|unchanged|untouched|intact|stable|identical|invariant(?:s)?|remain(?:s|ed|ing)?\s+(?:unchanged|untouched|intact|identical|pixel-identical|stable)|without\s+(?:altering|changing|affecting|regressing)|zero\s+regressions?)\b/i.test(
+          compactBody,
+        );
+      const hasBoundedNearZeroRow = validRows.some(
+        (r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5,
+      );
+
+      if (namesCapturedScene && explainsNonzeroDiff && statesInvariantsPreserved && hasBoundedNearZeroRow) {
+        return true;
+      }
+    }
+  }
+
+  return false;
 }
 
 function extractEvidenceImageUrl(cellText, prNumber, headOid, expectedKind) {
@@ -1844,15 +2164,18 @@ export function verifyPrEvidence(prData) {
     ? prData.files.map((f) => (typeof f === 'string' ? f : f?.path)).filter(Boolean)
     : [];
   const renderFiles = filePaths.filter(isRenderAffectingPath);
-  const body = String(prData.body ?? '').replace(/\r\n/g, '\n');
+  const body = stripHtmlCommentsAndCodeFences(String(prData.body ?? ''));
+  const requiredCanonicalScenes = getRequiredCanonicalEvidenceScenes(prData.number);
+  const requiredCanonicalSceneSet = new Set(requiredCanonicalScenes);
 
-  const headingRe = /^###\s+Visual Evidence\s+\(`[^`]+`\s+@\s+`([0-9a-f]{7,40})`\s*->\s*`HEAD`\s+@\s+`([0-9a-f]{7,40})`\)\s*$/gim;
+  const headingRe = /^###\s+Visual Evidence\s+\(`[^`]+`\s+@\s+`([0-9a-f]{7,40})`\s*->\s*`HEAD`\s+@\s+`([0-9a-f]{7,40})`(?:,\s*[^)\n]+)?\)\s*$/gim;
   const evidenceMatches = Array.from(body.matchAll(headingRe));
 
-  const exemptionMatch =
-    /^(?:#{2,4}\s+[^\n]*Hard Rule 9[^\n]*Exemption[^\n]*|\*\*Hard Rule 9[^\n]*Exemption\*\*:[^\n]*)$/im.exec(
-      body,
-    );
+  const exemptionHeadingRe = /^#{2,4}\s+[^\n]*Hard Rule 9[^\n]*\b(?:Exemption|exempt)\b[^\n]*$/im;
+  const exemptionCalloutRe =
+    /^(?:>\s*)?(?:\*\*)?Hard Rule 9[^\n:]*\b(?:Exemption|exempt)\b[^\n:]*?(?:\*\*)?\s*:\s*([^\n]*)$/im;
+  const exemptionHeadingMatch = exemptionHeadingRe.exec(body);
+  const exemptionCalloutMatch = exemptionHeadingMatch ? null : exemptionCalloutRe.exec(body);
 
   if (renderFiles.length > 0) {
     if (evidenceMatches.length === 0) {
@@ -1910,7 +2233,8 @@ export function verifyPrEvidence(prData) {
     const seenRowKeys = new Set();
     const canonicalDesktopSeen = new Set();
     const canonicalMobileSeen = new Set();
-    let hasLowDiffCanonicalControl = false;
+    /** @type {Array<{ sceneName: string; sceneSlug: string; viewportText: string; isCanonicalDesktop: boolean; isCanonicalMobile: boolean; isDesktopKind: boolean; isMobileKind: boolean; diffValue: number }>} */
+    const validRows = [];
 
     for (const rawLine of lines) {
       const trimmed = rawLine.trim();
@@ -2135,24 +2459,26 @@ export function verifyPrEvidence(prData) {
         validRowCount += 1;
         if (isCanonicalDesktop) {
           hasDesktop1440 = true;
-          if (CANONICAL_EVIDENCE_SCENE_SET.has(sceneSlug)) {
+          if (requiredCanonicalSceneSet.has(sceneSlug)) {
             canonicalDesktopSeen.add(sceneSlug);
           }
         }
         if (isCanonicalMobile) {
           hasMobile390 = true;
-          if (CANONICAL_EVIDENCE_SCENE_SET.has(sceneSlug)) {
+          if (requiredCanonicalSceneSet.has(sceneSlug)) {
             canonicalMobileSeen.add(sceneSlug);
           }
         }
-        if (
-          (isCanonicalDesktop || isCanonicalMobile) &&
-          CANONICAL_EVIDENCE_SCENE_SET.has(sceneSlug) &&
-          Number.isFinite(diffValue) &&
-          diffValue <= 0.05
-        ) {
-          hasLowDiffCanonicalControl = true;
-        }
+        validRows.push({
+          sceneName,
+          sceneSlug,
+          viewportText,
+          isCanonicalDesktop,
+          isCanonicalMobile,
+          isDesktopKind,
+          isMobileKind,
+          diffValue,
+        });
       }
     }
 
@@ -2180,7 +2506,7 @@ export function verifyPrEvidence(prData) {
       }
 
       const missingCanonicalPairs = [];
-      for (const scene of CANONICAL_EVIDENCE_SCENES) {
+      for (const scene of requiredCanonicalScenes) {
         if (!canonicalDesktopSeen.has(scene)) {
           missingCanonicalPairs.push(`(${scene}, Desktop (1440x900))`);
         }
@@ -2195,19 +2521,26 @@ export function verifyPrEvidence(prData) {
             1,
             'visual-evidence-canonical-scenes',
             'pr-missing-canonical-evidence-scenes',
-            `Visual Evidence matrix must include all 4 canonical scenes on both Desktop (1440x900) and Mobile (390x844); missing ${missingCanonicalPairs.join(', ')}.`,
+            `Visual Evidence matrix must include all 4 canonical scenes (${requiredCanonicalScenes.join(', ')}) on both Desktop (1440x900) and Mobile (390x844); missing ${missingCanonicalPairs.join(', ')}.`,
           ),
         );
       }
 
-      if (validRowCount > 0 && !hasLowDiffCanonicalControl && !hasExplicitVisualControlDeclaration(body)) {
+      const hasUnchangedControlRow = validRows.some(
+        (r) => Number.isFinite(r.diffValue) && r.diffValue <= 0.05,
+      );
+      if (
+        validRowCount > 0 &&
+        !hasUnchangedControlRow &&
+        !hasSubstantiveBoundedControlClause(body, validRows)
+      ) {
         errors.push(
           makeIssue(
             `pr#${prData.number}`,
             1,
             'visual-evidence-control',
             'pr-missing-visual-evidence-control',
-            'Visual Evidence requires >= 1 canonical scene row with Pixel Diff <= 0.05% OR an explicit same-theme control-scene / Redesign-PR Control Clause declaration in the PR body.',
+            'Visual Evidence requires >= 1 captured row with Pixel Diff <= 0.05% OR a substantive non-negating Control Clause (Redesign-PR Control Clause with Desktop/Mobile shells + <= 1.00% control diff, or Control Scene Note naming a captured scene + rationale + invariants + <= 2.50% diff).',
           ),
         );
       }
@@ -2223,7 +2556,7 @@ export function verifyPrEvidence(prData) {
   }
 
   // Zero-render-delta PR: require explicit Hard Rule 9 Exemption
-  if (!exemptionMatch) {
+  if (!exemptionHeadingMatch && !exemptionCalloutMatch) {
     errors.push(
       makeIssue(
         `pr#${prData.number}`,
@@ -2236,9 +2569,23 @@ export function verifyPrEvidence(prData) {
     return { ok: false, mode: 'rule9-exemption', renderFiles, errors };
   }
 
-  const afterEx = body.slice((exemptionMatch.index ?? 0) + exemptionMatch[0].length);
-  const nextSectionIdx = afterEx.search(/\n#{1,4}\s+/);
-  const sectionText = (nextSectionIdx === -1 ? afterEx : afterEx.slice(0, nextSectionIdx)).trim();
+  let sectionText = '';
+  if (exemptionHeadingMatch) {
+    const afterEx = body.slice((exemptionHeadingMatch.index ?? 0) + exemptionHeadingMatch[0].length);
+    const nextSectionIdx = afterEx.search(/\n#{1,4}\s+/);
+    sectionText = (nextSectionIdx === -1 ? afterEx : afterEx.slice(0, nextSectionIdx)).trim();
+  } else if (exemptionCalloutMatch) {
+    const inlineText = (exemptionCalloutMatch[1] ?? '').trim();
+    const afterLine = body.slice((exemptionCalloutMatch.index ?? 0) + exemptionCalloutMatch[0].length);
+    const extraLines = [];
+    for (const rawLine of afterLine.split('\n').slice(1)) {
+      const trimmed = rawLine.trim();
+      if (!trimmed || /^#{1,4}\s+/.test(trimmed)) break;
+      extraLines.push(trimmed.replace(/^>\s*/, ''));
+    }
+    sectionText = [inlineText, ...extraLines].filter(Boolean).join(' ').trim();
+  }
+
   if (sectionText.length < 15) {
     errors.push(
       makeIssue(
