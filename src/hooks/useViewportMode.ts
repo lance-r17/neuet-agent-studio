@@ -130,20 +130,34 @@ function readCssDvhProbeFallback(): number | undefined {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
+interface ScreenOrientationLike {
+  addEventListener?: (type: 'change', listener: () => void) => void;
+  removeEventListener?: (type: 'change', listener: () => void) => void;
+}
+
+function getScreenOrientationTarget(): ScreenOrientationLike | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const scr = window.screen as { orientation?: ScreenOrientationLike } | undefined;
+  const orientation = scr && typeof scr === 'object' ? scr.orientation : undefined;
+  return orientation && typeof orientation === 'object' ? orientation : undefined;
+}
+
 function readLiveVisibleAppBox(probeHeight?: number): VisibleAppBox | null {
   if (typeof window === 'undefined') {
     return null;
   }
-  const clientWidth =
+  const docEl =
     typeof document !== 'undefined' && document.documentElement
-      ? document.documentElement.clientWidth
-      : undefined;
+      ? document.documentElement
+      : null;
+  const clientWidth = docEl?.clientWidth;
+  const clientHeight = docEl?.clientHeight;
   const resolvedProbeH =
     probeHeight !== undefined && probeHeight > 0 ? probeHeight : readCssDvhProbeFallback();
   return resolveVisibleAppBox(
     {
       width: window.innerWidth,
-      height: window.innerHeight,
+      height: positiveFinite(window.innerHeight) || positiveFinite(clientHeight),
       clientWidth,
       probeHeight: resolvedProbeH,
     },
@@ -151,19 +165,42 @@ function readLiveVisibleAppBox(probeHeight?: number): VisibleAppBox | null {
   );
 }
 
-function subscribeViewportEvents(onChange: () => void): () => void {
+function readLiveBoxSignature(): string {
+  const box = readLiveVisibleAppBox();
+  if (!box) return 'null';
+  return `${box.widthPx}x${box.heightPx}@${box.offsetLeftPx},${box.offsetTopPx}`;
+}
+
+function clearTimerList(timers: Array<ReturnType<typeof setTimeout>>): void {
+  for (const timer of timers) {
+    clearTimeout(timer);
+  }
+  timers.length = 0;
+}
+
+export function subscribeViewportEvents(onChange: () => void): () => void {
   if (typeof window === 'undefined') {
     return () => {};
   }
 
   let rafId: number | null = null;
-  let settleTimers: Array<ReturnType<typeof setTimeout>> = [];
+  const orientationTimers: Array<ReturnType<typeof setTimeout>> = [];
+  const wakeTimers: Array<ReturnType<typeof setTimeout>> = [];
+  let lastSignature = readLiveBoxSignature();
 
-  const clearSettleTimers = () => {
-    for (const timer of settleTimers) {
-      clearTimeout(timer);
+  const cancelRaf = () => {
+    if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(rafId);
+      rafId = null;
     }
-    settleTimers = [];
+  };
+
+  const sampleNow = () => {
+    const nextSignature = readLiveBoxSignature();
+    if (nextSignature !== lastSignature) {
+      lastSignature = nextSignature;
+      onChange();
+    }
   };
 
   const scheduleNotify = () => {
@@ -171,42 +208,65 @@ function subscribeViewportEvents(onChange: () => void): () => void {
     if (typeof window.requestAnimationFrame === 'function') {
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
-        onChange();
+        sampleNow();
       });
     } else {
-      onChange();
+      sampleNow();
     }
   };
 
-  const onOrientationChange = () => {
-    clearSettleTimers();
+  const triggerSettlePasses = (timers: Array<ReturnType<typeof setTimeout>>) => {
+    clearTimerList(timers);
+    cancelRaf();
+    sampleNow();
     scheduleNotify();
-    settleTimers.push(
+    timers.push(
       setTimeout(scheduleNotify, ORIENTATION_SETTLE_EARLY_MS),
       setTimeout(scheduleNotify, ORIENTATION_SETTLE_FINAL_MS),
     );
   };
 
+  const onOrientationChange = () => triggerSettlePasses(orientationTimers);
+  const onLifecycleWake = () => triggerSettlePasses(wakeTimers);
+  const onVisibilityChange = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      onLifecycleWake();
+    }
+  };
+
+  const doc = typeof document !== 'undefined' ? document : undefined;
   const vv = window.visualViewport;
+  const screenOrientation = getScreenOrientationTarget();
+
   window.addEventListener?.('resize', scheduleNotify);
   window.addEventListener?.('orientationchange', onOrientationChange);
+  window.addEventListener?.('pageshow', onLifecycleWake);
+  window.addEventListener?.('focus', onLifecycleWake);
+  doc?.addEventListener?.('visibilitychange', onVisibilityChange);
+  if (typeof screenOrientation?.addEventListener === 'function') {
+    screenOrientation.addEventListener('change', onOrientationChange);
+  }
   vv?.addEventListener?.('resize', scheduleNotify);
   vv?.addEventListener?.('scroll', scheduleNotify);
 
   return () => {
     window.removeEventListener?.('resize', scheduleNotify);
     window.removeEventListener?.('orientationchange', onOrientationChange);
+    window.removeEventListener?.('pageshow', onLifecycleWake);
+    window.removeEventListener?.('focus', onLifecycleWake);
+    doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
+    if (typeof screenOrientation?.removeEventListener === 'function') {
+      screenOrientation.removeEventListener('change', onOrientationChange);
+    }
     vv?.removeEventListener?.('resize', scheduleNotify);
     vv?.removeEventListener?.('scroll', scheduleNotify);
-    if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
-      window.cancelAnimationFrame(rafId);
-      rafId = null;
-    }
-    clearSettleTimers();
+    cancelRaf();
+    clearTimerList(orientationTimers);
+    clearTimerList(wakeTimers);
   };
 }
 
-function getViewportModeSnapshot(): ViewportMode {
+export function getViewportModeSnapshot(): ViewportMode {
   const box = readLiveVisibleAppBox();
   if (!box) {
     return 'desktop';
@@ -254,17 +314,20 @@ export function attachVisualViewportCssVarsSync(): () => void {
   let dvhProbe: HTMLDivElement | null = null;
   let probeObserver: ResizeObserver | null = null;
   let rafId: number | null = null;
-  let settleTimers: Array<ReturnType<typeof setTimeout>> = [];
+  let pendingAllowScrollReset = false;
+  const orientationTimers: Array<ReturnType<typeof setTimeout>> = [];
+  const wakeTimers: Array<ReturnType<typeof setTimeout>> = [];
   let rotationActive = false;
   let resettingScroll = false;
   let lastBox: VisibleAppBox | null = null;
   let lastDvhPx = -1;
 
-  const clearSettleTimers = () => {
-    for (const timer of settleTimers) {
-      clearTimeout(timer);
+  const cancelRaf = () => {
+    pendingAllowScrollReset = false;
+    if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(rafId);
+      rafId = null;
     }
-    settleTimers = [];
   };
 
   const setRotatingAttr = (rotating: boolean) => {
@@ -299,13 +362,14 @@ export function attachVisualViewportCssVarsSync(): () => void {
   };
 
   const applySync = (allowScrollReset: boolean) => {
-    const probeHeight = dvhProbe?.clientHeight ?? 0;
+    const rawProbeH = dvhProbe ? (dvhProbe.clientHeight ?? 0) : 0;
+    const probeHeight = rawProbeH > 0 ? rawProbeH : positiveFinite(window.innerHeight);
     const box = readLiveVisibleAppBox(probeHeight);
     if (!box) return;
 
     const resolvedDvhPx =
-      probeHeight > 0
-        ? Math.round(probeHeight)
+      rawProbeH > 0
+        ? Math.round(rawProbeH)
         : Math.max(1, Math.round(window.innerHeight || box.heightPx));
 
     const boxChanged =
@@ -334,33 +398,64 @@ export function attachVisualViewportCssVarsSync(): () => void {
     }
   };
 
-  const scheduleSync = () => {
+  const scheduleSync = (allowScrollReset: boolean) => {
+    if (allowScrollReset) {
+      pendingAllowScrollReset = true;
+    }
     if (rafId !== null) return;
     if (typeof window.requestAnimationFrame === 'function') {
       rafId = window.requestAnimationFrame(() => {
+        const shouldResetScroll = pendingAllowScrollReset && !rotationActive;
         rafId = null;
-        applySync(!rotationActive);
+        pendingAllowScrollReset = false;
+        applySync(shouldResetScroll);
       });
     } else {
-      applySync(!rotationActive);
+      const shouldResetScroll = pendingAllowScrollReset && !rotationActive;
+      pendingAllowScrollReset = false;
+      applySync(shouldResetScroll);
+    }
+  };
+
+  const onResizeOrScroll = () => {
+    scheduleSync(!rotationActive);
+  };
+
+  const onLifecycleWake = () => {
+    clearTimerList(wakeTimers);
+    const preserveScrollReset = pendingAllowScrollReset && !rotationActive;
+    cancelRaf();
+    applySync(false);
+    scheduleSync(preserveScrollReset);
+    wakeTimers.push(
+      setTimeout(() => scheduleSync(false), ORIENTATION_SETTLE_EARLY_MS),
+      setTimeout(() => scheduleSync(false), ORIENTATION_SETTLE_FINAL_MS),
+    );
+  };
+
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'visible') {
+      onLifecycleWake();
     }
   };
 
   const onOrientationChange = () => {
     rotationActive = true;
     setRotatingAttr(true);
-    clearSettleTimers();
-    scheduleSync();
+    clearTimerList(orientationTimers);
+    cancelRaf();
+    applySync(false);
+    scheduleSync(false);
 
     const tEarly = setTimeout(() => {
-      scheduleSync();
+      scheduleSync(false);
     }, ORIENTATION_SETTLE_EARLY_MS);
     const tFinal = setTimeout(() => {
       rotationActive = false;
       setRotatingAttr(false);
       applySync(true);
     }, ORIENTATION_SETTLE_FINAL_MS);
-    settleTimers.push(tEarly, tFinal);
+    orientationTimers.push(tEarly, tFinal);
   };
 
   const onWindowScroll = () => {
@@ -375,7 +470,7 @@ export function attachVisualViewportCssVarsSync(): () => void {
     dvhProbe.style.cssText =
       'position:fixed;top:0;left:0;width:0;height:100vh;height:100dvh;pointer-events:none;visibility:hidden;z-index:-1;';
     document.body.appendChild(dvhProbe);
-    probeObserver = new ResizeObserver(scheduleSync);
+    probeObserver = new ResizeObserver(onResizeOrScroll);
     probeObserver.observe(dvhProbe);
   }
 
@@ -383,23 +478,35 @@ export function attachVisualViewportCssVarsSync(): () => void {
   applySync(true);
 
   const vv = window.visualViewport;
-  window.addEventListener?.('resize', scheduleSync);
+  const screenOrientation = getScreenOrientationTarget();
+
+  window.addEventListener?.('resize', onResizeOrScroll);
   window.addEventListener?.('orientationchange', onOrientationChange);
   window.addEventListener?.('scroll', onWindowScroll, { passive: true });
-  vv?.addEventListener?.('resize', scheduleSync);
-  vv?.addEventListener?.('scroll', scheduleSync);
+  window.addEventListener?.('pageshow', onLifecycleWake);
+  window.addEventListener?.('focus', onLifecycleWake);
+  document.addEventListener?.('visibilitychange', onVisibilityChange);
+  if (typeof screenOrientation?.addEventListener === 'function') {
+    screenOrientation.addEventListener('change', onOrientationChange);
+  }
+  vv?.addEventListener?.('resize', onResizeOrScroll);
+  vv?.addEventListener?.('scroll', onResizeOrScroll);
 
   return () => {
-    window.removeEventListener?.('resize', scheduleSync);
+    window.removeEventListener?.('resize', onResizeOrScroll);
     window.removeEventListener?.('orientationchange', onOrientationChange);
     window.removeEventListener?.('scroll', onWindowScroll);
-    vv?.removeEventListener?.('resize', scheduleSync);
-    vv?.removeEventListener?.('scroll', scheduleSync);
-    if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
-      window.cancelAnimationFrame(rafId);
-      rafId = null;
+    window.removeEventListener?.('pageshow', onLifecycleWake);
+    window.removeEventListener?.('focus', onLifecycleWake);
+    document.removeEventListener?.('visibilitychange', onVisibilityChange);
+    if (typeof screenOrientation?.removeEventListener === 'function') {
+      screenOrientation.removeEventListener('change', onOrientationChange);
     }
-    clearSettleTimers();
+    vv?.removeEventListener?.('resize', onResizeOrScroll);
+    vv?.removeEventListener?.('scroll', onResizeOrScroll);
+    cancelRaf();
+    clearTimerList(orientationTimers);
+    clearTimerList(wakeTimers);
     setRotatingAttr(false);
     probeObserver?.disconnect();
     dvhProbe?.remove();

@@ -90,6 +90,10 @@ body {
   transition: background 0.3s ease, color 0.3s ease;
 }
 
+body[data-viewport-mode="mobile"] {
+  background: var(--chrome-surface-solid);
+}
+
 #root,
 .app-root-shell {
   position: fixed;
@@ -276,6 +280,7 @@ body[data-rotating="true"] *::after {
 [data-theme="daylight"] {
   --chrome-ink: #2a2421;
   --chrome-surface: rgba(255, 255, 255, 0.95);
+  --chrome-surface-solid: #ffffff;
   --chrome-pill-bg: #eef2f7;
   --chrome-text: #1e2430;
   --chrome-sub: #64748b;
@@ -288,6 +293,7 @@ body[data-rotating="true"] *::after {
 [data-theme="cyber"] {
   --chrome-ink: #22d3ee;
   --chrome-surface: rgba(20, 17, 38, 0.95);
+  --chrome-surface-solid: #141126;
   --chrome-pill-bg: #262147;
   --chrome-text: #f1f5f9;
   --chrome-sub: #94a3b8;
@@ -300,6 +306,7 @@ body[data-rotating="true"] *::after {
 [data-theme="watercolor"] {
   --chrome-ink: #3b2e26;
   --chrome-surface: rgba(255, 252, 246, 0.95);
+  --chrome-surface-solid: #fffcf6;
   --chrome-pill-bg: #f2ead9;
   --chrome-text: #332922;
   --chrome-sub: #786b5e;
@@ -443,10 +450,11 @@ body[data-rotating="true"] *::after {
   width: 100%;
   max-width: 100%;
   min-height: calc(var(--mobile-dock-h) + env(safe-area-inset-bottom, 0px));
-  background: var(--chrome-surface, var(--bg-panel));
+  background: var(--chrome-surface-solid);
   color: var(--chrome-text, var(--text-main));
   border-top: 1.5px solid var(--chrome-border, var(--border-col));
-  backdrop-filter: blur(16px);
+  border-bottom: 0;
+  box-shadow: none;
   z-index: 35;
   flex-shrink: 0;
 }
