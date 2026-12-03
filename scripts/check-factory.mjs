@@ -1032,6 +1032,22 @@ export function validateFactoryTraces(repoRoot, glossaryMatcher = loadGlossaryMa
   return { errors, checkedFiles: traceFiles.length, frozenRows, strictRows };
 }
 
+const SIM_LEDGER_PROSE_EXCEPTIONS = [
+  ...TRACE_PROSE_EXCEPTIONS,
+  {
+    id: 'sim-desktop-build-panel',
+    term: 'build',
+    pattern: /\bdesktop-build-panel\b/g,
+    reason: 'Exact existing desktop panel DOM/CSS identifier.',
+  },
+  {
+    id: 'sim-data-agent-bubble',
+    term: 'bubble',
+    pattern: /\[data-agent-bubble\]/g,
+    reason: 'Exact existing IsoCanvas DOM data attribute selector.',
+  },
+];
+
 /**
  * Validates `docs/factory/sim-ledger.jsonl`.
  * @param {string} repoRoot
@@ -1115,11 +1131,10 @@ export function validateSimLedger(repoRoot, glossaryMatcher = loadGlossaryMatche
       );
     }
 
-    for (const field of ['change', 'rationale', 'predictedEffect', 'observedOutcome']) {
-      if (typeof obj[field] !== 'string' || !obj[field]) continue;
-      const leaks = glossaryMatcher.findMatches(obj[field], {
+    for (const { field, text: fieldText } of collectStrictTraceStringsAndKeys(obj)) {
+      const leaks = glossaryMatcher.findMatches(fieldText, {
         context: `${relPath}:${lineNumber}:${field}`,
-        exceptions: DOC_PROSE_EXCEPTIONS,
+        exceptions: SIM_LEDGER_PROSE_EXCEPTIONS,
       });
       for (const leak of leaks) {
         errors.push(
@@ -1137,18 +1152,188 @@ export function validateSimLedger(repoRoot, glossaryMatcher = loadGlossaryMatche
     entryCount += 1;
   }
 
+  if (entryCount === 0 && !errors.some((e) => e.rule === 'sim-ledger-empty')) {
+    errors.push(
+      makeIssue(
+        relPath,
+        1,
+        'file',
+        'sim-ledger-empty',
+        'sim-ledger.jsonl must contain at least one valid SIM record.',
+      ),
+    );
+  }
+
   return { errors, entryCount };
 }
 
+/**
+ * Strips HTML comments (closed & unclosed), Type 1/6 raw HTML blocks, and container HTML tags
+ * line-for-line while preserving visible fenced code blocks (1-to-1 line numbers preserved).
+ * Any fence hidden inside an HTML comment or raw HTML container is stripped rather than emitted.
+ * @param {string} markdown
+ * @returns {string}
+ */
+function stripHtmlCommentsAndContainersPreservingFences(markdown) {
+  const rawLines = String(markdown ?? '').replace(/\r\n/g, '\n').split('\n');
+  const outLines = [];
+  /** @type {{ char: string; len: number; lang: string } | null} */
+  let inFence = null;
+  let inHtmlComment = false;
+  /** @type {string | null} */
+  let inType1Tag = null;
+  let inType6Block = false;
+  /** @type {string[]} */
+  const containerStack = [];
+
+  for (const rawLine of rawLines) {
+    if (inFence) {
+      outLines.push(rawLine);
+      const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
+      if (closeRe.test(rawLine.trimEnd())) {
+        inFence = null;
+      }
+      continue;
+    }
+
+    if (inType1Tag) {
+      const closeTagRe = new RegExp(`</${inType1Tag}(?:\\s[^>]*)?>`, 'i');
+      if (closeTagRe.test(rawLine)) {
+        inType1Tag = null;
+      }
+      outLines.push('');
+      continue;
+    }
+
+    let line = '';
+    let idx = 0;
+    while (idx < rawLine.length) {
+      if (inHtmlComment) {
+        const closeIdx = rawLine.indexOf('-->', idx);
+        if (closeIdx === -1) {
+          idx = rawLine.length;
+          break;
+        }
+        inHtmlComment = false;
+        idx = closeIdx + 3;
+        continue;
+      }
+
+      if (rawLine[idx] === '\\' && idx + 1 < rawLine.length && isAsciiPunctuation(rawLine[idx + 1])) {
+        line += rawLine.slice(idx, idx + 2);
+        idx += 2;
+        continue;
+      }
+
+      if (rawLine[idx] === '`') {
+        const endIdx = findInlineCodeSpanEnd(rawLine, idx, rawLine.length);
+        if (endIdx !== -1) {
+          line += rawLine.slice(idx, endIdx);
+          idx = endIdx;
+          continue;
+        }
+        let runEnd = idx;
+        while (runEnd < rawLine.length && rawLine[runEnd] === '`') runEnd += 1;
+        line += rawLine.slice(idx, runEnd);
+        idx = runEnd;
+        continue;
+      }
+
+      if (rawLine.startsWith('<!--', idx)) {
+        const closeIdx = rawLine.indexOf('-->', idx + 4);
+        if (closeIdx === -1) {
+          inHtmlComment = true;
+          break;
+        }
+        idx = closeIdx + 3;
+        continue;
+      }
+
+      line += rawLine[idx];
+      idx += 1;
+    }
+
+    if (/^[ \t]*$/.test(line)) {
+      inType6Block = false;
+      outLines.push('');
+      continue;
+    }
+
+    const lineNoCode = stripInlineCodeSpansFromLine(line);
+    const type1Open = /<(pre|script|style|textarea)(?=[\s/>]|$)/i.exec(lineNoCode);
+    if (type1Open) {
+      const closeSameLineRe = new RegExp(`</${type1Open[1]}(?:\\s[^>]*)?>`, 'i');
+      if (!closeSameLineRe.test(lineNoCode.slice(type1Open.index + type1Open[0].length))) {
+        inType1Tag = type1Open[1].toLowerCase();
+      }
+      outLines.push('');
+      continue;
+    }
+
+    const startsType6 = TYPE6_HTML_BLOCK_RE.test(lineNoCode);
+    const wasInsideContainer = containerStack.length > 0;
+    let hadContainerTagOnLine = false;
+
+    const tagRe = /<(\/)?([A-Za-z][A-Za-z0-9-]*)(?:\s[^<>]*)?(\/?)>/g;
+    for (const m of lineNoCode.matchAll(tagRe)) {
+      const isClosing = Boolean(m[1]);
+      const tagName = m[2].toLowerCase();
+      const isSelfClosing = m[3] === '/';
+      if (!RAW_HTML_CONTAINER_TAGS.has(tagName)) continue;
+      hadContainerTagOnLine = true;
+      if (isSelfClosing) continue;
+      if (!isClosing) {
+        containerStack.push(tagName);
+      } else {
+        for (let s = containerStack.length - 1; s >= 0; s--) {
+          if (containerStack[s] === tagName) {
+            containerStack.splice(s, 1);
+            break;
+          }
+        }
+      }
+    }
+
+    const unclosedContainerOpener = /<([A-Za-z][A-Za-z0-9-]*)(?:\s[^<>]*)?$/.exec(lineNoCode);
+    if (unclosedContainerOpener && RAW_HTML_CONTAINER_TAGS.has(unclosedContainerOpener[1].toLowerCase())) {
+      containerStack.push(unclosedContainerOpener[1].toLowerCase());
+      hadContainerTagOnLine = true;
+    }
+
+    if (startsType6) {
+      inType6Block = true;
+    }
+
+    if (inType6Block || wasInsideContainer || containerStack.length > 0 || hadContainerTagOnLine) {
+      outLines.push('');
+      continue;
+    }
+
+    const openMatch =
+      /^[ ]{0,3}(`{3,})([^`]*)$/.exec(line) || /^[ ]{0,3}(~{3,})(.*)$/.exec(line);
+    if (openMatch) {
+      const info = openMatch[2].trim();
+      const lang = info ? info.split(/\s+/)[0].toLowerCase() : '';
+      inFence = { char: openMatch[1][0], len: openMatch[1].length, lang };
+      outLines.push(line);
+      continue;
+    }
+
+    outLines.push(line);
+  }
+
+  return outLines.join('\n');
+}
+
 function parseMarkdownStructure(text) {
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const cleaned = stripHtmlCommentsAndContainersPreservingFences(text);
+  const lines = cleaned.split('\n');
   const outerHeadings = [];
   const allSections = [];
   const fencedBlocks = [];
 
-  let inFence = false;
-  let fenceLang = '';
-  let fenceStartLine = 0;
+  /** @type {{ char: string; len: number; lang: string; startLine: number } | null} */
+  let inFence = null;
   let fenceLines = [];
   let currentTopSection = '';
 
@@ -1156,45 +1341,58 @@ function parseMarkdownStructure(text) {
     const lineNumber = i + 1;
     const line = lines[i];
 
-    const fenceMatch = /^(`{3,})(.*)$/.exec(line.trim());
-    if (!inFence && fenceMatch) {
-      inFence = true;
-      fenceLang = fenceMatch[2].trim().toLowerCase();
-      fenceStartLine = lineNumber + 1;
+    if (inFence) {
+      const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
+      if (closeRe.test(line.trimEnd())) {
+        if (inFence.lang === 'markdown' || inFence.lang === 'md') {
+          const cleanedInner = stripHtmlCommentsAndContainersPreservingFences(fenceLines.join('\n')).split('\n');
+          for (let j = 0; j < cleanedInner.length; j++) {
+            const innerLine = cleanedInner[j];
+            const innerLineNumber = inFence.startLine + j;
+            const hm = /^[ ]{0,3}(#{1,6})\s+(.+?)\s*$/.exec(innerLine);
+            if (hm) {
+              allSections.push({
+                level: hm[1].length,
+                text: hm[2],
+                line: innerLineNumber,
+                parentTopSection: currentTopSection,
+                body: [],
+              });
+            } else if (allSections.length > 0) {
+              allSections[allSections.length - 1].body.push(innerLine);
+            }
+          }
+        }
+        fencedBlocks.push({
+          lang: inFence.lang,
+          startLine: inFence.startLine,
+          text: fenceLines.join('\n'),
+          parentTopSection: currentTopSection,
+        });
+        inFence = null;
+        fenceLines = [];
+        continue;
+      }
+      fenceLines.push(line);
+      continue;
+    }
+
+    const openMatch =
+      /^[ ]{0,3}(`{3,})([^`]*)$/.exec(line) || /^[ ]{0,3}(~{3,})(.*)$/.exec(line);
+    if (openMatch) {
+      const info = openMatch[2].trim();
+      const lang = info ? info.split(/\s+/)[0].toLowerCase() : '';
+      inFence = {
+        char: openMatch[1][0],
+        len: openMatch[1].length,
+        lang,
+        startLine: lineNumber + 1,
+      };
       fenceLines = [];
       continue;
     }
-    if (inFence && /^`{3,}$/.test(line.trim())) {
-      fencedBlocks.push({
-        lang: fenceLang,
-        startLine: fenceStartLine,
-        text: fenceLines.join('\n'),
-        parentTopSection: currentTopSection,
-      });
-      inFence = false;
-      continue;
-    }
 
-    if (inFence) {
-      fenceLines.push(line);
-      if (fenceLang === 'markdown' || fenceLang === 'md') {
-        const hm = /^(#{1,6})\s+(.+?)\s*$/.exec(line);
-        if (hm) {
-          allSections.push({
-            level: hm[1].length,
-            text: hm[2],
-            line: lineNumber,
-            parentTopSection: currentTopSection,
-            body: [],
-          });
-        } else if (allSections.length > 0) {
-          allSections[allSections.length - 1].body.push(line);
-        }
-      }
-      continue;
-    }
-
-    const hm = /^(#{1,6})\s+(.+?)\s*$/.exec(line);
+    const hm = /^[ ]{0,3}(#{1,6})\s+(.+?)\s*$/.exec(line);
     if (hm) {
       if (hm[1].length === 2) {
         currentTopSection = hm[2];
@@ -1242,6 +1440,46 @@ function checkTemplateHeading(
     }
   }
   return found;
+}
+
+function validateJsonlFencedBlocks(relPath, jsonlBlocks, glossaryMatcher, errors) {
+  for (const block of jsonlBlocks) {
+    const lines = block.text.split('\n');
+    const nonBlankEntries = [];
+    for (let i = 0; i < lines.length; i++) {
+      const raw = lines[i].trim();
+      if (!raw) continue;
+      nonBlankEntries.push({ raw, lineNumber: block.startLine + i });
+    }
+    if (nonBlankEntries.length === 0) {
+      errors.push(
+        makeIssue(
+          relPath,
+          block.startLine,
+          'jsonl',
+          'schema-empty-jsonl-example',
+          'Embedded jsonl example block must contain at least one non-blank canonical trace row.',
+        ),
+      );
+      continue;
+    }
+    for (const { raw, lineNumber } of nonBlankEntries) {
+      try {
+        const obj = JSON.parse(raw);
+        validateStrictCanonicalTraceRow(relPath, lineNumber, obj, null, glossaryMatcher, errors);
+      } catch (err) {
+        errors.push(
+          makeIssue(
+            relPath,
+            lineNumber,
+            'jsonl',
+            'schema-trace-example-json',
+            `Invalid JSONL example: ${err.message}`,
+          ),
+        );
+      }
+    }
+  }
 }
 
 /**
@@ -1339,20 +1577,7 @@ export function validateSchemaTemplates(repoRoot, glossaryMatcher = loadGlossary
     if (jsonlBlocks.length === 0) {
       errors.push(makeIssue(dossierRel, 1, 'jsonl', 'schema-trace-example-missing', 'dossier.template.md must include an embedded jsonl trace example.'));
     } else {
-      for (const block of jsonlBlocks) {
-        const lines = block.text.split('\n');
-        for (let i = 0; i < lines.length; i++) {
-          const raw = lines[i].trim();
-          if (!raw) continue;
-          const lineNumber = block.startLine + i;
-          try {
-            const obj = JSON.parse(raw);
-            validateStrictCanonicalTraceRow(dossierRel, lineNumber, obj, null, glossaryMatcher, errors);
-          } catch (err) {
-            errors.push(makeIssue(dossierRel, lineNumber, 'jsonl', 'schema-trace-example-json', `Invalid JSONL example: ${err.message}`));
-          }
-        }
-      }
+      validateJsonlFencedBlocks(dossierRel, jsonlBlocks, glossaryMatcher, errors);
     }
   }
 
@@ -1405,6 +1630,11 @@ export function validateSchemaTemplates(repoRoot, glossaryMatcher = loadGlossary
       (body) => /\[iff\b/.test(body) && /\[pinned\]/.test(body) && /orca bot memory forget/.test(body),
       errors,
     );
+
+    const frJsonlBlocks = parsed.fencedBlocks.filter((b) => b.lang === 'jsonl');
+    if (frJsonlBlocks.length > 0) {
+      validateJsonlFencedBlocks(frRel, frJsonlBlocks, glossaryMatcher, errors);
+    }
   }
 
   return { errors };

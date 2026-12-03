@@ -1254,6 +1254,8 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
     expect(ledgerLines.filter((e) => e.issue === 23 && e.status === 'rejected')).toHaveLength(2);
     expect(ledgerLines.filter((e) => e.issue === 23 && e.status === 'accepted')).toHaveLength(1);
     expect(ledgerLines.some((e) => e.status === 'superseded')).toBe(true);
+    expect(validateSchemaTemplates(REPO_ROOT).errors).toEqual([]);
+    expect(validateSimLedger(REPO_ROOT)).toEqual({ errors: [], entryCount: 9 });
 
     // Negative schema fixture: prose mention without actual heading FAILS
     withTempDir('nas-schema-fail-', (tmp) => {
@@ -1290,6 +1292,145 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       expect(ledgerRes.errors.some((e) => e.rule === 'sim-ledger-missing-field')).toBe(true);
       expect(ledgerRes.errors.some((e) => e.rule === 'sim-ledger-unknown-field')).toBe(true);
       expect(ledgerRes.errors.some((e) => e.rule === 'glossary-avoid-leak')).toBe(true);
+    });
+
+    // Revision 10 (Fix 1): Non-empty validated JSONL fence & comment/HTML container stripping in validateSchemaTemplates
+    withTempDir('nas-schema-rev10-', (tmp) => {
+      copyFactoryFixtureRepo(tmp);
+      const dossierPath = path.join(tmp, 'docs/factory/schemas/dossier.template.md');
+      const fieldReportPath = path.join(tmp, 'docs/factory/schemas/field-report.template.md');
+      const originalDossier = fs.readFileSync(dossierPath, 'utf8');
+      const originalFieldReport = fs.readFileSync(fieldReportPath, 'utf8');
+      const jsonlFenceRe = /```jsonl\n[\s\S]*?```/;
+
+      // Empty blank-only jsonl fence MUST FAIL
+      fs.writeFileSync(dossierPath, originalDossier.replace(jsonlFenceRe, '```jsonl\n\n```'), 'utf8');
+      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-empty-jsonl-example')).toBe(true);
+
+      // jsonl fence wrapped in closed HTML comment MUST FAIL
+      const originalJsonlMatch = jsonlFenceRe.exec(originalDossier);
+      expect(originalJsonlMatch).not.toBeNull();
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(jsonlFenceRe, `<!--\n${originalJsonlMatch![0]}\n-->`),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
+
+      // jsonl fence after unclosed HTML comment MUST FAIL
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(jsonlFenceRe, `<!-- unclosed\n${originalJsonlMatch![0]}`),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
+
+      // jsonl fence inside <div>...</div> MUST FAIL
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(jsonlFenceRe, `<div>\n\n${originalJsonlMatch![0]}\n\n</div>`),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
+
+      // Heading inside <!-- --> and Claim table inside <details>...</details> inside markdown fence MUST FAIL
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier
+          .replace('## Turn-0 Acceptance Checklist', '<!-- ## Turn-0 Acceptance Checklist -->')
+          .replace(
+            '| Claim | Evidence (`file:line` / command / crop diff) | Verdict |\n| :--- | :--- | :--- |\n| `<Turn-0 check C1..Ck>` | `<verified command output, diff span, or PNG observation>` | `PASS` \\| `REVISE` |',
+            '<details>\n| Claim | Evidence (`file:line` / command / crop diff) | Verdict |\n| :--- | :--- | :--- |\n| `<Turn-0 check C1..Ck>` | `<verified command output, diff span, or PNG observation>` | `PASS` \\| `REVISE` |\n</details>',
+          ),
+        'utf8',
+      );
+      const hiddenSchemaRes = validateSchemaTemplates(tmp);
+      expect(hiddenSchemaRes.errors.some((e) => e.rule === 'schema-spec-turn0-heading')).toBe(true);
+      expect(hiddenSchemaRes.errors.some((e) => e.rule === 'schema-audit-claim-table-body')).toBe(true);
+
+      // Malformed JSON and glossary leak inside dossier jsonl fence MUST FAIL
+      const glossaryLeakRow = JSON.stringify({
+        ts: '2026-12-03T05:00:00Z',
+        issue: 28,
+        event: 'task.assigned',
+        from: 'ara',
+        to: 'kai',
+        role: 'builder',
+        station: 'workstation',
+        summary: 'Dispatch agent swarm on legacy desk.',
+      });
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(jsonlFenceRe, `\`\`\`jsonl\n${glossaryLeakRow}\n{bad-json\n\`\`\``),
+        'utf8',
+      );
+      const badJsonlRes = validateSchemaTemplates(tmp);
+      expect(badJsonlRes.errors.some((e) => e.rule === 'glossary-avoid-leak')).toBe(true);
+      expect(badJsonlRes.errors.some((e) => e.rule === 'schema-trace-example-json')).toBe(true);
+
+      // Restore dossier and append blank-only jsonl fence in field-report.template.md -> MUST FAIL
+      fs.writeFileSync(dossierPath, originalDossier, 'utf8');
+      fs.writeFileSync(fieldReportPath, `${originalFieldReport}\n\`\`\`jsonl\n\n\`\`\`\n`, 'utf8');
+      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-empty-jsonl-example')).toBe(true);
+    });
+
+    // Revision 10 (Fix 2): Zero-skip recursive glossary enforcement across all SIM ledger fields (including scope, evidence, custom/nested keys)
+    withTempDir('nas-sim-rev10-', (tmp) => {
+      copyFactoryFixtureRepo(tmp);
+      const ledgerPath = path.join(tmp, 'docs/factory/sim-ledger.jsonl');
+      const originalRows = fs.readFileSync(ledgerPath, 'utf8').trimEnd().split('\n');
+      const row1Obj = JSON.parse(originalRows[0]) as Record<string, unknown>;
+
+      // Canonical scope rewrite PASSES cleanly
+      const canonicalRows = [
+        JSON.stringify({ ...row1Obj, scope: 'docs/factory/core/protocol.md, Software Factory Role handoff' }),
+        ...originalRows.slice(1),
+      ];
+      fs.writeFileSync(ledgerPath, `${canonicalRows.join('\n')}\n`, 'utf8');
+      expect(validateSimLedger(tmp)).toEqual({ errors: [], entryCount: 9 });
+
+      // Row 1 scope = 'agent swarm' MUST FAIL glossary-avoid-leak on field 'scope'
+      const badScopeRows = [
+        JSON.stringify({ ...row1Obj, scope: 'agent swarm' }),
+        ...originalRows.slice(1),
+      ];
+      fs.writeFileSync(ledgerPath, `${badScopeRows.join('\n')}\n`, 'utf8');
+      const scopeLeakRes = validateSimLedger(tmp);
+      expect(
+        scopeLeakRes.errors.some(
+          (e) => e.line === 1 && e.field === 'scope' && e.rule === 'glossary-avoid-leak',
+        ),
+      ).toBe(true);
+
+      // Custom/extra string field, nested array element, nested key, and evidence field MUST FAIL glossary-avoid-leak
+      const nestedLeakRows = [
+        JSON.stringify({
+          ...row1Obj,
+          evidence: 'bot pipeline log',
+          notes: 'agent swarm',
+          meta: { tags: ['chat room'], 'bot-tag': 'clean' },
+        }),
+        ...originalRows.slice(1),
+      ];
+      fs.writeFileSync(ledgerPath, `${nestedLeakRows.join('\n')}\n`, 'utf8');
+      const nestedLeakRes = validateSimLedger(tmp);
+      for (const field of ['evidence', 'notes', 'meta.tags[0]', 'meta.bot-tag (key)']) {
+        expect(
+          nestedLeakRes.errors.some(
+            (e) => e.line === 1 && e.field === field && e.rule === 'glossary-avoid-leak',
+          ),
+          `Expected glossary-avoid-leak on SIM ledger field "${field}"`,
+        ).toBe(true);
+      }
+
+      // Empty (0-byte) and blank-line-only sim-ledger.jsonl MUST FAIL
+      fs.writeFileSync(ledgerPath, '', 'utf8');
+      expect(validateSimLedger(tmp).errors.some((e) => e.rule === 'sim-ledger-empty')).toBe(true);
+
+      fs.writeFileSync(ledgerPath, '\n', 'utf8');
+      const blankOnlyRes = validateSimLedger(tmp);
+      expect(blankOnlyRes.errors.some((e) => e.rule === 'sim-ledger-blank-line')).toBe(true);
+      expect(blankOnlyRes.errors.some((e) => e.rule === 'sim-ledger-empty')).toBe(true);
     });
   });
 
