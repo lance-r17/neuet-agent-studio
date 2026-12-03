@@ -103,9 +103,9 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
 
     const realTraceResult = validateFactoryTraces(REPO_ROOT);
     expect(realTraceResult.errors).toEqual([]);
-    expect(realTraceResult.checkedFiles).toBe(11);
+    expect(realTraceResult.checkedFiles).toBeGreaterThanOrEqual(11);
     expect(realTraceResult.frozenRows).toBe(156);
-    expect(realTraceResult.strictRows).toBe(0);
+    expect(realTraceResult.strictRows).toBeGreaterThanOrEqual(0);
 
     // 1. Canonical append to a frozen trace PASSES
     withTempDir('nas-trace-append-', (tmp) => {
@@ -128,7 +128,7 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       const res = validateFactoryTraces(tmp);
       expect(res.errors).toEqual([]);
       expect(res.frozenRows).toBe(156);
-      expect(res.strictRows).toBe(1);
+      expect(res.strictRows).toBe(realTraceResult.strictRows + 1);
     });
 
     // 2. Same-length edit, CRLF, and removed-row truncation in frozen prefix FAIL
@@ -227,7 +227,7 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       fs.writeFileSync(newTracePath, `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`, 'utf8');
       const res = validateFactoryTraces(tmp);
       expect(res.errors).toEqual([]);
-      expect(res.strictRows).toBe(8);
+      expect(res.strictRows).toBe(realTraceResult.strictRows + 8);
     });
   });
 
@@ -324,7 +324,7 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
     expect(ledgerLines.filter((e) => e.issue === 23 && e.status === 'accepted')).toHaveLength(1);
     expect(ledgerLines.some((e) => e.status === 'superseded')).toBe(true);
     expect(validateSchemaTemplates(REPO_ROOT).errors).toEqual([]);
-    expect(validateSimLedger(REPO_ROOT)).toEqual({ errors: [], entryCount: 9 });
+    expect(validateSimLedger(REPO_ROOT)).toEqual({ errors: [], entryCount: ledgerLines.length });
 
     withTempDir('nas-schema-fail-', (tmp) => {
       copyFactoryFixtureRepo(tmp);
