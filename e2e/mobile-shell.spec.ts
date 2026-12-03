@@ -1440,6 +1440,8 @@ test.describe('WKWebView dual-monitor divergence', () => {
     expect(
       await page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')),
     ).toBe('547px');
+    // Drain initial page.goto/pageshow 120ms/300ms settle timers before quiet-mutation checks
+    await page.waitForTimeout(380);
 
     // 1. Quiet update 547 -> 749 (no resize event), then BFCache pageshow
     await setSimulatedWindowMetrics(page, { innerHeight: 749 });
@@ -1465,6 +1467,8 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')))
       .toBe('547px');
+    // Drain Step 2 focus 120ms/300ms settle timers before checking hidden visibilitychange ignore
+    await page.waitForTimeout(380);
 
     // 3. Quiet update 547 -> 749, visibilitychange while hidden (ignored) -> visible (recovers)
     await setSimulatedWindowMetrics(page, { innerHeight: 749 });
@@ -1500,6 +1504,8 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')))
       .toBe('547px');
+    // Drain Step 4 orientationchange 120ms/300ms settle timers before quiet desktop crossing
+    await page.waitForTimeout(380);
 
     // 5. Bidirectional quiet crossing: mobile (669x547) -> desktop (1280x800) via focus -> mobile (669x547) via pageshow
     await setSimulatedWindowMetrics(page, {
