@@ -256,58 +256,31 @@ function extractLocalClause(input, start, end) {
 }
 
 /**
- * Checks whether a canonical-owner cross-avoid token (`station` <-> `prop`) is actually
- * mislabeling the opposite domain concept within its local clause/noun phrase.
+ * Checks whether a canonical-owner cross-avoid token (`station` <-> `prop`) is directly
+ * mislabeling the opposite domain concept within the same noun phrase, Slot modifier, or copular clause.
  * @param {string} input
  * @param {{ start: number; end: number; rule: GlossaryRule }} cand
  * @returns {boolean}
  */
 function isReciprocalCanonicalMisuse(input, cand) {
   const { clause, relStart, relEnd } = extractLocalClause(input, cand.start, cand.end);
-  const before = clause.slice(0, relStart);
-  const after = clause.slice(relEnd);
+  const before = clause.slice(0, relStart).replace(/[*`]+$/g, '');
+  const after = clause.slice(relEnd).replace(/^[*`]+/g, '');
 
   if (cand.rule.normalized === 'station') {
-    const preSegments = before.split(
-      /(?:,|\b(?:and|or|while|whereas|but|near|next\s+to|beside|by|around|opposite|from|towards?)\b|\bprops?\b)/i,
-    );
-    const prePhrase = preSegments[preSegments.length - 1] ?? '';
-    const postPhrase = after.split(/(?:\b(?:while|whereas|but)\b|\bprops?\b)/i)[0] ?? '';
-
     if (
-      /\b(?:floor\s+lamps?|desk\s+lamps?|lamps?|potted\s+plants?|plants?|decorat(?:ive|ions?)|ornament(?:al|s)?|widgets?|stand-?alone\s+environment\s+objects?|environment\s+objects?)\b/i.test(
-        prePhrase,
+      /(?:^|[^\p{L}\p{N}_])(?:floor[- ]lamp|potted[- ]plant|lamp|plant|decorative|prop)[\s-]+$/iu.test(
+        before,
       )
     ) {
       return true;
     }
-    if (/\bprops?\s*$/i.test(before)) {
-      return true;
-    }
-    if (/\bwithout\b[^,;.]{0,40}\bslots?\b/i.test(postPhrase)) {
-      return true;
-    }
-    if (/\b(?:no|zero)\s+(?:agent\s+)?(?:occupancy\s+)?slots?\b/i.test(postPhrase)) {
-      return true;
-    }
-    if (/\bnon-?occupancy\b/i.test(postPhrase)) {
-      return true;
-    }
-    if (/\btoggl(?:e|es|ed|ing|eable)\b[^,;.]{0,30}\bvisual\s+state\b/i.test(postPhrase)) {
-      return true;
-    }
-    if (/\btoggl(?:e|es|ed|ing)\b[^,;.]{0,30}\bvisual\s+state\b/i.test(prePhrase)) {
-      return true;
-    }
-    if (/\btoggl(?:e|es|ed|ing)\b/i.test(prePhrase) && /\bvisual\s+state\b/i.test(postPhrase)) {
-      return true;
-    }
-    if (!/\bnot\s+(?:a\s+)?decorations?\b/i.test(postPhrase) && /\bdecorations?\b/i.test(postPhrase)) {
+    if (/^\s+without\s+(?:(?:any|agent|occupancy)\s+)*slots?\b/i.test(after)) {
       return true;
     }
     if (
-      /^\s*(?:is|are|as|like|such\s+as|:|—|-)\s+(?:a\s+|an\s+|the\s+)?(?:floor\s+lamps?|desk\s+lamps?|lamps?|potted\s+plants?|plants?|decorat(?:ive|ions?)|props?|widgets?|stand-?alone\s+environment\s+objects?)\b/i.test(
-        postPhrase,
+      /(?:^|[^\p{L}\p{N}_])(?:floor[- ]lamps?|potted[- ]plants?|props?)\s+(?:is|are|as)\s+(?:(?:a|an|the)\s+)?$/iu.test(
+        before,
       )
     ) {
       return true;
@@ -316,62 +289,22 @@ function isReciprocalCanonicalMisuse(input, cand) {
   }
 
   if (cand.rule.normalized === 'prop') {
-    const preSegments = before.split(
-      /(?:,|\b(?:and|or|while|whereas|but|near|next\s+to|beside|by|around|opposite|from|towards?)\b|\bstations?\b)/i,
-    );
-    const prePhrase = preSegments[preSegments.length - 1] ?? '';
-    const postPhrase = after.split(/(?:\b(?:while|whereas|but)\b|\bstations?\b)/i)[0] ?? '';
-
     if (
-      /\b(?:desks?|workstations?|chairs?|sofas?|roundtables?|pitch\s+boards?|whiteboards?|furniture\s+zones?)\b/i.test(
-        prePhrase,
+      /(?:^|[^\p{L}\p{N}_])(?:desk|workstation|command|spec|design|build|qa|lounge|collaboration|occupancy)[\s-]+$/iu.test(
+        before,
       )
     ) {
       return true;
     }
     if (
-      !/\b(?:lamps?|plants?)\b/i.test(prePhrase) &&
-      /\b(?:command|spec|design|build|qa|lounge|deep\s+focus|outbox|fuzz\s+rig)\b(?:\s+[\w-]+){0,2}\s*$/i.test(
-        prePhrase,
-      )
+      /^\s+(?:with|containing|hosting|having)\s+(?:[a-z0-9-]+\s+){0,2}slots?\b/i.test(after) ||
+      /^\s+slots?\b/i.test(after)
     ) {
       return true;
     }
     if (
-      !/\b(?:lamps?|plants?|toggl(?:e|es|ed|ing))\b/i.test(prePhrase) &&
-      /\b(?:occup(?:y|ies|ied|ying)|sit(?:s|ting)?|sat|seated|collaborat(?:e|es|ed|ing|ion)|yield(?:s|ed|ing)?\s+space|dock(?:s|ed|ing)?|work(?:s|ing)?\s+at)\b/i.test(
-        prePhrase,
-      )
-    ) {
-      return true;
-    }
-    if (
-      !/\b(?:without|no|zero|non-?)\b[^,;.]{0,20}\bslots?\b/i.test(prePhrase) &&
-      /\bslots?\b/i.test(prePhrase)
-    ) {
-      return true;
-    }
-    if (
-      /\b(?:with|hosting|host(?:s)?|contain(?:s|ing)?|has|having)\b[^,;.]{0,40}\bslots?\b/i.test(
-        postPhrase,
-      ) &&
-      !/\bwithout\b[^,;.]{0,20}(?:hosting|having|any)?[^,;.]{0,20}\bslots?\b/i.test(postPhrase)
-    ) {
-      return true;
-    }
-    if (/^\s*slots?\b/i.test(postPhrase)) {
-      return true;
-    }
-    if (
-      /\b(?:where\s+(?:an?\s+)?agents?\s+(?:sit|occupy|collaborate|work)|occupied\s+by\s+(?:an?\s+)?agents?|for\s+agent\s+collaboration)\b/i.test(
-        postPhrase,
-      )
-    ) {
-      return true;
-    }
-    if (
-      /^\s*(?:is|are|as|like|such\s+as|:|—|-)\s+(?:a\s+|an\s+|the\s+)?(?:desks?|workstations?|stations?|furniture\s+zones?)\b/i.test(
-        postPhrase,
+      /(?:^|[^\p{L}\p{N}_])(?:stations?|desks?|workstations?)\s+(?:is|are|as)\s+(?:(?:a|an|the)\s+)?$/iu.test(
+        before,
       )
     ) {
       return true;

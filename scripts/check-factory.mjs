@@ -2310,7 +2310,12 @@ function extractControlClauseBlocks(cleanBody) {
     }
 
     const plainFull = collected
-      .map((l) => l.replace(/^\s*(?:>\s*)+/, '').replace(/[*_`]/g, ''))
+      .map((l) =>
+        l
+          .replace(/^\s*(?:>\s*)+/, '')
+          .replace(/[*`]/g, '')
+          .replace(/(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g, ''),
+      )
       .join('\n')
       .trim();
     const firstColonIdx = plainFull.indexOf(':');
@@ -2332,16 +2337,80 @@ const SHELL_CONTROL_TERM_RE =
   /\b(?:unchanged|untouched|unmodified|preserved|intact|same-shell\s+control|control\s+shell|is\s+the\s+control|as\s+(?:the\s+)?(?:untouched\s+|unchanged\s+|same-shell\s+)?control)\b/i;
 
 /**
- * Extracts all numeric percentage tokens (integers, decimals, negatives, out-of-range) without silent pre-filtering.
- * @param {string} text
- * @returns {Array<{ idx: number; len: number; val: number }>}
+ * Enforces 100% `%`-character conservation after neutralizing `https?://` URLs:
+ * every `%` character must have a strict unsigned canonical decimal prefix (`/^\d+(?:\.\d+)?$/`) in [0, 100].
+ * Rejects `.80%`, `1e2%`, `1e-2%`, `-0.06%`, `+0.80%`, `1,20%`, `1_00%`, `0x1%`, `NaN%`, `Infinity%`, `~0.06%`, bare `%`, and `> 100%`.
+ * @param {string} rawText
+ * @returns {{ ok: boolean; sanitizedText: string; rawPercentCount: number; tokens: Array<{ idx: number; len: number; val: number; rawPrefix: string }> }}
  */
-function extractAllPercentages(text) {
-  return Array.from(String(text ?? '').matchAll(/(?<![A-Za-z0-9.])(-?\d+(?:\.\d+)?)%/g)).map((m) => ({
-    idx: m.index ?? 0,
-    len: m[0].length,
-    val: Number.parseFloat(m[1]),
-  }));
+function parseControlPercentagesStrict(rawText) {
+  const sanitizedText = String(rawText ?? '').replace(
+    /https?:\/\/[^\s)>\]"']+/gi,
+    (m) => ' '.repeat(m.length),
+  );
+  /** @type {number[]} */
+  const rawPercentIndices = [];
+  for (let i = 0; i < sanitizedText.length; i++) {
+    if (sanitizedText[i] === '%') {
+      rawPercentIndices.push(i);
+    }
+  }
+
+  /** @type {Array<{ idx: number; len: number; val: number; rawPrefix: string }>} */
+  const tokens = [];
+  let ok = true;
+
+  for (const pctIdx of rawPercentIndices) {
+    let start = pctIdx;
+    while (start > 0) {
+      const ch = sanitizedText[start - 1];
+      if (/\s/.test(ch)) break;
+      if ('/`*([{"\':;–—'.includes(ch)) break;
+      if (ch === ',') {
+        const prev = start >= 2 ? sanitizedText[start - 2] : '';
+        const next = start < pctIdx ? sanitizedText[start] : '';
+        if (!(/\d/.test(prev) && /\d/.test(next))) {
+          break;
+        }
+      }
+      if (ch === '_') {
+        const prev = start >= 2 ? sanitizedText[start - 2] : '';
+        const next = start < pctIdx ? sanitizedText[start] : '';
+        if (!(/[A-Za-z0-9]/.test(prev) && /[A-Za-z0-9]/.test(next))) {
+          break;
+        }
+      }
+      start -= 1;
+    }
+
+    const rawPrefix = sanitizedText.slice(start, pctIdx);
+    if (!/^\d+(?:\.\d+)?$/.test(rawPrefix)) {
+      ok = false;
+      continue;
+    }
+    const val = Number.parseFloat(rawPrefix);
+    if (!Number.isFinite(val) || val < 0 || val > 100) {
+      ok = false;
+      continue;
+    }
+    tokens.push({
+      idx: start,
+      len: pctIdx - start + 1,
+      val,
+      rawPrefix,
+    });
+  }
+
+  if (tokens.length !== rawPercentIndices.length) {
+    ok = false;
+  }
+
+  return {
+    ok,
+    sanitizedText,
+    rawPercentCount: rawPercentIndices.length,
+    tokens,
+  };
 }
 
 /**
@@ -2440,7 +2509,7 @@ function findScenesInTextOrdered(text, candidateSlugs) {
 /**
  * Splits a hard clause on scene boundaries cleanly:
  * - On `;` whenever both sides contain >= 1 scene (keeps single-scene `role-codex: Desktop ...; Mobile ...` intact).
- * - On `,` / `and` / `while` / `whereas` / `but` whenever both sides contain >= 1 scene AND >= 1 percentage.
+ * - On `,` / `and` / `while` / `whereas` / `but` whenever both sides contain >= 1 scene AND >= 1 `%` occurrence.
  * @param {string} clause
  * @param {string[]} namedControlScenes
  */
@@ -2462,9 +2531,9 @@ function splitSceneControlHardClause(clause, namedControlScenes) {
     const leftScenes = findScenesInTextOrdered(left, namedControlScenes).length;
     const rightScenes = findScenesInTextOrdered(right, namedControlScenes).length;
     const leftReady =
-      leftScenes >= 1 && (isSemicolon || extractAllPercentages(left).length >= 1);
+      leftScenes >= 1 && (isSemicolon || parseControlPercentagesStrict(left).rawPercentCount >= 1);
     const rightReady =
-      rightScenes >= 1 && (isSemicolon || extractAllPercentages(right).length >= 1);
+      rightScenes >= 1 && (isSemicolon || parseControlPercentagesStrict(right).rawPercentCount >= 1);
     if (leftReady && rightReady) {
       splitCuts.push({ start: delimStart, end: delimEnd });
       cursor = delimEnd;
@@ -2538,8 +2607,8 @@ function splitViewportScopedSubSegments(subClause) {
 }
 
 /**
- * Strictly binds all cited percentages in a single-scene clause to Desktop, Mobile, or all rows (unqualified),
- * rejecting out-of-range (> 2.50% / < 0%) percentages, mismatched viewports, and ambiguous dual-viewport sub-segments.
+ * Strictly binds 100% of cited percentages in a single-scene clause to Desktop, Mobile, or all rows (unqualified),
+ * rejecting malformed `%` tokens, out-of-range (> 2.50%) percentages, mismatched viewports, and ambiguous dual-viewport segments.
  * @param {string} subClause
  * @param {string} singleScene
  * @param {Array<{ sceneSlug: string; isDesktopKind: boolean; isMobileKind: boolean; diffValue: number }>} validRows
@@ -2547,28 +2616,34 @@ function splitViewportScopedSubSegments(subClause) {
  * @param {Set<string>} unqualifiedScenes
  */
 function bindSingleSceneClause(subClause, singleScene, validRows, addSceneVp, unqualifiedScenes) {
-  const allPcts = extractAllPercentages(subClause);
+  const clauseCheck = parseControlPercentagesStrict(subClause);
+  if (!clauseCheck.ok) {
+    return false;
+  }
+  const allPcts = clauseCheck.tokens;
   const clauseDesktop = /\bdesktop\b/i.test(subClause);
   const clauseMobile = /\bmobile\b/i.test(subClause);
 
   if (!clauseDesktop && !clauseMobile) {
     unqualifiedScenes.add(singleScene);
     return allPcts.every(
-      (p) =>
-        Number.isFinite(p.val) &&
-        p.val >= 0 &&
-        p.val <= 2.5 &&
-        matchesAllSceneRowsPercentage(validRows, singleScene, p.val),
+      (p) => p.val <= 2.5 && matchesAllSceneRowsPercentage(validRows, singleScene, p.val),
     );
   }
 
   const exclusiveClauseVp =
     clauseDesktop && !clauseMobile ? 'desktop' : clauseMobile && !clauseDesktop ? 'mobile' : null;
 
+  let seenSegPctCount = 0;
   for (const seg of splitViewportScopedSubSegments(subClause)) {
     const segDesktop = /\bdesktop\b/i.test(seg);
     const segMobile = /\bmobile\b/i.test(seg);
-    const segPcts = extractAllPercentages(seg);
+    const segCheck = parseControlPercentagesStrict(seg);
+    if (!segCheck.ok) {
+      return false;
+    }
+    const segPcts = segCheck.tokens;
+    seenSegPctCount += segPcts.length;
 
     if (segDesktop && segMobile) {
       addSceneVp(singleScene, 'desktop');
@@ -2588,11 +2663,7 @@ function bindSingleSceneClause(subClause, singleScene, validRows, addSceneVp, un
         return false;
       }
       const segOk = segPcts.every(
-        (p) =>
-          Number.isFinite(p.val) &&
-          p.val >= 0 &&
-          p.val <= 2.5 &&
-          matchesSceneRowPercentage(validRows, singleScene, segVp, p.val),
+        (p) => p.val <= 2.5 && matchesSceneRowPercentage(validRows, singleScene, segVp, p.val),
       );
       if (!segOk) {
         return false;
@@ -2600,12 +2671,12 @@ function bindSingleSceneClause(subClause, singleScene, validRows, addSceneVp, un
     }
   }
 
-  return true;
+  return seenSegPctCount === clauseCheck.rawPercentCount;
 }
 
 /**
  * Validates substantive multi-line control prose strictly bound per scene (with ordered K-tuple or sub-segment viewport binding)
- * or strictly bound to the declared unchanged shell without silently dropping out-of-range percentages.
+ * or strictly bound to the declared unchanged shell with 100% `%`-character conservation.
  * @param {string} cleanBody
  * @param {Array<{ sceneSlug: string; isCanonicalDesktop: boolean; isCanonicalMobile: boolean; isDesktopKind: boolean; isMobileKind: boolean; diffValue: number }>} validRows
  */
@@ -2622,7 +2693,18 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
   const rowScenes = Array.from(new Set(validRows.map((r) => r.sceneSlug)));
 
   for (const block of blocks) {
-    const compactBody = block.plainBody.replace(/\s+/g, ' ').trim();
+    const fullPctCheck = parseControlPercentagesStrict(block.plainFull);
+    const bodyPctCheck = parseControlPercentagesStrict(block.plainBody);
+    if (
+      !fullPctCheck.ok ||
+      !bodyPctCheck.ok ||
+      fullPctCheck.rawPercentCount !== bodyPctCheck.rawPercentCount
+    ) {
+      continue;
+    }
+
+    const sanitizedBody = bodyPctCheck.sanitizedText;
+    const compactBody = sanitizedBody.replace(/\s+/g, ' ').trim();
     if (compactBody.length < 30) {
       continue;
     }
@@ -2632,7 +2714,7 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
         /\b(?:because|reflect(?:s|ing)?|due\s+to|caused\s+by|from|intentional(?:ly)?|only|explain(?:s|ing)?|non-?zero|diff(?:s|erence)?|delta(?:s)?|anti-?alias|sub-?pixel|font|hinting|harness|chrome|layout|border|padding|re-?render|shift|drift)\b/i.test(
           compactBody,
         );
-      const controlViewport = resolveShellControlViewport(block.plainBody);
+      const controlViewport = resolveShellControlViewport(sanitizedBody);
       if (!explainsNonzeroDiff || !controlViewport) {
         continue;
       }
@@ -2652,15 +2734,22 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
       }
 
       let citedMatchOk = true;
+      let totalMatchedPcts = 0;
       /** @type {'control' | 'redesigned' | null} */
       let lastRole = null;
       const controlVpRe = controlViewport === 'mobile' ? /\bmobile\b/i : /\bdesktop\b/i;
       const redesignedVpRe = redesignedViewport === 'mobile' ? /\bmobile\b/i : /\bdesktop\b/i;
 
-      for (const seg of splitShellControlSegments(block.plainBody)) {
+      for (const seg of splitShellControlSegments(sanitizedBody)) {
         const hasControlVp = controlVpRe.test(seg);
         const hasRedesignedVp = redesignedVpRe.test(seg);
-        const segPcts = extractAllPercentages(seg);
+        const segCheck = parseControlPercentagesStrict(seg);
+        if (!segCheck.ok) {
+          citedMatchOk = false;
+          break;
+        }
+        const segPcts = segCheck.tokens;
+        totalMatchedPcts += segPcts.length;
 
         if (hasControlVp && hasRedesignedVp) {
           if (segPcts.length > 0) {
@@ -2675,8 +2764,6 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
           lastRole = 'control';
           const ok = segPcts.every(
             (p) =>
-              Number.isFinite(p.val) &&
-              p.val >= 0 &&
               p.val <= 1.0 &&
               controlRows.some((r) => Math.abs(r.diffValue - p.val) <= 0.01 + 1e-9),
           );
@@ -2688,8 +2775,6 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
           lastRole = 'redesigned';
           const ok = segPcts.every(
             (p) =>
-              Number.isFinite(p.val) &&
-              p.val >= 0 &&
               p.val <= 100 &&
               redesignedRows.some((r) => Math.abs(r.diffValue - p.val) <= 0.01 + 1e-9),
           );
@@ -2704,8 +2789,6 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
           }
           const ok = segPcts.every(
             (p) =>
-              Number.isFinite(p.val) &&
-              p.val >= 0 &&
               p.val <= 1.0 &&
               controlRows.some((r) => Math.abs(r.diffValue - p.val) <= 0.01 + 1e-9),
           );
@@ -2716,7 +2799,7 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
         }
       }
 
-      if (!citedMatchOk) {
+      if (!citedMatchOk || totalMatchedPcts !== bodyPctCheck.rawPercentCount) {
         continue;
       }
 
@@ -2741,7 +2824,7 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
         continue;
       }
 
-      const hardClauses = block.plainBody
+      const hardClauses = sanitizedBody
         .split(/\n+|(?<!\bvs)\.(?=\s|$)/i)
         .map((s) => s.trim())
         .filter(Boolean);
@@ -2762,14 +2845,23 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
       };
 
       let bindingOk = true;
+      let seenScenePctCount = 0;
+
       for (const subClause of subClauses) {
+        const subCheck = parseControlPercentagesStrict(subClause);
+        if (!subCheck.ok) {
+          bindingOk = false;
+          break;
+        }
+        seenScenePctCount += subCheck.rawPercentCount;
+
         const clauseScenes = findScenesInTextOrdered(subClause, namedControlScenes);
         const clauseDesktop = /\bdesktop\b/i.test(subClause);
         const clauseMobile = /\bmobile\b/i.test(subClause);
         const exclusiveClauseVp =
           clauseDesktop && !clauseMobile ? 'desktop' : clauseMobile && !clauseDesktop ? 'mobile' : null;
 
-        const allPcts = extractAllPercentages(subClause);
+        const allPcts = subCheck.tokens;
 
         if (clauseScenes.length === 1) {
           if (
@@ -2811,13 +2903,13 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
             continue;
           }
 
-          if (allPcts.some((p) => !Number.isFinite(p.val) || p.val < 0 || p.val > 2.5)) {
+          if (allPcts.some((p) => p.val > 2.5)) {
             bindingOk = false;
             break;
           }
 
           const tupleRe =
-            /(?:\b(Desktop|Mobile)\b\s+)?(-?\d+(?:\.\d+)?%(?:\s*\/\s*-?\d+(?:\.\d+)?%)+)(?:\s*\b(Desktop|Mobile)\b)?/gi;
+            /(?:\b(Desktop|Mobile)\b\s+)?(\d+(?:\.\d+)?%(?:\s*\/\s*\d+(?:\.\d+)?%)+)(?:\s*\b(Desktop|Mobile)\b)?/gi;
           /** @type {Array<{ start: number; end: number; nums: number[]; vp: 'desktop' | 'mobile' | 'unqualified' }>} */
           const validTuples = [];
           for (const tm of subClause.matchAll(tupleRe)) {
@@ -2890,7 +2982,7 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
         if (!bindingOk) break;
       }
 
-      if (!bindingOk) {
+      if (!bindingOk || seenScenePctCount !== bodyPctCheck.rawPercentCount) {
         continue;
       }
 

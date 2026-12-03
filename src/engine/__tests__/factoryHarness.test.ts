@@ -630,11 +630,42 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
           dossierKind: 'spec',
           summary: 'The Agent occupies a Station next to the floor lamp Prop.',
         },
+        {
+          ts: '2026-12-03T06:32:10Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'The floor lamp illuminates the Station containing two Slots.',
+        },
+        {
+          ts: '2026-12-03T06:32:20Z',
+          issue: 28,
+          event: 'tool.invoked',
+          from: 'zoe',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          tool: 'pnpm test',
+          summary: 'The Agent seated at the Station toggles a nearby floor lamp Prop.',
+        },
+        {
+          ts: '2026-12-03T06:32:30Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'command',
+          summary: 'A potted plant Prop stands next to the Command Station containing two Slots.',
+        },
       ];
       fs.writeFileSync(issue28Path, `${positiveRows.map((r) => JSON.stringify(r)).join('\n')}\n`, 'utf8');
       const okRes = validateFactoryTraces(tmp);
       expect(okRes.errors).toEqual([]);
-      expect(okRes.strictRows).toBe(3);
+      expect(okRes.strictRows).toBe(6);
 
       const negativeRows = [
         {
@@ -681,6 +712,26 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
           'desk-prop': 'Clean value',
           summary: 'Assigned task cleanly.',
         },
+        {
+          ts: '2026-12-03T06:37:00Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'A floor lamp is a Station.',
+        },
+        {
+          ts: '2026-12-03T06:38:00Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'A desk is a Prop.',
+        },
       ];
       fs.writeFileSync(issue28Path, `${negativeRows.map((r) => JSON.stringify(r)).join('\n')}\n`, 'utf8');
       const badRes = validateFactoryTraces(tmp);
@@ -690,6 +741,8 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         [3, 'summary'],
         [4, 'lamp-station (key)'],
         [4, 'desk-prop (key)'],
+        [5, 'summary'],
+        [6, 'summary'],
       ] as const) {
         expect(
           badRes.errors.some(
@@ -773,10 +826,21 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
     );
     expect(mixedHits.map((m) => m.match)).toEqual(['user', 'build', 'bot']);
 
-    // Reciprocal Station <-> Prop canonical-owner polysemy disambiguation (single-source in glossary-guard.mjs)
+    // Reciprocal Station <-> Prop canonical-owner polysemy disambiguation (single-source noun-phrase/copular rules)
     expect(
       matcher.findMatches(
         'The Agent occupies a Station next to the floor lamp Prop in Command Station.',
+      ),
+    ).toEqual([]);
+    expect(
+      matcher.findMatches('The floor lamp illuminates the Station containing two Slots.'),
+    ).toEqual([]);
+    expect(
+      matcher.findMatches('The Agent seated at the Station toggles a nearby floor lamp Prop.'),
+    ).toEqual([]);
+    expect(
+      matcher.findMatches(
+        'A potted plant Prop stands next to the Command Station containing two Slots.',
       ),
     ).toEqual([]);
     expect(
@@ -789,6 +853,12 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
     ).toEqual(['Station']);
     expect(
       matcher.findMatches('The Agent occupies a desk Prop with two Slots.').map((m) => m.match),
+    ).toEqual(['Prop']);
+    expect(
+      matcher.findMatches('A floor lamp is a Station.').map((m) => m.match),
+    ).toEqual(['Station']);
+    expect(
+      matcher.findMatches('A desk is a Prop.').map((m) => m.match),
     ).toEqual(['Prop']);
 
     // Verify both Vitest suites consume scripts/lib/glossary-guard.mjs without BANNED_GLOSSARY_RE
@@ -1732,6 +1802,100 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         (e) => e.rule === 'pr-missing-visual-evidence-control',
       ),
     ).toBe(true);
+
+    // Audit Revision 7 (Fix 1): Enforce 100% %-character conservation before control matching
+    for (const [label, badPctToken] of [
+      ['leading dot .80%', '.80%'],
+      ['scientific notation 1e2%', '1e2%'],
+      ['negative exponent 1e-2%', '1e-2%'],
+      ['signed negative -0.06%', '-0.06%'],
+      ['signed positive +0.80%', '+0.80%'],
+      ['comma decimal 1,20%', '1,20%'],
+      ['underscore digit 1_00%', '1_00%'],
+      ['hex literal 0x1%', '0x1%'],
+      ['NaN%', 'NaN%'],
+      ['Infinity%', 'Infinity%'],
+      ['tilde ~0.06%', '~0.06%'],
+      ['bare %', '%'],
+      ['over-100 105%', '105%'],
+    ] as const) {
+      const malformedSceneRes = verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: [
+          `Control Scene Note: \`stage-daylight\` Desktop \`1.20%\` and Mobile ${badPctToken} remain stable because targeted updates preserve invariant layout.`,
+          buildCustomDiffCanonicalTable(24, pr24Short, {
+            'stage-daylight:desktop': '`1.20%`',
+            'stage-daylight:mobile': '`1.20%`',
+          }),
+        ].join('\n'),
+      });
+      expect(malformedSceneRes.ok, `Expected scene-control ${label} to FAIL`).toBe(false);
+      expect(
+        malformedSceneRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+        `Expected pr-missing-visual-evidence-control on scene-control ${label}`,
+      ).toBe(true);
+    }
+
+    for (const [label, badShellPct] of [
+      ['leading dot .80%', '.80%'],
+      ['scientific notation 1e2%', '1e2%'],
+      ['signed negative -0.06%', '-0.06%'],
+      ['tilde ~0.06%', '~0.06%'],
+      ['underscore digit 1_00%', '1_00%'],
+    ] as const) {
+      const malformedShellRes = verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: [
+          `Redesign-PR Control Clause: Desktop shell redesigned and Mobile remains unchanged because fonts cause ${badShellPct} nonzero diff.`,
+          buildCustomDiffCanonicalTable(24, pr24Short, {
+            'stage-daylight:mobile': '`0.06%`',
+            'inspector-cyber:mobile': '`0.06%`',
+            'space-edit-watercolor:mobile': '`0.06%`',
+            'role-codex:mobile': '`0.06%`',
+          }),
+        ].join('\n'),
+      });
+      expect(malformedShellRes.ok, `Expected shell-control ${label} to FAIL`).toBe(false);
+      expect(
+        malformedShellRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+        `Expected pr-missing-visual-evidence-control on shell-control ${label}`,
+      ).toBe(true);
+    }
+
+    // Positive matching control scene + safe percent-encoded URL in control prose PASSES
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: [
+          'Control Scene Note: `stage-daylight` Desktop `1.20%` and Mobile `1.20%` remain stable because targeted updates preserve invariant layout.',
+          buildCustomDiffCanonicalTable(24, pr24Short, {
+            'stage-daylight:desktop': '`1.20%`',
+            'stage-daylight:mobile': '`1.20%`',
+          }),
+        ].join('\n'),
+      }),
+    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
+
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: [
+          'Control Scene Note: `stage-daylight` Desktop `1.20%` and Mobile `1.20%` remain stable (see https://example.com/diff%20report) because targeted updates preserve invariant layout.',
+          buildCustomDiffCanonicalTable(24, pr24Short, {
+            'stage-daylight:desktop': '`1.20%`',
+            'stage-daylight:mobile': '`1.20%`',
+          }),
+        ].join('\n'),
+      }),
+    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
 
     // Zero-render-delta PR with Hard Rule 9 Exemption PASSES; unclosed <!-- or <div> or any non-test src/** / public/** / vite.config.* FAILS exemption
     const exemptBody = [
