@@ -1,4 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import {
+  createGlossaryMatcher,
+    type GlossaryException,
+} from '../../../scripts/lib/glossary-guard.mjs';
 import { AGENT_ORDER, AGENT_ROSTER, createDefaultLoadout } from '../catalog';
 import { isVectorIconId } from '../icons';
 import {
@@ -27,8 +34,82 @@ const ZERO_EMOJI_RE = new RegExp(
   'u',
 );
 
-const BANNED_GLOSSARY_RE =
-  /\b(artifact|bot|bubble|brief|perk|relic|gear|popup|aura|buff|totem|plugin|inventory|zone)\b/i;
+const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../..');
+const GLOSSARY_MATCHER = createGlossaryMatcher(
+  fs.readFileSync(path.join(REPO_ROOT, 'GLOSSARY.md'), 'utf8'),
+);
+
+/**
+ * Narrow span-contained exceptions for legitimate English engineering / product words in ROLES_SPEC
+ * that happen to collide with unrelated GLOSSARY.md _Avoid_ entries (`user`, `build`, `node`, `channel`).
+ * Never globally suppresses any avoid term.
+ */
+const ROLES_COPY_EXCEPTIONS: GlossaryException[] = [
+  {
+    id: 'roles-user-prompt',
+    term: 'user',
+    pattern: /\bparses the user prompt\b/g,
+    contexts: ['ROLES_SPEC.orchestrator.lockedPrimary.desc'],
+    reason: 'Refers to the human operator prompt, not an AI Agent.',
+  },
+  {
+    id: 'roles-notifies-user',
+    term: 'user',
+    pattern: /\bnotifies the user immediately\b/g,
+    contexts: ['ROLES_SPEC.auditor.protocols.proto_hitl.desc'],
+    reason: 'Refers to the human operator receiving an escalation.',
+  },
+  {
+    id: 'roles-build-role',
+    term: 'build',
+    pattern: /\bNot a build Role\b/g,
+    contexts: [/^ROLES_SPEC\.orchestrator\.mcpAccess\.mcp_sandbox\.reason$/],
+    reason: 'Engineering/coding capability noun, not a Loadout.',
+  },
+  {
+    id: 'roles-build-log-stream',
+    term: 'build',
+    pattern: /\bbuild-log stream\b/g,
+    contexts: ['ROLES_SPEC.builder.lockedPrimary.desc'],
+    reason: 'Refers to CI/compiler build output stream.',
+  },
+  {
+    id: 'roles-pair-build',
+    term: 'build',
+    pattern: /\bPair Build & QA Link\b/g,
+    contexts: ['ROLES_SPEC.builder.protocols.proto_pair.name'],
+    reason: 'Canonical Protocol title for engineering build + QA review.',
+  },
+  {
+    id: 'roles-build-dossier-relay',
+    term: 'build',
+    pattern: /\bBuild Dossier Relay\b/g,
+    contexts: ['ROLES_SPEC.builder.protocols.proto_handoff.name'],
+    reason: 'Canonical Protocol title for relaying software build Dossiers.',
+  },
+  {
+    id: 'roles-preview-build',
+    term: 'build',
+    pattern: /\bpreview build\b/g,
+    contexts: ['ROLES_SPEC.builder.protocols.proto_handoff.desc'],
+    reason: 'Refers to the compiled application preview artifact.',
+  },
+  {
+    id: 'roles-pipeline-nodes',
+    term: 'node',
+    pattern: /\bpublishing pipeline nodes\b/g,
+    contexts: ['ROLES_SPEC.builder.mcpAccess.mcp_api.effect'],
+    reason: 'Refers to external webhook/API graph endpoints, not a Station.',
+  },
+  {
+    id: 'roles-multi-channel-copy',
+    term: 'channel',
+    pattern: /\bmulti-channel campaign copy\b/g,
+    contexts: ['ROLES_SPEC.creator.lockedPrimary.desc'],
+    reason: 'Refers to external marketing distribution channels, not a Squad.',
+  },
+];
 
 describe('5-Role Governance Domain Module (src/engine/roles.ts)', () => {
   it('enforces a total 5-Role <-> 5-PrimaryTerminal bijection and exhaustive 5x8 MCP access matrix', () => {
@@ -347,10 +428,14 @@ describe('5-Role Governance Domain Module (src/engine/roles.ts)', () => {
       expect(ZERO_EMOJI_RE.test(value), `${path} must contain zero emoji: "${value}"`).toBe(
         false,
       );
+      const glossaryViolations = GLOSSARY_MATCHER.findMatches(value, {
+        context: path,
+        exceptions: ROLES_COPY_EXCEPTIONS,
+      });
       expect(
-        BANNED_GLOSSARY_RE.test(value),
-        `${path} must contain zero banned glossary terms: "${value}"`,
-      ).toBe(false);
+        glossaryViolations,
+        `${path} must contain zero disallowed glossary terms: "${value}"`,
+      ).toEqual([]);
     }
   });
 });

@@ -1,4 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import {
+  createGlossaryMatcher,
+  type GlossaryException,
+} from '../../../scripts/lib/glossary-guard.mjs';
 import { isTextEntryElementFocused } from '../../components/mobile/MobileShell';
 import { createWorkspaceStore } from '../../store/createWorkspaceStore';
 import {
@@ -31,8 +38,115 @@ const ZERO_EMOJI_RE = new RegExp(
   'u',
 );
 
-const BANNED_GLOSSARY_RE =
-  /\b(deliverables?|artifacts?|bots?|workers?|sprites?|bubbles?|briefs?|packets?|perks?|relics?|gears?|popups?|modal\s+alerts?|auras?|buffs?|totems?|plugins?|inventory|zones?|widgets?)\b/i;
+const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../..');
+const GLOSSARY_MATCHER = createGlossaryMatcher(
+  fs.readFileSync(path.join(REPO_ROOT, 'GLOSSARY.md'), 'utf8'),
+);
+
+/**
+ * Narrow span-contained exceptions for verified legitimate English / sanitized technical nouns
+ * in SCENARIO_CATALOG, MockScenarioAdapter, and archived historical trace summaries.
+ */
+const RUNTIME_COPY_EXCEPTIONS: GlossaryException[] = [
+  {
+    id: 'runtime-sandbox-build',
+    term: 'build',
+    pattern: /\b(?:sandbox build|Container Sandbox build|UI \+ Engine build cycle|Container Sandbox Build & Test)\b/g,
+    contexts: [
+      'SCENARIO_CATALOG.full_stack_feature.description',
+      /^mock:/,
+    ],
+    reason: 'Software compilation/sandbox build terminology.',
+  },
+  {
+    id: 'runtime-marketing-channels',
+    term: 'channel',
+    pattern:
+      /\b(?:Multi-Channel Copy|Primary Channels|Channel Telemetry|channel funnel|Channel Funnel Dossier|channel schedules)\b/gi,
+    contexts: [/^mock:/],
+    reason: 'Marketing distribution channels in launch_campaign scenario.',
+  },
+  {
+    id: 'runtime-prop-contracts',
+    term: 'prop',
+    pattern: /\bprop contracts\b/g,
+    contexts: ['mock:tool.invoked:summary'],
+    reason: 'Canonical React/Prop contracts in launch_campaign builder summary.',
+  },
+  {
+    id: 'trace-historical-stage-build-terms',
+    term: 'build',
+    pattern:
+      /\b(?:build complete|build phases|Stage 2 solo build|solo build|Pair Build|Build & QA|Build 4 presentational|typecheck\/build|e2e\/build|e2e \(desktop\+mobile\)\/build)\b/gi,
+    contexts: [/^issue-\d+\.jsonl:/, /^mock:/],
+    reason: 'Engineering software build action in archived sprint trace summaries.',
+  },
+  {
+    id: 'trace-historical-space-edit',
+    term: 'space',
+    pattern: /\b(?:Space Edit|space-edit)\b/g,
+    contexts: [/^issue-\d+\.jsonl:/, /^mock:/],
+    reason: 'Existing Studio Room Module editing mode label and ?scene= identifier.',
+  },
+  {
+    id: 'trace-historical-desktop-build-panel',
+    term: 'build',
+    pattern: /\bdesktop-build-panel\b/g,
+    contexts: [/^issue-\d+\.jsonl:/, /^mock:/],
+    reason: 'Exact existing DOM data-testid referenced in historical Issue #18 audit summary.',
+  },
+  {
+    id: 'trace-historical-topheader-chatrooms',
+    term: 'chat room',
+    pattern: /\bretire TopHeader\/Chat Rooms\b/g,
+    contexts: ['issue-18.jsonl:dossier.relayed:summary', /^mock:/],
+    reason: 'Historical reference to retiring legacy Chat Rooms naming.',
+  },
+  {
+    id: 'trace-historical-exhaustive-maps',
+    term: 'map',
+    pattern: /\b(?:4 exhaustive maps|SKIN MAP)\b/gi,
+    contexts: ['issue-3.jsonl:task.assigned:summary', 'issue-3.jsonl:dossier.relayed:summary', 'issue-2.jsonl:dossier.relayed:summary', /^mock:/],
+    reason: 'TypeScript Record mapping construct in archived trace summaries.',
+  },
+  {
+    id: 'trace-historical-node-path',
+    term: 'node',
+    pattern: /\/home\/node\/orca\/workspaces/g,
+    contexts: ['issue-12.jsonl:hitl.resolved:summary', /^mock:/],
+    reason: 'Exact Linux filesystem path in historical Issue #12 trace summary.',
+  },
+  {
+    id: 'trace-historical-files-list',
+    term: 'file',
+    pattern:
+      /\b(?:exact 2-file\/5-import|10 disjoint files|10 additive files|8 scoped docs\/contract Markdown files|8 Markdown files|exact 8-file diff|2 files changed|across 11 files|file-disjoint)\b/g,
+    contexts: [/^issue-\d+\.jsonl:/, /^mock:/],
+    reason: 'Source-code file counts in archived sprint trace summaries (distinct from Dossiers).',
+  },
+  {
+    id: 'trace-historical-issue23-station',
+    term: 'station',
+    pattern: /\bstation plaques\b/g,
+    contexts: ['issue-4.jsonl:qa.completed:summary', /^mock:/],
+    reason: 'Refers to canonical Station UI plaques.',
+  },
+  {
+    id: 'trace-historical-issue4-bubbles',
+    term: 'bubble',
+    pattern: /\bstage overhead status\b/g,
+    contexts: [/^issue-\d+\.jsonl:/, /^mock:/],
+    reason: 'Sanitized label for overhead Agent status.',
+  },
+  {
+    id: 'trace-historical-issue14-user',
+    term: 'user',
+    pattern: /\buser confirmation\b/g,
+    contexts: [/^issue-\d+\.jsonl:/, /^mock:/],
+    reason: 'Refers to human operator confirmation in archived trace.',
+  },
+];
 
 const LEAKED_DOMAIN_PREFIX_RE = /\b(?:term|mcp|proto|role)_[a-z0-9_]+\b/;
 const LEAKED_RAW_ROLE_ID_RE = /\b(?:orchestrator|builder|strategist|creator|auditor)\b/;
@@ -62,9 +176,10 @@ const ALL_SCENARIO_IDS: readonly ScenarioPresetId[] = [
 function assertCleanVisibleCopy(value: string, context: string): void {
   expect(CJK_RE.test(value), `Zero CJK in ${context}: "${value}"`).toBe(false);
   expect(ZERO_EMOJI_RE.test(value), `Zero emoji/dingbat in ${context}: "${value}"`).toBe(false);
-  expect(BANNED_GLOSSARY_RE.test(value), `Zero banned GLOSSARY words in ${context}: "${value}"`).toBe(
-    false,
-  );
+  expect(
+    GLOSSARY_MATCHER.findMatches(value, { context, exceptions: RUNTIME_COPY_EXCEPTIONS }),
+    `Zero banned GLOSSARY words in ${context}: "${value}"`,
+  ).toEqual([]);
   expect(
     LEAKED_DOMAIN_PREFIX_RE.test(value),
     `Zero leaked term_/mcp_/proto_/role_ IDs in ${context}: "${value}"`,
@@ -247,10 +362,22 @@ describe('ADR-0002 AgentRuntimeAdapter & MockScenarioAdapter', () => {
 });
 
 describe('Static Software Factory JSONL Trace Loader & Roster Loadout Overrides', () => {
-  it('statically loads and normalizes all 10 docs/factory/traces/issue-*.jsonl traces including fallback-auditor and host aliases', () => {
+  it('statically loads and normalizes all docs/factory/traces/issue-*.jsonl traces on disk including fallback-auditor and host aliases', () => {
+    const tracesDir = path.join(REPO_ROOT, 'docs/factory/traces');
+    const diskIssueNumbers = fs
+      .readdirSync(tracesDir)
+      .map((name) => /^issue-(\d+)\.jsonl$/.exec(name))
+      .filter((m): m is RegExpExecArray => Boolean(m))
+      .map((m) => Number(m[1]))
+      .sort((a, b) => a - b);
+
     const allTraces = getAllFactoryTraces();
-    expect(allTraces).toHaveLength(10);
-    expect(allTraces.map((t) => t.issueNumber)).toEqual([2, 3, 4, 9, 12, 14, 16, 18, 20, 23]);
+    expect(allTraces.length).toBeGreaterThanOrEqual(11);
+    expect(allTraces).toHaveLength(diskIssueNumbers.length);
+    expect(allTraces.map((t) => t.issueNumber)).toEqual(diskIssueNumbers);
+    expect(diskIssueNumbers).toEqual(
+      expect.arrayContaining([2, 3, 4, 5, 9, 12, 14, 16, 18, 20, 23]),
+    );
 
     // Issue #4: REVISE -> PASS audit loop + PR #25 + Field Report #0009
     const trace4 = getFactoryTraceByIssue(4)!;
@@ -771,7 +898,7 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
     expect(mobileClearOfAgent.top + 188).toBeLessThanOrEqual(220);
   });
 
-  it('enforces strict copy hygiene across SCENARIO_CATALOG, all 10 parsed Factory Traces, and MockScenarioAdapter events', () => {
+  it('enforces strict copy hygiene across SCENARIO_CATALOG, all parsed Factory Traces, and MockScenarioAdapter events', () => {
     expect(sanitizeTraceText('worktree workers and 40 worker prompts')).toBe(
       'worktree Agents and 40 Agent prompts',
     );

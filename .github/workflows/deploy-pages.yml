@@ -22,6 +22,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -41,16 +43,34 @@ jobs:
       - name: Check unused exports
         run: pnpm check:exports
 
+      - name: Check zero-emoji gate
+        run: pnpm check:zero-emoji
+
+      - name: Check Software Factory invariants
+        run: pnpm check:factory
+
       - name: Run Vitest engine unit tests
         run: pnpm test
 
       - name: Build production bundle
         run: pnpm build
 
+      - name: Classify diff for E2E gate
+        id: e2e-gate
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          CI_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_PUSH_BEFORE_SHA: ${{ github.event.before }}
+          CI_PUSH_AFTER_SHA: ${{ github.event.after }}
+        run: node scripts/check-factory.mjs --classify-ci --github-output "$GITHUB_OUTPUT"
+
       - name: Install Playwright Chromium
+        if: steps.e2e-gate.outputs.skip_e2e != 'true'
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Run Playwright parity E2E suite
+        if: steps.e2e-gate.outputs.skip_e2e != 'true'
         run: pnpm test:e2e
 
       - name: Upload Pages artifact
