@@ -1,5 +1,6 @@
 import React from 'react';
 import { pStr, wPt } from '../../engine/isometric';
+import { SOFA_GEOMETRY, type SofaFacing } from '../../engine/seatGeometry';
 import type { CenterUV, Point2D, PropInteractionState, ThemePalette } from '../../engine/types';
 import {
   bindPropEvents,
@@ -16,7 +17,7 @@ export function buildCalibratedSofaItems(
   center: CenterUV,
   propState: PropInteractionState,
   opts: {
-    facing?: 'SW' | 'SE';
+    facing?: SofaFacing;
     isWide?: boolean;
     useAlt?: boolean;
     splitForeground?: boolean;
@@ -39,17 +40,9 @@ export function buildCalibratedSofaItems(
   const colFront = facing === 'SW' ? main : shade;
   const colSide = facing === 'SW' ? shade : main;
 
-  const armW = 0.25;
-  const innerW = isWide ? 1.66 : 0.8;
+  const { armW, backD, D, zLeg, zBase, zSeat, zArm, zBack } = SOFA_GEOMETRY;
+  const innerW = isWide ? SOFA_GEOMETRY.innerWide : SOFA_GEOMETRY.innerNarrow;
   const W = armW * 2 + innerW;
-  const backD = 0.31;
-  const D = 1.08;
-
-  const zLeg = 2.6;
-  const zBase = 7.4;
-  const zSeat = 12.8;
-  const zArm = 16.8;
-  const zBack = 24.5;
 
   const sp = (w: number, f: number, z: number): Point2D =>
     facing === 'SE' ? wPt(u0 + w, v0 + f, z, center) : wPt(u0 + f, v0 + w, z, center);

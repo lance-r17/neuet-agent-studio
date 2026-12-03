@@ -297,11 +297,16 @@ describe('FrontPortraitSvg All 10 Agents & 3-Theme Calibration', () => {
     const araDaylight = renderToStaticMarkup(<FrontPortraitSvg agentId="ara" theme="daylight" />);
     const araCyber = renderToStaticMarkup(<FrontPortraitSvg agentId="ara" theme="cyber" />);
     const araWater = renderToStaticMarkup(<FrontPortraitSvg agentId="ara" theme="watercolor" />);
+    expect(THEMES.watercolor.ara.beret).toBeUndefined();
+    expect(THEMES.watercolor.remi.beret).toBe('#7ca37e');
     expect(araDaylight).toContain('#eef2f7');
     expect(araCyber).toContain('#262147');
     expect(araCyber).toContain('#22d3ee');
     expect(araWater).toContain('#efe6d5');
-    expect(araWater).toContain('#d97757');
+    expect(araWater).toContain('#d96b38');
+    expect(araWater).toContain('#b04e22');
+    expect(araWater).not.toContain('#d97757');
+    expect(araWater).not.toContain('M15,20 C18,9 46,10 48,20 Z');
 
     const remiCyber = renderToStaticMarkup(<FrontPortraitSvg agentId="remi" theme="cyber" />);
     const remiWater = renderToStaticMarkup(<FrontPortraitSvg agentId="remi" theme="watercolor" />);
@@ -309,6 +314,7 @@ describe('FrontPortraitSvg All 10 Agents & 3-Theme Calibration', () => {
     const leoCyber = renderToStaticMarkup(<FrontPortraitSvg agentId="leo" theme="cyber" />);
     expect(remiCyber).toContain('#161329');
     expect(remiWater).toContain('#7ca37e');
+    expect(remiWater).toContain('M15,20 C18,9 46,10 48,20 Z');
     expect(leoCyber).toContain('#161329');
     expect(leoDaylight).not.toContain('#161329');
     expect(leoDaylight).toContain('opacity="0.88"');
