@@ -80,6 +80,21 @@ const LEGACY_GATE_SET = new Set([
 ]);
 
 const VALID_VERDICT_SET = new Set(['PASS', 'REVISE']);
+const CANONICAL_DECISION_SET = new Set([
+  'approved',
+  'revisions_requested',
+  'rejected',
+  'cancelled',
+  'fallback_approved',
+  'approved_fallback',
+  'defer',
+]);
+const STRICT_BOOLEAN_KEYS = new Set([
+  'qaVerified',
+  'interactiveGate',
+  'delivered',
+  'degradedFallback',
+]);
 const VALID_SIM_STATUS_SET = new Set(['accepted', 'superseded', 'rejected']);
 const CANONICAL_MCP_SET = new Set([
   'mcp_comms',
@@ -246,41 +261,15 @@ const TRACE_PROSE_EXCEPTIONS = [
   },
 ];
 
-const TRACE_GLOSSARY_CLOSED_KEYS = new Set([
-  'event',
-  'from',
-  'to',
-  'role',
-  'station',
-  'agentId',
-  'auditorId',
-  'targetAgentId',
-  'authorId',
-  'fromAgentId',
-  'toAgentId',
-  'target',
-  'gate',
-  'gateKind',
-  'verdict',
-  'decision',
-  'mcp',
-  'protocol',
-  'ts',
-  'timestamp',
-]);
-
-const TRACE_GLOSSARY_SHA_KEYS = new Set(['sha', 'commit', 'mergeCommit']);
-const TRACE_HEX_SHA_RE = /^[0-9a-f]{7,40}$/i;
-
 /**
- * Recursively collects human-visible string fields from a strict trace row.
- * Skips only keys enforced as closed enums, validated ISO-8601 timestamps, or verified hex SHAs.
+ * Recursively collects 100% of string values and object keys across a strict canonical trace row.
+ * Zero free-form keys are skipped; only the top-level ADR-0002 property name `station` is exempt as a key literal.
  * @param {unknown} value
  * @param {string} [fieldPath]
  * @param {Array<{ field: string; text: string }>} [out]
  * @returns {Array<{ field: string; text: string }>}
  */
-function collectStrictTraceHumanStrings(value, fieldPath = '', out = []) {
+function collectStrictTraceStringsAndKeys(value, fieldPath = '', out = []) {
   if (typeof value === 'string') {
     if (value.trim()) {
       out.push({ field: fieldPath || 'row', text: value });
@@ -289,22 +278,17 @@ function collectStrictTraceHumanStrings(value, fieldPath = '', out = []) {
   }
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) {
-      collectStrictTraceHumanStrings(value[i], `${fieldPath}[${i}]`, out);
+      collectStrictTraceStringsAndKeys(value[i], `${fieldPath}[${i}]`, out);
     }
     return out;
   }
   if (value && typeof value === 'object') {
     for (const [key, child] of Object.entries(value)) {
-      if (TRACE_GLOSSARY_CLOSED_KEYS.has(key)) continue;
-      if (
-        TRACE_GLOSSARY_SHA_KEYS.has(key) &&
-        typeof child === 'string' &&
-        TRACE_HEX_SHA_RE.test(child.trim())
-      ) {
-        continue;
-      }
       const nextPath = fieldPath ? `${fieldPath}.${key}` : key;
-      collectStrictTraceHumanStrings(child, nextPath, out);
+      if (!(fieldPath === '' && key === 'station')) {
+        out.push({ field: `${nextPath} (key)`, text: key });
+      }
+      collectStrictTraceStringsAndKeys(child, nextPath, out);
     }
   }
   return out;
@@ -827,6 +811,16 @@ function validateStrictCanonicalTraceRow(relPath, lineNumber, rawObj, expectedIs
       }
       if (typeof rawObj.decision !== 'string' || !rawObj.decision.trim()) {
         errors.push(makeIssue(relPath, lineNumber, 'decision', 'trace-strict-required-field', 'hitl.resolved requires a non-empty decision string.'));
+      } else if (!CANONICAL_DECISION_SET.has(rawObj.decision)) {
+        errors.push(
+          makeIssue(
+            relPath,
+            lineNumber,
+            'decision',
+            'trace-strict-decision',
+            `Non-canonical hitl.resolved decision "${rawObj.decision}".`,
+          ),
+        );
       }
       break;
     }
@@ -858,7 +852,21 @@ function validateStrictCanonicalTraceRow(relPath, lineNumber, rawObj, expectedIs
     }
   }
 
-  for (const { field, text } of collectStrictTraceHumanStrings(rawObj)) {
+  for (const boolKey of STRICT_BOOLEAN_KEYS) {
+    if (rawObj[boolKey] !== undefined && typeof rawObj[boolKey] !== 'boolean') {
+      errors.push(
+        makeIssue(
+          relPath,
+          lineNumber,
+          boolKey,
+          'trace-strict-field-type',
+          `Field "${boolKey}" must be a boolean, got ${typeof rawObj[boolKey]}.`,
+        ),
+      );
+    }
+  }
+
+  for (const { field, text } of collectStrictTraceStringsAndKeys(rawObj)) {
     const leaks = glossaryMatcher.findMatches(text, {
       context: `${relPath}:${lineNumber}:${field}`,
       exceptions: TRACE_PROSE_EXCEPTIONS,
@@ -1835,105 +1843,311 @@ function getRequiredCanonicalEvidenceScenes(prNumber) {
   return CANONICAL_EVIDENCE_SCENES;
 }
 
+const TYPE6_HTML_BLOCK_RE =
+  /^[ ]{0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul|template|noscript|svg|math)(?=[\s/>]|$)/i;
+
+const TYPE7_HTML_BLOCK_RE = /^[ ]{0,3}<\/?[A-Za-z][A-Za-z0-9-]*(?:\s+[^<>]*)?>[ \t]*$/;
+
+const RAW_HTML_CONTAINER_TAGS = new Set([
+  'div',
+  'details',
+  'summary',
+  'section',
+  'article',
+  'aside',
+  'main',
+  'header',
+  'footer',
+  'nav',
+  'p',
+  'table',
+  'thead',
+  'tbody',
+  'tr',
+  'td',
+  'th',
+  'blockquote',
+  'ul',
+  'ol',
+  'li',
+  'dl',
+  'dd',
+  'dt',
+  'fieldset',
+  'form',
+  'figure',
+  'figcaption',
+  'dialog',
+  'template',
+  'noscript',
+  'svg',
+  'math',
+]);
+
 /**
- * CommonMark-faithful inline-code-aware stripper for fenced code blocks and HTML comments.
- * Preserves matched inline code spans (`<!--`, `` <!-- ``) so backticks containing literal comment tokens
- * do not strip following Markdown, while unmatched backtick runs and outside comments (including unclosed `<!--`) strip cleanly.
+ * Finds the end index (exclusive) of a CommonMark backtick inline-code span starting at `startIdx`
+ * within `maxLimit`, or returns -1 if no matching k-backtick closing run exists.
+ * @param {string} text
+ * @param {number} startIdx
+ * @param {number} maxLimit
+ */
+function findInlineCodeSpanEnd(text, startIdx, maxLimit) {
+  let runEnd = startIdx;
+  while (runEnd < maxLimit && text[runEnd] === '`') {
+    runEnd += 1;
+  }
+  const k = runEnd - startIdx;
+  if (k <= 0) return -1;
+
+  let scan = runEnd;
+  while (scan < maxLimit) {
+    if (text[scan] === '`') {
+      let closeEnd = scan;
+      while (closeEnd < maxLimit && text[closeEnd] === '`') {
+        closeEnd += 1;
+      }
+      if (closeEnd - scan === k && (closeEnd >= text.length || text[closeEnd] !== '`')) {
+        return closeEnd;
+      }
+      scan = closeEnd;
+    } else {
+      scan += 1;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Replaces matched inline backtick code spans on a single line with spaces so raw-HTML scanners ignore `` `<div>` ``.
+ * @param {string} line
+ */
+function stripInlineCodeSpansFromLine(line) {
+  let out = '';
+  let i = 0;
+  while (i < line.length) {
+    if (line[i] === '\\' && line[i + 1] === '`') {
+      out += '  ';
+      i += 2;
+      continue;
+    }
+    if (line[i] === '`') {
+      const endIdx = findInlineCodeSpanEnd(line, i, line.length);
+      if (endIdx !== -1) {
+        out += ' '.repeat(endIdx - i);
+        i = endIdx;
+        continue;
+      }
+      let runEnd = i;
+      while (runEnd < line.length && line[runEnd] === '`') runEnd += 1;
+      out += line.slice(i, runEnd);
+      i = runEnd;
+      continue;
+    }
+    out += line[i];
+    i += 1;
+  }
+  return out;
+}
+
+/**
+ * CommonMark-faithful inline-code-aware stripper for fenced code blocks (including blockquoted fences),
+ * Type 1-5 HTML blocks (raw comments, pre/script/style/textarea, PI, decl, CDATA),
+ * Type 6-7 HTML blocks, and raw HTML container blocks across blank lines.
+ * Preserves matched inline code spans (`<!--`, `<div>`) and pipe-table cells (<img ... />).
  * @param {string} markdown
  */
 function stripMarkdownCommentsAndFences(markdown) {
   const rawLines = String(markdown ?? '').replace(/\r\n/g, '\n').split('\n');
   const unfencedLines = [];
-  /** @type {{ char: string; len: number } | null} */
+  /** @type {{ char: string; len: number; quoteDepth: number } | null} */
   let inFence = null;
 
   for (const line of rawLines) {
-    if (!inFence) {
-      const openMatch = /^[ ]{0,3}(`{3,})[^`]*$/.exec(line) || /^[ ]{0,3}(~{3,}).*$/.exec(line);
-      if (openMatch) {
-        inFence = { char: openMatch[1][0], len: openMatch[1].length };
+    if (inFence) {
+      if (inFence.quoteDepth > 0) {
+        let rem = line;
+        let q = 0;
+        while (q < inFence.quoteDepth) {
+          const m = /^[ ]{0,3}>[ ]?(.*)$/.exec(rem);
+          if (!m) break;
+          rem = m[1];
+          q += 1;
+        }
+        if (q < inFence.quoteDepth) {
+          inFence = null;
+        } else {
+          const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
+          if (closeRe.test(rem)) {
+            inFence = null;
+          }
+          unfencedLines.push('');
+          continue;
+        }
+      } else {
+        const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
+        if (closeRe.test(line)) {
+          inFence = null;
+        }
         unfencedLines.push('');
         continue;
       }
-      unfencedLines.push(line);
-    } else {
-      const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
-      if (closeRe.test(line)) {
-        inFence = null;
-      }
-      unfencedLines.push('');
     }
+
+    const quotedOpenMatch =
+      /^[ ]{0,3}((?:>[ ]?)+)[ ]{0,3}(`{3,})[^`]*$/.exec(line) ||
+      /^[ ]{0,3}((?:>[ ]?)+)[ ]{0,3}(~{3,}).*$/.exec(line);
+    if (quotedOpenMatch) {
+      const quoteDepth = (quotedOpenMatch[1].match(/>/g) ?? []).length;
+      inFence = { char: quotedOpenMatch[2][0], len: quotedOpenMatch[2].length, quoteDepth };
+      unfencedLines.push('');
+      continue;
+    }
+
+    const openMatch = /^[ ]{0,3}(`{3,})[^`]*$/.exec(line) || /^[ ]{0,3}(~{3,}).*$/.exec(line);
+    if (openMatch) {
+      inFence = { char: openMatch[1][0], len: openMatch[1].length, quoteDepth: 0 };
+      unfencedLines.push('');
+      continue;
+    }
+
+    unfencedLines.push(line);
   }
 
   const text = unfencedLines.join('\n');
-  let out = '';
+  let type15Stripped = '';
   let i = 0;
 
   while (i < text.length) {
     if (text[i] === '\\' && text[i + 1] === '`') {
-      out += text.slice(i, i + 2);
+      type15Stripped += text.slice(i, i + 2);
       i += 2;
       continue;
     }
 
     if (text[i] === '`') {
+      const rest = text.slice(i);
       let runEnd = i;
-      while (runEnd < text.length && text[runEnd] === '`') {
-        runEnd += 1;
-      }
-      const k = runEnd - i;
-
-      const rest = text.slice(runEnd);
-      const blankMatch = /\n[ \t]*\n/.exec(rest);
+      while (runEnd < text.length && text[runEnd] === '`') runEnd += 1;
+      const blankMatch = /\n[ \t]*\n/.exec(text.slice(runEnd));
       const limit = blankMatch ? runEnd + blankMatch.index : text.length;
-
-      let scan = runEnd;
-      let matchedCloseEnd = -1;
-      while (scan < limit) {
-        if (text[scan] === '`') {
-          let closeEnd = scan;
-          while (closeEnd < limit && text[closeEnd] === '`') {
-            closeEnd += 1;
-          }
-          if (closeEnd - scan === k && (closeEnd >= text.length || text[closeEnd] !== '`')) {
-            matchedCloseEnd = closeEnd;
-            break;
-          }
-          scan = closeEnd;
-        } else {
-          scan += 1;
-        }
-      }
-
+      const matchedCloseEnd = findInlineCodeSpanEnd(text, i, limit);
       if (matchedCloseEnd !== -1) {
-        out += text.slice(i, matchedCloseEnd);
+        type15Stripped += text.slice(i, matchedCloseEnd);
         i = matchedCloseEnd;
         continue;
       }
-
-      out += text.slice(i, runEnd);
+      type15Stripped += rest.slice(0, runEnd - i);
       i = runEnd;
       continue;
     }
 
     if (text.startsWith('<!--', i)) {
       const closeIdx = text.indexOf('-->', i + 4);
-      if (closeIdx === -1) {
-        break;
-      }
-      const removed = text.slice(i, closeIdx + 3);
-      if (removed.includes('\n')) {
-        out += '\n';
-      }
+      if (closeIdx === -1) break;
+      if (text.slice(i, closeIdx + 3).includes('\n')) type15Stripped += '\n';
       i = closeIdx + 3;
       continue;
     }
 
-    out += text[i];
+    if (text.startsWith('<![CDATA[', i)) {
+      const closeIdx = text.indexOf(']]>', i + 9);
+      if (closeIdx === -1) break;
+      if (text.slice(i, closeIdx + 3).includes('\n')) type15Stripped += '\n';
+      i = closeIdx + 3;
+      continue;
+    }
+
+    if (text.startsWith('<?', i)) {
+      const closeIdx = text.indexOf('?>', i + 2);
+      if (closeIdx === -1) break;
+      if (text.slice(i, closeIdx + 2).includes('\n')) type15Stripped += '\n';
+      i = closeIdx + 2;
+      continue;
+    }
+
+    if (text[i] === '<' && /^<![A-Za-z]/.test(text.slice(i, i + 3))) {
+      const closeIdx = text.indexOf('>', i + 2);
+      if (closeIdx === -1) break;
+      if (text.slice(i, closeIdx + 1).includes('\n')) type15Stripped += '\n';
+      i = closeIdx + 1;
+      continue;
+    }
+
+    if (text[i] === '<') {
+      const type1Open = /^<(pre|script|style|textarea)(?=[\s/>]|$)/i.exec(text.slice(i, i + 16));
+      if (type1Open) {
+        const closeRe = new RegExp(`</${type1Open[1]}(?:\\s[^>]*)?>`, 'i');
+        const closeMatch = closeRe.exec(text.slice(i + type1Open[0].length));
+        if (!closeMatch) break;
+        const endPos = i + type1Open[0].length + closeMatch.index + closeMatch[0].length;
+        if (text.slice(i, endPos).includes('\n')) type15Stripped += '\n';
+        i = endPos;
+        continue;
+      }
+    }
+
+    type15Stripped += text[i];
     i += 1;
   }
 
-  return out;
+  // Pass 3: CommonMark Type 6-7 HTML blocks and raw HTML container tags across blank lines
+  const lines = type15Stripped.split('\n');
+  const finalLines = [];
+  let inType67Block = false;
+  /** @type {string[]} */
+  const containerStack = [];
+
+  for (const line of lines) {
+    if (/^\s*$/.test(line)) {
+      inType67Block = false;
+      finalLines.push('');
+      continue;
+    }
+
+    const isIndentedCode = /^(?: {4,}|\t)/.test(line);
+    const lineNoCode = stripInlineCodeSpansFromLine(line);
+    const startsType67 =
+      !isIndentedCode &&
+      (TYPE6_HTML_BLOCK_RE.test(lineNoCode) || TYPE7_HTML_BLOCK_RE.test(lineNoCode));
+
+    const wasInsideContainer = containerStack.length > 0;
+    let hadContainerTagOnLine = false;
+
+    if (!isIndentedCode) {
+      const tagRe = /<(\/)?([A-Za-z][A-Za-z0-9-]*)(?:\s[^<>]*)?(\/?)>/g;
+      for (const m of lineNoCode.matchAll(tagRe)) {
+        const isClosing = Boolean(m[1]);
+        const tagName = m[2].toLowerCase();
+        const isSelfClosing = m[3] === '/';
+        if (!RAW_HTML_CONTAINER_TAGS.has(tagName)) continue;
+        hadContainerTagOnLine = true;
+        if (isSelfClosing) continue;
+        if (!isClosing) {
+          containerStack.push(tagName);
+        } else {
+          for (let idx = containerStack.length - 1; idx >= 0; idx--) {
+            if (containerStack[idx] === tagName) {
+              containerStack.splice(idx, 1);
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    if (startsType67) {
+      inType67Block = true;
+    }
+
+    if (inType67Block || wasInsideContainer || containerStack.length > 0 || hadContainerTagOnLine) {
+      finalLines.push('');
+      continue;
+    }
+
+    finalLines.push(line);
+  }
+
+  return finalLines.join('\n');
 }
 
 /**
@@ -1989,6 +2203,7 @@ function extractControlClauseBlocks(cleanBody) {
   const blocks = [];
 
   for (let i = 0; i < lines.length; i++) {
+    if (/^(?: {4,}|\t)/.test(lines[i])) continue;
     const strippedPrefix = lines[i]
       .trim()
       .replace(/^(?:>\s*)+/, '')
@@ -2054,7 +2269,9 @@ function resolveShellControlViewport(plainBody) {
     if (!trimmedMajor) continue;
     const subSegments =
       /\bdesktop\b/i.test(trimmedMajor) && /\bmobile\b/i.test(trimmedMajor)
-        ? trimmedMajor.split(/,+(?=\s|$)|\s+(?:while|whereas|but)\s+/i)
+        ? trimmedMajor.split(
+            /,+(?=\s|$)|\s*[—–]\s*|\s+(?:while(?:\s+keeping|\s+leaving)?|whereas|but|keeping|leaving)\s+|(?<!\b(?:desktop|mobile))\s+and\s+/i,
+          )
         : [trimmedMajor];
 
     for (const seg of subSegments) {
@@ -2094,7 +2311,105 @@ function resolveShellControlViewport(plainBody) {
 }
 
 /**
- * Validates substantive multi-line control prose strictly bound to every named control scene or the declared unchanged shell.
+ * Finds candidate scene slugs occurring in `text` ordered by first appearance index.
+ * @param {string} text
+ * @param {string[]} candidateSlugs
+ */
+function findScenesInTextOrdered(text, candidateSlugs) {
+  /** @type {Array<{ slug: string; index: number }>} */
+  const found = [];
+  for (const slug of candidateSlugs) {
+    const escaped = slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`(?<![A-Za-z0-9_-])${escaped}(?![A-Za-z0-9_-])`, 'i');
+    const m = re.exec(text);
+    if (m) {
+      found.push({ slug, index: m.index });
+    }
+  }
+  found.sort((a, b) => a.index - b.index);
+  return found.map((item) => item.slug);
+}
+
+/**
+ * Splits a hard clause on coordinating boundaries only when both sides contain at least one scene and one percentage.
+ * @param {string} clause
+ * @param {string[]} namedControlScenes
+ */
+function splitSceneControlHardClause(clause, namedControlScenes) {
+  if (findScenesInTextOrdered(clause, namedControlScenes).length < 2 || !/\d+(?:\.\d+)?%/.test(clause)) {
+    return [clause];
+  }
+  const delimRe = /,\s*|\s+(?:and|while|whereas|but)\s+/gi;
+  /** @type {Array<{ start: number; end: number }>} */
+  const splitCuts = [];
+  let cursor = 0;
+
+  for (const m of clause.matchAll(delimRe)) {
+    const delimStart = m.index ?? 0;
+    const delimEnd = delimStart + m[0].length;
+    const left = clause.slice(cursor, delimStart);
+    const right = clause.slice(delimEnd);
+    const leftReady =
+      findScenesInTextOrdered(left, namedControlScenes).length >= 1 && /\d+(?:\.\d+)?%/.test(left);
+    const rightReady =
+      findScenesInTextOrdered(right, namedControlScenes).length >= 1 && /\d+(?:\.\d+)?%/.test(right);
+    if (leftReady && rightReady) {
+      splitCuts.push({ start: delimStart, end: delimEnd });
+      cursor = delimEnd;
+    }
+  }
+
+  if (splitCuts.length === 0) {
+    return [clause];
+  }
+  const parts = [];
+  let last = 0;
+  for (const cut of splitCuts) {
+    parts.push(clause.slice(last, cut.start).trim());
+    last = cut.end;
+  }
+  parts.push(clause.slice(last).trim());
+  return parts.filter(Boolean);
+}
+
+/**
+ * Checks whether `validRows` has a captured row matching `(slug, viewport, targetPct ± 0.01%)`.
+ * @param {Array<{ sceneSlug: string; isDesktopKind: boolean; isMobileKind: boolean; diffValue: number }>} validRows
+ * @param {string} slug
+ * @param {'desktop' | 'mobile' | null} viewport
+ * @param {number} targetPct
+ */
+function matchesSceneRowPercentage(validRows, slug, viewport, targetPct) {
+  return validRows.some((r) => {
+    if (r.sceneSlug !== slug) return false;
+    if (viewport === 'desktop' && !r.isDesktopKind) return false;
+    if (viewport === 'mobile' && !r.isMobileKind) return false;
+    return Number.isFinite(r.diffValue) && Math.abs(r.diffValue - targetPct) <= 0.01 + 1e-9;
+  });
+}
+
+/**
+ * Resolves a local `Desktop` / `Mobile` qualifier near an inline `%` token inside a single-scene sub-clause.
+ * @param {string} subClause
+ * @param {number} pctIndex
+ * @param {number} pctLength
+ * @param {'desktop' | 'mobile' | null} fallbackViewport
+ * @returns {'desktop' | 'mobile' | null}
+ */
+function resolveLocalPctViewport(subClause, pctIndex, pctLength, fallbackViewport) {
+  const winStart = Math.max(0, pctIndex - 28);
+  const winEnd = Math.min(subClause.length, pctIndex + pctLength + 28);
+  const localWin = subClause.slice(winStart, winEnd);
+  const hasD = /\bdesktop\b/i.test(localWin);
+  const hasM = /\bmobile\b/i.test(localWin);
+  if (hasD && !hasM) return 'desktop';
+  if (hasM && !hasD) return 'mobile';
+  return fallbackViewport;
+}
+
+/**
+ * Validates substantive multi-line control prose strictly bound per scene (with ordered K-tuple or local clause percentages)
+ * or strictly bound to the declared unchanged shell.
  * @param {string} cleanBody
  * @param {Array<{ sceneSlug: string; isCanonicalDesktop: boolean; isCanonicalMobile: boolean; isDesktopKind: boolean; isMobileKind: boolean; diffValue: number }>} validRows
  */
@@ -2130,19 +2445,27 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
         controlViewport === 'mobile' ? r.isMobileKind : r.isDesktopKind,
       );
       if (
-        controlRows.length > 0 &&
-        controlRows.every((r) => Number.isFinite(r.diffValue) && r.diffValue <= 1.0)
+        controlRows.length === 0 ||
+        !controlRows.every((r) => Number.isFinite(r.diffValue) && r.diffValue <= 1.0)
       ) {
-        return true;
+        continue;
       }
-      continue;
+
+      const citedShellPcts = Array.from(block.plainBody.matchAll(/\b(\d+(?:\.\d+)?)%/g))
+        .map((m) => Number.parseFloat(m[1]))
+        .filter((n) => Number.isFinite(n) && n <= 1.0);
+      const citedMatchOk = citedShellPcts.every((pct) =>
+        controlRows.some((r) => Math.abs(r.diffValue - pct) <= 0.01 + 1e-9),
+      );
+      if (!citedMatchOk) {
+        continue;
+      }
+
+      return true;
     }
 
     if (block.mode === 'scene') {
-      const namedControlScenes = rowScenes.filter((slug) => {
-        const escaped = slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        return new RegExp(`(?<![A-Za-z0-9_-])${escaped}(?![A-Za-z0-9_-])`, 'i').test(block.plainFull);
-      });
+      const namedControlScenes = findScenesInTextOrdered(block.plainFull, rowScenes);
       if (namedControlScenes.length === 0) {
         continue;
       }
@@ -2159,54 +2482,139 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
         continue;
       }
 
-      const mentionsDesktop = /\bdesktop\b/i.test(block.plainBody);
-      const mentionsMobile = /\bmobile\b/i.test(block.plainBody);
-      const viewportQualifier =
-        mentionsDesktop && !mentionsMobile
-          ? 'desktop'
-          : mentionsMobile && !mentionsDesktop
-            ? 'mobile'
-            : null;
+      const hardClauses = block.plainBody.split(/\n+|;+|\.(?=\s|$)/).map((s) => s.trim()).filter(Boolean);
+      const subClauses = hardClauses.flatMap((hc) => splitSceneControlHardClause(hc, namedControlScenes));
+
+      /** @type {Map<string, Set<'desktop' | 'mobile'>>} */
+      const perSceneViewports = new Map();
+      const addSceneVp = (slug, vp) => {
+        if (!vp) return;
+        let set = perSceneViewports.get(slug);
+        if (!set) {
+          set = new Set();
+          perSceneViewports.set(slug, set);
+        }
+        set.add(vp);
+      };
+
+      let bindingOk = true;
+      for (const subClause of subClauses) {
+        const clauseScenes = findScenesInTextOrdered(subClause, namedControlScenes);
+        const clauseDesktop = /\bdesktop\b/i.test(subClause);
+        const clauseMobile = /\bmobile\b/i.test(subClause);
+        const exclusiveClauseVp =
+          clauseDesktop && !clauseMobile ? 'desktop' : clauseMobile && !clauseDesktop ? 'mobile' : null;
+
+        const boundedPctMatches = Array.from(subClause.matchAll(/\b(\d+(?:\.\d+)?)%/g))
+          .map((m) => ({
+            idx: m.index ?? 0,
+            len: m[0].length,
+            val: Number.parseFloat(m[1]),
+          }))
+          .filter((item) => Number.isFinite(item.val) && item.val <= 2.5);
+
+        if (clauseScenes.length === 1) {
+          const singleScene = clauseScenes[0];
+          if (exclusiveClauseVp) addSceneVp(singleScene, exclusiveClauseVp);
+          for (const item of boundedPctMatches) {
+            const vp = resolveLocalPctViewport(subClause, item.idx, item.len, exclusiveClauseVp);
+            if (vp) addSceneVp(singleScene, vp);
+            if (!matchesSceneRowPercentage(validRows, singleScene, vp, item.val)) {
+              bindingOk = false;
+              break;
+            }
+          }
+        } else {
+          const targetScenes = clauseScenes.length >= 2 ? clauseScenes : namedControlScenes;
+          const kLen = targetScenes.length;
+
+          if (boundedPctMatches.length === 0) {
+            if (clauseScenes.length >= 2 && exclusiveClauseVp) {
+              for (const s of clauseScenes) addSceneVp(s, exclusiveClauseVp);
+            }
+            continue;
+          }
+
+          if (kLen === 1) {
+            const soleScene = targetScenes[0];
+            if (exclusiveClauseVp) addSceneVp(soleScene, exclusiveClauseVp);
+            for (const item of boundedPctMatches) {
+              const vp = resolveLocalPctViewport(subClause, item.idx, item.len, exclusiveClauseVp);
+              if (vp) addSceneVp(soleScene, vp);
+              if (!matchesSceneRowPercentage(validRows, soleScene, vp, item.val)) {
+                bindingOk = false;
+                break;
+              }
+            }
+          } else {
+            const tupleRe =
+              /(?:\b(Desktop|Mobile)\b\s+)?(\d+(?:\.\d+)?%(?:\s*\/\s*\d+(?:\.\d+)?%)+)(?:\s*\b(Desktop|Mobile)\b)?/gi;
+            /** @type {Array<{ start: number; end: number; nums: number[]; vp: 'desktop' | 'mobile' | null }>} */
+            const validTuples = [];
+            for (const tm of subClause.matchAll(tupleRe)) {
+              const nums = tm[2]
+                .split('/')
+                .map((part) => Number.parseFloat(part.trim().replace('%', '')))
+                .filter((n) => Number.isFinite(n));
+              if (nums.length !== kLen) continue;
+              const vpRaw = (tm[3] || tm[1] || '').toLowerCase();
+              const vp = vpRaw === 'desktop' ? 'desktop' : vpRaw === 'mobile' ? 'mobile' : exclusiveClauseVp;
+              const start = tm.index ?? 0;
+              validTuples.push({ start, end: start + tm[0].length, nums, vp });
+            }
+
+            const allPctInValidTuples = boundedPctMatches.every((pm) =>
+              validTuples.some((t) => pm.idx >= t.start && pm.idx + pm.len <= t.end),
+            );
+            if (validTuples.length === 0 || !allPctInValidTuples) {
+              bindingOk = false;
+              break;
+            }
+
+            for (const tuple of validTuples) {
+              for (let idx = 0; idx < kLen; idx++) {
+                const s = targetScenes[idx];
+                if (tuple.vp) addSceneVp(s, tuple.vp);
+                if (tuple.nums[idx] <= 2.5 && !matchesSceneRowPercentage(validRows, s, tuple.vp, tuple.nums[idx])) {
+                  bindingOk = false;
+                  break;
+                }
+              }
+              if (!bindingOk) break;
+            }
+          }
+        }
+
+        if (!bindingOk) break;
+      }
+
+      if (!bindingOk) {
+        continue;
+      }
 
       const allNamedScenesBounded = namedControlScenes.every((slug) => {
         const sceneRows = validRows.filter((r) => r.sceneSlug === slug);
-        if (viewportQualifier === 'desktop') {
+        const vpSet = perSceneViewports.get(slug);
+        if (vpSet && vpSet.size === 1 && vpSet.has('desktop')) {
           const desktopRows = sceneRows.filter((r) => r.isDesktopKind);
           if (desktopRows.length === 0) return false;
           const canonical = desktopRows.filter((r) => r.isCanonicalDesktop);
           const checkSet = canonical.length > 0 ? canonical : desktopRows;
-          return checkSet.some((r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5);
+          return checkSet.every((r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5);
         }
-        if (viewportQualifier === 'mobile') {
+        if (vpSet && vpSet.size === 1 && vpSet.has('mobile')) {
           const mobileRows = sceneRows.filter((r) => r.isMobileKind);
           if (mobileRows.length === 0) return false;
           const canonical = mobileRows.filter((r) => r.isCanonicalMobile);
           const checkSet = canonical.length > 0 ? canonical : mobileRows;
-          return checkSet.some((r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5);
+          return checkSet.every((r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5);
         }
-        return sceneRows.some((r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5);
+        return sceneRows.length > 0 && sceneRows.every((r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5);
       });
-      if (!allNamedScenesBounded) {
-        continue;
-      }
 
-      const citedPool = validRows.filter((r) => {
-        if (!namedControlScenes.includes(r.sceneSlug)) return false;
-        if (viewportQualifier === 'desktop') return r.isDesktopKind;
-        if (viewportQualifier === 'mobile') return r.isMobileKind;
+      if (allNamedScenesBounded) {
         return true;
-      });
-      const citedPcts = Array.from(block.plainBody.matchAll(/\b(\d+(?:\.\d+)?)%/g))
-        .map((m) => Number.parseFloat(m[1]))
-        .filter((n) => Number.isFinite(n) && n <= 2.5);
-      const citedPctsMatch = citedPcts.every((pct) =>
-        citedPool.some((r) => Number.isFinite(r.diffValue) && Math.abs(r.diffValue - pct) <= 0.01 + 1e-9),
-      );
-      if (!citedPctsMatch) {
-        continue;
       }
-
-      return true;
     }
   }
 
@@ -2289,12 +2697,12 @@ export function verifyPrEvidence(prData) {
   const requiredCanonicalScenes = getRequiredCanonicalEvidenceScenes(prData.number);
   const requiredCanonicalSceneSet = new Set(requiredCanonicalScenes);
 
-  const headingRe = /^###\s+Visual Evidence\s+\(`[^`]+`\s+@\s+`([0-9a-f]{7,40})`\s*->\s*`HEAD`\s+@\s+`([0-9a-f]{7,40})`(?:,\s*[^)\n]+)?\)\s*$/gim;
+  const headingRe = /^[ ]{0,3}###\s+Visual Evidence\s+\(`[^`]+`\s+@\s+`([0-9a-f]{7,40})`\s*->\s*`HEAD`\s+@\s+`([0-9a-f]{7,40})`(?:,\s*[^)\n]+)?\)\s*$/gim;
   const evidenceMatches = Array.from(body.matchAll(headingRe));
 
-  const exemptionHeadingRe = /^#{2,4}\s+[^\n]*Hard Rule 9[^\n]*\b(?:Exemption|exempt)\b[^\n]*$/im;
+  const exemptionHeadingRe = /^[ ]{0,3}#{2,4}\s+[^\n]*Hard Rule 9[^\n]*\b(?:Exemption|exempt)\b[^\n]*$/im;
   const exemptionCalloutRe =
-    /^(?:>\s*)?(?:\*\*)?Hard Rule 9[^\n:]*\b(?:Exemption|exempt)\b[^\n:]*?(?:\*\*)?\s*:\s*([^\n]*)$/im;
+    /^[ ]{0,3}(?:>\s*)?(?:\*\*)?Hard Rule 9[^\n:]*\b(?:Exemption|exempt)\b[^\n:]*?(?:\*\*)?\s*:\s*([^\n]*)$/im;
   const exemptionHeadingMatch = exemptionHeadingRe.exec(body);
   const exemptionCalloutMatch = exemptionHeadingMatch ? null : exemptionCalloutRe.exec(body);
 
@@ -2358,13 +2766,17 @@ export function verifyPrEvidence(prData) {
     const validRows = [];
 
     for (const rawLine of lines) {
+      if (/^(?: {4,}|\t)/.test(rawLine)) {
+        if (sawHeader) break;
+        continue;
+      }
       const trimmed = rawLine.trim();
       if (!trimmed) {
         if (sawHeader) break;
         continue;
       }
       if (/^#{1,6}\s+/.test(trimmed)) break;
-      if (!trimmed.startsWith('|')) {
+      if (!/^[ ]{0,3}\|/.test(rawLine)) {
         if (sawHeader) break;
         continue;
       }

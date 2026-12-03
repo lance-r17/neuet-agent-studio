@@ -507,6 +507,91 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       expect(cleanToolRes.errors).toEqual([]);
       expect(cleanToolRes.strictRows).toBe(4);
     });
+
+    // 9. Audit Revision 5 (Fix 1): Validate closed `decision` enum and scan 100% of string values + object keys
+    withTempDir('nas-trace-all-strings-keys-', (tmp) => {
+      copyFactoryFixtureRepo(tmp);
+      const issue28Path = path.join(tmp, 'docs/factory/traces/issue-28.jsonl');
+      const decisionLeakRow = JSON.stringify({
+        ts: '2026-12-03T06:20:00Z',
+        issue: 28,
+        event: 'hitl.resolved',
+        from: 'owner',
+        to: 'ara',
+        role: 'orchestrator',
+        station: 'command',
+        gate: 'merge_signoff',
+        decision: 'bot pipeline',
+        summary: 'Started canonical trace.',
+      });
+      const customKeyAndNestedLeakRow = JSON.stringify({
+        ts: '2026-12-03T06:21:00Z',
+        issue: 28,
+        event: 'task.assigned',
+        from: 'ara',
+        to: 'kai',
+        role: 'builder',
+        station: 'workstation',
+        'bot-note': 'Clean summary text.',
+        nested: { worker: 'Still clean value.' },
+        summary: 'Assigned clean task summary.',
+      });
+      fs.writeFileSync(issue28Path, `${decisionLeakRow}\n${customKeyAndNestedLeakRow}\n`, 'utf8');
+      const badRes = validateFactoryTraces(tmp);
+      expect(
+        badRes.errors.some(
+          (e) =>
+            e.file === 'docs/factory/traces/issue-28.jsonl' &&
+            e.line === 1 &&
+            e.field === 'decision' &&
+            e.rule === 'glossary-avoid-leak',
+        ),
+      ).toBe(true);
+      expect(
+        badRes.errors.some(
+          (e) =>
+            e.file === 'docs/factory/traces/issue-28.jsonl' &&
+            e.line === 1 &&
+            e.field === 'decision' &&
+            e.rule === 'trace-strict-decision',
+        ),
+      ).toBe(true);
+      expect(
+        badRes.errors.some(
+          (e) =>
+            e.file === 'docs/factory/traces/issue-28.jsonl' &&
+            e.line === 2 &&
+            e.field === 'bot-note (key)' &&
+            e.rule === 'glossary-avoid-leak',
+        ),
+      ).toBe(true);
+      expect(
+        badRes.errors.some(
+          (e) =>
+            e.file === 'docs/factory/traces/issue-28.jsonl' &&
+            e.line === 2 &&
+            e.field === 'nested.worker (key)' &&
+            e.rule === 'glossary-avoid-leak',
+        ),
+      ).toBe(true);
+
+      const validDecisionRow = JSON.stringify({
+        ts: '2026-12-03T06:22:00Z',
+        issue: 28,
+        event: 'hitl.resolved',
+        from: 'owner',
+        to: 'ara',
+        role: 'orchestrator',
+        station: 'command',
+        gate: 'merge_signoff',
+        decision: 'approved',
+        summary: 'Owner approved Gate 2 merge sign-off.',
+      });
+      fs.writeFileSync(issue28Path, `${validDecisionRow}\n`, 'utf8');
+      const okRes = validateFactoryTraces(tmp);
+      expect(okRes.errors).toEqual([]);
+      expect(okRes.strictRows).toBe(1);
+    });
   });
 
   it('C3: glossary-guard parses 17 owners, singular/plural/phrase-head forms, ignores partial identifiers, and rejects unrelated misuse', () => {
@@ -1191,7 +1276,137 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
     ).toBe(true);
 
-    // Zero-render-delta PR with Hard Rule 9 Exemption PASSES; unclosed <!-- or any non-test src/** / public/** / vite.config.* FAILS exemption
+    // Audit Revision 5 (Fix 2): Reject swapped per-scene %, swapped slash-tuple, ambiguous multi-scene %, and unqualified mixed-diff scene
+    const swappedPerSceneBody = [
+      'Control Scene Note: `stage-daylight` 1.20% and `inspector-cyber` 2.40% remain stable because targeted updates preserve invariant layout.',
+      buildCustomDiffCanonicalTable(24, pr24Short, {
+        'stage-daylight:desktop': '`2.40%`',
+        'stage-daylight:mobile': '`2.40%`',
+        'inspector-cyber:desktop': '`1.20%`',
+        'inspector-cyber:mobile': '`1.20%`',
+      }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: swappedPerSceneBody,
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+    ).toBe(true);
+
+    const pr22Payload = HISTORICAL_MERGED_PRS.find((p) => p.number === 22)!;
+    const swappedPr22TupleBody = pr22Payload.body.replace('(`1.90%` / `2.16%` Desktop)', '(`2.16%` / `1.90%` Desktop)');
+    expect(swappedPr22TupleBody).not.toBe(pr22Payload.body);
+    expect(
+      verifyPrEvidence({
+        ...pr22Payload,
+        body: swappedPr22TupleBody,
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+    ).toBe(true);
+
+    const ambiguousMultiSceneSinglePctBody = [
+      'Control Scene Note: `stage-daylight` and `inspector-cyber` stay near `1.20%` because targeted updates preserve layout invariants.',
+      buildCustomDiffCanonicalTable(24, pr24Short, {
+        'stage-daylight:desktop': '`1.20%`',
+        'stage-daylight:mobile': '`1.20%`',
+        'inspector-cyber:desktop': '`1.20%`',
+        'inspector-cyber:mobile': '`1.20%`',
+      }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: ambiguousMultiSceneSinglePctBody,
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+    ).toBe(true);
+
+    const unqualifiedMixedSceneBody = [
+      'Control Scene Note: `stage-daylight` stays stable at `2.40%` because targeted updates preserve layout invariants.',
+      buildCustomDiffCanonicalTable(24, pr24Short, {
+        'stage-daylight:desktop': '`2.40%`',
+        'stage-daylight:mobile': '`14.20%`',
+      }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: unqualifiedMixedSceneBody,
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+    ).toBe(true);
+
+    // Audit Revision 5 (Fix 3): Unambiguous single-sentence compound Shell-Control clause PASSES; mismatched cited % FAILS
+    const singleSentenceShellControlBody = [
+      'Redesign-PR Control Clause: Desktop shell redesigned and Mobile remains unchanged because fonts cause `0.06%` nonzero diff.',
+      buildCustomDiffCanonicalTable(24, pr24Short, {
+        'stage-daylight:mobile': '`0.06%`',
+        'inspector-cyber:mobile': '`0.06%`',
+        'space-edit-watercolor:mobile': '`0.06%`',
+        'role-codex:mobile': '`0.06%`',
+      }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: singleSentenceShellControlBody,
+      }),
+    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
+
+    const singleSentenceWrongPctBody = [
+      'Redesign-PR Control Clause: Desktop shell redesigned and Mobile remains unchanged because fonts cause `0.06%` nonzero diff.',
+      buildCustomDiffCanonicalTable(24, pr24Short, {
+        'stage-daylight:mobile': '`0.80%`',
+        'inspector-cyber:mobile': '`0.80%`',
+        'space-edit-watercolor:mobile': '`0.80%`',
+        'role-codex:mobile': '`0.80%`',
+      }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: singleSentenceWrongPctBody,
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+    ).toBe(true);
+
+    // Audit Revision 5 (Fix 4): Strip CommonMark Type 1-7 HTML blocks, raw HTML containers across blank lines, and 4-space/tab indented pipe rows while preserving inline code literals
+    const pr24LinesAfterHeading = pr24Payload.body.slice(pr24TableStartIdx).split('\n').slice(0, 10).join('\n');
+    for (const [label, wrappedBody] of [
+      ['<div> tight wrap', [pr24Payload.body.slice(pr24HeadingIdx, pr24TableStartIdx), '<div>', pr24LinesAfterHeading, '</div>'].join('\n')],
+      ['<details> blank-line wrap', [pr24Payload.body.slice(pr24HeadingIdx, pr24TableStartIdx), '<details>', '', pr24LinesAfterHeading, '', '</details>'].join('\n')],
+      ['<div hidden> blank-line wrap', [pr24Payload.body.slice(pr24HeadingIdx, pr24TableStartIdx), '<div hidden>', '', pr24LinesAfterHeading, '', '</div>'].join('\n')],
+      ['unclosed <div> before table', [pr24Payload.body.slice(pr24HeadingIdx, pr24TableStartIdx), '<div>', '', pr24LinesAfterHeading].join('\n')],
+      ['4-space indented pipe rows', [pr24Payload.body.slice(pr24HeadingIdx, pr24TableStartIdx), ...pr24LinesAfterHeading.split('\n').map((l) => `    ${l}`)].join('\n')],
+      ['tab-indented pipe rows', [pr24Payload.body.slice(pr24HeadingIdx, pr24TableStartIdx), ...pr24LinesAfterHeading.split('\n').map((l) => `\t${l}`)].join('\n')],
+    ] as const) {
+      const hiddenHtmlRes = verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: wrappedBody,
+      });
+      expect(hiddenHtmlRes.ok, `Expected ${label} to fail`).toBe(false);
+      expect(
+        hiddenHtmlRes.errors.some((e) => e.rule === 'pr-empty-visual-evidence-table'),
+        `Expected pr-empty-visual-evidence-table on ${label}`,
+      ).toBe(true);
+    }
+
+    expect(
+      verifyPrEvidence({
+        ...pr24Payload,
+        body: `Use inline \`<div>\` and \`<!--\` tokens in prose safely.\n\n${pr24Payload.body}`,
+      }),
+    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
+
+    // Zero-render-delta PR with Hard Rule 9 Exemption PASSES; unclosed <!-- or <div> or any non-test src/** / public/** / vite.config.* FAILS exemption
     const exemptBody = [
       '## Hard Rule 9 Visual-Evidence Exemption',
       'Zero DOM, CSS, SVG, or visible render changes (`scripts/` and `docs/` only).',
@@ -1204,6 +1419,15 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
     });
     expect(commentedExemptRes.ok).toBe(false);
     expect(commentedExemptRes.errors.some((e) => e.rule === 'pr-missing-rule9-exemption')).toBe(true);
+
+    const divWrappedExemptRes = verifyPrEvidence({
+      number: 30,
+      headRefOid: fullHead,
+      files: [{ path: 'scripts/check-factory.mjs' }],
+      body: `<div>\n\n${exemptBody}`,
+    });
+    expect(divWrappedExemptRes.ok).toBe(false);
+    expect(divWrappedExemptRes.errors.some((e) => e.rule === 'pr-missing-rule9-exemption')).toBe(true);
     expect(
       verifyPrEvidence({
         number: 30,
