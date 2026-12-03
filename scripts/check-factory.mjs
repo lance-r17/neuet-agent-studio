@@ -263,7 +263,7 @@ const TRACE_PROSE_EXCEPTIONS = [
 
 /**
  * Recursively collects 100% of string values and object keys across a strict canonical trace row.
- * Zero free-form keys are skipped; only the top-level ADR-0002 property name `station` is exempt as a key literal.
+ * Zero keys or values are skipped; single-source glossary-guard.mjs disambiguates reciprocal Station <-> Prop usage.
  * @param {unknown} value
  * @param {string} [fieldPath]
  * @param {Array<{ field: string; text: string }>} [out]
@@ -285,9 +285,7 @@ function collectStrictTraceStringsAndKeys(value, fieldPath = '', out = []) {
   if (value && typeof value === 'object') {
     for (const [key, child] of Object.entries(value)) {
       const nextPath = fieldPath ? `${fieldPath}.${key}` : key;
-      if (!(fieldPath === '' && key === 'station')) {
-        out.push({ field: `${nextPath} (key)`, text: key });
-      }
+      out.push({ field: `${nextPath} (key)`, text: key });
       collectStrictTraceStringsAndKeys(child, nextPath, out);
     }
   }
@@ -368,12 +366,6 @@ const DOC_PROSE_EXCEPTIONS = [
     reason: 'Software engineering build phase/config compound phrase.',
   },
   {
-    id: 'doc-station-token',
-    term: 'station',
-    pattern: /\bStationCapability\b|\bstationAffinity\b|\bsim-ledger\.jsonl\b|\badjacent\s+\*\*Stations\*\*|`station`:/g,
-    reason: 'Exact TypeScript symbol, trace schema key, filename, or canonical Station plural.',
-  },
-  {
     id: 'doc-node-cli-and-path',
     term: 'node',
     pattern: /\bnode\s+scripts\/[A-Za-z0-9_./-]+|\/home\/node(?:\/[^\s`)"',;]+)?/g,
@@ -384,12 +376,6 @@ const DOC_PROSE_EXCEPTIONS = [
     term: 'bubble',
     pattern: /\[data-agent-bubble\]/g,
     reason: 'Exact existing DOM data attribute selector in IsoCanvas.',
-  },
-  {
-    id: 'doc-prop-token',
-    term: 'prop',
-    pattern: /\bpropTooltip\b/g,
-    reason: 'Exact DOM ID in existing stage code.',
   },
   {
     id: 'doc-user-stories',
@@ -1885,6 +1871,40 @@ const RAW_HTML_CONTAINER_TAGS = new Set([
 ]);
 
 /**
+ * CommonMark §2.4 ASCII punctuation characters eligible for backslash escaping.
+ * @param {string} ch
+ */
+function isAsciiPunctuation(ch) {
+  if (!ch) return false;
+  const code = ch.charCodeAt(0);
+  return (
+    (code >= 33 && code <= 47) ||
+    (code >= 58 && code <= 64) ||
+    (code >= 91 && code <= 96) ||
+    (code >= 123 && code <= 126)
+  );
+}
+
+/**
+ * Computes CommonMark leading column indentation expanding tabs to 4-column stops.
+ * @param {string} line
+ */
+function getLeadingIndentCols(line) {
+  let cols = 0;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === ' ') {
+      cols += 1;
+    } else if (ch === '\t') {
+      cols += 4 - (cols % 4);
+    } else {
+      break;
+    }
+  }
+  return cols;
+}
+
+/**
  * Finds the end index (exclusive) of a CommonMark backtick inline-code span starting at `startIdx`
  * within `maxLimit`, or returns -1 if no matching k-backtick closing run exists.
  * @param {string} text
@@ -1918,15 +1938,16 @@ function findInlineCodeSpanEnd(text, startIdx, maxLimit) {
 }
 
 /**
- * Replaces matched inline backtick code spans on a single line with spaces so raw-HTML scanners ignore `` `<div>` ``.
+ * Masks backslash-escaped ASCII punctuation and matched inline backtick code spans on a single line
+ * so raw-HTML block/container scanners ignore `\<div>` and `` `<div>` `` while catching `\\<div>` and `` \`<div> ``.
  * @param {string} line
  */
 function stripInlineCodeSpansFromLine(line) {
   let out = '';
   let i = 0;
   while (i < line.length) {
-    if (line[i] === '\\' && line[i + 1] === '`') {
-      out += '  ';
+    if (line[i] === '\\' && i + 1 < line.length && isAsciiPunctuation(line[i + 1])) {
+      out += '__';
       i += 2;
       continue;
     }
@@ -1950,10 +1971,11 @@ function stripInlineCodeSpansFromLine(line) {
 }
 
 /**
- * CommonMark-faithful inline-code-aware stripper for fenced code blocks (including blockquoted fences),
- * Type 1-5 HTML blocks (raw comments, pre/script/style/textarea, PI, decl, CDATA),
- * Type 6-7 HTML blocks, and raw HTML container blocks across blank lines.
- * Preserves matched inline code spans (`<!--`, `<div>`) and pipe-table cells (<img ... />).
+ * CommonMark-faithful block/inline precedence stripper:
+ * 1. Fenced code blocks (0-3 leading spaces or blockquoted fences)
+ * 2. §4.4 indented code blocks (before HTML comment/block scanning so `    <!--` or `    <div>` renders as code)
+ * 3. §2.4 backslash escapes + inline code spans + Type 1-5 HTML blocks (`\<!--` / `` `<!--` `` preserved; `\\<!--` / `` \`<!-- `` stripped)
+ * 4. Type 6-7 HTML blocks and raw HTML container blocks across blank lines (`\<div>` preserved; `<div>` / `\\<div>` stripped)
  * @param {string} markdown
  */
 function stripMarkdownCommentsAndFences(markdown) {
@@ -2013,12 +2035,70 @@ function stripMarkdownCommentsAndFences(markdown) {
     unfencedLines.push(line);
   }
 
-  const text = unfencedLines.join('\n');
+  // Pass 2: CommonMark §4.4 indented code blocks before scanning Type 1-5/6-7 HTML blocks
+  const unindentedLines = [];
+  let canStartIndentedCode = true;
+  /** @type {number | null} */
+  let listContentIndent = null;
+
+  for (const line of unfencedLines) {
+    if (/^[ \t]*$/.test(line)) {
+      unindentedLines.push('');
+      canStartIndentedCode = true;
+      continue;
+    }
+
+    const indentCols = getLeadingIndentCols(line);
+    if (listContentIndent !== null && indentCols < listContentIndent) {
+      listContentIndent = null;
+    }
+    const requiredCodeIndent = listContentIndent !== null ? listContentIndent + 4 : 4;
+
+    if (canStartIndentedCode && indentCols >= requiredCodeIndent) {
+      unindentedLines.push('');
+      continue;
+    }
+
+    unindentedLines.push(line);
+
+    const isAtxHeading = /^[ ]{0,3}#{1,6}(?:[ \t]|$)/.test(line);
+    const isThematicBreak = /^[ ]{0,3}(?:([-*_])(?:[ \t]*\1){2,})[ \t]*$/.test(line);
+    if (isAtxHeading || isThematicBreak) {
+      canStartIndentedCode = true;
+      continue;
+    }
+
+    const listMatch = /^([ ]{0,3})([-*+]|\d{1,9}[.)])([ \t]*)(.*)$/.exec(line);
+    const baseThreshold = listContentIndent ?? 0;
+    if (
+      listMatch &&
+      getLeadingIndentCols(listMatch[1]) - baseThreshold <= 3 &&
+      (listMatch[3].length > 0 || listMatch[4].length === 0)
+    ) {
+      const markerCols = getLeadingIndentCols(listMatch[1]) + listMatch[2].length;
+      let wsCols = 0;
+      let col = markerCols;
+      for (const wch of listMatch[3]) {
+        const adv = wch === '\t' ? 4 - (col % 4) : 1;
+        wsCols += adv;
+        col += adv;
+      }
+      const paddedCols = wsCols === 0 || wsCols >= 5 ? 1 : wsCols;
+      listContentIndent = markerCols + paddedCols;
+      canStartIndentedCode = false;
+      continue;
+    }
+
+    canStartIndentedCode = false;
+  }
+
+  // Pass 3: Character-level §2.4 backslash escapes + inline code spans + Type 1-5 HTML blocks
+  const text = unindentedLines.join('\n');
   let type15Stripped = '';
   let i = 0;
 
   while (i < text.length) {
-    if (text[i] === '\\' && text[i + 1] === '`') {
+    if (text[i] === '\\' && i + 1 < text.length && isAsciiPunctuation(text[i + 1])) {
       type15Stripped += text.slice(i, i + 2);
       i += 2;
       continue;
@@ -2090,7 +2170,7 @@ function stripMarkdownCommentsAndFences(markdown) {
     i += 1;
   }
 
-  // Pass 3: CommonMark Type 6-7 HTML blocks and raw HTML container tags across blank lines
+  // Pass 4: CommonMark Type 6-7 HTML blocks and raw HTML container tags across blank lines
   const lines = type15Stripped.split('\n');
   const finalLines = [];
   let inType67Block = false;
@@ -2252,17 +2332,27 @@ const SHELL_CONTROL_TERM_RE =
   /\b(?:unchanged|untouched|unmodified|preserved|intact|same-shell\s+control|control\s+shell|is\s+the\s+control|as\s+(?:the\s+)?(?:untouched\s+|unchanged\s+|same-shell\s+)?control)\b/i;
 
 /**
- * Resolves the single unambiguously declared unchanged/control shell ('desktop' or 'mobile') from plainBody.
- * Ambiguous or contradictory shell mentions return null (never falling back to checking "any" shell).
- * @param {string} plainBody
- * @returns {'desktop' | 'mobile' | null}
+ * Extracts all numeric percentage tokens (integers, decimals, negatives, out-of-range) without silent pre-filtering.
+ * @param {string} text
+ * @returns {Array<{ idx: number; len: number; val: number }>}
  */
-function resolveShellControlViewport(plainBody) {
-  const majorSegments = plainBody.split(/\n+|;+|\.(?=\s|$)/);
-  let desktopRedesigned = false;
-  let mobileRedesigned = false;
-  let desktopControl = false;
-  let mobileControl = false;
+function extractAllPercentages(text) {
+  return Array.from(String(text ?? '').matchAll(/(?<![A-Za-z0-9.])(-?\d+(?:\.\d+)?)%/g)).map((m) => ({
+    idx: m.index ?? 0,
+    len: m[0].length,
+    val: Number.parseFloat(m[1]),
+  }));
+}
+
+/**
+ * Splits a Shell-Control clause body into viewport-scoped segments.
+ * @param {string} plainBody
+ * @returns {string[]}
+ */
+function splitShellControlSegments(plainBody) {
+  const majorSegments = plainBody.split(/\n+|;+|(?<!\bvs)\.(?=\s|$)/i);
+  /** @type {string[]} */
+  const out = [];
 
   for (const major of majorSegments) {
     const trimmedMajor = major.trim();
@@ -2270,34 +2360,51 @@ function resolveShellControlViewport(plainBody) {
     const subSegments =
       /\bdesktop\b/i.test(trimmedMajor) && /\bmobile\b/i.test(trimmedMajor)
         ? trimmedMajor.split(
-            /,+(?=\s|$)|\s*[—–]\s*|\s+(?:while(?:\s+keeping|\s+leaving)?|whereas|but|keeping|leaving)\s+|(?<!\b(?:desktop|mobile))\s+and\s+/i,
+            /,+(?=\s|$)|\s+[—–]\s+(?!-?\d+(?:\.\d+)?%)|\s+(?:while(?:\s+keeping|\s+leaving)?|whereas|but|keeping|leaving)\s+|(?<!\b(?:desktop|mobile))\s+and\s+/i,
           )
         : [trimmedMajor];
-
     for (const seg of subSegments) {
       const s = seg.trim();
-      if (!s) continue;
-      const hasDesktop = /\bdesktop\b/i.test(s);
-      const hasMobile = /\bmobile\b/i.test(s);
-      const hasRedesign = SHELL_REDESIGN_TERM_RE.test(s);
-      const hasControl = SHELL_CONTROL_TERM_RE.test(s);
+      if (s) out.push(s);
+    }
+  }
 
-      if (hasDesktop && hasMobile) {
-        if (hasRedesign || hasControl) {
-          return null;
-        }
-        continue;
+  return out;
+}
+
+/**
+ * Resolves the single unambiguously declared unchanged/control shell ('desktop' or 'mobile') from plainBody.
+ * Ambiguous or contradictory shell mentions return null (never falling back to checking "any" shell).
+ * @param {string} plainBody
+ * @returns {'desktop' | 'mobile' | null}
+ */
+function resolveShellControlViewport(plainBody) {
+  let desktopRedesigned = false;
+  let mobileRedesigned = false;
+  let desktopControl = false;
+  let mobileControl = false;
+
+  for (const s of splitShellControlSegments(plainBody)) {
+    const hasDesktop = /\bdesktop\b/i.test(s);
+    const hasMobile = /\bmobile\b/i.test(s);
+    const hasRedesign = SHELL_REDESIGN_TERM_RE.test(s);
+    const hasControl = SHELL_CONTROL_TERM_RE.test(s);
+
+    if (hasDesktop && hasMobile) {
+      if (hasRedesign || hasControl) {
+        return null;
       }
-      if (hasDesktop) {
-        if (hasRedesign && hasControl) return null;
-        if (hasRedesign) desktopRedesigned = true;
-        if (hasControl) desktopControl = true;
-      }
-      if (hasMobile) {
-        if (hasRedesign && hasControl) return null;
-        if (hasRedesign) mobileRedesigned = true;
-        if (hasControl) mobileControl = true;
-      }
+      continue;
+    }
+    if (hasDesktop) {
+      if (hasRedesign && hasControl) return null;
+      if (hasRedesign) desktopRedesigned = true;
+      if (hasControl) desktopControl = true;
+    }
+    if (hasMobile) {
+      if (hasRedesign && hasControl) return null;
+      if (hasRedesign) mobileRedesigned = true;
+      if (hasControl) mobileControl = true;
     }
   }
 
@@ -2331,15 +2438,17 @@ function findScenesInTextOrdered(text, candidateSlugs) {
 }
 
 /**
- * Splits a hard clause on coordinating boundaries only when both sides contain at least one scene and one percentage.
+ * Splits a hard clause on scene boundaries cleanly:
+ * - On `;` whenever both sides contain >= 1 scene (keeps single-scene `role-codex: Desktop ...; Mobile ...` intact).
+ * - On `,` / `and` / `while` / `whereas` / `but` whenever both sides contain >= 1 scene AND >= 1 percentage.
  * @param {string} clause
  * @param {string[]} namedControlScenes
  */
 function splitSceneControlHardClause(clause, namedControlScenes) {
-  if (findScenesInTextOrdered(clause, namedControlScenes).length < 2 || !/\d+(?:\.\d+)?%/.test(clause)) {
+  if (findScenesInTextOrdered(clause, namedControlScenes).length < 2) {
     return [clause];
   }
-  const delimRe = /,\s*|\s+(?:and|while|whereas|but)\s+/gi;
+  const delimRe = /;\s*|,\s*|\s+(?:and|while|whereas|but)\s+/gi;
   /** @type {Array<{ start: number; end: number }>} */
   const splitCuts = [];
   let cursor = 0;
@@ -2347,12 +2456,15 @@ function splitSceneControlHardClause(clause, namedControlScenes) {
   for (const m of clause.matchAll(delimRe)) {
     const delimStart = m.index ?? 0;
     const delimEnd = delimStart + m[0].length;
+    const isSemicolon = m[0].startsWith(';');
     const left = clause.slice(cursor, delimStart);
     const right = clause.slice(delimEnd);
+    const leftScenes = findScenesInTextOrdered(left, namedControlScenes).length;
+    const rightScenes = findScenesInTextOrdered(right, namedControlScenes).length;
     const leftReady =
-      findScenesInTextOrdered(left, namedControlScenes).length >= 1 && /\d+(?:\.\d+)?%/.test(left);
+      leftScenes >= 1 && (isSemicolon || extractAllPercentages(left).length >= 1);
     const rightReady =
-      findScenesInTextOrdered(right, namedControlScenes).length >= 1 && /\d+(?:\.\d+)?%/.test(right);
+      rightScenes >= 1 && (isSemicolon || extractAllPercentages(right).length >= 1);
     if (leftReady && rightReady) {
       splitCuts.push({ start: delimStart, end: delimEnd });
       cursor = delimEnd;
@@ -2389,27 +2501,111 @@ function matchesSceneRowPercentage(validRows, slug, viewport, targetPct) {
 }
 
 /**
- * Resolves a local `Desktop` / `Mobile` qualifier near an inline `%` token inside a single-scene sub-clause.
- * @param {string} subClause
- * @param {number} pctIndex
- * @param {number} pctLength
- * @param {'desktop' | 'mobile' | null} fallbackViewport
- * @returns {'desktop' | 'mobile' | null}
+ * Checks whether EVERY captured row of `slug` matches `targetPct ± 0.01%` (for unqualified single-scene claims).
+ * @param {Array<{ sceneSlug: string; diffValue: number }>} validRows
+ * @param {string} slug
+ * @param {number} targetPct
  */
-function resolveLocalPctViewport(subClause, pctIndex, pctLength, fallbackViewport) {
-  const winStart = Math.max(0, pctIndex - 28);
-  const winEnd = Math.min(subClause.length, pctIndex + pctLength + 28);
-  const localWin = subClause.slice(winStart, winEnd);
-  const hasD = /\bdesktop\b/i.test(localWin);
-  const hasM = /\bmobile\b/i.test(localWin);
-  if (hasD && !hasM) return 'desktop';
-  if (hasM && !hasD) return 'mobile';
-  return fallbackViewport;
+function matchesAllSceneRowsPercentage(validRows, slug, targetPct) {
+  const sceneRows = validRows.filter((r) => r.sceneSlug === slug);
+  return (
+    sceneRows.length > 0 &&
+    sceneRows.every((r) => Number.isFinite(r.diffValue) && Math.abs(r.diffValue - targetPct) <= 0.01 + 1e-9)
+  );
 }
 
 /**
- * Validates substantive multi-line control prose strictly bound per scene (with ordered K-tuple or local clause percentages)
- * or strictly bound to the declared unchanged shell.
+ * Splits a single-scene sub-clause into viewport-scoped sub-segments while preserving bare joint pairs
+ * (`Desktop and Mobile`, `Desktop / Mobile`, `Desktop, Mobile`, `Desktop vs. Mobile`) as ambiguous single segments.
+ * @param {string} subClause
+ * @returns {string[]}
+ */
+function splitViewportScopedSubSegments(subClause) {
+  /** @type {string[]} */
+  const preserved = [];
+  const masked = subClause.replace(
+    /\b(?:Desktop\s*(?:\/|&|,+(?:\s*and)?|\band\b|\bvs\.?)\s*Mobile|Mobile\s*(?:\/|&|,+(?:\s*and)?|\band\b|\bvs\.?)\s*Desktop)\b/gi,
+    (match) => {
+      const idx = preserved.length;
+      preserved.push(match);
+      return `__JOINT_VP_${idx}__`;
+    },
+  );
+  return masked
+    .split(/\s*\/\s*|\s*,\s*|\s*;\s*|\s+\band\b\s+|\s+\bvs\.?\b\s+|\s+\bwhile\b\s+|\n+/i)
+    .map((seg) => seg.replace(/__JOINT_VP_(\d+)__/g, (_, idx) => preserved[Number(idx)] ?? '').trim())
+    .filter(Boolean);
+}
+
+/**
+ * Strictly binds all cited percentages in a single-scene clause to Desktop, Mobile, or all rows (unqualified),
+ * rejecting out-of-range (> 2.50% / < 0%) percentages, mismatched viewports, and ambiguous dual-viewport sub-segments.
+ * @param {string} subClause
+ * @param {string} singleScene
+ * @param {Array<{ sceneSlug: string; isDesktopKind: boolean; isMobileKind: boolean; diffValue: number }>} validRows
+ * @param {(slug: string, vp: 'desktop' | 'mobile') => void} addSceneVp
+ * @param {Set<string>} unqualifiedScenes
+ */
+function bindSingleSceneClause(subClause, singleScene, validRows, addSceneVp, unqualifiedScenes) {
+  const allPcts = extractAllPercentages(subClause);
+  const clauseDesktop = /\bdesktop\b/i.test(subClause);
+  const clauseMobile = /\bmobile\b/i.test(subClause);
+
+  if (!clauseDesktop && !clauseMobile) {
+    unqualifiedScenes.add(singleScene);
+    return allPcts.every(
+      (p) =>
+        Number.isFinite(p.val) &&
+        p.val >= 0 &&
+        p.val <= 2.5 &&
+        matchesAllSceneRowsPercentage(validRows, singleScene, p.val),
+    );
+  }
+
+  const exclusiveClauseVp =
+    clauseDesktop && !clauseMobile ? 'desktop' : clauseMobile && !clauseDesktop ? 'mobile' : null;
+
+  for (const seg of splitViewportScopedSubSegments(subClause)) {
+    const segDesktop = /\bdesktop\b/i.test(seg);
+    const segMobile = /\bmobile\b/i.test(seg);
+    const segPcts = extractAllPercentages(seg);
+
+    if (segDesktop && segMobile) {
+      addSceneVp(singleScene, 'desktop');
+      addSceneVp(singleScene, 'mobile');
+      if (segPcts.length > 0) {
+        return false;
+      }
+      continue;
+    }
+
+    if (segDesktop) addSceneVp(singleScene, 'desktop');
+    if (segMobile) addSceneVp(singleScene, 'mobile');
+
+    if (segPcts.length > 0) {
+      const segVp = segDesktop ? 'desktop' : segMobile ? 'mobile' : exclusiveClauseVp;
+      if (!segVp) {
+        return false;
+      }
+      const segOk = segPcts.every(
+        (p) =>
+          Number.isFinite(p.val) &&
+          p.val >= 0 &&
+          p.val <= 2.5 &&
+          matchesSceneRowPercentage(validRows, singleScene, segVp, p.val),
+      );
+      if (!segOk) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Validates substantive multi-line control prose strictly bound per scene (with ordered K-tuple or sub-segment viewport binding)
+ * or strictly bound to the declared unchanged shell without silently dropping out-of-range percentages.
  * @param {string} cleanBody
  * @param {Array<{ sceneSlug: string; isCanonicalDesktop: boolean; isCanonicalMobile: boolean; isDesktopKind: boolean; isMobileKind: boolean; diffValue: number }>} validRows
  */
@@ -2441,8 +2637,12 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
         continue;
       }
 
+      const redesignedViewport = controlViewport === 'mobile' ? 'desktop' : 'mobile';
       const controlRows = validRows.filter((r) =>
         controlViewport === 'mobile' ? r.isMobileKind : r.isDesktopKind,
+      );
+      const redesignedRows = validRows.filter((r) =>
+        redesignedViewport === 'mobile' ? r.isMobileKind : r.isDesktopKind,
       );
       if (
         controlRows.length === 0 ||
@@ -2451,12 +2651,71 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
         continue;
       }
 
-      const citedShellPcts = Array.from(block.plainBody.matchAll(/\b(\d+(?:\.\d+)?)%/g))
-        .map((m) => Number.parseFloat(m[1]))
-        .filter((n) => Number.isFinite(n) && n <= 1.0);
-      const citedMatchOk = citedShellPcts.every((pct) =>
-        controlRows.some((r) => Math.abs(r.diffValue - pct) <= 0.01 + 1e-9),
-      );
+      let citedMatchOk = true;
+      /** @type {'control' | 'redesigned' | null} */
+      let lastRole = null;
+      const controlVpRe = controlViewport === 'mobile' ? /\bmobile\b/i : /\bdesktop\b/i;
+      const redesignedVpRe = redesignedViewport === 'mobile' ? /\bmobile\b/i : /\bdesktop\b/i;
+
+      for (const seg of splitShellControlSegments(block.plainBody)) {
+        const hasControlVp = controlVpRe.test(seg);
+        const hasRedesignedVp = redesignedVpRe.test(seg);
+        const segPcts = extractAllPercentages(seg);
+
+        if (hasControlVp && hasRedesignedVp) {
+          if (segPcts.length > 0) {
+            citedMatchOk = false;
+            break;
+          }
+          lastRole = null;
+          continue;
+        }
+
+        if (hasControlVp) {
+          lastRole = 'control';
+          const ok = segPcts.every(
+            (p) =>
+              Number.isFinite(p.val) &&
+              p.val >= 0 &&
+              p.val <= 1.0 &&
+              controlRows.some((r) => Math.abs(r.diffValue - p.val) <= 0.01 + 1e-9),
+          );
+          if (!ok) {
+            citedMatchOk = false;
+            break;
+          }
+        } else if (hasRedesignedVp) {
+          lastRole = 'redesigned';
+          const ok = segPcts.every(
+            (p) =>
+              Number.isFinite(p.val) &&
+              p.val >= 0 &&
+              p.val <= 100 &&
+              redesignedRows.some((r) => Math.abs(r.diffValue - p.val) <= 0.01 + 1e-9),
+          );
+          if (!ok) {
+            citedMatchOk = false;
+            break;
+          }
+        } else if (segPcts.length > 0) {
+          if (lastRole !== 'control') {
+            citedMatchOk = false;
+            break;
+          }
+          const ok = segPcts.every(
+            (p) =>
+              Number.isFinite(p.val) &&
+              p.val >= 0 &&
+              p.val <= 1.0 &&
+              controlRows.some((r) => Math.abs(r.diffValue - p.val) <= 0.01 + 1e-9),
+          );
+          if (!ok) {
+            citedMatchOk = false;
+            break;
+          }
+        }
+      }
+
       if (!citedMatchOk) {
         continue;
       }
@@ -2482,11 +2741,16 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
         continue;
       }
 
-      const hardClauses = block.plainBody.split(/\n+|;+|\.(?=\s|$)/).map((s) => s.trim()).filter(Boolean);
+      const hardClauses = block.plainBody
+        .split(/\n+|(?<!\bvs)\.(?=\s|$)/i)
+        .map((s) => s.trim())
+        .filter(Boolean);
       const subClauses = hardClauses.flatMap((hc) => splitSceneControlHardClause(hc, namedControlScenes));
 
       /** @type {Map<string, Set<'desktop' | 'mobile'>>} */
       const perSceneViewports = new Map();
+      /** @type {Set<string>} */
+      const unqualifiedScenes = new Set();
       const addSceneVp = (slug, vp) => {
         if (!vp) return;
         let set = perSceneViewports.get(slug);
@@ -2505,83 +2769,121 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
         const exclusiveClauseVp =
           clauseDesktop && !clauseMobile ? 'desktop' : clauseMobile && !clauseDesktop ? 'mobile' : null;
 
-        const boundedPctMatches = Array.from(subClause.matchAll(/\b(\d+(?:\.\d+)?)%/g))
-          .map((m) => ({
-            idx: m.index ?? 0,
-            len: m[0].length,
-            val: Number.parseFloat(m[1]),
-          }))
-          .filter((item) => Number.isFinite(item.val) && item.val <= 2.5);
+        const allPcts = extractAllPercentages(subClause);
 
         if (clauseScenes.length === 1) {
-          const singleScene = clauseScenes[0];
-          if (exclusiveClauseVp) addSceneVp(singleScene, exclusiveClauseVp);
-          for (const item of boundedPctMatches) {
-            const vp = resolveLocalPctViewport(subClause, item.idx, item.len, exclusiveClauseVp);
-            if (vp) addSceneVp(singleScene, vp);
-            if (!matchesSceneRowPercentage(validRows, singleScene, vp, item.val)) {
-              bindingOk = false;
-              break;
-            }
+          if (
+            !bindSingleSceneClause(
+              subClause,
+              clauseScenes[0],
+              validRows,
+              addSceneVp,
+              unqualifiedScenes,
+            )
+          ) {
+            bindingOk = false;
+            break;
           }
         } else {
           const targetScenes = clauseScenes.length >= 2 ? clauseScenes : namedControlScenes;
           const kLen = targetScenes.length;
 
-          if (boundedPctMatches.length === 0) {
+          if (kLen === 1) {
+            if (
+              !bindSingleSceneClause(
+                subClause,
+                targetScenes[0],
+                validRows,
+                addSceneVp,
+                unqualifiedScenes,
+              )
+            ) {
+              bindingOk = false;
+              break;
+            }
+            continue;
+          }
+
+          if (allPcts.length === 0) {
             if (clauseScenes.length >= 2 && exclusiveClauseVp) {
               for (const s of clauseScenes) addSceneVp(s, exclusiveClauseVp);
             }
             continue;
           }
 
-          if (kLen === 1) {
-            const soleScene = targetScenes[0];
-            if (exclusiveClauseVp) addSceneVp(soleScene, exclusiveClauseVp);
-            for (const item of boundedPctMatches) {
-              const vp = resolveLocalPctViewport(subClause, item.idx, item.len, exclusiveClauseVp);
-              if (vp) addSceneVp(soleScene, vp);
-              if (!matchesSceneRowPercentage(validRows, soleScene, vp, item.val)) {
-                bindingOk = false;
-                break;
-              }
-            }
-          } else {
-            const tupleRe =
-              /(?:\b(Desktop|Mobile)\b\s+)?(\d+(?:\.\d+)?%(?:\s*\/\s*\d+(?:\.\d+)?%)+)(?:\s*\b(Desktop|Mobile)\b)?/gi;
-            /** @type {Array<{ start: number; end: number; nums: number[]; vp: 'desktop' | 'mobile' | null }>} */
-            const validTuples = [];
-            for (const tm of subClause.matchAll(tupleRe)) {
-              const nums = tm[2]
-                .split('/')
-                .map((part) => Number.parseFloat(part.trim().replace('%', '')))
-                .filter((n) => Number.isFinite(n));
-              if (nums.length !== kLen) continue;
-              const vpRaw = (tm[3] || tm[1] || '').toLowerCase();
-              const vp = vpRaw === 'desktop' ? 'desktop' : vpRaw === 'mobile' ? 'mobile' : exclusiveClauseVp;
-              const start = tm.index ?? 0;
-              validTuples.push({ start, end: start + tm[0].length, nums, vp });
-            }
+          if (allPcts.some((p) => !Number.isFinite(p.val) || p.val < 0 || p.val > 2.5)) {
+            bindingOk = false;
+            break;
+          }
 
-            const allPctInValidTuples = boundedPctMatches.every((pm) =>
-              validTuples.some((t) => pm.idx >= t.start && pm.idx + pm.len <= t.end),
-            );
-            if (validTuples.length === 0 || !allPctInValidTuples) {
+          const tupleRe =
+            /(?:\b(Desktop|Mobile)\b\s+)?(-?\d+(?:\.\d+)?%(?:\s*\/\s*-?\d+(?:\.\d+)?%)+)(?:\s*\b(Desktop|Mobile)\b)?/gi;
+          /** @type {Array<{ start: number; end: number; nums: number[]; vp: 'desktop' | 'mobile' | 'unqualified' }>} */
+          const validTuples = [];
+          for (const tm of subClause.matchAll(tupleRe)) {
+            const nums = tm[2]
+              .split('/')
+              .map((part) => Number.parseFloat(part.trim().replace('%', '')))
+              .filter((n) => Number.isFinite(n));
+            if (nums.length !== kLen) continue;
+
+            const preVp = tm[1] ? tm[1].toLowerCase() : null;
+            const postVp = tm[3] ? tm[3].toLowerCase() : null;
+            if (preVp && postVp && preVp !== postVp) {
+              bindingOk = false;
+              break;
+            }
+            const explicitTupleVp = preVp || postVp;
+            /** @type {'desktop' | 'mobile' | 'unqualified' | null} */
+            let resolvedTupleVp = null;
+            if (explicitTupleVp === 'desktop' || explicitTupleVp === 'mobile') {
+              resolvedTupleVp = explicitTupleVp;
+            } else if (exclusiveClauseVp) {
+              resolvedTupleVp = exclusiveClauseVp;
+            } else if (!clauseDesktop && !clauseMobile) {
+              resolvedTupleVp = 'unqualified';
+            } else {
               bindingOk = false;
               break;
             }
 
-            for (const tuple of validTuples) {
-              for (let idx = 0; idx < kLen; idx++) {
-                const s = targetScenes[idx];
-                if (tuple.vp) addSceneVp(s, tuple.vp);
-                if (tuple.nums[idx] <= 2.5 && !matchesSceneRowPercentage(validRows, s, tuple.vp, tuple.nums[idx])) {
+            const start = tm.index ?? 0;
+            validTuples.push({ start, end: start + tm[0].length, nums, vp: resolvedTupleVp });
+          }
+
+          if (!bindingOk) break;
+
+          const allPctInValidTuples = allPcts.every((pm) =>
+            validTuples.some((t) => pm.idx >= t.start && pm.idx + pm.len <= t.end),
+          );
+          if (validTuples.length === 0 || !allPctInValidTuples) {
+            bindingOk = false;
+            break;
+          }
+
+          for (const tuple of validTuples) {
+            for (let idx = 0; idx < kLen; idx++) {
+              const s = targetScenes[idx];
+              const pctVal = tuple.nums[idx];
+              if (!Number.isFinite(pctVal) || pctVal < 0 || pctVal > 2.5) {
+                bindingOk = false;
+                break;
+              }
+              if (tuple.vp === 'unqualified') {
+                unqualifiedScenes.add(s);
+                if (!matchesAllSceneRowsPercentage(validRows, s, pctVal)) {
+                  bindingOk = false;
+                  break;
+                }
+              } else {
+                addSceneVp(s, tuple.vp);
+                if (!matchesSceneRowPercentage(validRows, s, tuple.vp, pctVal)) {
                   bindingOk = false;
                   break;
                 }
               }
-              if (!bindingOk) break;
             }
+            if (!bindingOk) break;
           }
         }
 
@@ -2594,6 +2896,9 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
 
       const allNamedScenesBounded = namedControlScenes.every((slug) => {
         const sceneRows = validRows.filter((r) => r.sceneSlug === slug);
+        if (unqualifiedScenes.has(slug)) {
+          return sceneRows.length > 0 && sceneRows.every((r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5);
+        }
         const vpSet = perSceneViewports.get(slug);
         if (vpSet && vpSet.size === 1 && vpSet.has('desktop')) {
           const desktopRows = sceneRows.filter((r) => r.isDesktopKind);

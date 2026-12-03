@@ -592,6 +592,117 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       expect(okRes.errors).toEqual([]);
       expect(okRes.strictRows).toBe(1);
     });
+
+    // 10. Audit Revision 6 (Fix 2): Single-source reciprocal Station <-> Prop disambiguation in strict traces
+    withTempDir('nas-trace-reciprocal-station-prop-', (tmp) => {
+      copyFactoryFixtureRepo(tmp);
+      const issue28Path = path.join(tmp, 'docs/factory/traces/issue-28.jsonl');
+      const positiveRows = [
+        {
+          ts: '2026-12-03T06:30:00Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'The Agent occupies a Station.',
+        },
+        {
+          ts: '2026-12-03T06:31:00Z',
+          issue: 28,
+          event: 'tool.invoked',
+          from: 'zoe',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          tool: 'pnpm test',
+          summary: 'Toggled the floor lamp Prop inside the Room Module.',
+        },
+        {
+          ts: '2026-12-03T06:32:00Z',
+          issue: 28,
+          event: 'dossier.relayed',
+          from: 'zoe',
+          to: 'kai',
+          role: 'creator',
+          station: 'pitch_board',
+          dossierKind: 'spec',
+          summary: 'The Agent occupies a Station next to the floor lamp Prop.',
+        },
+      ];
+      fs.writeFileSync(issue28Path, `${positiveRows.map((r) => JSON.stringify(r)).join('\n')}\n`, 'utf8');
+      const okRes = validateFactoryTraces(tmp);
+      expect(okRes.errors).toEqual([]);
+      expect(okRes.strictRows).toBe(3);
+
+      const negativeRows = [
+        {
+          ts: '2026-12-03T06:33:00Z',
+          issue: 28,
+          event: 'tool.invoked',
+          from: 'zoe',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          tool: 'pnpm test',
+          summary: 'Toggled the floor lamp Station in the corner.',
+        },
+        {
+          ts: '2026-12-03T06:34:00Z',
+          issue: 28,
+          event: 'tool.invoked',
+          from: 'zoe',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          tool: 'pnpm test',
+          summary: 'Placed a decorative potted plant Station without Agent Slots.',
+        },
+        {
+          ts: '2026-12-03T06:35:00Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'The Agent occupies a desk Prop with two Slots.',
+        },
+        {
+          ts: '2026-12-03T06:36:00Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          'lamp-station': 'Clean value',
+          'desk-prop': 'Clean value',
+          summary: 'Assigned task cleanly.',
+        },
+      ];
+      fs.writeFileSync(issue28Path, `${negativeRows.map((r) => JSON.stringify(r)).join('\n')}\n`, 'utf8');
+      const badRes = validateFactoryTraces(tmp);
+      for (const [line, field] of [
+        [1, 'summary'],
+        [2, 'summary'],
+        [3, 'summary'],
+        [4, 'lamp-station (key)'],
+        [4, 'desk-prop (key)'],
+      ] as const) {
+        expect(
+          badRes.errors.some(
+            (e) =>
+              e.file === 'docs/factory/traces/issue-28.jsonl' &&
+              e.line === line &&
+              e.field === field &&
+              e.rule === 'glossary-avoid-leak',
+          ),
+          `Expected glossary-avoid-leak on line ${line} field "${field}"`,
+        ).toBe(true);
+      }
+    });
   });
 
   it('C3: glossary-guard parses 17 owners, singular/plural/phrase-head forms, ignores partial identifiers, and rejects unrelated misuse', () => {
@@ -661,6 +772,24 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       { context: 'test.ctx', exceptions: narrowExceptions },
     );
     expect(mixedHits.map((m) => m.match)).toEqual(['user', 'build', 'bot']);
+
+    // Reciprocal Station <-> Prop canonical-owner polysemy disambiguation (single-source in glossary-guard.mjs)
+    expect(
+      matcher.findMatches(
+        'The Agent occupies a Station next to the floor lamp Prop in Command Station.',
+      ),
+    ).toEqual([]);
+    expect(
+      matcher.findMatches('Toggled the floor lamp Station in the corner.').map((m) => m.match),
+    ).toEqual(['Station']);
+    expect(
+      matcher
+        .findMatches('Placed a decorative potted plant Station without Agent Slots.')
+        .map((m) => m.match),
+    ).toEqual(['Station']);
+    expect(
+      matcher.findMatches('The Agent occupies a desk Prop with two Slots.').map((m) => m.match),
+    ).toEqual(['Prop']);
 
     // Verify both Vitest suites consume scripts/lib/glossary-guard.mjs without BANNED_GLOSSARY_RE
     const rolesTestSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/engine/__tests__/roles.test.ts'), 'utf8');
@@ -1192,6 +1321,39 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
     expect(unmatchedBacktickHideRes.ok).toBe(false);
     expect(unmatchedBacktickHideRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence')).toBe(true);
 
+    // Audit Revision 6 (Fix 1): CommonMark §4.4 indented code blocks & §2.4 backslash escapes before HTML comment/block stripping
+    for (const [label, okPrefix] of [
+      ['single backslash escaped comment', '\\<!--\n\n'],
+      ['4-space indented comment', '    <!--\n\n'],
+      ['single backslash escaped div', '\\<div>\n\n'],
+      ['4-space indented div', '    <div>\n\n'],
+      ['even backslash inline code comment', '\\\\`<!--`\n\n'],
+    ] as const) {
+      expect(
+        verifyPrEvidence({
+          ...pr24Payload,
+          body: `${okPrefix}${pr24Payload.body}`,
+        }),
+        `Expected ${label} prefix to PASS`,
+      ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
+    }
+
+    for (const [label, badPrefix] of [
+      ['double backslash active comment', '\\\\<!--\n\n'],
+      ['escaped backtick followed by active comment', '\\`<!--\n\n'],
+      ['double backslash active unclosed div', '\\\\<div>\n\n'],
+    ] as const) {
+      const escapedHideRes = verifyPrEvidence({
+        ...pr24Payload,
+        body: `${badPrefix}${pr24Payload.body}`,
+      });
+      expect(escapedHideRes.ok, `Expected ${label} to FAIL`).toBe(false);
+      expect(
+        escapedHideRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence'),
+        `Expected pr-missing-visual-evidence on ${label}`,
+      ).toBe(true);
+    }
+
     // Audit Revision 4 (Fix 2): Strictly bind claimed control diff to the named control scene(s) or declared unchanged shell (never unrelated rows)
     const buildCustomDiffCanonicalTable = (
       prNum: number,
@@ -1405,6 +1567,171 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         body: `Use inline \`<div>\` and \`<!--\` tokens in prose safely.\n\n${pr24Payload.body}`,
       }),
     ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
+
+    // Audit Revision 6 (Fix 3): Never silently drop out-of-range cited percentages (`25%` / `50%`) in Shell or Scene clauses
+    const shellOutOfBoundsPctBody = [
+      'Redesign-PR Control Clause: Desktop shell redesigned and Mobile remains unchanged because fonts cause `25%` nonzero diff.',
+      buildCustomDiffCanonicalTable(24, pr24Short, {
+        'stage-daylight:mobile': '`0.06%`',
+        'inspector-cyber:mobile': '`0.06%`',
+        'space-edit-watercolor:mobile': '`0.06%`',
+        'role-codex:mobile': '`0.06%`',
+      }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: shellOutOfBoundsPctBody,
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+    ).toBe(true);
+
+    const redesignedMismatchPctBody = [
+      'Redesign-PR Control Clause: Desktop shell redesigned (`25%` diff), while Mobile remains unchanged because fonts cause `0.06%` nonzero diff.',
+      buildCustomDiffCanonicalTable(24, pr24Short, {
+        'stage-daylight:mobile': '`0.06%`',
+        'inspector-cyber:mobile': '`0.06%`',
+        'space-edit-watercolor:mobile': '`0.06%`',
+        'role-codex:mobile': '`0.06%`',
+      }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: redesignedMismatchPctBody,
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+    ).toBe(true);
+
+    const redesignedMatchedPctBody = [
+      'Redesign-PR Control Clause: Desktop shell redesigned (`14.20%` diff), while Mobile remains unchanged because fonts cause `0.06%` nonzero diff.',
+      buildCustomDiffCanonicalTable(24, pr24Short, {
+        'stage-daylight:mobile': '`0.06%`',
+        'inspector-cyber:mobile': '`0.06%`',
+        'space-edit-watercolor:mobile': '`0.06%`',
+        'role-codex:mobile': '`0.06%`',
+      }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: redesignedMatchedPctBody,
+      }),
+    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
+
+    const sceneOutOfBoundsPctBody = [
+      'Control Scene Note: `stage-daylight` stays stable at `50%` because targeted updates preserve invariant layout.',
+      buildCustomDiffCanonicalTable(24, pr24Short, {
+        'stage-daylight:desktop': '`1.20%`',
+        'stage-daylight:mobile': '`1.20%`',
+      }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: sceneOutOfBoundsPctBody,
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+    ).toBe(true);
+
+    const sceneMatchedPctBody = [
+      'Control Scene Note: `stage-daylight` stays stable at `1.20%` because targeted updates preserve invariant layout.',
+      buildCustomDiffCanonicalTable(24, pr24Short, {
+        'stage-daylight:desktop': '`1.20%`',
+        'stage-daylight:mobile': '`1.20%`',
+      }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: sceneMatchedPctBody,
+      }),
+    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
+
+    // Audit Revision 6 (Fix 4): Strictly bind same-scene Desktop/Mobile percentages per sub-segment & reject ambiguity
+    const swappedSingleSceneDesktopMobileBody = [
+      'Control Scene Note: `stage-daylight` Desktop `0.80%` and Mobile `1.20%` remain stable because targeted updates preserve invariant layout.',
+      buildCustomDiffCanonicalTable(24, pr24Short, {
+        'stage-daylight:desktop': '`1.20%`',
+        'stage-daylight:mobile': '`0.80%`',
+      }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: swappedSingleSceneDesktopMobileBody,
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+    ).toBe(true);
+
+    const matchingSingleSceneDesktopMobileBody = [
+      'Control Scene Note: `stage-daylight` Desktop `1.20%` and Mobile `0.80%` remain stable because targeted updates preserve invariant layout.',
+      buildCustomDiffCanonicalTable(24, pr24Short, {
+        'stage-daylight:desktop': '`1.20%`',
+        'stage-daylight:mobile': '`0.80%`',
+      }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: matchingSingleSceneDesktopMobileBody,
+      }),
+    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
+
+    for (const [label, ambiguousClause] of [
+      ['adjacent Desktop Mobile tokens', 'Control Scene Note: `stage-daylight` Desktop Mobile `0.80%` remains stable because targeted updates preserve invariant layout.'],
+      ['joint Desktop and Mobile phrase', 'Control Scene Note: `stage-daylight` Desktop and Mobile `0.80%` remain stable because targeted updates preserve invariant layout.'],
+      ['joint Desktop/Mobile slash phrase', 'Control Scene Note: `stage-daylight` Desktop/Mobile `0.80%` remains stable because targeted updates preserve invariant layout.'],
+      ['unqualified mixed scene rows', 'Control Scene Note: `stage-daylight` stays stable at `0.80%` because targeted updates preserve invariant layout.'],
+    ] as const) {
+      const ambiguousRes = verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: [
+          ambiguousClause,
+          buildCustomDiffCanonicalTable(24, pr24Short, {
+            'stage-daylight:desktop': '`1.20%`',
+            'stage-daylight:mobile': '`0.80%`',
+          }),
+        ].join('\n'),
+      });
+      expect(ambiguousRes.ok, `Expected ${label} to FAIL`).toBe(false);
+      expect(
+        ambiguousRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+        `Expected pr-missing-visual-evidence-control on ${label}`,
+      ).toBe(true);
+    }
+
+    const pr25Payload = HISTORICAL_MERGED_PRS.find((p) => p.number === 25)!;
+    const pr25NonzeroBody = pr25Payload.body.replace(
+      '| `role-codex` | Desktop (1440x900) | <img src="https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-25/5b51c76/before/role-codex-desktop.png" alt="Before role-codex desktop" width="320" /> | <img src="https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-25/5b51c76/after/role-codex-desktop.png" alt="After role-codex desktop" width="320" /> | `0.00%` |',
+      '| `role-codex` | Desktop (1440x900) | <img src="https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-25/5b51c76/before/role-codex-desktop.png" alt="Before role-codex desktop" width="320" /> | <img src="https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-25/5b51c76/after/role-codex-desktop.png" alt="After role-codex desktop" width="320" /> | `0.06%` |',
+    ).replace('**Desktop `0.00%`**', '**Desktop `0.06%`**');
+    expect(verifyPrEvidence({ ...pr25Payload, body: pr25NonzeroBody })).toMatchObject({
+      ok: true,
+      mode: 'ui-evidence-required',
+    });
+    const pr25SwappedBody = pr25NonzeroBody.replace(
+      '**Desktop `1.44%` / Mobile `1.07%`**',
+      '**Desktop `1.07%` / Mobile `1.44%`**',
+    );
+    expect(pr25SwappedBody).not.toBe(pr25NonzeroBody);
+    expect(
+      verifyPrEvidence({ ...pr25Payload, body: pr25SwappedBody }).errors.some(
+        (e) => e.rule === 'pr-missing-visual-evidence-control',
+      ),
+    ).toBe(true);
 
     // Zero-render-delta PR with Hard Rule 9 Exemption PASSES; unclosed <!-- or <div> or any non-test src/** / public/** / vite.config.* FAILS exemption
     const exemptBody = [
