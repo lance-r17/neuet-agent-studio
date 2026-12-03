@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   installSimulatedVisualViewport,
   installSimulatedWindowMetrics,
+  setSimulatedVisualViewport,
   setSimulatedWindowMetrics,
   setVisualViewport,
 } from './support/simulateWkWebView';
@@ -1285,5 +1286,277 @@ test.describe('WKWebView dual-monitor divergence', () => {
       await page.locator('#cameraGroup').getAttribute('transform'),
     );
     expect(camAfterKeyboardDismiss).toEqual(userCustomCam);
+  });
+
+  test('blends mobile body and MobileDock seamlessly with zero bottom seam and syncs single meta[name="theme-color"] across all 3 themes at 390x844 and CriOS 871x547 (vv 669x547)', async ({
+    page,
+  }) => {
+    const themeExpectations = [
+      { theme: 'cyber', metaHex: '#141126', rgb: 'rgb(20, 17, 38)' },
+      { theme: 'daylight', metaHex: '#ffffff', rgb: 'rgb(255, 255, 255)' },
+      { theme: 'watercolor', metaHex: '#fffcf6', rgb: 'rgb(255, 252, 246)' },
+    ] as const;
+
+    const verifyDockChinAndThemeColor = async (
+      visibleW: number,
+      visibleH: number,
+      profileLabel: string,
+    ) => {
+      for (const exp of themeExpectations) {
+        await page.locator(`#themeBtn-${exp.theme}`).tap();
+        await expect(page.locator('body')).toHaveAttribute('data-theme', exp.theme);
+        await expect(page.locator('body')).toHaveAttribute('data-viewport-mode', 'mobile');
+
+        const styles = await page.evaluate(() => {
+          const bodyStyle = getComputedStyle(document.body);
+          const dock = document.querySelector('[data-testid="mobile-dock"]') as HTMLElement | null;
+          const topBar = document.querySelector(
+            '[data-testid="mobile-top-bar"]',
+          ) as HTMLElement | null;
+          const dockStyle = dock ? getComputedStyle(dock) : null;
+          const metas = Array.from(document.querySelectorAll('meta[name="theme-color"]'));
+          return {
+            metaCount: metas.length,
+            metaContent: metas[0]?.getAttribute('content') ?? null,
+            bodyBg: bodyStyle.backgroundColor,
+            dockBg: dockStyle?.backgroundColor ?? null,
+            dockBorderTopWidth: dockStyle?.borderTopWidth ?? null,
+            dockBorderBottomWidth: dockStyle?.borderBottomWidth ?? null,
+            dockBoxShadow: dockStyle?.boxShadow ?? null,
+            dockScrollW: dock?.scrollWidth ?? 0,
+            dockClientW: dock?.clientWidth ?? 0,
+            topBarScrollW: topBar?.scrollWidth ?? 0,
+            topBarClientW: topBar?.clientWidth ?? 0,
+          };
+        });
+
+        expect(styles.metaCount, `single meta[name="theme-color"] (${profileLabel} ${exp.theme})`).toBe(1);
+        expect(styles.metaContent).toBe(exp.metaHex);
+        expect(styles.bodyBg).toBe(exp.rgb);
+        expect(styles.dockBg).toBe(exp.rgb);
+        expect(parseFloat(styles.dockBorderTopWidth || '0')).toBeGreaterThan(0);
+        expect(styles.dockBorderBottomWidth).toBe('0px');
+        expect(styles.dockBoxShadow).toBe('none');
+        expect(styles.dockScrollW).toBeLessThanOrEqual(styles.dockClientW + 1);
+        expect(styles.topBarScrollW).toBeLessThanOrEqual(styles.topBarClientW + 1);
+
+        const topBarBox = await page.getByTestId('mobile-top-bar').boundingBox();
+        const dockBox = await page.getByTestId('mobile-dock').boundingBox();
+        expect(topBarBox).not.toBeNull();
+        expect(dockBox).not.toBeNull();
+        expect(topBarBox!.y + topBarBox!.height).toBeLessThanOrEqual(dockBox!.y + 1);
+        expect(dockBox!.x).toBeGreaterThanOrEqual(0);
+        expect(dockBox!.x + dockBox!.width).toBeLessThanOrEqual(visibleW + 1);
+        expect(dockBox!.y + dockBox!.height).toBeLessThanOrEqual(visibleH + 1);
+
+        await page.getByTestId('dock-agent').tap();
+        await expect(page.locator('#stageViewport')).toHaveAttribute('data-sheet-detent', 'half');
+        await assertMobileChromeNonOverlap(page, `${profileLabel} ${exp.theme} half sheet`);
+        await page.getByTestId('dock-stage').tap();
+        await expect(page.locator('#stageViewport')).toHaveAttribute(
+          'data-sheet-detent',
+          'collapsed',
+        );
+
+        const tabBoxes: Array<{ id: string; x: number; y: number; width: number; height: number }> = [];
+        for (const tabId of [
+          'dock-squads',
+          'dock-build',
+          'dock-stage',
+          'dock-agent',
+          'dock-dex',
+        ] as const) {
+          const box = await page.getByTestId(tabId).boundingBox();
+          expect(box, `${tabId} box (${profileLabel} ${exp.theme})`).not.toBeNull();
+          expect(box!.x).toBeGreaterThanOrEqual(0);
+          expect(box!.x + box!.width).toBeLessThanOrEqual(visibleW + 1);
+          expect(box!.y + box!.height).toBeLessThanOrEqual(visibleH + 1);
+          tabBoxes.push({ id: tabId, ...box! });
+        }
+        for (let i = 0; i < tabBoxes.length; i++) {
+          for (let j = i + 1; j < tabBoxes.length; j++) {
+            const a = tabBoxes[i];
+            const b = tabBoxes[j];
+            const overlap =
+              a.x < b.x + b.width - 1 &&
+              a.x + a.width > b.x + 1 &&
+              a.y < b.y + b.height - 1 &&
+              a.y + a.height > b.y + 1;
+            expect(overlap, `${a.id} vs ${b.id} non-overlap (${profileLabel})`).toBe(false);
+          }
+        }
+      }
+    };
+
+    // 1. Standard 390x844 mobile viewport
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?freeze=1&clock=09:42&theme=cyber');
+    await verifyDockChinAndThemeColor(390, 844, '390x844');
+
+    // 2. Simulated iOS Chrome (CriOS) dual-monitor portrait divergence: client 871x547, vv 669x547
+    await installSimulatedWindowMetrics(page, {
+      innerWidth: 669,
+      innerHeight: 547,
+      outerWidth: 669,
+      outerHeight: 871,
+      clientWidth: 871,
+      clientHeight: 547,
+    });
+    await installSimulatedVisualViewport(page, {
+      width: 669,
+      height: 547,
+      offsetLeft: 0,
+      offsetTop: 0,
+      scale: 1,
+    });
+    await page.setViewportSize({ width: 871, height: 547 });
+    await page.goto('./?freeze=1&clock=09:42&theme=cyber&debugViewport=1');
+    await verifyDockChinAndThemeColor(669, 547, 'CriOS 871x547 vv 669x547');
+  });
+
+  test('recovers viewport dimensions and mobile<->desktop mode on quiet pageshow, focus, visibilitychange, and orientationchange without resize events', async ({
+    page,
+  }) => {
+    await installSimulatedWindowMetrics(page, {
+      innerWidth: 669,
+      innerHeight: 547,
+      outerWidth: 669,
+      outerHeight: 871,
+      clientWidth: 871,
+      clientHeight: 547,
+    });
+    await installSimulatedVisualViewport(page, {
+      width: 669,
+      height: 547,
+      offsetLeft: 0,
+      offsetTop: 0,
+      scale: 1,
+    });
+    await page.setViewportSize({ width: 871, height: 547 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&debugViewport=1');
+
+    await expect(page.locator('body')).toHaveAttribute('data-viewport-mode', 'mobile');
+    await expect(page.getByTestId('mobile-shell')).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')),
+    ).toBe('547px');
+    // Drain initial page.goto/pageshow 120ms/300ms settle timers before quiet-mutation checks
+    await page.waitForTimeout(380);
+
+    // 1. Quiet update 547 -> 749 (no resize event), then BFCache pageshow
+    await setSimulatedWindowMetrics(page, { innerHeight: 749 });
+    await setSimulatedVisualViewport(page, { width: 669, height: 749, scale: 1 }, { emitEvents: false });
+    expect(
+      await page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')),
+    ).toBe('547px');
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')))
+      .toBe('749px');
+    const rootAfterPageshow = await page.locator('#root').boundingBox();
+    expect(rootAfterPageshow?.height).toBe(749);
+
+    // 2. Quiet update 749 -> 547, then focus
+    await setSimulatedWindowMetrics(page, { innerHeight: 547 });
+    await setSimulatedVisualViewport(page, { width: 669, height: 547, scale: 1 }, { emitEvents: false });
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')))
+      .toBe('547px');
+    // Drain Step 2 focus 120ms/300ms settle timers before checking hidden visibilitychange ignore
+    await page.waitForTimeout(380);
+
+    // 3. Quiet update 547 -> 749, visibilitychange while hidden (ignored) -> visible (recovers)
+    await setSimulatedWindowMetrics(page, { innerHeight: 749 });
+    await setSimulatedVisualViewport(page, { width: 669, height: 749, scale: 1 }, { emitEvents: false });
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'hidden',
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForTimeout(80);
+    expect(
+      await page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')),
+    ).toBe('547px');
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'visible',
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')))
+      .toBe('749px');
+
+    // 4. Quiet update 749 -> 547, then orientationchange
+    await setSimulatedWindowMetrics(page, { innerHeight: 547 });
+    await setSimulatedVisualViewport(page, { width: 669, height: 547, scale: 1 }, { emitEvents: false });
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('orientationchange'));
+    });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')))
+      .toBe('547px');
+    // Drain Step 4 orientationchange 120ms/300ms settle timers before quiet desktop crossing
+    await page.waitForTimeout(380);
+
+    // 5. Bidirectional quiet crossing: mobile (669x547) -> desktop (1280x800) via focus -> mobile (669x547) via pageshow
+    await setSimulatedWindowMetrics(page, {
+      innerWidth: 1280,
+      innerHeight: 800,
+      clientWidth: 1280,
+      clientHeight: 800,
+    });
+    await setSimulatedVisualViewport(
+      page,
+      { width: 1280, height: 800, scale: 1 },
+      { emitEvents: false },
+    );
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await expect(page.locator('body')).toHaveAttribute('data-viewport-mode', 'desktop');
+    await expect(page.getByTestId('desktop-shell')).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-width')))
+      .toBe('1280px');
+    expect(
+      await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
+    ).toBe('rgb(230, 232, 236)');
+
+    await setSimulatedWindowMetrics(page, {
+      innerWidth: 669,
+      innerHeight: 547,
+      clientWidth: 871,
+      clientHeight: 547,
+    });
+    await setSimulatedVisualViewport(
+      page,
+      { width: 669, height: 547, scale: 1 },
+      { emitEvents: false },
+    );
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    await expect(page.locator('body')).toHaveAttribute('data-viewport-mode', 'mobile');
+    await expect(page.getByTestId('mobile-shell')).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-width')))
+      .toBe('669px');
+    expect(
+      await page.evaluate(() => {
+        const dock = document.querySelector('[data-testid="mobile-dock"]') as HTMLElement | null;
+        return dock
+          ? getComputedStyle(document.body).backgroundColor === getComputedStyle(dock).backgroundColor
+          : false;
+      }),
+    ).toBe(true);
   });
 });

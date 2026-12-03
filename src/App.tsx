@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useLayoutEffect } from 'react';
 import { ViewportDebugPill } from './components/debug/ViewportDebugPill';
 import { BottomCommandDock } from './components/desktop/BottomCommandDock';
 import { EnvironmentIsland } from './components/desktop/EnvironmentIsland';
@@ -18,6 +18,7 @@ import { IsometricStage } from './components/stage/IsometricStage';
 import { BuildControlsContent, QuickDispatchBar } from './components/stage/StageHud';
 import { SCENARIO_CATALOG } from './engine/agentRuntime';
 import { AGENT_ORDER, TEAMS } from './engine/catalog';
+import type { ThemeId } from './engine/types';
 import {
   useViewportMode,
   useVisualViewportCssVars,
@@ -216,6 +217,55 @@ const DesktopShell: React.FC = () => {
   );
 };
 
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+export const THEME_CHROME_SURFACE_SOLID: Readonly<Record<ThemeId, string>> = {
+  daylight: '#ffffff',
+  cyber: '#141126',
+  watercolor: '#fffcf6',
+};
+
+/** Synchronizes the single `<meta name="theme-color">` tag with `--chrome-surface-solid`. */
+export function syncThemeColorMeta(
+  theme: ThemeId,
+  doc: Document = document,
+): HTMLMetaElement | null {
+  if (!doc || !doc.head) return null;
+  const color = THEME_CHROME_SURFACE_SOLID[theme];
+  const existingTags = Array.from(
+    doc.querySelectorAll('meta[name="theme-color"]'),
+  ) as HTMLMetaElement[];
+  let primaryTag: HTMLMetaElement | null = existingTags[0] ?? null;
+  if (!primaryTag) {
+    primaryTag = doc.createElement('meta');
+    primaryTag.setAttribute('name', 'theme-color');
+    doc.head.appendChild(primaryTag);
+  } else {
+    for (let i = 1; i < existingTags.length; i++) {
+      existingTags[i].remove?.();
+    }
+  }
+  primaryTag.setAttribute('content', color);
+  return primaryTag;
+}
+
+/** Synchronizes `body[data-viewport-mode]` to the resolved shell mode and cleans up on unmount. */
+export function syncBodyViewportMode(
+  viewportMode: ViewportMode,
+  doc: Document = document,
+): () => void {
+  if (!doc || !doc.body) {
+    return () => {};
+  }
+  doc.body.setAttribute('data-viewport-mode', viewportMode);
+  return () => {
+    if (doc.body?.getAttribute?.('data-viewport-mode') === viewportMode) {
+      doc.body.removeAttribute('data-viewport-mode');
+    }
+  };
+}
+
 const ViewportCssVarsSync: React.FC = () => {
   useVisualViewportCssVars();
   return null;
@@ -230,9 +280,12 @@ const WorkspaceShell: React.FC<{ viewportModeOverride?: ViewportMode }> = ({
   const detectedMode = useViewportMode();
   const viewportMode = viewportModeOverride ?? detectedMode;
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     document.body.setAttribute('data-theme', theme);
+    syncThemeColorMeta(theme);
   }, [theme]);
+
+  useIsomorphicLayoutEffect(() => syncBodyViewportMode(viewportMode), [viewportMode]);
 
   useEffect(() => {
     if (freeze) {

@@ -132,7 +132,7 @@ export const THEMES: Record<ThemeId, ThemePalette> = {
     lampShade: '#fef08a',
     cable1: '#7f5539',
     cable2: '#84a3b8',
-    ara: { hair: '#d96b38', hairS: '#b04e22', top: '#7ca37e', topS: '#5e8560', inner: '#fffbeb', bot: '#8c6d53', botS: '#6e533d', shoe: '#5c4033', headphones: false, visor: false, beret: '#d97757' },
+    ara: { hair: '#d96b38', hairS: '#b04e22', top: '#7ca37e', topS: '#5e8560', inner: '#fffbeb', bot: '#8c6d53', botS: '#6e533d', shoe: '#5c4033', headphones: false, visor: false },
     miro: { hair: '#4a8fa8', hairS: '#346d82', top: '#d9825b', topS: '#b86440', inner: '#fef3c7', bot: '#596356', botS: '#40473d', shoe: '#6e4e37', headphones: false, visor: false, holoArm: false },
     remi: { hair: '#c9687d', hairS: '#a34b5e', top: '#e6ccb2', topS: '#cbb094', inner: '#ffffff', bot: '#6b7f6e', botS: '#4f6152', shoe: '#6e4e37', headphones: false, visor: false, beret: '#7ca37e' },
     ace: { hair: '#4a3528', hairS: '#302118', top: '#7f8c69', topS: '#616e4e', inner: '#f5ebe0', bot: '#6c757d', botS: '#495057', shoe: '#5c4033', headphones: false, visor: false },

@@ -10,16 +10,25 @@ export interface SimulatedVisualViewportPatch {
   scale?: number;
 }
 
+export interface SimulatedVisualViewportOptions {
+  emitEvents?: boolean;
+}
+
 export interface SimulatedWindowMetricsPatch {
   innerWidth?: number;
   innerHeight?: number;
   outerWidth?: number;
   outerHeight?: number;
+  clientWidth?: number;
+  clientHeight?: number;
 }
 
 declare global {
   interface Window {
-    __nasSetSimulatedVisualViewport?: (patch: SimulatedVisualViewportPatch) => void;
+    __nasSetSimulatedVisualViewport?: (
+      patch: SimulatedVisualViewportPatch,
+      options?: SimulatedVisualViewportOptions,
+    ) => void;
     __nasSetSimulatedWindowMetrics?: (patch: SimulatedWindowMetricsPatch) => void;
   }
 }
@@ -93,7 +102,7 @@ export async function installSimulatedVisualViewport(
       get: () => fakeVv as unknown as VisualViewport,
     });
 
-    window.__nasSetSimulatedVisualViewport = (patch) => {
+    window.__nasSetSimulatedVisualViewport = (patch, options) => {
       if (patch.width !== undefined) state.width = patch.width;
       if (patch.height !== undefined) state.height = patch.height;
       if (patch.offsetLeft !== undefined) {
@@ -107,6 +116,10 @@ export async function installSimulatedVisualViewport(
       if (patch.pageLeft !== undefined) state.pageLeft = patch.pageLeft;
       if (patch.pageTop !== undefined) state.pageTop = patch.pageTop;
       if (patch.scale !== undefined) state.scale = patch.scale;
+
+      if (options?.emitEvents === false) {
+        return;
+      }
 
       const resizeEv = new Event('resize');
       target.dispatchEvent(resizeEv);
@@ -122,17 +135,29 @@ export async function installSimulatedVisualViewport(
 export async function setVisualViewport(
   page: Page,
   patch: SimulatedVisualViewportPatch,
+  options?: SimulatedVisualViewportOptions,
 ): Promise<void> {
-  await page.evaluate((nextPatch) => {
-    window.__nasSetSimulatedVisualViewport?.(nextPatch);
-  }, patch);
+  await page.evaluate(
+    ({ nextPatch, nextOptions }) => {
+      window.__nasSetSimulatedVisualViewport?.(nextPatch, nextOptions);
+    },
+    { nextPatch: patch, nextOptions: options },
+  );
+}
+
+export async function setSimulatedVisualViewport(
+  page: Page,
+  patch: SimulatedVisualViewportPatch,
+  options?: SimulatedVisualViewportOptions,
+): Promise<void> {
+  await setVisualViewport(page, patch, options);
 }
 
 /**
- * Simulates `window.innerWidth`/`innerHeight` and `window.outerWidth`/`outerHeight` independently
- * of Chromium's layout viewport (`document.documentElement.clientWidth` / `100dvh`) so Playwright
- * can reproduce iOS Chrome (`WKWebView`) swapped-layout portrait states (`client: 871x547`,
- * `outer: 669x871`, `inner: 669x547`).
+ * Simulates `window.innerWidth`/`innerHeight`, `window.outerWidth`/`outerHeight`, and optional
+ * `document.documentElement.clientWidth`/`clientHeight` independently of Chromium's layout viewport
+ * so Playwright can reproduce iOS Chrome (`WKWebView`) swapped-layout portrait states
+ * (`client: 871x547`, `outer: 669x871`, `inner: 669x547`) and quiet async geometry updates.
  */
 export async function installSimulatedWindowMetrics(
   page: Page,
@@ -144,6 +169,8 @@ export async function installSimulatedWindowMetrics(
       innerHeight: init.innerHeight,
       outerWidth: init.outerWidth,
       outerHeight: init.outerHeight,
+      clientWidth: init.clientWidth,
+      clientHeight: init.clientHeight,
     };
 
     for (const key of ['innerWidth', 'innerHeight', 'outerWidth', 'outerHeight'] as const) {
@@ -154,6 +181,26 @@ export async function installSimulatedWindowMetrics(
           get: () => state[key],
         });
       }
+    }
+
+    const applyClientGetters = () => {
+      const docEl = document.documentElement;
+      if (!docEl) return;
+      for (const key of ['clientWidth', 'clientHeight'] as const) {
+        if (state[key] !== undefined) {
+          Object.defineProperty(docEl, key, {
+            configurable: true,
+            enumerable: true,
+            get: () => state[key],
+          });
+        }
+      }
+    };
+
+    if (document.documentElement) {
+      applyClientGetters();
+    } else {
+      document.addEventListener('DOMContentLoaded', applyClientGetters, { once: true });
     }
 
     window.__nasSetSimulatedWindowMetrics = (patch) => {
@@ -167,6 +214,19 @@ export async function installSimulatedWindowMetrics(
             });
           }
           state[key] = patch[key];
+        }
+      }
+      for (const key of ['clientWidth', 'clientHeight'] as const) {
+        if (patch[key] !== undefined) {
+          const hadProp = state[key] !== undefined;
+          state[key] = patch[key];
+          if (!hadProp && document.documentElement) {
+            Object.defineProperty(document.documentElement, key, {
+              configurable: true,
+              enumerable: true,
+              get: () => state[key],
+            });
+          }
         }
       }
     };

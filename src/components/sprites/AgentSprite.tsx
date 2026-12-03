@@ -3,6 +3,14 @@ import { AGENT_ROSTER } from '../../engine/catalog';
 import { resolveCharacterAppearance } from '../../engine/characters';
 import { wPt } from '../../engine/isometric';
 import { ROLES_SPEC } from '../../engine/roles';
+import {
+  buildDeskSeatGeometry,
+  buildSofaSeatGeometry,
+  type DeskFacing,
+  projectDeskLocalOffset,
+  projectSofaLocalOffset,
+  type SofaFacing,
+} from '../../engine/seatGeometry';
 import type {
   AgentId,
   AgentLoadout,
@@ -343,12 +351,17 @@ export const AgentHitTarget: React.FC<AgentHitTargetProps> = ({
     const isWalking = !!(ag.path && ag.path.length > 0);
     const pose = isWalking ? 'walk' : ag.pose || 'stand_mug';
     const facing = ag.facing || 'SE';
-    const sofaFlip = facing === 'SE' ? -1 : 1;
+    const sofaFacing: SofaFacing = facing === 'SE' ? 'SE' : 'SW';
+    const sofaGeom = pose === 'sit_sofa' ? buildSofaSeatGeometry(sofaFacing) : null;
     if (x === undefined) {
-      cx = pose === 'sit_sofa' ? pt.x - 6 * sofaFlip : pt.x;
+      cx = sofaGeom ? pt.x + sofaGeom.hitTargetOffset.x : pt.x;
     }
     if (y === undefined) {
-      cy = pose === 'sit_desk' || pose === 'sit_sofa' ? pt.y - 22 : pt.y - 26;
+      cy = sofaGeom
+        ? pt.y + sofaGeom.hitTargetOffset.y
+        : pose === 'sit_desk'
+          ? pt.y - 22
+          : pt.y - 26;
     }
   }
 
@@ -392,10 +405,15 @@ export const AgentNamePill: React.FC<AgentNamePillProps> = ({
   const isWalking = !!(ag.path && ag.path.length > 0);
   const pose = isWalking ? 'walk' : ag.pose || 'stand_mug';
   const facing = ag.facing || 'SE';
-  const sofaFlip = facing === 'SE' ? -1 : 1;
+  const sofaFacing: SofaFacing = facing === 'SE' ? 'SE' : 'SW';
+  const sofaGeom = pose === 'sit_sofa' ? buildSofaSeatGeometry(sofaFacing) : null;
 
-  const lx = pose === 'sit_sofa' ? pt.x - 8 * sofaFlip : pt.x;
-  const ly = pose === 'sit_desk' || pose === 'sit_sofa' ? pt.y + 15 : pt.y + 14;
+  const lx = sofaGeom ? pt.x + sofaGeom.namePillOffset.x : pt.x;
+  const ly = sofaGeom
+    ? pt.y + sofaGeom.namePillOffset.y
+    : pose === 'sit_desk'
+      ? pt.y + 15
+      : pt.y + 14;
 
   return (
     <g
@@ -505,12 +523,17 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
     ) : null;
 
   if (pose === 'sit_desk') {
-    const deskFlip = facing === 'NW' ? -1 : 1;
+    const deskFacing: DeskFacing = facing === 'NW' ? 'NW' : 'NE';
+    const deskFlip = deskFacing === 'NW' ? -1 : 1;
+    const deskGeom = buildDeskSeatGeometry('NE');
+    const seatOrigin = projectDeskLocalOffset(0, 0, deskGeom.seatTopCenter.y * -1, 'NE');
     const typeAnimCls = 'anim-typing';
     return (
       <g
         className="iso-agent"
         data-agent={charId}
+        data-pose="sit_desk"
+        data-facing={deskFacing}
         onClick={(ev) => onSelect(charId, ev)}
         onMouseEnter={(ev) => onHoverTip(hoverSummary, ev)}
         onMouseLeave={onHideTip}
@@ -520,35 +543,62 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
           <ellipse cx={0} cy={3} rx={15} ry={6.8} fill="rgba(15,23,42,0.18)" />
           {floorDot(0, 6.5)}
           <g transform={`scale(${deskFlip}, 1)`}>
-            <path
-              d="M-10,3 L0,-1 L10,3 M0,-1 L0,-11"
-              stroke={ink}
-              strokeWidth={2.2}
-              strokeLinecap="round"
-            />
+            <g data-seat-part="desk-legs">
+              <path
+                d={deskGeom.farLeg.legPath}
+                fill={C.botS}
+                stroke={ink}
+                strokeWidth={2.1}
+                strokeLinejoin="round"
+              />
+              <path
+                d={deskGeom.farLeg.shoePath}
+                fill={C.shoe}
+                stroke={ink}
+                strokeWidth={1.8}
+                strokeLinejoin="round"
+              />
+              <path
+                d={deskGeom.nearLeg.legPath}
+                fill={C.bot}
+                stroke={ink}
+                strokeWidth={2.1}
+                strokeLinejoin="round"
+              />
+              <path
+                d={deskGeom.nearLeg.shoePath}
+                fill={C.shoe}
+                stroke={ink}
+                strokeWidth={1.8}
+                strokeLinejoin="round"
+              />
+              <line
+                x1={deskGeom.nearSoleHighlight.x1}
+                y1={deskGeom.nearSoleHighlight.y1}
+                x2={deskGeom.nearSoleHighlight.x2}
+                y2={deskGeom.nearSoleHighlight.y2}
+                stroke="#ffffff"
+                strokeWidth={1.1}
+              />
+            </g>
+
+            <g data-seat-part="chair-base">
+              <path
+                d="M-10,3 L0,-1 L10,3 M0,-1 L0,-11"
+                stroke={ink}
+                strokeWidth={2.2}
+                strokeLinecap="round"
+              />
+            </g>
             <ellipse
-              cx={0}
-              cy={-12.5}
+              data-seat-part="chair-seat"
+              cx={seatOrigin.x}
+              cy={seatOrigin.y}
               rx={13.5}
               ry={6.5}
               fill={T.chairShade}
               stroke={ink}
               strokeWidth={2}
-            />
-
-            <path
-              d="M2,-16 L11,-11 L11,-2 L5,-2 L5,-9 L-2,-13 Z"
-              fill={C.botS}
-              stroke={ink}
-              strokeWidth={2.1}
-              strokeLinejoin="round"
-            />
-            <path
-              d="M-3,-15 L6,-10 L6,-1 L0,-1 L0,-8 L-7,-12 Z"
-              fill={C.bot}
-              stroke={ink}
-              strokeWidth={2.1}
-              strokeLinejoin="round"
             />
 
             <g className="anim-seat-breathe">
@@ -610,6 +660,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
             </g>
 
             <path
+              data-seat-part="chair-backrest"
               d="M-13,-13 C-14,-35 -7,-41 1,-39 C7,-37 9,-29 7,-13 Z"
               fill={T.chairMain}
               stroke={ink}
@@ -633,99 +684,132 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
   }
 
   if (pose === 'sit_sofa') {
-    const sofaFlip = facing === 'SE' ? -1 : 1;
+    const sofaFacing: SofaFacing = facing === 'SE' ? 'SE' : 'SW';
+    const sofaFlip = sofaFacing === 'SE' ? -1 : 1;
+    const sofaGeom = buildSofaSeatGeometry('SW');
+    const orientedGeom = buildSofaSeatGeometry(sofaFacing);
     const lapPropCol =
       ld.primary === 'term_dispatch'
         ? '#fde68a'
         : T.id === 'cyber'
           ? '#38bdf8'
           : '#ffffff';
+    const lapHandPt = projectSofaLocalOffset(0.84, 0.04, 12.8 + 15.6, 'SW');
+    const lapPtsStr = sofaGeom.lapPropPoints.map((p) => `${p.x},${p.y}`).join(' ');
+
     return (
       <g
         className="iso-agent"
         data-agent={charId}
+        data-pose="sit_sofa"
+        data-facing={sofaFacing}
         onClick={(ev) => onSelect(charId, ev)}
         onMouseEnter={(ev) => onHoverTip(hoverSummary, ev)}
         onMouseLeave={onHideTip}
       >
         <g transform={`translate(${pt.x}, ${pt.y})`}>
-          {selRing(-2 * sofaFlip, 2)}
-          {floorDot(-2 * sofaFlip, 5.5)}
+          {selRing(orientedGeom.selRingOffset.x, orientedGeom.selRingOffset.y)}
+          {floorDot(orientedGeom.floorDotOffset.x, orientedGeom.floorDotOffset.y)}
           <g transform={`scale(${sofaFlip}, 1)`}>
-            <ellipse cx={-2} cy={2.2} rx={12} ry={4.8} fill="rgba(15,23,42,0.16)" />
-            <ellipse cx={16.5} cy={-19.5} rx={10.5} ry={4.8} fill="rgba(15,23,42,0.16)" />
-
-            <path
-              d="M13,-24 L1,-17 L0,-3 L6,-3 L7,-14 L18,-20 Z"
-              fill={C.botS}
-              stroke={ink}
-              strokeWidth={2.1}
-              strokeLinejoin="round"
+            <ellipse
+              cx={sofaGeom.floorShadow.x}
+              cy={sofaGeom.floorShadow.y}
+              rx={11.5}
+              ry={4.6}
+              fill="rgba(15,23,42,0.16)"
             />
-            <path
-              d="M6,-3 L-5,-1 C-6.5,1.8 -1,2.8 6,1.2 Z"
-              fill={C.shoe}
-              stroke={ink}
-              strokeWidth={1.8}
-              strokeLinejoin="round"
+            <ellipse
+              cx={sofaGeom.cushionShadow.x}
+              cy={sofaGeom.cushionShadow.y}
+              rx={10}
+              ry={4.5}
+              fill="rgba(15,23,42,0.16)"
             />
 
-            <path
-              d="M17,-22 L5,-15 L4,-1 L10,-1 L11,-12 L22,-18 Z"
-              fill={C.bot}
-              stroke={ink}
-              strokeWidth={2.1}
-              strokeLinejoin="round"
-            />
-            <path
-              d="M10,-1 L-1,1 C-2.5,3.8 3,4.8 10,3.2 Z"
-              fill={C.shoe}
-              stroke={ink}
-              strokeWidth={1.8}
-              strokeLinejoin="round"
-            />
-            <line x1={-0.5} y1={3} x2={9} y2={2} stroke="#ffffff" strokeWidth={1.1} />
+            <g data-seat-part="sofa-legs">
+              <path
+                d={sofaGeom.farLeg.legPath}
+                fill={C.botS}
+                stroke={ink}
+                strokeWidth={2.1}
+                strokeLinejoin="round"
+              />
+              <path
+                d={sofaGeom.farLeg.shoePath}
+                fill={C.shoe}
+                stroke={ink}
+                strokeWidth={1.8}
+                strokeLinejoin="round"
+              />
+              <path
+                d={sofaGeom.nearLeg.legPath}
+                fill={C.bot}
+                stroke={ink}
+                strokeWidth={2.1}
+                strokeLinejoin="round"
+              />
+              <path
+                d={sofaGeom.nearLeg.shoePath}
+                fill={C.shoe}
+                stroke={ink}
+                strokeWidth={1.8}
+                strokeLinejoin="round"
+              />
+              <line
+                x1={sofaGeom.nearSoleHighlight.x1}
+                y1={sofaGeom.nearSoleHighlight.y1}
+                x2={sofaGeom.nearSoleHighlight.x2}
+                y2={sofaGeom.nearSoleHighlight.y2}
+                stroke="#ffffff"
+                strokeWidth={1.1}
+              />
+            </g>
 
             <g className="anim-seat-breathe">
-              <g transform="translate(18, -48) scale(-1, 1)">
+              <g
+                transform={`translate(${sofaGeom.hairBehindOffset.x}, ${sofaGeom.hairBehindOffset.y}) scale(-1, 1)`}
+              >
                 <HairBehindBody hx={0} hy={-11} backView={false} charId={charId} C={C} ink={ink} />
               </g>
               <path
-                d="M13,-44 Q6,-36 6,-28"
+                d="M14,-44.5 Q7.5,-36.5 7,-29"
                 fill="none"
                 stroke={ink}
                 strokeWidth={6.8}
                 strokeLinecap="round"
               />
               <path
-                d="M13,-44 Q6,-36 6,-28"
+                d="M14,-44.5 Q7.5,-36.5 7,-29"
                 fill="none"
                 stroke={armColS}
                 strokeWidth={4}
                 strokeLinecap="round"
               />
-              <circle cx={6} cy={-27} r={2.5} fill={skin} stroke={ink} strokeWidth={1.5} />
+              <circle cx={7} cy={-28} r={2.5} fill={skin} stroke={ink} strokeWidth={1.5} />
 
-              <g transform="translate(18, -21) rotate(7) translate(0, 27) scale(-1, 1)">
+              <g
+                data-seat-part="sofa-torso"
+                transform={`translate(${sofaGeom.torsoPivot.x}, ${sofaGeom.torsoPivot.y}) rotate(6.5) scale(-1, 1)`}
+              >
                 <path
-                  d="M-9,-28 C-10.5,-18 -9.5,-5 -8,0 L8,0 C9,-5 9.5,-18 7.5,-28 Z"
+                  d="M-9,-27 C-10.5,-17 -9.5,-5 -8,0 L8,0 C9,-5 9.5,-17 7.5,-27 Z"
                   fill={C.top}
                   stroke={ink}
                   strokeWidth={2.1}
                   strokeLinejoin="round"
                 />
-                <TorsoDetails yTop={-28} yBot={0} backView={false} C={C} T={T} />
+                <TorsoDetails yTop={-27} yBot={0} backView={false} C={C} T={T} />
               </g>
 
               <path
-                d="M23,-42 Q22,-31 12,-29"
+                d={`M24,-43 Q22.5,-32 ${lapHandPt.x},${lapHandPt.y}`}
                 fill="none"
                 stroke={ink}
                 strokeWidth={7}
                 strokeLinecap="round"
               />
               <path
-                d="M23,-42 Q22,-31 12,-29"
+                d={`M24,-43 Q22.5,-32 ${lapHandPt.x},${lapHandPt.y}`}
                 fill="none"
                 stroke={armCol}
                 strokeWidth={4.2}
@@ -735,7 +819,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
               ld.primary === 'term_canvas' ||
               ld.primary === 'term_scanner' ? (
                 <polygon
-                  points="3,-30 12,-34 17,-31 8,-27"
+                  points={lapPtsStr}
                   fill={lapPropCol}
                   stroke={ink}
                   strokeWidth={1.5}
@@ -743,8 +827,8 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
                 />
               ) : (
                 <rect
-                  x={6.5}
-                  y={-34.5}
+                  x={sofaGeom.lapBookTopLeft.x}
+                  y={sofaGeom.lapBookTopLeft.y}
                   width={6.5}
                   height={7.5}
                   rx={1.5}
@@ -753,9 +837,18 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
                   strokeWidth={1.5}
                 />
               )}
-              <circle cx={12} cy={-29} r={2.5} fill={skin} stroke={ink} strokeWidth={1.5} />
+              <circle
+                cx={lapHandPt.x}
+                cy={lapHandPt.y}
+                r={2.5}
+                fill={skin}
+                stroke={ink}
+                strokeWidth={1.5}
+              />
 
-              <g transform="translate(19, -59) scale(-1, 1)">
+              <g
+                transform={`translate(${sofaGeom.headOffset.x}, ${sofaGeom.headOffset.y}) scale(-1, 1)`}
+              >
                 <CharacterHead
                   hx={0}
                   hy={0}
@@ -780,7 +873,13 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
               </g>
             </g>
           </g>
-          <AgentBubble bubble={effectiveBubble} agentId={charId} bx={22 * sofaFlip} by={-82} T={T} />
+          <AgentBubble
+            bubble={effectiveBubble}
+            agentId={charId}
+            bx={orientedGeom.bubbleOffset.x}
+            by={orientedGeom.bubbleOffset.y}
+            T={T}
+          />
         </g>
       </g>
     );

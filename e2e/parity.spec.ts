@@ -639,7 +639,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
         ink: '#3b2e26',
         araHair: '#d96b38',
         expectHeadphones: false,
-        expectBeret: true,
+        expectBeret: false,
       },
     ] as const;
 
@@ -1365,6 +1365,128 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
         );
       }
     }
+
+    expect(errors).toEqual([]);
+  });
+
+  test('syncs body[data-viewport-mode], single meta[name="theme-color"], and pairwise boundingBox non-overlap across 1440x900, 1024x664, and 390x844', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    const themeExpectations = [
+      {
+        theme: 'daylight',
+        metaHex: '#ffffff',
+        desktopBodyRgb: 'rgb(230, 232, 236)',
+        solidRgb: 'rgb(255, 255, 255)',
+      },
+      {
+        theme: 'cyber',
+        metaHex: '#141126',
+        desktopBodyRgb: 'rgb(9, 8, 20)',
+        solidRgb: 'rgb(20, 17, 38)',
+      },
+      {
+        theme: 'watercolor',
+        metaHex: '#fffcf6',
+        desktopBodyRgb: 'rgb(227, 221, 208)',
+        solidRgb: 'rgb(255, 252, 246)',
+      },
+    ] as const;
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=cyber');
+
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 1024, height: 664 },
+    ] as const) {
+      await page.setViewportSize(vp);
+      for (const exp of themeExpectations) {
+        await page.locator(`#themeBtn-${exp.theme}`).click();
+        await expect(page.locator('body')).toHaveAttribute('data-theme', exp.theme);
+        await expect(page.locator('body')).toHaveAttribute('data-viewport-mode', 'desktop');
+        await expect(page.getByTestId('desktop-shell')).toBeVisible();
+
+        const desktopState = await page.evaluate(() => {
+          const metas = Array.from(document.querySelectorAll('meta[name="theme-color"]'));
+          return {
+            metaCount: metas.length,
+            metaContent: metas[0]?.getAttribute('content') ?? null,
+            bodyBg: getComputedStyle(document.body).backgroundColor,
+            docScrollW: document.documentElement.scrollWidth,
+            docClientW: document.documentElement.clientWidth,
+          };
+        });
+        expect(desktopState.metaCount).toBe(1);
+        expect(desktopState.metaContent).toBe(exp.metaHex);
+        expect(desktopState.bodyBg).toBe(exp.desktopBodyRgb);
+        expect(desktopState.docScrollW).toBeLessThanOrEqual(desktopState.docClientW);
+
+        await assertZeroDesktopSurfaceOverlap(page, `WS3 ${vp.width}x${vp.height} ${exp.theme}`);
+      }
+    }
+
+    // Bidirectional 1024x664 <-> 390x844 shell & surface divergence
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await expect(page.locator('body')).toHaveAttribute('data-viewport-mode', 'desktop');
+    await expect(page.getByTestId('desktop-shell')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 pre-mobile divergence');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('body')).toHaveAttribute('data-viewport-mode', 'mobile');
+    await expect(page.getByTestId('mobile-shell')).toBeVisible();
+    await expect(page.getByTestId('desktop-shell')).toHaveCount(0);
+
+    for (const exp of themeExpectations) {
+      await page.locator(`#themeBtn-${exp.theme}`).click();
+      const mobileState = await page.evaluate(() => {
+        const metas = Array.from(document.querySelectorAll('meta[name="theme-color"]'));
+        const dock = document.querySelector('[data-testid="mobile-dock"]') as HTMLElement | null;
+        return {
+          metaCount: metas.length,
+          metaContent: metas[0]?.getAttribute('content') ?? null,
+          bodyBg: getComputedStyle(document.body).backgroundColor,
+          dockBg: dock ? getComputedStyle(dock).backgroundColor : null,
+          docScrollW: document.documentElement.scrollWidth,
+          docClientW: document.documentElement.clientWidth,
+        };
+      });
+      expect(mobileState.metaCount).toBe(1);
+      expect(mobileState.metaContent).toBe(exp.metaHex);
+      expect(mobileState.bodyBg).toBe(exp.solidRgb);
+      expect(mobileState.dockBg).toBe(exp.solidRgb);
+      expect(mobileState.docScrollW).toBeLessThanOrEqual(mobileState.docClientW);
+
+      const topBarBox = await page.getByTestId('mobile-top-bar').boundingBox();
+      const sheetBox = await page.getByTestId('snap-sheet').boundingBox();
+      const dockBox = await page.getByTestId('mobile-dock').boundingBox();
+      expect(topBarBox).not.toBeNull();
+      expect(sheetBox).not.toBeNull();
+      expect(dockBox).not.toBeNull();
+      expect(
+        rectsOverlap(
+          { id: 'mobile-top-bar', ...topBarBox! },
+          { id: 'mobile-dock', ...dockBox! },
+        ),
+      ).toBe(false);
+      expect(topBarBox!.y + topBarBox!.height).toBeLessThanOrEqual(dockBox!.y + 1);
+      expect(dockBox!.x).toBeGreaterThanOrEqual(0);
+      expect(dockBox!.x + dockBox!.width).toBeLessThanOrEqual(390);
+      expect(dockBox!.y + dockBox!.height).toBeLessThanOrEqual(844);
+    }
+
+    // Cross back 390x844 -> 1024x664 desktop
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await expect(page.locator('body')).toHaveAttribute('data-viewport-mode', 'desktop');
+    await expect(page.getByTestId('desktop-shell')).toBeVisible();
+    await expect(page.getByTestId('mobile-shell')).toHaveCount(0);
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
+      'rgb(227, 221, 208)',
+    );
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 post-mobile return');
 
     expect(errors).toEqual([]);
   });
