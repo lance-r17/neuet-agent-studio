@@ -173,15 +173,75 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         { ts: '2026-12-03T06:01:00Z', issue: 98, event: 'task.assigned', from: 'ara', to: 'kai', role: 'builder', station: 'workstation', mcp: 'mcp_sandbox', protocol: 'proto_pair', summary: 'Assigned Issue #98 implementation.' },
         { ts: '2026-12-03T06:02:00Z', issue: 98, event: 'tool.invoked', from: 'ara', to: 'ara', role: 'orchestrator', station: 'command', tool: 'sync_nas_roles', summary: 'Synchronized Role charters cleanly.' },
         { ts: '2026-12-03T06:03:00Z', issue: 98, event: 'dossier.relayed', from: 'kai', to: 'ara', role: 'builder', station: 'workstation', dossierKind: 'implementation', pr: 99, summary: 'Relayed Implementation Dossier for Audit.' },
-        { ts: '2026-12-03T06:04:00Z', issue: 98, event: 'hitl.requested', from: 'ara', to: 'owner', role: 'orchestrator', station: 'command', gate: 'engine_fallback', pr: 99, summary: 'Requested owner fallback engine approval.' },
-        { ts: '2026-12-03T06:05:00Z', issue: 98, event: 'hitl.resolved', from: 'owner', to: 'ara', role: 'orchestrator', station: 'command', gate: 'engine_fallback', decision: 'approved_fallback', pr: 99, summary: 'Owner authorized fallback Audit session.' },
-        { ts: '2026-12-03T06:06:00Z', issue: 98, event: 'qa.completed', from: 'leo', to: 'ara', role: 'auditor', station: 'qa_review', verdict: 'PASS', auditEngine: 'antigravity (owner-approved fallback, Item #98)', pr: 99, summary: 'Audit passed cleanly.' },
+        { ts: '2026-12-03T06:04:00Z', issue: 98, event: 'hitl.requested', from: 'ara', to: 'owner', role: 'orchestrator', station: 'command', agentId: 'ara', gate: 'engine_fallback', gateKind: 'engine_fallback', pr: 99, summary: 'Requested owner fallback engine approval.' },
+        { ts: '2026-12-03T06:05:00Z', issue: 98, event: 'hitl.resolved', from: 'owner', to: 'ara', role: 'orchestrator', station: 'command', agentId: 'ara', gate: 'engine_fallback', gateKind: 'engine_fallback', decision: 'approved_fallback', pr: 99, summary: 'Owner authorized fallback Audit session.' },
+        { ts: '2026-12-03T06:06:00Z', issue: 98, event: 'qa.completed', from: 'leo', to: 'ara', role: 'auditor', station: 'qa_review', targetAgentId: 'kai', verdict: 'PASS', auditEngine: 'antigravity (owner-approved fallback, Item #98)', pr: 99, summary: 'Audit passed cleanly.' },
         { ts: '2026-12-03T06:07:00Z', issue: 98, event: 'output.archived', from: 'ara', to: 'archive', role: 'orchestrator', station: 'outbox', pr: 99, fieldReport: 'docs/factory/field-reports/0098-canonical-test.md', summary: 'Sealed Output in Output Outbox.' },
       ];
       fs.writeFileSync(newTracePath, `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`, 'utf8');
       const res = validateFactoryTraces(tmp);
       expect(res.errors).toEqual([]);
       expect(res.strictRows).toBe(8);
+    });
+
+    // 6. Contradictory/legacy optional actor & gate metadata (Issue #28 Audit counterexample) FAIL at exact line
+    withTempDir('nas-trace-optional-meta-', (tmp) => {
+      copyFactoryFixtureRepo(tmp);
+      const issue28Path = path.join(tmp, 'docs/factory/traces/issue-28.jsonl');
+      const counterexample = JSON.stringify({
+        ts: '2026-12-03T06:00:00Z',
+        issue: 28,
+        event: 'hitl.requested',
+        from: 'ara',
+        to: 'owner',
+        role: 'orchestrator',
+        station: 'command',
+        gate: 'merge_signoff',
+        gateKind: 'spec_gate',
+        agentId: 'host',
+        summary: 'Contradictory optional metadata.',
+      });
+      const mismatchedAndLegacy = JSON.stringify({
+        ts: '2026-12-03T06:01:00Z',
+        issue: 28,
+        event: 'hitl.requested',
+        from: 'ara',
+        to: 'owner',
+        role: 'orchestrator',
+        station: 'command',
+        gate: 'merge_signoff',
+        gateKind: 'spec_signoff',
+        agentId: 'kai',
+        auditorId: 'fallback-auditor',
+        summary: 'Mismatched valid enums and unknown auditorId.',
+      });
+      const badTargetAgent = JSON.stringify({
+        ts: '2026-12-03T06:02:00Z',
+        issue: 28,
+        event: 'qa.completed',
+        from: 'leo',
+        to: 'ara',
+        role: 'auditor',
+        station: 'qa_review',
+        targetAgentId: 'host',
+        verdict: 'PASS',
+        auditEngine: 'pi',
+        summary: 'Bad targetAgentId.',
+      });
+      fs.writeFileSync(
+        issue28Path,
+        `${counterexample}\n${mismatchedAndLegacy}\n${badTargetAgent}\n`,
+        'utf8',
+      );
+      const res = validateFactoryTraces(tmp);
+      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 1 && e.rule === 'trace-strict-gate-kind')).toBe(true);
+      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 1 && e.rule === 'trace-strict-gate-mismatch')).toBe(true);
+      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 1 && e.rule === 'trace-strict-banned-alias')).toBe(true);
+      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 2 && e.rule === 'trace-strict-gate-mismatch')).toBe(true);
+      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 2 && e.rule === 'trace-strict-actor-mismatch')).toBe(true);
+      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 2 && e.rule === 'trace-strict-unknown-field')).toBe(true);
+      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 2 && e.rule === 'trace-strict-banned-alias')).toBe(true);
+      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 3 && e.rule === 'trace-strict-banned-alias')).toBe(true);
     });
   });
 
@@ -317,22 +377,50 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
     });
   });
 
-  it('C5: verifies PR Visual Evidence SHAs, Hard Rule 9 Exemptions, and conservative teardown branch classification', () => {
+  it('C5: verifies strict 8-row PR Visual Evidence tables, conservative render-path classification, Hard Rule 9 Exemptions, and conservative teardown branch classification', () => {
     const fullHead = '0123456789abcdef0123456789abcdef01234567';
-    const validTable = [
-      '### Visual Evidence (`origin/main` @ `e5ce8ec` -> `HEAD` @ `0123456`)',
-      '',
-      '| Scene | Viewport | Before (`origin/main`) | After (`HEAD`) | Pixel Diff % |',
-      '| :--- | :--- | :---: | :---: | :---: |',
-      '| `inspector-cyber` | Desktop (1440x900) | <img src="https://raw.githubusercontent.com/x/y/b.png" /> | <img src="https://raw.githubusercontent.com/x/y/a.png" /> | `0.00%` |',
-    ].join('\n');
+    const shortHead = fullHead.slice(0, 7);
 
+    const buildCanonicalEvidenceTable = (
+      prNumber: number,
+      headingSha: string,
+      urlSha: string = headingSha,
+      opts: { desktopCount?: number; mobileCount?: number; diffText?: string } = {},
+    ) => {
+      const desktopCount = opts.desktopCount ?? 4;
+      const mobileCount = opts.mobileCount ?? 4;
+      const diffText = opts.diffText ?? '`0.00%`';
+      const scenes = ['stage-daylight', 'inspector-cyber', 'space-edit-watercolor', 'role-codex'];
+      const baseRaw = `https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-${prNumber}/${urlSha}`;
+      const rows: string[] = [];
+      for (let i = 0; i < desktopCount; i++) {
+        const scene = scenes[i % scenes.length];
+        rows.push(
+          `| \`${scene}\` | Desktop (1440x900) | <img src="${baseRaw}/before/${scene}-desktop.png" width="320" /> | <img src="${baseRaw}/after/${scene}-desktop.png" width="320" /> | ${diffText} |`,
+        );
+      }
+      for (let i = 0; i < mobileCount; i++) {
+        const scene = scenes[i % scenes.length];
+        rows.push(
+          `| \`${scene}\` | Mobile (390x844) | <img src="${baseRaw}/before/${scene}-mobile.png" width="160" /> | <img src="${baseRaw}/after/${scene}-mobile.png" width="160" /> | ${diffText} |`,
+        );
+      }
+      return [
+        `### Visual Evidence (\`origin/main\` @ \`e5ce8ec\` -> \`HEAD\` @ \`${headingSha}\`)`,
+        '',
+        '| Scene | Viewport | Before (`origin/main`) | After (`HEAD`) | Pixel Diff % |',
+        '| :--- | :--- | :---: | :---: | :---: |',
+        ...rows,
+      ].join('\n');
+    };
+
+    // Valid 8-row canonical evidence passes with 7-hex and 40-hex SHAs
     expect(
       verifyPrEvidence({
         number: 29,
         headRefOid: fullHead,
         files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: validTable,
+        body: buildCanonicalEvidenceTable(29, shortHead),
       }).ok,
     ).toBe(true);
 
@@ -341,46 +429,161 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         number: 29,
         headRefOid: fullHead,
         files: [{ path: 'src/engine/themes.ts' }],
-        body: validTable.replace('`0123456`', `\`${fullHead}\``),
+        body: buildCanonicalEvidenceTable(29, fullHead),
       }).ok,
     ).toBe(true);
 
-    // Stale SHA fails
+    // Stale heading SHA fails
     const staleRes = verifyPrEvidence({
       number: 29,
       headRefOid: fullHead,
       files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-      body: validTable.replace('`0123456`', '`deadbee`'),
+      body: buildCanonicalEvidenceTable(29, 'deadbee'),
     });
     expect(staleRes.ok).toBe(false);
     expect(staleRes.errors.some((e) => e.rule === 'pr-stale-visual-evidence')).toBe(true);
 
-    // Zero-render-delta PR with Hard Rule 9 Exemption PASSES; render PR claiming exemption FAILS
+    // Audit counterexample: missing After / Pixel Diff % columns & bogus src FAILS
+    const missingColsBody = [
+      `### Visual Evidence (\`origin/main\` @ \`e5ce8ec\` -> \`HEAD\` @ \`${shortHead}\`)`,
+      '',
+      '| Scene | Viewport | Before |',
+      '|---|---|---|',
+      '| bad | 1440x900 | <img src="bogus"> |',
+    ].join('\n');
+    const missingColsRes = verifyPrEvidence({
+      number: 29,
+      headRefOid: fullHead,
+      files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+      body: missingColsBody,
+    });
+    expect(missingColsRes.ok).toBe(false);
+    expect(missingColsRes.errors.some((e) => e.rule === 'pr-invalid-visual-evidence-columns')).toBe(true);
+
+    // Bogus / foreign-PR URL FAILS
+    const bogusUrlBody = buildCanonicalEvidenceTable(29, shortHead).replace(
+      `https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-29/${shortHead}/after/stage-daylight-desktop.png`,
+      'bogus',
+    );
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: bogusUrlBody,
+      }).errors.some((e) => e.rule === 'pr-invalid-visual-evidence-url'),
+    ).toBe(true);
+
+    const foreignPrBody = buildCanonicalEvidenceTable(999, shortHead);
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: foreignPrBody,
+      }).errors.some((e) => e.rule === 'pr-invalid-visual-evidence-url'),
+    ).toBe(true);
+
+    const foreignRepoBody = buildCanonicalEvidenceTable(29, shortHead).replaceAll(
+      'https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/',
+      'https://raw.githubusercontent.com/attacker/fork/',
+    );
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: foreignRepoBody,
+      }).errors.some((e) => e.rule === 'pr-invalid-visual-evidence-url'),
+    ).toBe(true);
+
+    // Stale SHA inside After URL while heading SHA matches FAILS
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: buildCanonicalEvidenceTable(29, shortHead, 'deadbee'),
+      }).errors.some((e) => e.rule === 'pr-stale-visual-evidence-url'),
+    ).toBe(true);
+
+    // Non-numeric diff cell fails
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: buildCanonicalEvidenceTable(29, shortHead, shortHead, { diffText: 'TBD' }),
+      }).errors.some((e) => e.rule === 'pr-invalid-visual-evidence-diff'),
+    ).toBe(true);
+
+    // Incomplete matrix (<8 rows or missing Mobile 390x844 or missing Desktop 1440x900) fails
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: buildCanonicalEvidenceTable(29, shortHead, shortHead, { desktopCount: 2, mobileCount: 2 }),
+      }).errors.some((e) => e.rule === 'pr-incomplete-visual-evidence-coverage'),
+    ).toBe(true);
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: buildCanonicalEvidenceTable(29, shortHead, shortHead, { desktopCount: 8, mobileCount: 0 }),
+      }).errors.some((e) => e.rule === 'pr-incomplete-visual-evidence-coverage'),
+    ).toBe(true);
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: buildCanonicalEvidenceTable(29, shortHead, shortHead, { desktopCount: 0, mobileCount: 8 }),
+      }).errors.some((e) => e.rule === 'pr-incomplete-visual-evidence-coverage'),
+    ).toBe(true);
+
+    // Zero-render-delta PR with Hard Rule 9 Exemption PASSES; any non-test src/** / public/** / vite.config.* FAILS exemption
     const exemptBody = [
       '## Hard Rule 9 Visual-Evidence Exemption',
       'Zero DOM, CSS, SVG, or visible render changes (`scripts/` and `docs/` only).',
     ].join('\n');
     expect(
       verifyPrEvidence({
-        number: 28,
+        number: 30,
         headRefOid: fullHead,
         files: [
           { path: 'scripts/check-factory.mjs' },
           { path: 'src/engine/__tests__/factoryHarness.test.ts' },
+          { path: 'src/engine/__tests__/roles.test.ts' },
+          { path: 'src/engine/__tests__/agentRuntime.test.ts' },
           { path: 'docs/factory/README.md' },
+          { path: '.github/workflows/deploy-pages.yml' },
+          { path: 'package.json' },
+          { path: 'tsconfig.json' },
+          { path: 'AGENTS.md' },
         ],
         body: exemptBody,
-      }).ok,
-    ).toBe(true);
+      }),
+    ).toMatchObject({ ok: true, mode: 'rule9-exemption', renderFiles: [] });
 
-    expect(
-      verifyPrEvidence({
+    for (const renderPath of [
+      'src/assets/portrait.svg',
+      'src/new-dir/View.tsx',
+      'src/engine/themes.ts',
+      'public/foo.png',
+      'vite.config.ts',
+    ]) {
+      const rejected = verifyPrEvidence({
         number: 30,
         headRefOid: fullHead,
-        files: [{ path: 'src/engine/themes.ts' }],
+        files: [{ path: renderPath }],
         body: exemptBody,
-      }).ok,
-    ).toBe(false);
+      });
+      expect(rejected.ok, `Expected ${renderPath} to reject Hard Rule 9 exemption`).toBe(false);
+      expect(rejected.mode).toBe('ui-evidence-required');
+      expect(rejected.renderFiles).toEqual([renderPath]);
+    }
 
     // Conservative branch teardown classification
     const teardown = classifyLocalBranchesForTeardown({

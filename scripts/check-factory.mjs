@@ -81,6 +81,33 @@ const LEGACY_GATE_SET = new Set([
 
 const VALID_VERDICT_SET = new Set(['PASS', 'REVISE']);
 const VALID_SIM_STATUS_SET = new Set(['accepted', 'superseded', 'rejected']);
+const CANONICAL_MCP_SET = new Set([
+  'mcp_comms',
+  'mcp_memory',
+  'mcp_sandbox',
+  'mcp_api',
+  'mcp_search',
+  'mcp_brand',
+  'mcp_redteam',
+  'mcp_stylus_bridge',
+]);
+const CANONICAL_PROTOCOL_SET = new Set([
+  'proto_hitl',
+  'proto_consensus',
+  'proto_pair',
+  'proto_handoff',
+]);
+const ACTOR_BEARING_KEYS = [
+  'from',
+  'to',
+  'agentId',
+  'targetAgentId',
+  'target',
+  'auditorId',
+  'authorId',
+  'fromAgentId',
+  'toAgentId',
+];
 
 const STRICT_BASE_KEYS = new Set([
   'ts',
@@ -497,14 +524,127 @@ function validateStrictCanonicalTraceRow(relPath, lineNumber, rawObj, expectedIs
     );
   }
 
-  if (rawObj.from === 'host' || rawObj.from === 'fallback-auditor') {
+  for (const actorKey of ACTOR_BEARING_KEYS) {
+    const val = rawObj[actorKey];
+    if (val === 'host' || val === 'fallback-auditor') {
+      errors.push(
+        makeIssue(
+          relPath,
+          lineNumber,
+          actorKey,
+          'trace-strict-banned-alias',
+          `Legacy actor alias "${val}" in field "${actorKey}" is forbidden in canonical traces.`,
+        ),
+      );
+    }
+  }
+
+  if (rawObj.agentId !== undefined) {
+    if (!FACTORY_AGENT_SET.has(rawObj.agentId)) {
+      errors.push(
+        makeIssue(
+          relPath,
+          lineNumber,
+          'agentId',
+          'trace-strict-actor',
+          `agentId must be one of ara|miro|zoe|kai|leo, got ${String(rawObj.agentId)}`,
+        ),
+      );
+    } else if (rawObj.agentId !== rawObj.from && rawObj.agentId !== rawObj.to) {
+      errors.push(
+        makeIssue(
+          relPath,
+          lineNumber,
+          'agentId',
+          'trace-strict-actor-mismatch',
+          `agentId "${rawObj.agentId}" must match from ("${String(rawObj.from)}") or to ("${String(rawObj.to)}").`,
+        ),
+      );
+    }
+  }
+
+  if (rawObj.targetAgentId !== undefined && !FACTORY_AGENT_SET.has(rawObj.targetAgentId)) {
     errors.push(
-      makeIssue(relPath, lineNumber, 'from', 'trace-strict-banned-alias', `Legacy actor alias "${rawObj.from}" is forbidden in canonical traces.`),
+      makeIssue(
+        relPath,
+        lineNumber,
+        'targetAgentId',
+        'trace-strict-actor',
+        `targetAgentId must be one of ara|miro|zoe|kai|leo, got ${String(rawObj.targetAgentId)}`,
+      ),
     );
   }
-  if (rawObj.to === 'host' || rawObj.to === 'fallback-auditor') {
+
+  if (rawObj.target !== undefined) {
+    if (!FACTORY_AGENT_SET.has(rawObj.target) && rawObj.target !== 'squad') {
+      errors.push(
+        makeIssue(
+          relPath,
+          lineNumber,
+          'target',
+          'trace-strict-actor',
+          `target must be a Factory Agent or squad, got ${String(rawObj.target)}`,
+        ),
+      );
+    } else if (rawObj.target !== rawObj.to) {
+      errors.push(
+        makeIssue(
+          relPath,
+          lineNumber,
+          'target',
+          'trace-strict-actor-mismatch',
+          `target "${rawObj.target}" must match to ("${String(rawObj.to)}").`,
+        ),
+      );
+    }
+  }
+
+  if (rawObj.gateKind !== undefined) {
+    if (!CANONICAL_GATE_SET.has(rawObj.gateKind)) {
+      errors.push(
+        makeIssue(
+          relPath,
+          lineNumber,
+          'gateKind',
+          'trace-strict-gate-kind',
+          `Non-canonical gateKind "${String(rawObj.gateKind)}".`,
+        ),
+      );
+    }
+    if (rawObj.gate !== undefined && rawObj.gateKind !== rawObj.gate) {
+      errors.push(
+        makeIssue(
+          relPath,
+          lineNumber,
+          'gateKind',
+          'trace-strict-gate-mismatch',
+          `gateKind "${String(rawObj.gateKind)}" contradicts gate "${String(rawObj.gate)}".`,
+        ),
+      );
+    }
+  }
+
+  if (rawObj.mcp !== undefined && !CANONICAL_MCP_SET.has(rawObj.mcp)) {
     errors.push(
-      makeIssue(relPath, lineNumber, 'to', 'trace-strict-banned-alias', `Legacy actor alias "${rawObj.to}" is forbidden in canonical traces.`),
+      makeIssue(
+        relPath,
+        lineNumber,
+        'mcp',
+        'trace-strict-mcp',
+        `Invalid canonical mcp "${String(rawObj.mcp)}".`,
+      ),
+    );
+  }
+
+  if (rawObj.protocol !== undefined && !CANONICAL_PROTOCOL_SET.has(rawObj.protocol)) {
+    errors.push(
+      makeIssue(
+        relPath,
+        lineNumber,
+        'protocol',
+        'trace-strict-protocol',
+        `Invalid canonical protocol "${String(rawObj.protocol)}".`,
+      ),
     );
   }
 
@@ -1542,29 +1682,81 @@ export function checkHostParity({
 function isRenderAffectingPath(relPath) {
   const normalized = String(relPath ?? '').replace(/\\/g, '/').trim();
   if (!normalized) return false;
-  if (
-    normalized.includes('/__tests__/') ||
-    /\.test\.(?:ts|tsx|js|jsx|mjs)$/.test(normalized) ||
-    /\.spec\.(?:ts|tsx|js|jsx|mjs)$/.test(normalized)
-  ) {
+  const isSrcPath = normalized.startsWith('src/');
+  const isSrcTest =
+    isSrcPath &&
+    (normalized.includes('/__tests__/') ||
+      /\.(?:test|spec)\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(normalized));
+  if (isSrcTest) {
     return false;
   }
   if (
+    isSrcPath ||
     normalized === 'index.html' ||
-    normalized === 'src/index.css' ||
-    normalized === 'src/App.tsx' ||
-    normalized === 'src/main.tsx' ||
     normalized.startsWith('public/') ||
+    /^vite\.config\./.test(normalized) ||
     normalized.startsWith('docs/factory/traces/') ||
-    normalized.startsWith('docs/reference/') ||
-    normalized.startsWith('src/components/') ||
-    normalized.startsWith('src/hooks/') ||
-    normalized.startsWith('src/store/') ||
-    normalized.startsWith('src/engine/')
+    normalized.startsWith('docs/reference/')
   ) {
     return true;
   }
   return false;
+}
+
+function parseMarkdownTableCells(line) {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('|') || !trimmed.endsWith('|')) {
+    return null;
+  }
+  return trimmed
+    .slice(1, -1)
+    .split('|')
+    .map((cell) => cell.trim());
+}
+
+function extractEvidenceImageUrl(cellText, prNumber, headOid, expectedKind) {
+  const imgMatch = /<img\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/i.exec(cellText);
+  if (!imgMatch) {
+    return { ok: false, rule: 'pr-missing-evidence-img', reason: `Missing <img> tag in ${expectedKind} cell.` };
+  }
+  const src = imgMatch[1].trim();
+  const urlRe = /^https:\/\/raw\.githubusercontent\.com\/lance-r17\/neuet-agent-studio\/ui-evidence\/pr-(\d+)\/([0-9a-f]{7,40})\/(before|after)\/([a-zA-Z0-9_.-]+\.png)$/i;
+  const m = urlRe.exec(src);
+  if (!m) {
+    return {
+      ok: false,
+      rule: 'pr-invalid-visual-evidence-url',
+      reason: `Invalid ${expectedKind} image URL "${src}" (must point to lance-r17/neuet-agent-studio ui-evidence/pr-${prNumber}/<sha>/${expectedKind}/*.png).`,
+    };
+  }
+  if (Number(m[1]) !== Number(prNumber)) {
+    return {
+      ok: false,
+      rule: 'pr-invalid-visual-evidence-url',
+      reason: `${expectedKind} image URL targets PR #${m[1]} instead of PR #${prNumber}.`,
+    };
+  }
+  if (m[3].toLowerCase() !== expectedKind) {
+    return {
+      ok: false,
+      rule: 'pr-invalid-visual-evidence-url',
+      reason: `${expectedKind} cell image URL must reference /${expectedKind}/ directory, got /${m[3]}/.`,
+    };
+  }
+  const urlSha = m[2].toLowerCase();
+  const expectedShort7 = headOid.slice(0, 7);
+  const shaOk =
+    urlSha.length === 40
+      ? urlSha === headOid
+      : urlSha.length === 7 && urlSha === expectedShort7;
+  if (!shaOk) {
+    return {
+      ok: false,
+      rule: 'pr-stale-visual-evidence-url',
+      reason: `${expectedKind} image URL SHA "${urlSha}" does not match PR headRefOid "${headOid}".`,
+    };
+  }
+  return { ok: true, url: src };
 }
 
 /**
@@ -1653,12 +1845,15 @@ export function verifyPrEvidence(prData) {
     const lines = afterHeading.split('\n');
     let sawHeader = false;
     let sawSeparator = false;
-    let imgRowCount = 0;
+    let validRowCount = 0;
+    let invalidTableRows = 0;
+    let hasDesktop1440 = false;
+    let hasMobile390 = false;
 
     for (const rawLine of lines) {
       const trimmed = rawLine.trim();
       if (!trimmed) {
-        if (sawHeader && sawSeparator && imgRowCount > 0) break;
+        if (sawHeader) break;
         continue;
       }
       if (/^#{1,6}\s+/.test(trimmed)) break;
@@ -1666,31 +1861,161 @@ export function verifyPrEvidence(prData) {
         if (sawHeader) break;
         continue;
       }
+
+      const cells = parseMarkdownTableCells(trimmed);
       if (!sawHeader) {
-        if (/\|\s*Scene\s*\|\s*Viewport\s*\|/i.test(trimmed)) {
+        if (
+          cells &&
+          cells.length === 5 &&
+          /^Scene$/i.test(cells[0]) &&
+          /^Viewport$/i.test(cells[1]) &&
+          /^Before\b/i.test(cells[2]) &&
+          /^After\b/i.test(cells[3]) &&
+          /^Pixel\s+Diff\s*%$/i.test(cells[4])
+        ) {
           sawHeader = true;
+        } else {
+          errors.push(
+            makeIssue(
+              `pr#${prData.number}`,
+              1,
+              'visual-evidence-table',
+              'pr-invalid-visual-evidence-columns',
+              'Visual Evidence table header must have all 5 columns: Scene | Viewport | Before | After | Pixel Diff %.',
+            ),
+          );
+          break;
         }
         continue;
       }
+
       if (!sawSeparator) {
-        if (/^\|[\s:|-]+\|$/.test(trimmed)) {
+        if (cells && cells.length === 5 && cells.every((c) => /^:?-{3,}:?$/.test(c))) {
           sawSeparator = true;
+        } else {
+          errors.push(
+            makeIssue(
+              `pr#${prData.number}`,
+              1,
+              'visual-evidence-table',
+              'pr-invalid-visual-evidence-columns',
+              'Visual Evidence table separator row must match 5 Markdown columns.',
+            ),
+          );
+          break;
         }
         continue;
       }
-      if (/<img\s+src="/i.test(trimmed)) {
-        imgRowCount += 1;
+
+      if (!cells || cells.length !== 5) {
+        invalidTableRows += 1;
+        errors.push(
+          makeIssue(
+            `pr#${prData.number}`,
+            1,
+            'visual-evidence-table',
+            'pr-invalid-visual-evidence-columns',
+            `Visual Evidence data row must have 5 cells, got ${cells ? cells.length : 0}.`,
+          ),
+        );
+        continue;
+      }
+
+      const sceneName = cells[0].replace(/^`+|`+$/g, '').trim();
+      const viewportText = cells[1].trim();
+      const beforeCell = cells[2];
+      const afterCell = cells[3];
+      const diffCell = cells[4].trim();
+
+      let rowValid = true;
+      if (!sceneName) {
+        rowValid = false;
+        errors.push(makeIssue(`pr#${prData.number}`, 1, 'visual-evidence-scene', 'pr-invalid-visual-evidence-row', 'Visual Evidence row has empty Scene cell.'));
+      }
+
+      if (!/^(?:(?:Desktop|Mobile)\s*\(\d+x\d+(?:,\s*[^)]+)?\)|\d+x\d+)$/i.test(viewportText)) {
+        rowValid = false;
+        errors.push(
+          makeIssue(
+            `pr#${prData.number}`,
+            1,
+            'visual-evidence-viewport',
+            'pr-invalid-visual-evidence-row',
+            `Invalid Viewport cell "${viewportText}" (expected Desktop (1440x900) / Mobile (390x844) / <W>x<H>).`,
+          ),
+        );
+      } else {
+        if (/^(?:Desktop\s*\(\s*1440x900\b|1440x900$)/i.test(viewportText)) {
+          hasDesktop1440 = true;
+        }
+        if (/^(?:Mobile\s*\(\s*390x844\b|390x844$)/i.test(viewportText)) {
+          hasMobile390 = true;
+        }
+      }
+
+      const beforeImg = extractEvidenceImageUrl(beforeCell, prData.number, headOid, 'before');
+      if (!beforeImg.ok) {
+        rowValid = false;
+        errors.push(makeIssue(`pr#${prData.number}`, 1, 'visual-evidence-before', beforeImg.rule, beforeImg.reason));
+      }
+
+      const afterImg = extractEvidenceImageUrl(afterCell, prData.number, headOid, 'after');
+      if (!afterImg.ok) {
+        rowValid = false;
+        errors.push(makeIssue(`pr#${prData.number}`, 1, 'visual-evidence-after', afterImg.rule, afterImg.reason));
+      }
+
+      if (beforeImg.ok && afterImg.ok && beforeImg.url === afterImg.url) {
+        rowValid = false;
+        errors.push(
+          makeIssue(
+            `pr#${prData.number}`,
+            1,
+            'visual-evidence-table',
+            'pr-invalid-visual-evidence-row',
+            'Before and After cells must reference distinct image URLs.',
+          ),
+        );
+      }
+
+      if (!/^`?\d+(?:\.\d+)?%`?$/.test(diffCell)) {
+        rowValid = false;
+        errors.push(
+          makeIssue(
+            `pr#${prData.number}`,
+            1,
+            'visual-evidence-diff',
+            'pr-invalid-visual-evidence-diff',
+            `Invalid Pixel Diff % cell "${diffCell}" (expected numeric percentage like 0.00%).`,
+          ),
+        );
+      }
+
+      if (rowValid) {
+        validRowCount += 1;
+      } else {
+        invalidTableRows += 1;
       }
     }
 
-    if (!sawHeader || !sawSeparator || imgRowCount === 0) {
+    if (!sawHeader || !sawSeparator || validRowCount === 0) {
       errors.push(
         makeIssue(
           `pr#${prData.number}`,
           1,
           'visual-evidence-table',
           'pr-empty-visual-evidence-table',
-          'Visual Evidence heading must be followed by a populated Before | After | Pixel Diff % Markdown table with >=1 <img> row.',
+          'Visual Evidence heading must be followed by a valid 5-column Before | After | Pixel Diff % Markdown table.',
+        ),
+      );
+    } else if (invalidTableRows === 0 && (validRowCount < 8 || !hasDesktop1440 || !hasMobile390)) {
+      errors.push(
+        makeIssue(
+          `pr#${prData.number}`,
+          1,
+          'visual-evidence-coverage',
+          'pr-incomplete-visual-evidence-coverage',
+          `Visual Evidence matrix requires >= 8 valid rows covering both Desktop (1440x900) and Mobile (390x844) (got ${validRowCount} rows, desktop1440=${hasDesktop1440}, mobile390=${hasMobile390}).`,
         ),
       );
     }
