@@ -275,7 +275,20 @@ function isReciprocalCanonicalMisuse(input, cand) {
     ) {
       return true;
     }
-    if (/^\s+without\s+(?:(?:any|agent|occupancy)\s+)*slots?\b/i.test(after)) {
+    if (
+      /^\s+(?:(?:that|which)\s+)?(?:(?:is|are|was|were)\s+)?(?:without|lacking)\s+(?:(?:a|an|any|no|agent|occupancy)\s+)*slots?\b/i.test(
+        after,
+      ) ||
+      /^\s+(?:(?:that|which)\s+)?lacks?\s+(?:(?:a|an|any|agent|occupancy)\s+)*slots?\b/i.test(
+        after,
+      ) ||
+      /^\s+(?:(?:that|which)\s+)?(?:with|having|containing|hosting|holding|has|have|contains?|hosts?|holds?)\s+(?:no|zero|0)\s+(?:(?:agent|occupancy)\s+)*slots?\b/i.test(
+        after,
+      ) ||
+      /^\s+(?:(?:that|which)\s+)?(?:do(?:es)?\s+not|don['’]t|doesn['’]t|cannot|can['’]t)\s+(?:have|contain|host|hold|provide)\s+(?:(?:a|an|any|agent|occupancy)\s+)*slots?\b/i.test(
+        after,
+      )
+    ) {
       return true;
     }
     if (
@@ -297,7 +310,9 @@ function isReciprocalCanonicalMisuse(input, cand) {
       return true;
     }
     if (
-      /^\s+(?:with|containing|hosting|having)\s+(?:[a-z0-9-]+\s+){0,2}slots?\b/i.test(after) ||
+      /^\s+(?:(?:that|which)\s+)?(?:with|containing|contains?|hosting|hosts?|having|has|have|holding|holds?|including|includes?|providing|provides?)\s+(?!(?:no|zero|0|without|never)\b)(?:(?!(?:station|stations|module|modules|no|zero|0|without|next|beside|near|inside|at|by|from)\b)[a-z0-9-]+\s+){0,3}slots?\b/i.test(
+        after,
+      ) ||
       /^\s+slots?\b/i.test(after)
     ) {
       return true;

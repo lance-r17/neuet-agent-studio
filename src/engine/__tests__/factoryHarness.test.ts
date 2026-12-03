@@ -661,11 +661,51 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
           station: 'command',
           summary: 'A potted plant Prop stands next to the Command Station containing two Slots.',
         },
+        {
+          ts: '2026-12-03T06:32:35Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'A floor lamp Prop has no Slots inside the Room Module.',
+        },
+        {
+          ts: '2026-12-03T06:32:40Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'A potted plant Prop hosts zero Slots beside the Station.',
+        },
+        {
+          ts: '2026-12-03T06:32:45Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'A floor lamp Prop without Slots stands next to a Station with two Slots.',
+        },
+        {
+          ts: '2026-12-03T06:32:50Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'A floor lamp Prop next to a Station that hosts agent Slots stays idle.',
+        },
       ];
       fs.writeFileSync(issue28Path, `${positiveRows.map((r) => JSON.stringify(r)).join('\n')}\n`, 'utf8');
       const okRes = validateFactoryTraces(tmp);
       expect(okRes.errors).toEqual([]);
-      expect(okRes.strictRows).toBe(6);
+      expect(okRes.strictRows).toBe(10);
 
       const negativeRows = [
         {
@@ -732,6 +772,86 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
           station: 'workstation',
           summary: 'A desk is a Prop.',
         },
+        {
+          ts: '2026-12-03T06:39:00Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'Configured a corner Station with no Slots.',
+        },
+        {
+          ts: '2026-12-03T06:39:10Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'A corner Station has zero Agent Slots.',
+        },
+        {
+          ts: '2026-12-03T06:39:20Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'A corner Station lacks agent Slots.',
+        },
+        {
+          ts: '2026-12-03T06:39:30Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'This Station does not have Agent Slots.',
+        },
+        {
+          ts: '2026-12-03T06:39:40Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'This Station cannot host Slots.',
+        },
+        {
+          ts: '2026-12-03T06:39:50Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'A floor lamp Prop contains Slots for active Roles.',
+        },
+        {
+          ts: '2026-12-03T06:40:00Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'A potted plant Prop hosts agent Slots.',
+        },
+        {
+          ts: '2026-12-03T06:40:10Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'A floor lamp Prop provides 2 Slots.',
+        },
       ];
       fs.writeFileSync(issue28Path, `${negativeRows.map((r) => JSON.stringify(r)).join('\n')}\n`, 'utf8');
       const badRes = validateFactoryTraces(tmp);
@@ -743,6 +863,14 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         [4, 'desk-prop (key)'],
         [5, 'summary'],
         [6, 'summary'],
+        [7, 'summary'],
+        [8, 'summary'],
+        [9, 'summary'],
+        [10, 'summary'],
+        [11, 'summary'],
+        [12, 'summary'],
+        [13, 'summary'],
+        [14, 'summary'],
       ] as const) {
         expect(
           badRes.errors.some(
@@ -860,6 +988,40 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
     expect(
       matcher.findMatches('A desk is a Prop.').map((m) => m.match),
     ).toEqual(['Prop']);
+
+    // Revision 8 (Fix 1): Polarity-aware Station/Prop <-> Slot rules (positive vs contradiction)
+    expect(
+      matcher.findMatches('A floor lamp Prop has no Slots inside the Room Module.'),
+    ).toEqual([]);
+    expect(
+      matcher.findMatches('A potted plant Prop hosts zero Slots beside the Station.'),
+    ).toEqual([]);
+    expect(
+      matcher.findMatches('A floor lamp Prop without Slots stands next to a Station with two Slots.'),
+    ).toEqual([]);
+    expect(
+      matcher.findMatches('A floor lamp Prop next to a Station that hosts agent Slots stays idle.'),
+    ).toEqual([]);
+    expect(
+      matcher.findMatches('A potted plant Prop beside two Stations hosting Slots stays idle.'),
+    ).toEqual([]);
+
+    for (const [label, badText, expectedMatch] of [
+      ['Station with no Slots', 'Configured a corner Station with no Slots.', 'Station'],
+      ['Station has zero Agent Slots', 'A corner Station has zero Agent Slots.', 'Station'],
+      ['Station hosting 0 Slots', 'Configured a corner Station hosting 0 occupancy Slots.', 'Station'],
+      ['Station lacks Slots', 'A corner Station lacks agent Slots.', 'Station'],
+      ['Station lacking Slots', 'Configured a corner Station is lacking Slots.', 'Station'],
+      ['Station does not have Slots', 'This Station does not have Agent Slots.', 'Station'],
+      ['Station cannot host Slots', 'This Station cannot host Slots.', 'Station'],
+      ['Prop contains Slots', 'A floor lamp Prop contains Slots for active Roles.', 'Prop'],
+      ['Prop hosts agent Slots', 'A potted plant Prop hosts agent Slots.', 'Prop'],
+      ['Prop holds 2 Slots', 'This floor lamp Prop holds 2 Slots.', 'Prop'],
+      ['Prop includes occupancy Slots', 'This floor lamp Prop includes occupancy Slots.', 'Prop'],
+      ['Prop provides 2 Slots', 'A floor lamp Prop provides 2 Slots.', 'Prop'],
+    ] as const) {
+      expect(matcher.findMatches(badText).map((m) => m.match), label).toEqual([expectedMatch]);
+    }
 
     // Verify both Vitest suites consume scripts/lib/glossary-guard.mjs without BANNED_GLOSSARY_RE
     const rolesTestSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/engine/__tests__/roles.test.ts'), 'utf8');
@@ -1803,20 +1965,29 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       ),
     ).toBe(true);
 
-    // Audit Revision 7 (Fix 1): Enforce 100% %-character conservation before control matching
+    // Audit Revision 7 (Fix 1) & Revision 8 (Fix 2): Unified %-token boundary + conservation validation
     for (const [label, badPctToken] of [
       ['leading dot .80%', '.80%'],
+      ['curly-quoted leading dot “.80%”', '“.80%”'],
+      ['equality leading dot diff=.80%', 'diff=.80%'],
       ['scientific notation 1e2%', '1e2%'],
       ['negative exponent 1e-2%', '1e-2%'],
       ['signed negative -0.06%', '-0.06%'],
+      ['equality negative diff=-0.06%', 'diff=-0.06%'],
+      ['curly-quoted negative “-0.06%”', '“-0.06%”'],
       ['signed positive +0.80%', '+0.80%'],
+      ['leading letters abc1.20%', 'abc1.20%'],
       ['comma decimal 1,20%', '1,20%'],
       ['underscore digit 1_00%', '1_00%'],
       ['hex literal 0x1%', '0x1%'],
       ['NaN%', 'NaN%'],
       ['Infinity%', 'Infinity%'],
       ['tilde ~0.06%', '~0.06%'],
+      ['trailing letters 1.20%abc', '1.20%abc'],
+      ['trailing digit 1.20%5', '1.20%5'],
       ['bare %', '%'],
+      ['curly-quoted bare “%”', '“%”'],
+      ['equality bare diff=%', 'diff=%'],
       ['over-100 105%', '105%'],
     ] as const) {
       const malformedSceneRes = verifyPrEvidence({
@@ -1840,10 +2011,19 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
 
     for (const [label, badShellPct] of [
       ['leading dot .80%', '.80%'],
+      ['curly-quoted leading dot “.80%”', '“.80%”'],
+      ['equality leading dot diff=.80%', 'diff=.80%'],
       ['scientific notation 1e2%', '1e2%'],
       ['signed negative -0.06%', '-0.06%'],
+      ['equality negative diff=-0.06%', 'diff=-0.06%'],
+      ['curly-quoted negative “-0.06%”', '“-0.06%”'],
+      ['leading letters abc1.20%', 'abc1.20%'],
       ['tilde ~0.06%', '~0.06%'],
       ['underscore digit 1_00%', '1_00%'],
+      ['trailing letters 1.20%abc', '1.20%abc'],
+      ['trailing digit 1.20%5', '1.20%5'],
+      ['curly-quoted bare “%”', '“%”'],
+      ['equality bare diff=%', 'diff=%'],
     ] as const) {
       const malformedShellRes = verifyPrEvidence({
         number: 24,
@@ -1864,6 +2044,52 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         malformedShellRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
         `Expected pr-missing-visual-evidence-control on shell-control ${label}`,
       ).toBe(true);
+    }
+
+    // Positive wrapper variants (curly quotes, diff= equality prefix, markdown underscore italic) PASS in Scene-Control and Shell-Control
+    for (const [label, desktopToken, mobileToken] of [
+      ['curly quotes', '“1.20%”', '“0.80%”'],
+      ['diff= equality', 'diff=1.20%', 'diff=0.80%'],
+      ['italic underscore', '_1.20%_', '_0.80%_'],
+    ] as const) {
+      expect(
+        verifyPrEvidence({
+          number: 24,
+          headRefOid: pr24Payload.headRefOid,
+          files: pr24Payload.files,
+          body: [
+            `Control Scene Note: \`stage-daylight\` Desktop ${desktopToken} and Mobile ${mobileToken} remain stable because targeted updates preserve invariant layout.`,
+            buildCustomDiffCanonicalTable(24, pr24Short, {
+              'stage-daylight:desktop': '`1.20%`',
+              'stage-daylight:mobile': '`0.80%`',
+            }),
+          ].join('\n'),
+        }),
+        `Expected scene-control wrapper ${label} to PASS`,
+      ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
+    }
+
+    for (const [label, shellPctToken] of [
+      ['curly quotes', '“0.06%”'],
+      ['diff= equality', 'diff=0.06%'],
+    ] as const) {
+      expect(
+        verifyPrEvidence({
+          number: 24,
+          headRefOid: pr24Payload.headRefOid,
+          files: pr24Payload.files,
+          body: [
+            `Redesign-PR Control Clause: Desktop shell redesigned and Mobile remains unchanged because fonts cause ${shellPctToken} nonzero diff.`,
+            buildCustomDiffCanonicalTable(24, pr24Short, {
+              'stage-daylight:mobile': '`0.06%`',
+              'inspector-cyber:mobile': '`0.06%`',
+              'space-edit-watercolor:mobile': '`0.06%`',
+              'role-codex:mobile': '`0.06%`',
+            }),
+          ].join('\n'),
+        }),
+        `Expected shell-control wrapper ${label} to PASS`,
+      ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
     }
 
     // Positive matching control scene + safe percent-encoded URL in control prose PASSES

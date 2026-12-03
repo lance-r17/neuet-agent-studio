@@ -2336,14 +2336,19 @@ const SHELL_REDESIGN_TERM_RE =
 const SHELL_CONTROL_TERM_RE =
   /\b(?:unchanged|untouched|unmodified|preserved|intact|same-shell\s+control|control\s+shell|is\s+the\s+control|as\s+(?:the\s+)?(?:untouched\s+|unchanged\s+|same-shell\s+)?control)\b/i;
 
+const PERCENT_LEFT_ALLOWED = '`*([{"\'“”‘’«»=:;/|–—';
+const PERCENT_RIGHT_ALLOWED = '`*_)]}"\'”’».,;:!?/|–—';
+
 /**
- * Enforces 100% `%`-character conservation after neutralizing `https?://` URLs:
- * every `%` character must have a strict unsigned canonical decimal prefix (`/^\d+(?:\.\d+)?$/`) in [0, 100].
- * Rejects `.80%`, `1e2%`, `1e-2%`, `-0.06%`, `+0.80%`, `1,20%`, `1_00%`, `0x1%`, `NaN%`, `Infinity%`, `~0.06%`, bare `%`, and `> 100%`.
+ * Unified `%`-character tokenizer and validator after neutralizing `https?://` URLs:
+ * enforces 100% `%`-character conservation with strict unsigned canonical decimals (`/^\d+(?:\.\d+)?$/`)
+ * in [0, 100] and explicit left/right token boundaries (supporting curly quotes `“”‘’«»` and `=` wrappers,
+ * rejecting `.80%`, `“.80%”`, `diff=.80%`, `1e2%`, `1e-2%`, `-0.06%`, `diff=-0.06%`, `“-0.06%”`, `+0.80%`,
+ * `abc1.20%`, `1,20%`, `1_00%`, `0x1%`, `NaN%`, `Infinity%`, `~0.06%`, `1.20%abc`, `1.20%5`, bare `%`, `“%”`, `diff=%`, and `> 100%`).
  * @param {string} rawText
  * @returns {{ ok: boolean; sanitizedText: string; rawPercentCount: number; tokens: Array<{ idx: number; len: number; val: number; rawPrefix: string }> }}
  */
-function parseControlPercentagesStrict(rawText) {
+function extractValidatedPercentTokens(rawText) {
   const sanitizedText = String(rawText ?? '').replace(
     /https?:\/\/[^\s)>\]"']+/gi,
     (m) => ' '.repeat(m.length),
@@ -2361,41 +2366,52 @@ function parseControlPercentagesStrict(rawText) {
   let ok = true;
 
   for (const pctIdx of rawPercentIndices) {
-    let start = pctIdx;
-    while (start > 0) {
-      const ch = sanitizedText[start - 1];
-      if (/\s/.test(ch)) break;
-      if ('/`*([{"\':;–—'.includes(ch)) break;
-      if (ch === ',') {
-        const prev = start >= 2 ? sanitizedText[start - 2] : '';
-        const next = start < pctIdx ? sanitizedText[start] : '';
-        if (!(/\d/.test(prev) && /\d/.test(next))) {
-          break;
-        }
-      }
-      if (ch === '_') {
-        const prev = start >= 2 ? sanitizedText[start - 2] : '';
-        const next = start < pctIdx ? sanitizedText[start] : '';
-        if (!(/[A-Za-z0-9]/.test(prev) && /[A-Za-z0-9]/.test(next))) {
-          break;
-        }
-      }
-      start -= 1;
+    let numStart = pctIdx;
+    while (numStart > 0 && /[0-9.]/.test(sanitizedText[numStart - 1])) {
+      numStart -= 1;
     }
 
-    const rawPrefix = sanitizedText.slice(start, pctIdx);
+    const rawPrefix = sanitizedText.slice(numStart, pctIdx);
     if (!/^\d+(?:\.\d+)?$/.test(rawPrefix)) {
       ok = false;
       continue;
     }
+
+    const prevChar = numStart > 0 ? sanitizedText[numStart - 1] : '';
+    const prevPrevChar = numStart > 1 ? sanitizedText[numStart - 2] : '';
+    const leftOk =
+      prevChar === '' ||
+      /\s/.test(prevChar) ||
+      PERCENT_LEFT_ALLOWED.includes(prevChar) ||
+      (prevChar === '_' && !/\d/.test(prevPrevChar)) ||
+      (prevChar === ',' && !/\d/.test(prevPrevChar)) ||
+      (prevChar === '-' && prevPrevChar === '%');
+    if (!leftOk) {
+      ok = false;
+      continue;
+    }
+
+    const nextChar = pctIdx + 1 < sanitizedText.length ? sanitizedText[pctIdx + 1] : '';
+    const nextNextChar = pctIdx + 2 < sanitizedText.length ? sanitizedText[pctIdx + 2] : '';
+    const rightOk =
+      nextChar === '' ||
+      /\s/.test(nextChar) ||
+      PERCENT_RIGHT_ALLOWED.includes(nextChar) ||
+      (nextChar === '-' && /\d/.test(nextNextChar));
+    if (!rightOk) {
+      ok = false;
+      continue;
+    }
+
     const val = Number.parseFloat(rawPrefix);
     if (!Number.isFinite(val) || val < 0 || val > 100) {
       ok = false;
       continue;
     }
+
     tokens.push({
-      idx: start,
-      len: pctIdx - start + 1,
+      idx: numStart,
+      len: pctIdx - numStart + 1,
       val,
       rawPrefix,
     });
@@ -2531,9 +2547,9 @@ function splitSceneControlHardClause(clause, namedControlScenes) {
     const leftScenes = findScenesInTextOrdered(left, namedControlScenes).length;
     const rightScenes = findScenesInTextOrdered(right, namedControlScenes).length;
     const leftReady =
-      leftScenes >= 1 && (isSemicolon || parseControlPercentagesStrict(left).rawPercentCount >= 1);
+      leftScenes >= 1 && (isSemicolon || extractValidatedPercentTokens(left).rawPercentCount >= 1);
     const rightReady =
-      rightScenes >= 1 && (isSemicolon || parseControlPercentagesStrict(right).rawPercentCount >= 1);
+      rightScenes >= 1 && (isSemicolon || extractValidatedPercentTokens(right).rawPercentCount >= 1);
     if (leftReady && rightReady) {
       splitCuts.push({ start: delimStart, end: delimEnd });
       cursor = delimEnd;
@@ -2616,7 +2632,7 @@ function splitViewportScopedSubSegments(subClause) {
  * @param {Set<string>} unqualifiedScenes
  */
 function bindSingleSceneClause(subClause, singleScene, validRows, addSceneVp, unqualifiedScenes) {
-  const clauseCheck = parseControlPercentagesStrict(subClause);
+  const clauseCheck = extractValidatedPercentTokens(subClause);
   if (!clauseCheck.ok) {
     return false;
   }
@@ -2638,7 +2654,7 @@ function bindSingleSceneClause(subClause, singleScene, validRows, addSceneVp, un
   for (const seg of splitViewportScopedSubSegments(subClause)) {
     const segDesktop = /\bdesktop\b/i.test(seg);
     const segMobile = /\bmobile\b/i.test(seg);
-    const segCheck = parseControlPercentagesStrict(seg);
+    const segCheck = extractValidatedPercentTokens(seg);
     if (!segCheck.ok) {
       return false;
     }
@@ -2693,8 +2709,8 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
   const rowScenes = Array.from(new Set(validRows.map((r) => r.sceneSlug)));
 
   for (const block of blocks) {
-    const fullPctCheck = parseControlPercentagesStrict(block.plainFull);
-    const bodyPctCheck = parseControlPercentagesStrict(block.plainBody);
+    const fullPctCheck = extractValidatedPercentTokens(block.plainFull);
+    const bodyPctCheck = extractValidatedPercentTokens(block.plainBody);
     if (
       !fullPctCheck.ok ||
       !bodyPctCheck.ok ||
@@ -2743,7 +2759,7 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
       for (const seg of splitShellControlSegments(sanitizedBody)) {
         const hasControlVp = controlVpRe.test(seg);
         const hasRedesignedVp = redesignedVpRe.test(seg);
-        const segCheck = parseControlPercentagesStrict(seg);
+        const segCheck = extractValidatedPercentTokens(seg);
         if (!segCheck.ok) {
           citedMatchOk = false;
           break;
@@ -2848,7 +2864,7 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
       let seenScenePctCount = 0;
 
       for (const subClause of subClauses) {
-        const subCheck = parseControlPercentagesStrict(subClause);
+        const subCheck = extractValidatedPercentTokens(subClause);
         if (!subCheck.ok) {
           bindingOk = false;
           break;
