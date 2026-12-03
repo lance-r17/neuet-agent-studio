@@ -246,19 +246,8 @@ const TRACE_PROSE_EXCEPTIONS = [
   },
 ];
 
-const TRACE_GLOSSARY_SKIP_KEYS = new Set([
+const TRACE_GLOSSARY_CLOSED_KEYS = new Set([
   'event',
-  'id',
-  'runId',
-  'traceId',
-  'issue',
-  'pr',
-  'sha',
-  'commit',
-  'mergeCommit',
-  'timestamp',
-  'ts',
-  'at',
   'from',
   'to',
   'role',
@@ -272,26 +261,20 @@ const TRACE_GLOSSARY_SKIP_KEYS = new Set([
   'target',
   'gate',
   'gateKind',
-  'gateId',
   'verdict',
   'decision',
-  'tool',
   'mcp',
   'protocol',
-  'fieldReport',
-  'status',
-  'url',
-  'path',
-  'file',
-  'files',
-  'branch',
-  'evidenceBranch',
-  'scenarioId',
-  'outputId',
+  'ts',
+  'timestamp',
 ]);
 
+const TRACE_GLOSSARY_SHA_KEYS = new Set(['sha', 'commit', 'mergeCommit']);
+const TRACE_HEX_SHA_RE = /^[0-9a-f]{7,40}$/i;
+
 /**
- * Recursively collects human-visible string fields from a strict trace row while skipping machine enum/ID/path/URL keys.
+ * Recursively collects human-visible string fields from a strict trace row.
+ * Skips only keys enforced as closed enums, validated ISO-8601 timestamps, or verified hex SHAs.
  * @param {unknown} value
  * @param {string} [fieldPath]
  * @param {Array<{ field: string; text: string }>} [out]
@@ -312,7 +295,14 @@ function collectStrictTraceHumanStrings(value, fieldPath = '', out = []) {
   }
   if (value && typeof value === 'object') {
     for (const [key, child] of Object.entries(value)) {
-      if (TRACE_GLOSSARY_SKIP_KEYS.has(key)) continue;
+      if (TRACE_GLOSSARY_CLOSED_KEYS.has(key)) continue;
+      if (
+        TRACE_GLOSSARY_SHA_KEYS.has(key) &&
+        typeof child === 'string' &&
+        TRACE_HEX_SHA_RE.test(child.trim())
+      ) {
+        continue;
+      }
       const nextPath = fieldPath ? `${fieldPath}.${key}` : key;
       collectStrictTraceHumanStrings(child, nextPath, out);
     }
@@ -1846,61 +1836,104 @@ function getRequiredCanonicalEvidenceScenes(prNumber) {
 }
 
 /**
- * Strips fenced code blocks (``` / ~~~) and HTML comments (including unclosed trailing `<!--`) while preserving inline backticks.
+ * CommonMark-faithful inline-code-aware stripper for fenced code blocks and HTML comments.
+ * Preserves matched inline code spans (`<!--`, `` <!-- ``) so backticks containing literal comment tokens
+ * do not strip following Markdown, while unmatched backtick runs and outside comments (including unclosed `<!--`) strip cleanly.
  * @param {string} markdown
  */
-function stripHtmlCommentsAndCodeFences(markdown) {
-  const lines = String(markdown ?? '').replace(/\r\n/g, '\n').split('\n');
-  const output = [];
+function stripMarkdownCommentsAndFences(markdown) {
+  const rawLines = String(markdown ?? '').replace(/\r\n/g, '\n').split('\n');
+  const unfencedLines = [];
   /** @type {{ char: string; len: number } | null} */
   let inFence = null;
-  let inHtmlComment = false;
 
-  for (const line of lines) {
-    if (!inHtmlComment) {
-      if (!inFence) {
-        const openMatch = /^[ ]{0,3}(`{3,})[^`]*$/.exec(line) || /^[ ]{0,3}(~{3,}).*$/.exec(line);
-        if (openMatch) {
-          inFence = { char: openMatch[1][0], len: openMatch[1].length };
-          output.push('');
-          continue;
-        }
-      } else {
-        const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
-        if (closeRe.test(line)) {
-          inFence = null;
-        }
-        output.push('');
+  for (const line of rawLines) {
+    if (!inFence) {
+      const openMatch = /^[ ]{0,3}(`{3,})[^`]*$/.exec(line) || /^[ ]{0,3}(~{3,}).*$/.exec(line);
+      if (openMatch) {
+        inFence = { char: openMatch[1][0], len: openMatch[1].length };
+        unfencedLines.push('');
         continue;
       }
-    }
-
-    let pos = 0;
-    let cleaned = '';
-    while (pos < line.length) {
-      if (inHtmlComment) {
-        const endIdx = line.indexOf('-->', pos);
-        if (endIdx === -1) {
-          pos = line.length;
-          break;
-        }
-        inHtmlComment = false;
-        pos = endIdx + 3;
-      } else {
-        const startIdx = line.indexOf('<!--', pos);
-        if (startIdx === -1) {
-          cleaned += line.slice(pos);
-          break;
-        }
-        cleaned += line.slice(pos, startIdx);
-        inHtmlComment = true;
-        pos = startIdx + 4;
+      unfencedLines.push(line);
+    } else {
+      const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
+      if (closeRe.test(line)) {
+        inFence = null;
       }
+      unfencedLines.push('');
     }
-    output.push(cleaned);
   }
 
-  return output.join('\n');
+  const text = unfencedLines.join('\n');
+  let out = '';
+  let i = 0;
+
+  while (i < text.length) {
+    if (text[i] === '\\' && text[i + 1] === '`') {
+      out += text.slice(i, i + 2);
+      i += 2;
+      continue;
+    }
+
+    if (text[i] === '`') {
+      let runEnd = i;
+      while (runEnd < text.length && text[runEnd] === '`') {
+        runEnd += 1;
+      }
+      const k = runEnd - i;
+
+      const rest = text.slice(runEnd);
+      const blankMatch = /\n[ \t]*\n/.exec(rest);
+      const limit = blankMatch ? runEnd + blankMatch.index : text.length;
+
+      let scan = runEnd;
+      let matchedCloseEnd = -1;
+      while (scan < limit) {
+        if (text[scan] === '`') {
+          let closeEnd = scan;
+          while (closeEnd < limit && text[closeEnd] === '`') {
+            closeEnd += 1;
+          }
+          if (closeEnd - scan === k && (closeEnd >= text.length || text[closeEnd] !== '`')) {
+            matchedCloseEnd = closeEnd;
+            break;
+          }
+          scan = closeEnd;
+        } else {
+          scan += 1;
+        }
+      }
+
+      if (matchedCloseEnd !== -1) {
+        out += text.slice(i, matchedCloseEnd);
+        i = matchedCloseEnd;
+        continue;
+      }
+
+      out += text.slice(i, runEnd);
+      i = runEnd;
+      continue;
+    }
+
+    if (text.startsWith('<!--', i)) {
+      const closeIdx = text.indexOf('-->', i + 4);
+      if (closeIdx === -1) {
+        break;
+      }
+      const removed = text.slice(i, closeIdx + 3);
+      if (removed.includes('\n')) {
+        out += '\n';
+      }
+      i = closeIdx + 3;
+      continue;
+    }
+
+    out += text[i];
+    i += 1;
+  }
+
+  return out;
 }
 
 /**
@@ -1997,10 +2030,73 @@ function extractControlClauseBlocks(cleanBody) {
   return blocks;
 }
 
+const SHELL_REDESIGN_TERM_RE =
+  /\b(?:redesign(?:ed|ing|s)?|overhaul(?:ed|ing|s)?|refactor(?:ed|ing|s)?|rewrit(?:e|es|ten|ing)|updated|changed|replaced|modified|refresh(?:ed|ing)?|re-?layout|restyl(?:ed|ing)?|revamp(?:ed|ing)?|new\s+shell)\b/i;
+
+const SHELL_CONTROL_TERM_RE =
+  /\b(?:unchanged|untouched|unmodified|preserved|intact|same-shell\s+control|control\s+shell|is\s+the\s+control|as\s+(?:the\s+)?(?:untouched\s+|unchanged\s+|same-shell\s+)?control)\b/i;
+
 /**
- * Validates substantive multi-line control prose and bounded control diff when all rows exceed 0.05%.
+ * Resolves the single unambiguously declared unchanged/control shell ('desktop' or 'mobile') from plainBody.
+ * Ambiguous or contradictory shell mentions return null (never falling back to checking "any" shell).
+ * @param {string} plainBody
+ * @returns {'desktop' | 'mobile' | null}
+ */
+function resolveShellControlViewport(plainBody) {
+  const majorSegments = plainBody.split(/\n+|;+|\.(?=\s|$)/);
+  let desktopRedesigned = false;
+  let mobileRedesigned = false;
+  let desktopControl = false;
+  let mobileControl = false;
+
+  for (const major of majorSegments) {
+    const trimmedMajor = major.trim();
+    if (!trimmedMajor) continue;
+    const subSegments =
+      /\bdesktop\b/i.test(trimmedMajor) && /\bmobile\b/i.test(trimmedMajor)
+        ? trimmedMajor.split(/,+(?=\s|$)|\s+(?:while|whereas|but)\s+/i)
+        : [trimmedMajor];
+
+    for (const seg of subSegments) {
+      const s = seg.trim();
+      if (!s) continue;
+      const hasDesktop = /\bdesktop\b/i.test(s);
+      const hasMobile = /\bmobile\b/i.test(s);
+      const hasRedesign = SHELL_REDESIGN_TERM_RE.test(s);
+      const hasControl = SHELL_CONTROL_TERM_RE.test(s);
+
+      if (hasDesktop && hasMobile) {
+        if (hasRedesign || hasControl) {
+          return null;
+        }
+        continue;
+      }
+      if (hasDesktop) {
+        if (hasRedesign && hasControl) return null;
+        if (hasRedesign) desktopRedesigned = true;
+        if (hasControl) desktopControl = true;
+      }
+      if (hasMobile) {
+        if (hasRedesign && hasControl) return null;
+        if (hasRedesign) mobileRedesigned = true;
+        if (hasControl) mobileControl = true;
+      }
+    }
+  }
+
+  if (desktopRedesigned && mobileControl && !mobileRedesigned && !desktopControl) {
+    return 'mobile';
+  }
+  if (mobileRedesigned && desktopControl && !desktopRedesigned && !mobileControl) {
+    return 'desktop';
+  }
+  return null;
+}
+
+/**
+ * Validates substantive multi-line control prose strictly bound to every named control scene or the declared unchanged shell.
  * @param {string} cleanBody
- * @param {Array<{ sceneSlug: string; isDesktopKind: boolean; isMobileKind: boolean; diffValue: number }>} validRows
+ * @param {Array<{ sceneSlug: string; isCanonicalDesktop: boolean; isCanonicalMobile: boolean; isDesktopKind: boolean; isMobileKind: boolean; diffValue: number }>} validRows
  */
 function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
   const blocks = extractControlClauseBlocks(cleanBody);
@@ -2021,56 +2117,36 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
     }
 
     if (block.mode === 'shell') {
-      const mentionsDesktop = /\bdesktop\b/i.test(block.plainFull);
-      const mentionsMobile = /\bmobile\b/i.test(block.plainFull);
-      const identifiesRedesignedShell =
-        /\b(?:redesign(?:ed|ing|s)?|overhaul(?:ed)?|refactor(?:ed)?|rewrit(?:e|ten)|updated|changed|replaced|modified|refresh(?:ed|ing)?|re-?layout|restyl(?:ed|ing)?|revamp(?:ed)?|new\s+shell)\b/i.test(
-          compactBody,
-        );
-      const identifiesControlShell =
-        /\b(?:unchanged|untouched|preserved|intact|unmodified|serves?\s+as\s+(?:the\s+)?(?:untouched\s+|unchanged\s+|same-shell\s+)?control|control\s+shell|same-shell\s+control)\b/i.test(
-          block.plainFull,
-        );
       const explainsNonzeroDiff =
         /\b(?:because|reflect(?:s|ing)?|due\s+to|caused\s+by|from|intentional(?:ly)?|only|explain(?:s|ing)?|non-?zero|diff(?:s|erence)?|delta(?:s)?|anti-?alias|sub-?pixel|font|hinting|harness|chrome|layout|border|padding|re-?render|shift|drift)\b/i.test(
           compactBody,
         );
-
-      if (!mentionsDesktop || !mentionsMobile || !identifiesRedesignedShell || !identifiesControlShell || !explainsNonzeroDiff) {
+      const controlViewport = resolveShellControlViewport(block.plainBody);
+      if (!explainsNonzeroDiff || !controlViewport) {
         continue;
       }
 
-      const mobileIsControl =
-        /\bmobile\b[^.;\n]{0,120}\b(?:unchanged|untouched|control|intact|preserved|unmodified)\b|\b(?:unchanged|untouched|same-shell|control)\b[^.;\n]{0,120}\bmobile\b/i.test(
-          block.plainFull,
-        );
-      const desktopIsControl =
-        /\bdesktop\b[^.;\n]{0,120}\b(?:unchanged|untouched|control|intact|preserved|unmodified)\b|\b(?:unchanged|untouched|same-shell|control)\b[^.;\n]{0,120}\bdesktop\b/i.test(
-          block.plainFull,
-        );
-
-      let boundedControlOk = false;
-      if (mobileIsControl && !desktopIsControl) {
-        boundedControlOk = validRows.some((r) => r.isMobileKind && Number.isFinite(r.diffValue) && r.diffValue <= 1.0);
-      } else if (desktopIsControl && !mobileIsControl) {
-        boundedControlOk = validRows.some((r) => r.isDesktopKind && Number.isFinite(r.diffValue) && r.diffValue <= 1.0);
-      } else {
-        boundedControlOk = validRows.some(
-          (r) => (r.isDesktopKind || r.isMobileKind) && Number.isFinite(r.diffValue) && r.diffValue <= 1.0,
-        );
-      }
-
-      if (boundedControlOk) {
+      const controlRows = validRows.filter((r) =>
+        controlViewport === 'mobile' ? r.isMobileKind : r.isDesktopKind,
+      );
+      if (
+        controlRows.length > 0 &&
+        controlRows.every((r) => Number.isFinite(r.diffValue) && r.diffValue <= 1.0)
+      ) {
         return true;
       }
       continue;
     }
 
     if (block.mode === 'scene') {
-      const namesCapturedScene = rowScenes.some((slug) => {
+      const namedControlScenes = rowScenes.filter((slug) => {
         const escaped = slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         return new RegExp(`(?<![A-Za-z0-9_-])${escaped}(?![A-Za-z0-9_-])`, 'i').test(block.plainFull);
       });
+      if (namedControlScenes.length === 0) {
+        continue;
+      }
+
       const explainsNonzeroDiff =
         /\b(?:because|reflect(?:s|ing)?|intentional(?:ly)?|expected|due\s+to|caused\s+by|targeted|updates?|changes?|adds?|modif(?:y|ies|ied)|non-?zero|delta(?:s)?|diff(?:s)?)\b/i.test(
           compactBody,
@@ -2079,13 +2155,58 @@ function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
         /\b(?:preserv(?:e|es|ed|ing)|unchanged|untouched|intact|stable|identical|invariant(?:s)?|remain(?:s|ed|ing)?\s+(?:unchanged|untouched|intact|identical|pixel-identical|stable)|without\s+(?:altering|changing|affecting|regressing)|zero\s+regressions?)\b/i.test(
           compactBody,
         );
-      const hasBoundedNearZeroRow = validRows.some(
-        (r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5,
-      );
-
-      if (namesCapturedScene && explainsNonzeroDiff && statesInvariantsPreserved && hasBoundedNearZeroRow) {
-        return true;
+      if (!explainsNonzeroDiff || !statesInvariantsPreserved) {
+        continue;
       }
+
+      const mentionsDesktop = /\bdesktop\b/i.test(block.plainBody);
+      const mentionsMobile = /\bmobile\b/i.test(block.plainBody);
+      const viewportQualifier =
+        mentionsDesktop && !mentionsMobile
+          ? 'desktop'
+          : mentionsMobile && !mentionsDesktop
+            ? 'mobile'
+            : null;
+
+      const allNamedScenesBounded = namedControlScenes.every((slug) => {
+        const sceneRows = validRows.filter((r) => r.sceneSlug === slug);
+        if (viewportQualifier === 'desktop') {
+          const desktopRows = sceneRows.filter((r) => r.isDesktopKind);
+          if (desktopRows.length === 0) return false;
+          const canonical = desktopRows.filter((r) => r.isCanonicalDesktop);
+          const checkSet = canonical.length > 0 ? canonical : desktopRows;
+          return checkSet.some((r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5);
+        }
+        if (viewportQualifier === 'mobile') {
+          const mobileRows = sceneRows.filter((r) => r.isMobileKind);
+          if (mobileRows.length === 0) return false;
+          const canonical = mobileRows.filter((r) => r.isCanonicalMobile);
+          const checkSet = canonical.length > 0 ? canonical : mobileRows;
+          return checkSet.some((r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5);
+        }
+        return sceneRows.some((r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5);
+      });
+      if (!allNamedScenesBounded) {
+        continue;
+      }
+
+      const citedPool = validRows.filter((r) => {
+        if (!namedControlScenes.includes(r.sceneSlug)) return false;
+        if (viewportQualifier === 'desktop') return r.isDesktopKind;
+        if (viewportQualifier === 'mobile') return r.isMobileKind;
+        return true;
+      });
+      const citedPcts = Array.from(block.plainBody.matchAll(/\b(\d+(?:\.\d+)?)%/g))
+        .map((m) => Number.parseFloat(m[1]))
+        .filter((n) => Number.isFinite(n) && n <= 2.5);
+      const citedPctsMatch = citedPcts.every((pct) =>
+        citedPool.some((r) => Number.isFinite(r.diffValue) && Math.abs(r.diffValue - pct) <= 0.01 + 1e-9),
+      );
+      if (!citedPctsMatch) {
+        continue;
+      }
+
+      return true;
     }
   }
 
@@ -2164,7 +2285,7 @@ export function verifyPrEvidence(prData) {
     ? prData.files.map((f) => (typeof f === 'string' ? f : f?.path)).filter(Boolean)
     : [];
   const renderFiles = filePaths.filter(isRenderAffectingPath);
-  const body = stripHtmlCommentsAndCodeFences(String(prData.body ?? ''));
+  const body = stripMarkdownCommentsAndFences(String(prData.body ?? ''));
   const requiredCanonicalScenes = getRequiredCanonicalEvidenceScenes(prData.number);
   const requiredCanonicalSceneSet = new Set(requiredCanonicalScenes);
 

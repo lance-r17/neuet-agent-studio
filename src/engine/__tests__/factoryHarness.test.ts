@@ -400,6 +400,113 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       expect(cleanRes.errors).toEqual([]);
       expect(cleanRes.strictRows).toBe(1);
     });
+
+    // 8. Audit Revision 4 (Fix 3): Scan `tool` and all unvalidated string keys (`branch`, `runId`, non-hex `commit`, `status`) while skipping only closed enums & verified hex SHAs
+    withTempDir('nas-trace-tool-unvalidated-keys-', (tmp) => {
+      copyFactoryFixtureRepo(tmp);
+      const issue28Path = path.join(tmp, 'docs/factory/traces/issue-28.jsonl');
+      const toolLeakRow = JSON.stringify({
+        ts: '2026-12-03T06:10:00Z',
+        issue: 28,
+        event: 'tool.invoked',
+        from: 'kai',
+        to: 'kai',
+        role: 'builder',
+        station: 'workstation',
+        tool: 'bot pipeline',
+        summary: 'Executed deterministic check.',
+      });
+      const unvalidatedKeysLeakRow = JSON.stringify({
+        ts: '2026-12-03T06:11:00Z',
+        issue: 28,
+        event: 'task.assigned',
+        from: 'ara',
+        to: 'kai',
+        role: 'builder',
+        station: 'workstation',
+        runId: 'worker-run-1',
+        branch: 'feat/bot-pipeline',
+        commit: 'bot pipeline',
+        status: 'bot waiting',
+        summary: 'Assigned clean task summary.',
+      });
+      fs.writeFileSync(issue28Path, `${toolLeakRow}\n${unvalidatedKeysLeakRow}\n`, 'utf8');
+      const badRes = validateFactoryTraces(tmp);
+      for (const [line, field] of [
+        [1, 'tool'],
+        [2, 'runId'],
+        [2, 'branch'],
+        [2, 'commit'],
+        [2, 'status'],
+      ] as const) {
+        expect(
+          badRes.errors.some(
+            (e) =>
+              e.file === 'docs/factory/traces/issue-28.jsonl' &&
+              e.line === line &&
+              e.field === field &&
+              e.rule === 'glossary-avoid-leak',
+          ),
+          `Expected glossary-avoid-leak on line ${line} field "${field}"`,
+        ).toBe(true);
+      }
+
+      const positiveToolRows = [
+        {
+          ts: '2026-12-03T06:12:00Z',
+          issue: 28,
+          event: 'tool.invoked',
+          from: 'kai',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          tool: 'pnpm check:factory',
+          commit: 'ea514e0',
+          summary: 'Verified Software Factory invariants cleanly.',
+        },
+        {
+          ts: '2026-12-03T06:13:00Z',
+          issue: 28,
+          event: 'tool.invoked',
+          from: 'kai',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          tool: 'gh pr view',
+          summary: 'Inspected PR metadata cleanly.',
+        },
+        {
+          ts: '2026-12-03T06:14:00Z',
+          issue: 28,
+          event: 'tool.invoked',
+          from: 'ara',
+          to: 'ara',
+          role: 'orchestrator',
+          station: 'command',
+          tool: 'scripts/sync-nas-bots.sh',
+          summary: 'Synchronized Role charters via repo script.',
+        },
+        {
+          ts: '2026-12-03T06:15:00Z',
+          issue: 28,
+          event: 'tool.invoked',
+          from: 'ara',
+          to: 'ara',
+          role: 'orchestrator',
+          station: 'command',
+          tool: 'orca bot memory forget',
+          summary: 'Pruned superseded host memory entry after Gate 2.',
+        },
+      ];
+      fs.writeFileSync(
+        issue28Path,
+        `${positiveToolRows.map((r) => JSON.stringify(r)).join('\n')}\n`,
+        'utf8',
+      );
+      const cleanToolRes = validateFactoryTraces(tmp);
+      expect(cleanToolRes.errors).toEqual([]);
+      expect(cleanToolRes.strictRows).toBe(4);
+    });
   });
 
   it('C3: glossary-guard parses 17 owners, singular/plural/phrase-head forms, ignores partial identifiers, and rejects unrelated misuse', () => {
@@ -977,6 +1084,112 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
     });
     expect(fencedRes.ok).toBe(false);
     expect(fencedRes.errors.some((e) => e.rule === 'pr-empty-visual-evidence-table')).toBe(true);
+
+    // Audit Revision 4 (Fix 1): CommonMark inline code spans (`<!--`, `` <!-- ``) PASS, while unmatched stray backticks (`<!--\n\n...) FAIL
+    expect(
+      verifyPrEvidence({
+        ...pr24Payload,
+        body: `Use \`<!--\` as a literal in Markdown for a fixture.\n${pr24Payload.body}`,
+      }),
+    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
+
+    expect(
+      verifyPrEvidence({
+        ...pr24Payload,
+        body: `Use \`\` <!-- \`\` as a literal in Markdown.\n${pr24Payload.body}`,
+      }),
+    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
+
+    const unmatchedBacktickHideRes = verifyPrEvidence({
+      ...pr24Payload,
+      body: `\`<!--\n\n${pr24Payload.body}`,
+    });
+    expect(unmatchedBacktickHideRes.ok).toBe(false);
+    expect(unmatchedBacktickHideRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence')).toBe(true);
+
+    // Audit Revision 4 (Fix 2): Strictly bind claimed control diff to the named control scene(s) or declared unchanged shell (never unrelated rows)
+    const buildCustomDiffCanonicalTable = (
+      prNum: number,
+      sha7: string,
+      diffByPair: Record<string, string>,
+      fallbackDiff = '`14.20%`',
+    ) => {
+      const scenes = ['stage-daylight', 'inspector-cyber', 'space-edit-watercolor', 'role-codex'];
+      const baseRaw = `https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-${prNum}/${sha7}`;
+      const rows = scenes.flatMap((scene) => {
+        const dDiff = diffByPair[`${scene}:desktop`] ?? fallbackDiff;
+        const mDiff = diffByPair[`${scene}:mobile`] ?? fallbackDiff;
+        return [
+          `| \`${scene}\` | Desktop (1440x900) | <img src="${baseRaw}/before/${scene}-desktop.png" width="320" /> | <img src="${baseRaw}/after/${scene}-desktop.png" width="320" /> | ${dDiff} |`,
+          `| \`${scene}\` | Mobile (390x844) | <img src="${baseRaw}/before/${scene}-mobile.png" width="160" /> | <img src="${baseRaw}/after/${scene}-mobile.png" width="160" /> | ${mDiff} |`,
+        ];
+      });
+      return [
+        `### Visual Evidence (\`origin/main\` @ \`2cc8795\` -> \`HEAD\` @ \`${sha7}\`)`,
+        '',
+        '| Scene | Viewport | Before (`origin/main`) | After (`HEAD`) | Pixel Diff % |',
+        '| :--- | :--- | :---: | :---: | :---: |',
+        ...rows,
+      ].join('\n');
+    };
+
+    const pr24Short = pr24Payload.headRefOid.slice(0, 7);
+
+    // Fix 2 Negative 1: Claims `role-codex` is 2.40% while only `stage-daylight` Desktop is 2.40% and both `role-codex` rows are 14.20%
+    const misboundSceneControlBody = [
+      'Control Scene Note: `role-codex` stays unchanged with a `2.40%` diff because of a targeted update preserving layout invariants.',
+      buildCustomDiffCanonicalTable(24, pr24Short, { 'stage-daylight:desktop': '`2.40%`' }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: misboundSceneControlBody,
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+    ).toBe(true);
+
+    // Fix 2 Negative 2: Claims Mobile is the unchanged control shell while only Desktop has 0.80% and all Mobile rows are 14.20%
+    const misboundShellControlBody = [
+      'Redesign-PR Control Clause: Desktop shell redesigned; unchanged Mobile is the control shell, with `0.80%` nonzero diff due to fonts and layout shift.',
+      buildCustomDiffCanonicalTable(24, pr24Short, { 'stage-daylight:desktop': '`0.80%`' }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: misboundShellControlBody,
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+    ).toBe(true);
+
+    // Fix 2 Negative 3: Two named control scenes (`role-codex` at 14.20%, `stage-daylight` at 2.40%) where one exceeds 2.50%
+    const partialMultiSceneControlBody = [
+      'Control Scene Note: `role-codex` and `stage-daylight` are same-theme control scenes (`2.40%` diff reflects shared border update while preserving layout invariants unchanged).',
+      buildCustomDiffCanonicalTable(24, pr24Short, { 'stage-daylight:desktop': '`2.40%`' }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: partialMultiSceneControlBody,
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+    ).toBe(true);
+
+    // Fix 2 Negative 4: Ambiguous shell prose without clear redesigned-vs-unchanged assignment FAILS even with 0.50% rows
+    const ambiguousShellControlBody = [
+      'Redesign-PR Control Clause: Desktop and Mobile layouts updated; `0.50%` nonzero diff reflects font rendering.',
+      buildCanonicalEvidenceTable(24, pr24Short, pr24Short, { diffText: '`0.50%`' }),
+    ].join('\n');
+    expect(
+      verifyPrEvidence({
+        number: 24,
+        headRefOid: pr24Payload.headRefOid,
+        files: pr24Payload.files,
+        body: ambiguousShellControlBody,
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+    ).toBe(true);
 
     // Zero-render-delta PR with Hard Rule 9 Exemption PASSES; unclosed <!-- or any non-test src/** / public/** / vite.config.* FAILS exemption
     const exemptBody = [
