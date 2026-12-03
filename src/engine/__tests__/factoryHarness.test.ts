@@ -1374,6 +1374,94 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-empty-jsonl-example')).toBe(true);
     });
 
+    // Revision 11: CommonMark §4.6 Type-7 custom-tag HTML blocks & §4.4 indented code blocks in schema templates
+    withTempDir('nas-schema-rev11-', (tmp) => {
+      copyFactoryFixtureRepo(tmp);
+      const dossierPath = path.join(tmp, 'docs/factory/schemas/dossier.template.md');
+      const originalDossier = fs.readFileSync(dossierPath, 'utf8');
+      const jsonlFenceRe = /```jsonl\n[\s\S]*?```/;
+      const originalJsonlMatch = jsonlFenceRe.exec(originalDossier);
+      expect(originalJsonlMatch).not.toBeNull();
+      const validJsonlBlock = originalJsonlMatch![0];
+
+      // Negative: <custom-widget> Type-7 wrapper with no blank line swallows the jsonl fence
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(jsonlFenceRe, `<custom-widget>\n${validJsonlBlock}\n</custom-widget>`),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
+
+      // Negative: custom Type-7 tag with quoted > attributes
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(
+          jsonlFenceRe,
+          `<my-widget-2 data-x="a>b" data-y='c>d'>\n${validJsonlBlock}\n</my-widget-2>`,
+        ),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
+
+      // Negative: 4-space indented ```jsonl fence is treated as indented code / non-fence -> MUST FAIL
+      const indentedJsonlBlock = validJsonlBlock
+        .split('\n')
+        .map((l) => `    ${l}`)
+        .join('\n');
+      fs.writeFileSync(dossierPath, originalDossier.replace(jsonlFenceRe, indentedJsonlBlock), 'utf8');
+      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
+
+      // Positive: Type-7 block closed before a blank line preserves visible sibling jsonl fence
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(
+          jsonlFenceRe,
+          `<custom-widget>\nplaceholder\n</custom-widget>\n\n${validJsonlBlock}`,
+        ),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
+
+      // Positive: invalid jsonl inside Type-7 is ignored and visible sibling fence after blank line PASSES
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(
+          jsonlFenceRe,
+          `<custom-widget>\n\`\`\`jsonl\n{"invalid":true}\n\`\`\`\n</custom-widget>\n\n${validJsonlBlock}`,
+        ),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
+
+      // Positive: backslash-escaped \<custom-widget> (with or without blank line) does not open Type-7
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(jsonlFenceRe, `\\<custom-widget>\n\n${validJsonlBlock}`),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(jsonlFenceRe, `\\<custom-widget>\n${validJsonlBlock}`),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
+
+      // Positive: §4.4 indented <custom-widget> / <!-- after top-level heading does not open Type-7 or HTML comment
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(jsonlFenceRe, `### Indented Note\n\n    <custom-widget>\n${validJsonlBlock}`),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace(jsonlFenceRe, `### Indented Note\n\n    <!--\n${validJsonlBlock}`),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
+    });
+
     // Revision 10 (Fix 2): Zero-skip recursive glossary enforcement across all SIM ledger fields (including scope, evidence, custom/nested keys)
     withTempDir('nas-sim-rev10-', (tmp) => {
       copyFactoryFixtureRepo(tmp);

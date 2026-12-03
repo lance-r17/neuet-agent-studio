@@ -1167,10 +1167,14 @@ export function validateSimLedger(repoRoot, glossaryMatcher = loadGlossaryMatche
   return { errors, entryCount };
 }
 
+const TYPE7_COMPLETE_HTML_TAG_RE =
+  /^[ ]{0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^'\n]*'|"[^"\n]*"))?)*[ \t]*\/?>|<\/[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$/;
+
 /**
- * Strips HTML comments (closed & unclosed), Type 1/6 raw HTML blocks, and container HTML tags
- * line-for-line while preserving visible fenced code blocks (1-to-1 line numbers preserved).
- * Any fence hidden inside an HTML comment or raw HTML container is stripped rather than emitted.
+ * Strips HTML comments (closed & unclosed), Type 1-5/6/7 raw HTML blocks, container HTML tags,
+ * and CommonMark §4.4 indented code blocks line-for-line while preserving visible top-level
+ * fenced code blocks (1-to-1 line numbers preserved). Any fence hidden inside an HTML comment,
+ * HTML block, container, or indented code block is stripped rather than emitted.
  * @param {string} markdown
  * @returns {string}
  */
@@ -1179,12 +1183,17 @@ function stripHtmlCommentsAndContainersPreservingFences(markdown) {
   const outLines = [];
   /** @type {{ char: string; len: number; lang: string } | null} */
   let inFence = null;
-  let inHtmlComment = false;
   /** @type {string | null} */
   let inType1Tag = null;
-  let inType6Block = false;
+  /** @type {'-->' | ']]>' | '?>' | '>' | null} */
+  let inDelimitedHtmlEnd = null;
+  let inHtmlBlockUntilBlankLine = false;
   /** @type {string[]} */
   const containerStack = [];
+  let canStartIndentedCode = true;
+  let canStartType7 = true;
+  /** @type {number | null} */
+  let listContentIndent = null;
 
   for (const rawLine of rawLines) {
     if (inFence) {
@@ -1192,6 +1201,9 @@ function stripHtmlCommentsAndContainersPreservingFences(markdown) {
       const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
       if (closeRe.test(rawLine.trimEnd())) {
         inFence = null;
+        canStartIndentedCode = true;
+        canStartType7 = true;
+        listContentIndent = null;
       }
       continue;
     }
@@ -1200,22 +1212,56 @@ function stripHtmlCommentsAndContainersPreservingFences(markdown) {
       const closeTagRe = new RegExp(`</${inType1Tag}(?:\\s[^>]*)?>`, 'i');
       if (closeTagRe.test(rawLine)) {
         inType1Tag = null;
+        canStartIndentedCode = true;
+        canStartType7 = true;
+        listContentIndent = null;
       }
       outLines.push('');
       continue;
     }
 
+    if (inHtmlBlockUntilBlankLine && containerStack.length === 0) {
+      if (/^[ \t]*$/.test(rawLine)) {
+        inHtmlBlockUntilBlankLine = false;
+        canStartIndentedCode = true;
+        canStartType7 = true;
+        listContentIndent = null;
+      }
+      outLines.push('');
+      continue;
+    }
+
+    if (!inDelimitedHtmlEnd && /^[ \t]*$/.test(rawLine)) {
+      inHtmlBlockUntilBlankLine = false;
+      canStartIndentedCode = true;
+      canStartType7 = true;
+      outLines.push('');
+      continue;
+    }
+
+    if (!inDelimitedHtmlEnd && containerStack.length === 0) {
+      const indentCols = getLeadingIndentCols(rawLine);
+      if (listContentIndent !== null && indentCols < listContentIndent) {
+        listContentIndent = null;
+      }
+      const requiredCodeIndent = listContentIndent !== null ? listContentIndent + 4 : 4;
+      if (canStartIndentedCode && indentCols >= requiredCodeIndent) {
+        outLines.push('');
+        continue;
+      }
+    }
+
     let line = '';
     let idx = 0;
     while (idx < rawLine.length) {
-      if (inHtmlComment) {
-        const closeIdx = rawLine.indexOf('-->', idx);
+      if (inDelimitedHtmlEnd) {
+        const closeIdx = rawLine.indexOf(inDelimitedHtmlEnd, idx);
         if (closeIdx === -1) {
           idx = rawLine.length;
           break;
         }
-        inHtmlComment = false;
-        idx = closeIdx + 3;
+        idx = closeIdx + inDelimitedHtmlEnd.length;
+        inDelimitedHtmlEnd = null;
         continue;
       }
 
@@ -1242,10 +1288,40 @@ function stripHtmlCommentsAndContainersPreservingFences(markdown) {
       if (rawLine.startsWith('<!--', idx)) {
         const closeIdx = rawLine.indexOf('-->', idx + 4);
         if (closeIdx === -1) {
-          inHtmlComment = true;
+          inDelimitedHtmlEnd = '-->';
           break;
         }
         idx = closeIdx + 3;
+        continue;
+      }
+
+      if (rawLine.startsWith('<![CDATA[', idx)) {
+        const closeIdx = rawLine.indexOf(']]>', idx + 9);
+        if (closeIdx === -1) {
+          inDelimitedHtmlEnd = ']]>';
+          break;
+        }
+        idx = closeIdx + 3;
+        continue;
+      }
+
+      if (rawLine.startsWith('<?', idx)) {
+        const closeIdx = rawLine.indexOf('?>', idx + 2);
+        if (closeIdx === -1) {
+          inDelimitedHtmlEnd = '?>';
+          break;
+        }
+        idx = closeIdx + 2;
+        continue;
+      }
+
+      if (rawLine[idx] === '<' && /^<![A-Za-z]/.test(rawLine.slice(idx, idx + 3))) {
+        const closeIdx = rawLine.indexOf('>', idx + 2);
+        if (closeIdx === -1) {
+          inDelimitedHtmlEnd = '>';
+          break;
+        }
+        idx = closeIdx + 1;
         continue;
       }
 
@@ -1254,7 +1330,9 @@ function stripHtmlCommentsAndContainersPreservingFences(markdown) {
     }
 
     if (/^[ \t]*$/.test(line)) {
-      inType6Block = false;
+      canStartIndentedCode = true;
+      canStartType7 = true;
+      listContentIndent = null;
       outLines.push('');
       continue;
     }
@@ -1265,6 +1343,10 @@ function stripHtmlCommentsAndContainersPreservingFences(markdown) {
       const closeSameLineRe = new RegExp(`</${type1Open[1]}(?:\\s[^>]*)?>`, 'i');
       if (!closeSameLineRe.test(lineNoCode.slice(type1Open.index + type1Open[0].length))) {
         inType1Tag = type1Open[1].toLowerCase();
+      } else {
+        canStartIndentedCode = true;
+        canStartType7 = true;
+        listContentIndent = null;
       }
       outLines.push('');
       continue;
@@ -1300,11 +1382,17 @@ function stripHtmlCommentsAndContainersPreservingFences(markdown) {
       hadContainerTagOnLine = true;
     }
 
-    if (startsType6) {
-      inType6Block = true;
+    const startsType7 =
+      canStartType7 &&
+      containerStack.length === 0 &&
+      !hadContainerTagOnLine &&
+      TYPE7_COMPLETE_HTML_TAG_RE.test(lineNoCode);
+
+    if (startsType6 || startsType7) {
+      inHtmlBlockUntilBlankLine = true;
     }
 
-    if (inType6Block || wasInsideContainer || containerStack.length > 0 || hadContainerTagOnLine) {
+    if (inHtmlBlockUntilBlankLine || wasInsideContainer || containerStack.length > 0 || hadContainerTagOnLine) {
       outLines.push('');
       continue;
     }
@@ -1315,11 +1403,46 @@ function stripHtmlCommentsAndContainersPreservingFences(markdown) {
       const info = openMatch[2].trim();
       const lang = info ? info.split(/\s+/)[0].toLowerCase() : '';
       inFence = { char: openMatch[1][0], len: openMatch[1].length, lang };
+      listContentIndent = null;
       outLines.push(line);
       continue;
     }
 
     outLines.push(line);
+
+    const isAtxHeading = /^[ ]{0,3}#{1,6}(?:[ \t]|$)/.test(line);
+    const isThematicBreak = /^[ ]{0,3}(?:([-*_])(?:[ \t]*\1){2,})[ \t]*$/.test(line);
+    if (isAtxHeading || isThematicBreak) {
+      canStartIndentedCode = true;
+      canStartType7 = true;
+      listContentIndent = null;
+      continue;
+    }
+
+    const listMatch = /^([ ]{0,3})([-*+]|\d{1,9}[.)])([ \t]*)(.*)$/.exec(line);
+    const baseThreshold = listContentIndent ?? 0;
+    if (
+      listMatch &&
+      getLeadingIndentCols(listMatch[1]) - baseThreshold <= 3 &&
+      (listMatch[3].length > 0 || listMatch[4].length === 0)
+    ) {
+      const markerCols = getLeadingIndentCols(listMatch[1]) + listMatch[2].length;
+      let wsCols = 0;
+      let col = markerCols;
+      for (const wch of listMatch[3]) {
+        const adv = wch === '\t' ? 4 - (col % 4) : 1;
+        wsCols += adv;
+        col += adv;
+      }
+      const paddedCols = wsCols === 0 || wsCols >= 5 ? 1 : wsCols;
+      listContentIndent = markerCols + paddedCols;
+      canStartIndentedCode = false;
+      canStartType7 = false;
+      continue;
+    }
+
+    canStartIndentedCode = false;
+    canStartType7 = false;
   }
 
   return outLines.join('\n');
