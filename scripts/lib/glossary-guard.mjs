@@ -217,145 +217,23 @@ function parseGlossaryCanonicalOwners(glossaryMarkdown) {
 }
 
 /**
- * Extracts the surrounding local clause boundaries around `[start, end)`.
- * @param {string} input
- * @param {number} start
- * @param {number} end
- * @returns {{ clause: string; relStart: number; relEnd: number }}
- */
-function extractLocalClause(input, start, end) {
-  let clauseStart = start;
-  while (clauseStart > 0) {
-    const ch = input[clauseStart - 1];
-    if (ch === '\n' || ch === ';' || ch === '!' || ch === '?' || ch === '|') {
-      break;
-    }
-    if (ch === '.' && (clauseStart >= input.length || /\s/.test(input[clauseStart]))) {
-      break;
-    }
-    clauseStart -= 1;
-  }
-
-  let clauseEnd = end;
-  while (clauseEnd < input.length) {
-    const ch = input[clauseEnd];
-    if (ch === '\n' || ch === ';' || ch === '!' || ch === '?' || ch === '|') {
-      break;
-    }
-    if (ch === '.' && (clauseEnd + 1 >= input.length || /\s/.test(input[clauseEnd + 1]))) {
-      break;
-    }
-    clauseEnd += 1;
-  }
-
-  return {
-    clause: input.slice(clauseStart, clauseEnd),
-    relStart: start - clauseStart,
-    relEnd: end - clauseStart,
-  };
-}
-
-const SUBJECT_NEGATION_RE = /\b(?:no|neither|never)\s+(?:[a-z0-9-]+\s+){0,2}$/i;
-
-const STATION_DOUBLE_NEGATION_WITHOUT_RE =
-  /^\s+(?:(?:that|which)\s+)?(?:(?:is|are|was|were)\s+)?(?:not|never)\s+(?:without|lacking)\b/i;
-
-const STATION_ZERO_SLOT_PATTERNS = [
-  /^\s+(?:(?:that|which)\s+)?(?:(?:is|are|was|were)\s+)?(?:without|lacking)\s+(?:(?:a|an|any|no|single|agent|occupancy)\s+)*slots?\b/i,
-  /^\s+(?:(?:that|which)\s+)?lacks?\s+(?:(?:a|an|any|single|agent|occupancy)\s+)*slots?\b/i,
-  /^\s+(?:(?:that|which)\s+)?(?:with|having|containing|hosting|holding|including|providing|has|have|contains?|hosts?|holds?|includes?|provides?)\s+(?:no|zero|0|not\s+(?:even\s+)?(?:a\s+single|a|an|any|one))\s+(?:(?:agent|occupancy)\s+)*slots?\b/i,
-  /^\s+(?:(?:that|which)\s+)?(?:do(?:es)?\s+not|don['’]t|doesn['’]t|cannot|can['’]t|never)\s+(?:have|contain|host|hold|include|provide)\s+(?:(?:a|an|any|even\s+one|a\s+single|single|agent|occupancy)\s+)*slots?\b/i,
-];
-
-const PROP_POSITIVE_SLOT_RE =
-  /^\s+(?:(?:that|which)\s+)?(?:with|containing|contains?|hosting|hosts?|having|has|have|holding|holds?|including|includes?|providing|provides?)\s+(?:(?:a|an|the|its|their|one|two|three|four|five|six|seven|eight|nine|ten|[1-9]\d*|multiple|several|some|many|both|shared|dedicated|active|open|available|coordinated|primary|partner|collaboration|agent|occupancy)\s+){0,3}slots?\b/i;
-
-/**
- * Checks whether a canonical-owner cross-avoid token (`station` <-> `prop`) is directly
- * mislabeling the opposite domain concept within the same noun phrase, Slot modifier, or copular clause.
- * @param {string} input
- * @param {{ start: number; end: number; rule: GlossaryRule }} cand
- * @returns {boolean}
- */
-function isReciprocalCanonicalMisuse(input, cand) {
-  const { clause, relStart, relEnd } = extractLocalClause(input, cand.start, cand.end);
-  const before = clause.slice(0, relStart).replace(/[*`]+$/g, '');
-  const after = clause.slice(relEnd).replace(/^[*`]+/g, '');
-  const subjectNegated = SUBJECT_NEGATION_RE.test(before);
-
-  if (cand.rule.normalized === 'station') {
-    if (
-      /(?:^|[^\p{L}\p{N}_])(?:floor[- ]lamp|potted[- ]plant|lamp|plant|decorative|prop)[\s-]+$/iu.test(
-        before,
-      )
-    ) {
-      return true;
-    }
-    if (
-      !subjectNegated &&
-      !STATION_DOUBLE_NEGATION_WITHOUT_RE.test(after) &&
-      STATION_ZERO_SLOT_PATTERNS.some((re) => re.test(after))
-    ) {
-      return true;
-    }
-    if (
-      /(?:^|[^\p{L}\p{N}_])(?:floor[- ]lamps?|potted[- ]plants?|props?)\s+(?:is|are|as)\s+(?:(?:a|an|the)\s+)?$/iu.test(
-        before,
-      )
-    ) {
-      return true;
-    }
-    return false;
-  }
-
-  if (cand.rule.normalized === 'prop') {
-    if (
-      /(?:^|[^\p{L}\p{N}_])(?:desk|workstation|command|spec|design|build|qa|lounge|collaboration|occupancy)[\s-]+$/iu.test(
-        before,
-      )
-    ) {
-      return true;
-    }
-    if (!subjectNegated && (PROP_POSITIVE_SLOT_RE.test(after) || /^\s+slots?\b/i.test(after))) {
-      return true;
-    }
-    if (
-      /(?:^|[^\p{L}\p{N}_])(?:stations?|desks?|workstations?)\s+(?:is|are|as)\s+(?:(?:a|an|the)\s+)?$/iu.test(
-        before,
-      )
-    ) {
-      return true;
-    }
-    return false;
-  }
-
-  return true;
-}
-
-/**
  * Builds a longest-first, Unicode-word-boundary glossary matcher from `GLOSSARY.md` text.
+ * Deterministically skips `_Avoid_` entries that are themselves canonical `**Owner**:` headings
+ * (e.g. `Station` and `Prop` plus derived plurals); cross-concept semantic misuse belongs to Layer 2 Audit.
  * @param {string} glossaryMarkdown
  * @returns {GlossaryMatcher}
  */
 export function createGlossaryMatcher(glossaryMarkdown) {
   const canonicalOwners = parseGlossaryCanonicalOwners(glossaryMarkdown);
   const rules = parseGlossaryAvoidRules(glossaryMarkdown);
-  const reciprocalAvoidTerms = new Set();
-  for (const rule of rules) {
-    const ownerLower = rule.owner.toLowerCase();
-    if (!canonicalOwners.has(rule.normalized)) continue;
-    const isMutual = rules.some(
-      (other) => other.owner.toLowerCase() === rule.normalized && other.normalized === ownerLower,
-    );
-    if (isMutual) {
-      reciprocalAvoidTerms.add(rule.normalized);
-    }
-  }
   /** @type {Array<{ form: string; length: number; regex: RegExp; rule: GlossaryRule }>} */
   const compiledForms = [];
   const seenCompiled = new Set();
 
   for (const rule of rules) {
+    if (canonicalOwners.has(rule.normalized)) {
+      continue;
+    }
     for (const form of rule.forms) {
       const formKey = form.toLowerCase();
       if (seenCompiled.has(formKey)) continue;
@@ -425,13 +303,6 @@ export function createGlossaryMatcher(glossaryMarkdown) {
     const violations = [];
 
     for (const cand of nonOverlapping) {
-      if (
-        reciprocalAvoidTerms.has(cand.rule.normalized) &&
-        !isReciprocalCanonicalMisuse(input, cand)
-      ) {
-        continue;
-      }
-
       let exempted = false;
       for (let i = 0; i < exceptions.length; i++) {
         const ex = exceptions[i];

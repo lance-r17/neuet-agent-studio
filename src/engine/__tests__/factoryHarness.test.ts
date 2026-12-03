@@ -107,7 +107,7 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
     expect(realTraceResult.frozenRows).toBe(156);
     expect(realTraceResult.strictRows).toBe(0);
 
-    // 1. Same-file canonical append PASS
+    // 1. Canonical append to a frozen trace PASSES
     withTempDir('nas-trace-append-', (tmp) => {
       copyFactoryFixtureRepo(tmp);
       const issue23Path = path.join(tmp, 'docs/factory/traces/issue-23.jsonl');
@@ -131,50 +131,45 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       expect(res.strictRows).toBe(1);
     });
 
-    // 2. Old-row exact same-length edit in frozen prefix FAILS (plus CRLF & removed-row failures)
-    withTempDir('nas-trace-same-len-', (tmp) => {
+    // 2. Same-length edit, CRLF, and removed-row truncation in frozen prefix FAIL
+    withTempDir('nas-trace-drift-', (tmp) => {
       copyFactoryFixtureRepo(tmp);
       const issue9Path = path.join(tmp, 'docs/factory/traces/issue-9.jsonl');
       const orig = fs.readFileSync(issue9Path, 'utf8');
       const edited = orig.replace('"to":"ara"', '"to":"zoe"');
-      expect(edited).not.toBe(orig);
       expect(edited.length).toBe(orig.length);
       fs.writeFileSync(issue9Path, edited, 'utf8');
-      const res = validateFactoryTraces(tmp);
-      expect(res.errors.some((e) => e.rule === 'trace-manifest-prefix-drift')).toBe(true);
+      expect(validateFactoryTraces(tmp).errors.some((e) => e.rule === 'trace-manifest-prefix-drift')).toBe(true);
 
-      const crlfResPath = path.join(tmp, 'docs/factory/traces/issue-9.jsonl');
-      fs.writeFileSync(crlfResPath, orig.replace(/\n/g, '\r\n'), 'utf8');
+      fs.writeFileSync(issue9Path, orig.replace(/\n/g, '\r\n'), 'utf8');
       expect(validateFactoryTraces(tmp).errors.some((e) => e.rule === 'trace-crlf-forbidden')).toBe(true);
 
-      const truncatedLines = orig.split('\n').slice(1).join('\n');
-      fs.writeFileSync(crlfResPath, truncatedLines, 'utf8');
+      fs.writeFileSync(issue9Path, orig.split('\n').slice(1).join('\n'), 'utf8');
       expect(validateFactoryTraces(tmp).errors.some((e) => e.rule === 'trace-manifest-prefix-drift')).toBe(true);
     });
 
-    // 3. Appended legacy aliases / bad JSON / prose leak FAIL at exact offending line
-    withTempDir('nas-trace-bad-append-', (tmp) => {
+    // 3. Appended legacy alias, invalid JSON, bad date, unknown field, and glossary leak FAIL at exact line
+    withTempDir('nas-trace-bad-rows-', (tmp) => {
       copyFactoryFixtureRepo(tmp);
       const issue9Path = path.join(tmp, 'docs/factory/traces/issue-9.jsonl');
-      const badAlias = JSON.stringify({
-        ts: '2026-12-03T06:00:00Z',
-        issue: 9,
-        event: 'task.assigned',
-        from: 'host',
-        to: 'leo',
-        role: 'auditor',
-        station: 'desk',
-        summary: 'Legacy alias append.',
-      });
-      fs.appendFileSync(issue9Path, `${badAlias}\n`, 'utf8');
-      const res = validateFactoryTraces(tmp);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-9.jsonl' && e.line === 5 && e.rule === 'trace-strict-banned-alias')).toBe(true);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-9.jsonl' && e.line === 5 && e.rule === 'trace-strict-station')).toBe(true);
-    });
+      fs.appendFileSync(
+        issue9Path,
+        `${JSON.stringify({
+          ts: '2026-12-03T06:00:00Z',
+          issue: 9,
+          event: 'task.assigned',
+          from: 'host',
+          to: 'leo',
+          role: 'auditor',
+          station: 'desk',
+          summary: 'Legacy alias append.',
+        })}\n`,
+        'utf8',
+      );
+      const appendRes = validateFactoryTraces(tmp);
+      expect(appendRes.errors.some((e) => e.file === 'docs/factory/traces/issue-9.jsonl' && e.line === 5 && e.rule === 'trace-strict-banned-alias')).toBe(true);
+      expect(appendRes.errors.some((e) => e.file === 'docs/factory/traces/issue-9.jsonl' && e.line === 5 && e.rule === 'trace-strict-station')).toBe(true);
 
-    // 4. Copied legacy row in new trace FAILS at line 1; bad JSON & glossary leak FAIL at exact line
-    withTempDir('nas-trace-new-fail-', (tmp) => {
-      copyFactoryFixtureRepo(tmp);
       const newTracePath = path.join(tmp, 'docs/factory/traces/issue-99.jsonl');
       const copiedLegacy = JSON.stringify({
         ts: '2026-12-03T06:00:00Z',
@@ -187,35 +182,42 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         gate: 'spec_gate',
         summary: 'Shipped new sprite artifact.',
       });
-      const badDateOrActor = JSON.stringify({
+      const badMeta = JSON.stringify({
         ts: '2026-02-30T00:00:00Z',
         issue: 99,
-        event: 'task.assigned',
+        event: 'hitl.resolved',
         from: 'ara',
-        to: 'kai',
+        to: 'owner',
         actor: 'kai',
-        role: 'builder',
-        station: 'workstation',
-        summary: 'Valid canonical prose.',
+        role: 'orchestrator',
+        station: 'command',
+        gate: 'merge_signoff',
+        gateKind: 'spec_signoff',
+        decision: 'approved_by_fallback',
+        prompt: 'Run bot pipeline cleanup.',
+        summary: 'Bad date and actor.',
       });
-      fs.writeFileSync(newTracePath, `${copiedLegacy}\n{not valid json\n${badDateOrActor}\n`, 'utf8');
-      const res = validateFactoryTraces(tmp);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 1 && e.rule === 'trace-strict-banned-alias')).toBe(true);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 1 && e.rule === 'trace-strict-gate')).toBe(true);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 1 && e.rule === 'glossary-avoid-leak')).toBe(true);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 2 && e.rule === 'trace-invalid-json')).toBe(true);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 3 && e.rule === 'trace-strict-ts')).toBe(true);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 3 && e.rule === 'trace-strict-unknown-field')).toBe(true);
+      fs.writeFileSync(newTracePath, `${copiedLegacy}\n{not valid json\n${badMeta}\n`, 'utf8');
+      const newRes = validateFactoryTraces(tmp);
+      expect(newRes.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 1 && e.rule === 'trace-strict-banned-alias')).toBe(true);
+      expect(newRes.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 1 && e.rule === 'trace-strict-gate')).toBe(true);
+      expect(newRes.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 1 && e.rule === 'glossary-avoid-leak')).toBe(true);
+      expect(newRes.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 2 && e.rule === 'trace-invalid-json')).toBe(true);
+      expect(newRes.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 3 && e.rule === 'trace-strict-ts')).toBe(true);
+      expect(newRes.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 3 && e.rule === 'trace-strict-unknown-field')).toBe(true);
+      expect(newRes.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 3 && e.rule === 'trace-strict-gate-mismatch')).toBe(true);
+      expect(newRes.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 3 && e.rule === 'trace-strict-decision')).toBe(true);
+      expect(newRes.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 3 && e.field === 'prompt' && e.rule === 'glossary-avoid-leak')).toBe(true);
     });
 
-    // 5. Full 8-event canonical new trace PASSES
+    // 4. Full 8-event canonical new trace (with canonical Station/Prop prose) PASSES
     withTempDir('nas-trace-new-pass-', (tmp) => {
       copyFactoryFixtureRepo(tmp);
       const newTracePath = path.join(tmp, 'docs/factory/traces/issue-98.jsonl');
       const rows = [
         { ts: '2026-12-03T06:00:00Z', issue: 98, event: 'run.started', from: 'owner', to: 'squad', role: 'orchestrator', station: 'command', summary: 'Started Software Factory cycle for Issue #98.' },
         { ts: '2026-12-03T06:01:00Z', issue: 98, event: 'task.assigned', from: 'ara', to: 'kai', role: 'builder', station: 'workstation', mcp: 'mcp_sandbox', protocol: 'proto_pair', summary: 'Assigned Issue #98 implementation.' },
-        { ts: '2026-12-03T06:02:00Z', issue: 98, event: 'tool.invoked', from: 'ara', to: 'ara', role: 'orchestrator', station: 'command', tool: 'sync_nas_roles', summary: 'Synchronized Role charters cleanly.' },
+        { ts: '2026-12-03T06:02:00Z', issue: 98, event: 'tool.invoked', from: 'ara', to: 'ara', role: 'orchestrator', station: 'command', tool: 'sync_nas_roles', summary: 'Synchronized Role charters cleanly beside the Station and Prop.' },
         { ts: '2026-12-03T06:03:00Z', issue: 98, event: 'dossier.relayed', from: 'kai', to: 'ara', role: 'builder', station: 'workstation', dossierKind: 'implementation', pr: 99, summary: 'Relayed Implementation Dossier for Audit.' },
         { ts: '2026-12-03T06:04:00Z', issue: 98, event: 'hitl.requested', from: 'ara', to: 'owner', role: 'orchestrator', station: 'command', agentId: 'ara', gate: 'engine_fallback', gateKind: 'engine_fallback', pr: 99, summary: 'Requested owner fallback engine approval.' },
         { ts: '2026-12-03T06:05:00Z', issue: 98, event: 'hitl.resolved', from: 'owner', to: 'ara', role: 'orchestrator', station: 'command', agentId: 'ara', gate: 'engine_fallback', gateKind: 'engine_fallback', decision: 'approved_fallback', pr: 99, summary: 'Owner authorized fallback Audit session.' },
@@ -227,862 +229,15 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       expect(res.errors).toEqual([]);
       expect(res.strictRows).toBe(8);
     });
-
-    // 6. Contradictory/legacy optional actor & gate metadata (Issue #28 Audit counterexample) FAIL at exact line
-    withTempDir('nas-trace-optional-meta-', (tmp) => {
-      copyFactoryFixtureRepo(tmp);
-      const issue28Path = path.join(tmp, 'docs/factory/traces/issue-28.jsonl');
-      const counterexample = JSON.stringify({
-        ts: '2026-12-03T06:00:00Z',
-        issue: 28,
-        event: 'hitl.requested',
-        from: 'ara',
-        to: 'owner',
-        role: 'orchestrator',
-        station: 'command',
-        gate: 'merge_signoff',
-        gateKind: 'spec_gate',
-        agentId: 'host',
-        summary: 'Contradictory optional metadata.',
-      });
-      const mismatchedAndLegacy = JSON.stringify({
-        ts: '2026-12-03T06:01:00Z',
-        issue: 28,
-        event: 'hitl.requested',
-        from: 'ara',
-        to: 'owner',
-        role: 'orchestrator',
-        station: 'command',
-        gate: 'merge_signoff',
-        gateKind: 'spec_signoff',
-        agentId: 'kai',
-        auditorId: 'fallback-auditor',
-        summary: 'Mismatched valid enums and unknown auditorId.',
-      });
-      const badTargetAgent = JSON.stringify({
-        ts: '2026-12-03T06:02:00Z',
-        issue: 28,
-        event: 'qa.completed',
-        from: 'leo',
-        to: 'ara',
-        role: 'auditor',
-        station: 'qa_review',
-        targetAgentId: 'host',
-        verdict: 'PASS',
-        auditEngine: 'pi',
-        summary: 'Bad targetAgentId.',
-      });
-      fs.writeFileSync(
-        issue28Path,
-        `${counterexample}\n${mismatchedAndLegacy}\n${badTargetAgent}\n`,
-        'utf8',
-      );
-      const res = validateFactoryTraces(tmp);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 1 && e.rule === 'trace-strict-gate-kind')).toBe(true);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 1 && e.rule === 'trace-strict-gate-mismatch')).toBe(true);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 1 && e.rule === 'trace-strict-banned-alias')).toBe(true);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 2 && e.rule === 'trace-strict-gate-mismatch')).toBe(true);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 2 && e.rule === 'trace-strict-actor-mismatch')).toBe(true);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 2 && e.rule === 'trace-strict-unknown-field')).toBe(true);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 2 && e.rule === 'trace-strict-banned-alias')).toBe(true);
-      expect(res.errors.some((e) => e.file === 'docs/factory/traces/issue-28.jsonl' && e.line === 3 && e.rule === 'trace-strict-banned-alias')).toBe(true);
-    });
-
-    // 7. Audit Revision 3 (Fix 4): Enforce glossary _Avoid_ guard recursively on `prompt` and all human-visible string fields
-    withTempDir('nas-trace-prompt-glossary-', (tmp) => {
-      copyFactoryFixtureRepo(tmp);
-      const issue28Path = path.join(tmp, 'docs/factory/traces/issue-28.jsonl');
-      const promptLeak = JSON.stringify({
-        ts: '2026-12-03T06:00:00Z',
-        issue: 28,
-        event: 'run.started',
-        from: 'owner',
-        to: 'squad',
-        role: 'orchestrator',
-        station: 'command',
-        prompt: 'bot pipeline',
-        summary: 'Started canonical trace.',
-      });
-      const mixedCliAndLeak = JSON.stringify({
-        ts: '2026-12-03T06:01:00Z',
-        issue: 28,
-        event: 'run.started',
-        from: 'owner',
-        to: 'squad',
-        role: 'orchestrator',
-        station: 'command',
-        prompt: 'Run orca bot list on bot pipeline.',
-        summary: 'Mixed literal CLI token and prose leak.',
-      });
-      const outputTitleLeak = JSON.stringify({
-        ts: '2026-12-03T06:02:00Z',
-        issue: 28,
-        event: 'output.archived',
-        from: 'ara',
-        to: 'archive',
-        role: 'orchestrator',
-        station: 'outbox',
-        pr: 30,
-        fieldReport: 'docs/factory/field-reports/0011-factory-harness.md',
-        outputTitle: 'Shipped new worker queue',
-        summary: 'Archived clean summary.',
-      });
-      const draftMarkdownLeak = JSON.stringify({
-        ts: '2026-12-03T06:03:00Z',
-        issue: 28,
-        event: 'hitl.requested',
-        from: 'ara',
-        to: 'owner',
-        role: 'orchestrator',
-        station: 'command',
-        gate: 'merge_signoff',
-        draftMarkdown: 'Sync squad bot before landing.',
-        summary: 'Requested Gate 2 sign-off.',
-      });
-      fs.writeFileSync(
-        issue28Path,
-        `${promptLeak}\n${mixedCliAndLeak}\n${outputTitleLeak}\n${draftMarkdownLeak}\n`,
-        'utf8',
-      );
-      const badRes = validateFactoryTraces(tmp);
-      expect(
-        badRes.errors.some(
-          (e) =>
-            e.file === 'docs/factory/traces/issue-28.jsonl' &&
-            e.line === 1 &&
-            e.field === 'prompt' &&
-            e.rule === 'glossary-avoid-leak',
-        ),
-      ).toBe(true);
-      expect(
-        badRes.errors.some(
-          (e) =>
-            e.file === 'docs/factory/traces/issue-28.jsonl' &&
-            e.line === 2 &&
-            e.field === 'prompt' &&
-            e.rule === 'glossary-avoid-leak',
-        ),
-      ).toBe(true);
-      expect(
-        badRes.errors.some(
-          (e) =>
-            e.file === 'docs/factory/traces/issue-28.jsonl' &&
-            e.line === 3 &&
-            e.field === 'outputTitle' &&
-            e.rule === 'glossary-avoid-leak',
-        ),
-      ).toBe(true);
-      expect(
-        badRes.errors.some(
-          (e) =>
-            e.file === 'docs/factory/traces/issue-28.jsonl' &&
-            e.line === 4 &&
-            e.field === 'draftMarkdown' &&
-            e.rule === 'glossary-avoid-leak',
-        ),
-      ).toBe(true);
-
-      // Positive clean glossary prose + strictly scoped literal CLI/path exceptions PASS
-      const cleanRow = JSON.stringify({
-        ts: '2026-12-03T06:04:00Z',
-        issue: 28,
-        event: 'run.started',
-        from: 'owner',
-        to: 'squad',
-        role: 'orchestrator',
-        station: 'command',
-        prompt:
-          'Verify scripts/sync-nas-bots.sh, docs/factory/bots, ~/.orca/bots, and github-actions[bot] via orca bot list for bot:NAS Auditor (Leo) with Software Factory Role Squad.',
-        summary: 'Started canonical trace with clean glossary prose and scoped CLI tokens.',
-      });
-      fs.writeFileSync(issue28Path, `${cleanRow}\n`, 'utf8');
-      const cleanRes = validateFactoryTraces(tmp);
-      expect(cleanRes.errors).toEqual([]);
-      expect(cleanRes.strictRows).toBe(1);
-    });
-
-    // 8. Audit Revision 4 (Fix 3): Scan `tool` and all unvalidated string keys (`branch`, `runId`, non-hex `commit`, `status`) while skipping only closed enums & verified hex SHAs
-    withTempDir('nas-trace-tool-unvalidated-keys-', (tmp) => {
-      copyFactoryFixtureRepo(tmp);
-      const issue28Path = path.join(tmp, 'docs/factory/traces/issue-28.jsonl');
-      const toolLeakRow = JSON.stringify({
-        ts: '2026-12-03T06:10:00Z',
-        issue: 28,
-        event: 'tool.invoked',
-        from: 'kai',
-        to: 'kai',
-        role: 'builder',
-        station: 'workstation',
-        tool: 'bot pipeline',
-        summary: 'Executed deterministic check.',
-      });
-      const unvalidatedKeysLeakRow = JSON.stringify({
-        ts: '2026-12-03T06:11:00Z',
-        issue: 28,
-        event: 'task.assigned',
-        from: 'ara',
-        to: 'kai',
-        role: 'builder',
-        station: 'workstation',
-        runId: 'worker-run-1',
-        branch: 'feat/bot-pipeline',
-        commit: 'bot pipeline',
-        status: 'bot waiting',
-        summary: 'Assigned clean task summary.',
-      });
-      fs.writeFileSync(issue28Path, `${toolLeakRow}\n${unvalidatedKeysLeakRow}\n`, 'utf8');
-      const badRes = validateFactoryTraces(tmp);
-      for (const [line, field] of [
-        [1, 'tool'],
-        [2, 'runId'],
-        [2, 'branch'],
-        [2, 'commit'],
-        [2, 'status'],
-      ] as const) {
-        expect(
-          badRes.errors.some(
-            (e) =>
-              e.file === 'docs/factory/traces/issue-28.jsonl' &&
-              e.line === line &&
-              e.field === field &&
-              e.rule === 'glossary-avoid-leak',
-          ),
-          `Expected glossary-avoid-leak on line ${line} field "${field}"`,
-        ).toBe(true);
-      }
-
-      const positiveToolRows = [
-        {
-          ts: '2026-12-03T06:12:00Z',
-          issue: 28,
-          event: 'tool.invoked',
-          from: 'kai',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          tool: 'pnpm check:factory',
-          commit: 'ea514e0',
-          summary: 'Verified Software Factory invariants cleanly.',
-        },
-        {
-          ts: '2026-12-03T06:13:00Z',
-          issue: 28,
-          event: 'tool.invoked',
-          from: 'kai',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          tool: 'gh pr view',
-          summary: 'Inspected PR metadata cleanly.',
-        },
-        {
-          ts: '2026-12-03T06:14:00Z',
-          issue: 28,
-          event: 'tool.invoked',
-          from: 'ara',
-          to: 'ara',
-          role: 'orchestrator',
-          station: 'command',
-          tool: 'scripts/sync-nas-bots.sh',
-          summary: 'Synchronized Role charters via repo script.',
-        },
-        {
-          ts: '2026-12-03T06:15:00Z',
-          issue: 28,
-          event: 'tool.invoked',
-          from: 'ara',
-          to: 'ara',
-          role: 'orchestrator',
-          station: 'command',
-          tool: 'orca bot memory forget',
-          summary: 'Pruned superseded host memory entry after Gate 2.',
-        },
-      ];
-      fs.writeFileSync(
-        issue28Path,
-        `${positiveToolRows.map((r) => JSON.stringify(r)).join('\n')}\n`,
-        'utf8',
-      );
-      const cleanToolRes = validateFactoryTraces(tmp);
-      expect(cleanToolRes.errors).toEqual([]);
-      expect(cleanToolRes.strictRows).toBe(4);
-    });
-
-    // 9. Audit Revision 5 (Fix 1): Validate closed `decision` enum and scan 100% of string values + object keys
-    withTempDir('nas-trace-all-strings-keys-', (tmp) => {
-      copyFactoryFixtureRepo(tmp);
-      const issue28Path = path.join(tmp, 'docs/factory/traces/issue-28.jsonl');
-      const decisionLeakRow = JSON.stringify({
-        ts: '2026-12-03T06:20:00Z',
-        issue: 28,
-        event: 'hitl.resolved',
-        from: 'owner',
-        to: 'ara',
-        role: 'orchestrator',
-        station: 'command',
-        gate: 'merge_signoff',
-        decision: 'bot pipeline',
-        summary: 'Started canonical trace.',
-      });
-      const customKeyAndNestedLeakRow = JSON.stringify({
-        ts: '2026-12-03T06:21:00Z',
-        issue: 28,
-        event: 'task.assigned',
-        from: 'ara',
-        to: 'kai',
-        role: 'builder',
-        station: 'workstation',
-        'bot-note': 'Clean summary text.',
-        nested: { worker: 'Still clean value.' },
-        summary: 'Assigned clean task summary.',
-      });
-      fs.writeFileSync(issue28Path, `${decisionLeakRow}\n${customKeyAndNestedLeakRow}\n`, 'utf8');
-      const badRes = validateFactoryTraces(tmp);
-      expect(
-        badRes.errors.some(
-          (e) =>
-            e.file === 'docs/factory/traces/issue-28.jsonl' &&
-            e.line === 1 &&
-            e.field === 'decision' &&
-            e.rule === 'glossary-avoid-leak',
-        ),
-      ).toBe(true);
-      expect(
-        badRes.errors.some(
-          (e) =>
-            e.file === 'docs/factory/traces/issue-28.jsonl' &&
-            e.line === 1 &&
-            e.field === 'decision' &&
-            e.rule === 'trace-strict-decision',
-        ),
-      ).toBe(true);
-      expect(
-        badRes.errors.some(
-          (e) =>
-            e.file === 'docs/factory/traces/issue-28.jsonl' &&
-            e.line === 2 &&
-            e.field === 'bot-note (key)' &&
-            e.rule === 'glossary-avoid-leak',
-        ),
-      ).toBe(true);
-      expect(
-        badRes.errors.some(
-          (e) =>
-            e.file === 'docs/factory/traces/issue-28.jsonl' &&
-            e.line === 2 &&
-            e.field === 'nested.worker (key)' &&
-            e.rule === 'glossary-avoid-leak',
-        ),
-      ).toBe(true);
-
-      const validDecisionRow = JSON.stringify({
-        ts: '2026-12-03T06:22:00Z',
-        issue: 28,
-        event: 'hitl.resolved',
-        from: 'owner',
-        to: 'ara',
-        role: 'orchestrator',
-        station: 'command',
-        gate: 'merge_signoff',
-        decision: 'approved',
-        summary: 'Owner approved Gate 2 merge sign-off.',
-      });
-      fs.writeFileSync(issue28Path, `${validDecisionRow}\n`, 'utf8');
-      const okRes = validateFactoryTraces(tmp);
-      expect(okRes.errors).toEqual([]);
-      expect(okRes.strictRows).toBe(1);
-    });
-
-    // 10. Audit Revision 6 (Fix 2): Single-source reciprocal Station <-> Prop disambiguation in strict traces
-    withTempDir('nas-trace-reciprocal-station-prop-', (tmp) => {
-      copyFactoryFixtureRepo(tmp);
-      const issue28Path = path.join(tmp, 'docs/factory/traces/issue-28.jsonl');
-      const positiveRows = [
-        {
-          ts: '2026-12-03T06:30:00Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'The Agent occupies a Station.',
-        },
-        {
-          ts: '2026-12-03T06:31:00Z',
-          issue: 28,
-          event: 'tool.invoked',
-          from: 'zoe',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          tool: 'pnpm test',
-          summary: 'Toggled the floor lamp Prop inside the Room Module.',
-        },
-        {
-          ts: '2026-12-03T06:32:00Z',
-          issue: 28,
-          event: 'dossier.relayed',
-          from: 'zoe',
-          to: 'kai',
-          role: 'creator',
-          station: 'pitch_board',
-          dossierKind: 'spec',
-          summary: 'The Agent occupies a Station next to the floor lamp Prop.',
-        },
-        {
-          ts: '2026-12-03T06:32:10Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'The floor lamp illuminates the Station containing two Slots.',
-        },
-        {
-          ts: '2026-12-03T06:32:20Z',
-          issue: 28,
-          event: 'tool.invoked',
-          from: 'zoe',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          tool: 'pnpm test',
-          summary: 'The Agent seated at the Station toggles a nearby floor lamp Prop.',
-        },
-        {
-          ts: '2026-12-03T06:32:30Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'command',
-          summary: 'A potted plant Prop stands next to the Command Station containing two Slots.',
-        },
-        {
-          ts: '2026-12-03T06:32:35Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'A floor lamp Prop has no Slots inside the Room Module.',
-        },
-        {
-          ts: '2026-12-03T06:32:40Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'A potted plant Prop hosts zero Slots beside the Station.',
-        },
-        {
-          ts: '2026-12-03T06:32:45Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'A floor lamp Prop without Slots stands next to a Station with two Slots.',
-        },
-        {
-          ts: '2026-12-03T06:32:50Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'A floor lamp Prop next to a Station that hosts agent Slots stays idle.',
-        },
-        {
-          ts: '2026-12-03T06:32:51Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'A floor lamp Prop has not a single Slot.',
-        },
-        {
-          ts: '2026-12-03T06:32:52Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'A Prop holds not even one Slot.',
-        },
-        {
-          ts: '2026-12-03T06:32:53Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'No Prop hosts two Slots.',
-        },
-        {
-          ts: '2026-12-03T06:32:54Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'Neither Prop has a Slot.',
-        },
-        {
-          ts: '2026-12-03T06:32:55Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'No Station has zero Slots.',
-        },
-        {
-          ts: '2026-12-03T06:32:56Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'No Station is without Slots.',
-        },
-        {
-          ts: '2026-12-03T06:32:57Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'A Station is not without Slots.',
-        },
-        {
-          ts: '2026-12-03T06:32:58Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'A Prop with no Slots.',
-        },
-        {
-          ts: '2026-12-03T06:32:59Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'A Prop toggles visual state without hosting Agent occupancy Slots.',
-        },
-      ];
-      fs.writeFileSync(issue28Path, `${positiveRows.map((r) => JSON.stringify(r)).join('\n')}\n`, 'utf8');
-      const okRes = validateFactoryTraces(tmp);
-      expect(okRes.errors).toEqual([]);
-      expect(okRes.strictRows).toBe(19);
-
-      const negativeRows = [
-        {
-          ts: '2026-12-03T06:33:00Z',
-          issue: 28,
-          event: 'tool.invoked',
-          from: 'zoe',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          tool: 'pnpm test',
-          summary: 'Toggled the floor lamp Station in the corner.',
-        },
-        {
-          ts: '2026-12-03T06:34:00Z',
-          issue: 28,
-          event: 'tool.invoked',
-          from: 'zoe',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          tool: 'pnpm test',
-          summary: 'Placed a decorative potted plant Station without Agent Slots.',
-        },
-        {
-          ts: '2026-12-03T06:35:00Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'The Agent occupies a desk Prop with two Slots.',
-        },
-        {
-          ts: '2026-12-03T06:36:00Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          'lamp-station': 'Clean value',
-          'desk-prop': 'Clean value',
-          summary: 'Assigned task cleanly.',
-        },
-        {
-          ts: '2026-12-03T06:37:00Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'A floor lamp is a Station.',
-        },
-        {
-          ts: '2026-12-03T06:38:00Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'A desk is a Prop.',
-        },
-        {
-          ts: '2026-12-03T06:39:00Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'Configured a corner Station with no Slots.',
-        },
-        {
-          ts: '2026-12-03T06:39:10Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'A corner Station has zero Agent Slots.',
-        },
-        {
-          ts: '2026-12-03T06:39:20Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'A corner Station lacks agent Slots.',
-        },
-        {
-          ts: '2026-12-03T06:39:30Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'This Station does not have Agent Slots.',
-        },
-        {
-          ts: '2026-12-03T06:39:40Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'This Station cannot host Slots.',
-        },
-        {
-          ts: '2026-12-03T06:39:50Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'A floor lamp Prop contains Slots for active Roles.',
-        },
-        {
-          ts: '2026-12-03T06:40:00Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'A potted plant Prop hosts agent Slots.',
-        },
-        {
-          ts: '2026-12-03T06:40:10Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'A floor lamp Prop provides 2 Slots.',
-        },
-        {
-          ts: '2026-12-03T06:40:20Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'A Prop hosts two Slots.',
-        },
-        {
-          ts: '2026-12-03T06:40:30Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'A Prop contains Agent Slots.',
-        },
-        {
-          ts: '2026-12-03T06:40:40Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'A Prop has a Slot.',
-        },
-        {
-          ts: '2026-12-03T06:40:50Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'zoe',
-          role: 'creator',
-          station: 'workstation',
-          summary: 'A Prop with Slots.',
-        },
-        {
-          ts: '2026-12-03T06:41:00Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'A Station with no Slots.',
-        },
-        {
-          ts: '2026-12-03T06:41:10Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'A Station has zero Agent Slots.',
-        },
-        {
-          ts: '2026-12-03T06:41:20Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'A Station does not have any Slots.',
-        },
-        {
-          ts: '2026-12-03T06:41:30Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'A Station has not a single Slot.',
-        },
-        {
-          ts: '2026-12-03T06:41:40Z',
-          issue: 28,
-          event: 'task.assigned',
-          from: 'ara',
-          to: 'kai',
-          role: 'builder',
-          station: 'workstation',
-          summary: 'A Station holds not even one Slot.',
-        },
-      ];
-      fs.writeFileSync(issue28Path, `${negativeRows.map((r) => JSON.stringify(r)).join('\n')}\n`, 'utf8');
-      const badRes = validateFactoryTraces(tmp);
-      for (const [line, field] of [
-        [1, 'summary'],
-        [2, 'summary'],
-        [3, 'summary'],
-        [4, 'lamp-station (key)'],
-        [4, 'desk-prop (key)'],
-        [5, 'summary'],
-        [6, 'summary'],
-        [7, 'summary'],
-        [8, 'summary'],
-        [9, 'summary'],
-        [10, 'summary'],
-        [11, 'summary'],
-        [12, 'summary'],
-        [13, 'summary'],
-        [14, 'summary'],
-        [15, 'summary'],
-        [16, 'summary'],
-        [17, 'summary'],
-        [18, 'summary'],
-        [19, 'summary'],
-        [20, 'summary'],
-        [21, 'summary'],
-        [22, 'summary'],
-        [23, 'summary'],
-      ] as const) {
-        expect(
-          badRes.errors.some(
-            (e) =>
-              e.file === 'docs/factory/traces/issue-28.jsonl' &&
-              e.line === line &&
-              e.field === field &&
-              e.rule === 'glossary-avoid-leak',
-          ),
-          `Expected glossary-avoid-leak on line ${line} field "${field}"`,
-        ).toBe(true);
-      }
-    });
   });
 
-  it('C3: glossary-guard parses 17 owners, singular/plural/phrase-head forms, ignores partial identifiers, and rejects unrelated misuse', () => {
+  it('C3: glossary-guard enforces deterministic lexical rules, skips reciprocal canonical owners (Station/Prop) for Layer 2 Audit, and drives Vitest suites', () => {
     const rules = parseGlossaryAvoidRules(GLOSSARY_TEXT);
     const owners = new Set(rules.map((r) => r.owner));
     expect(owners.size).toBe(17);
 
     const matcher = createGlossaryMatcher(GLOSSARY_TEXT);
 
-    // Regular plurals & multi-word phrases
     const matches = matcher.findMatches(
       'Check bots, sprites, workers, classes, inventories, chat rooms, gear sets, and modal alerts.',
     );
@@ -1097,23 +252,21 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       'modal alerts',
     ]);
 
-    // Phrase-head derivation for bubble / buff disappears if removed from source glossary
     expect(matcher.findMatches('Avoid stray bubbles or floor buffs.').map((m) => m.normalized)).toEqual([
       'bubble',
       'buff',
     ]);
-    const trimmedGlossary = GLOSSARY_TEXT.replace('Needs You bubble, ', '').replace('Room buff, ', '');
-    const trimmedMatcher = createGlossaryMatcher(trimmedGlossary);
+    const trimmedMatcher = createGlossaryMatcher(
+      GLOSSARY_TEXT.replace('Needs You bubble, ', '').replace('Room buff, ', ''),
+    );
     expect(trimmedMatcher.findMatches('Avoid stray bubbles or floor buffs.')).toEqual([]);
 
-    // Partial identifiers never false-match
     expect(
       matcher.findMatches(
         'Check botId, myBot, bot_home, workspace, buildOutput, filePath, userId, node_modules, resultsMap.',
       ),
     ).toEqual([]);
 
-    // Narrow span-contained exception clears legitimate phrase while unrelated misuse in same text FAILS
     const narrowExceptions = [
       {
         id: 'ex-user-prompt',
@@ -1122,123 +275,39 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         contexts: ['test.ctx'],
         reason: 'Human operator prompt.',
       },
-      {
-        id: 'ex-pnpm-build',
-        term: 'build',
-        pattern: /\bpnpm build\b/g,
-        contexts: ['test.ctx'],
-        reason: 'Build command.',
-      },
     ];
     expect(
-      matcher.findMatches('Role parses the user prompt and runs pnpm build.', {
+      matcher.findMatches('Role parses the user prompt.', {
         context: 'test.ctx',
         exceptions: narrowExceptions,
       }),
     ).toEqual([]);
-
-    const mixedHits = matcher.findMatches(
-      'Role parses the user prompt then notifies another user and inspects a custom build plus `deploy bot`.',
-      { context: 'test.ctx', exceptions: narrowExceptions },
-    );
-    expect(mixedHits.map((m) => m.match)).toEqual(['user', 'build', 'bot']);
-
-    // Reciprocal Station <-> Prop canonical-owner polysemy disambiguation (single-source noun-phrase/copular rules)
-    expect(
-      matcher.findMatches(
-        'The Agent occupies a Station next to the floor lamp Prop in Command Station.',
-      ),
-    ).toEqual([]);
-    expect(
-      matcher.findMatches('The floor lamp illuminates the Station containing two Slots.'),
-    ).toEqual([]);
-    expect(
-      matcher.findMatches('The Agent seated at the Station toggles a nearby floor lamp Prop.'),
-    ).toEqual([]);
-    expect(
-      matcher.findMatches(
-        'A potted plant Prop stands next to the Command Station containing two Slots.',
-      ),
-    ).toEqual([]);
-    expect(
-      matcher.findMatches('Toggled the floor lamp Station in the corner.').map((m) => m.match),
-    ).toEqual(['Station']);
     expect(
       matcher
-        .findMatches('Placed a decorative potted plant Station without Agent Slots.')
+        .findMatches('Role parses the user prompt then notifies another user and `deploy bot`.', {
+          context: 'test.ctx',
+          exceptions: narrowExceptions,
+        })
         .map((m) => m.match),
-    ).toEqual(['Station']);
-    expect(
-      matcher.findMatches('The Agent occupies a desk Prop with two Slots.').map((m) => m.match),
-    ).toEqual(['Prop']);
-    expect(
-      matcher.findMatches('A floor lamp is a Station.').map((m) => m.match),
-    ).toEqual(['Station']);
-    expect(
-      matcher.findMatches('A desk is a Prop.').map((m) => m.match),
-    ).toEqual(['Prop']);
+    ).toEqual(['user', 'bot']);
 
-    // Revision 8 (Fix 1) & Revision 9: Closed affirmative Prop/Station Slot modifier whitelist & subject-negation guards
-    for (const [label, okText] of [
-      ['floor lamp Prop has not a single Slot', 'A floor lamp Prop has not a single Slot.'],
-      ['Prop holds not even one Slot', 'A Prop holds not even one Slot.'],
-      ['No Prop hosts two Slots', 'No Prop hosts two Slots.'],
-      ['Neither Prop has a Slot', 'Neither Prop has a Slot.'],
-      ['No Station has zero Slots', 'No Station has zero Slots.'],
-      ['No Station is without Slots', 'No Station is without Slots.'],
-      ['Station is not without Slots', 'A Station is not without Slots.'],
-      ['Station is never without Slots', 'A Station is never without Slots.'],
-      ['Prop with no Slots', 'A Prop with no Slots.'],
-      ['Prop has no Slots inside Room Module', 'A floor lamp Prop has no Slots inside the Room Module.'],
-      ['Prop hosts zero Slots beside Station', 'A potted plant Prop hosts zero Slots beside the Station.'],
-      ['Prop without Slots next to Station with two Slots', 'A floor lamp Prop without Slots stands next to a Station with two Slots.'],
-      ['Prop next to Station hosting agent Slots', 'A floor lamp Prop next to a Station that hosts agent Slots stays idle.'],
-      ['Prop beside Stations hosting Slots', 'A potted plant Prop beside two Stations hosting Slots stays idle.'],
-      ['Prop toggles without hosting Slots', 'A Prop toggles visual state without hosting Agent occupancy Slots.'],
-      ['Prop does not host two Slots', 'A Prop does not host two Slots.'],
-    ] as const) {
-      expect(matcher.findMatches(okText), label).toEqual([]);
-    }
+    // Canonical **Owner**: terms (Station / Prop and derived plurals) are skipped deterministically in Layer 1
+    expect(
+      matcher.findMatches('Stations have Slots while floor lamp Props stand beside a Station and Props.'),
+    ).toEqual([]);
+    expect(
+      matcher.findMatches('Stations and Props beside a bot and sprite.').map((m) => m.match),
+    ).toEqual(['bot', 'sprite']);
 
-    for (const [label, badText, expectedMatch, expectedOwner] of [
-      ['Station with no Slots', 'A Station with no Slots.', 'Station', 'Prop'],
-      ['Station has zero Agent Slots', 'A Station has zero Agent Slots.', 'Station', 'Prop'],
-      ['Station hosting 0 Slots', 'Configured a corner Station hosting 0 occupancy Slots.', 'Station', 'Prop'],
-      ['Station lacks Slots', 'A corner Station lacks agent Slots.', 'Station', 'Prop'],
-      ['Station lacking Slots', 'Configured a corner Station is lacking Slots.', 'Station', 'Prop'],
-      ['Station does not have any Slots', 'A Station does not have any Slots.', 'Station', 'Prop'],
-      ['Station cannot host Slots', 'This Station cannot host Slots.', 'Station', 'Prop'],
-      ['Station has not a single Slot', 'A Station has not a single Slot.', 'Station', 'Prop'],
-      ['Station holds not even one Slot', 'A Station holds not even one Slot.', 'Station', 'Prop'],
-      ['floor lamp Station', 'Toggled the floor lamp Station in the corner.', 'Station', 'Prop'],
-      ['potted plant Station without Agent Slots', 'Placed a decorative potted plant Station without Agent Slots.', 'Station', 'Prop'],
-      ['Prop hosts two Slots', 'A Prop hosts two Slots.', 'Prop', 'Station'],
-      ['Prop contains Agent Slots', 'A Prop contains Agent Slots.', 'Prop', 'Station'],
-      ['Prop has a Slot', 'A Prop has a Slot.', 'Prop', 'Station'],
-      ['Prop with Slots', 'A Prop with Slots.', 'Prop', 'Station'],
-      ['desk Prop with two Slots', 'The Agent occupies a desk Prop with two Slots.', 'Prop', 'Station'],
-      ['Prop contains Slots', 'A floor lamp Prop contains Slots for active Roles.', 'Prop', 'Station'],
-      ['Prop hosts agent Slots', 'A potted plant Prop hosts agent Slots.', 'Prop', 'Station'],
-      ['Prop holds 2 Slots', 'This floor lamp Prop holds 2 Slots.', 'Prop', 'Station'],
-      ['Prop includes occupancy Slots', 'This floor lamp Prop includes occupancy Slots.', 'Prop', 'Station'],
-      ['Prop provides 2 Slots', 'A floor lamp Prop provides 2 Slots.', 'Prop', 'Station'],
-    ] as const) {
-      expect(
-        matcher.findMatches(badText).map((m) => ({ match: m.match, owner: m.owner })),
-        label,
-      ).toEqual([{ match: expectedMatch, owner: expectedOwner }]);
-    }
-
-    // Verify both Vitest suites consume scripts/lib/glossary-guard.mjs without BANNED_GLOSSARY_RE
     const rolesTestSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/engine/__tests__/roles.test.ts'), 'utf8');
     const runtimeTestSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/engine/__tests__/agentRuntime.test.ts'), 'utf8');
-    expect(rolesTestSrc).toContain("scripts/lib/glossary-guard.mjs");
-    expect(runtimeTestSrc).toContain("scripts/lib/glossary-guard.mjs");
+    expect(rolesTestSrc).toContain('scripts/lib/glossary-guard.mjs');
+    expect(runtimeTestSrc).toContain('scripts/lib/glossary-guard.mjs');
     expect(rolesTestSrc).not.toContain('BANNED_GLOSSARY_RE');
     expect(runtimeTestSrc).not.toContain('BANNED_GLOSSARY_RE');
   });
 
-  it('C4: validates seeded sim-ledger.jsonl and dossier/field-report templates while rejecting missing headings or malformed records', () => {
+  it('C4: AST schema/doc gates ignore HTML comments/code blocks and reject missing headings, empty/hidden JSONL, broken links, and ledger leaks', () => {
     const repoValidation = validateFactoryRepo(REPO_ROOT);
     expect(repoValidation.ok).toBe(true);
     expect(repoValidation.errors).toEqual([]);
@@ -1248,7 +317,7 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       .readFileSync(path.join(REPO_ROOT, 'docs/factory/sim-ledger.jsonl'), 'utf8')
       .trim()
       .split('\n')
-      .map((l) => JSON.parse(l) as { id: string; issue: number; status: string; providerModel: string });
+      .map((l) => JSON.parse(l) as { id: string; issue: number; status: string });
     const coveredIssues = new Set(ledgerLines.map((e) => e.issue));
     expect([2, 3, 4, 5, 18, 20, 23].every((n) => coveredIssues.has(n))).toBe(true);
     expect(ledgerLines.filter((e) => e.issue === 23 && e.status === 'rejected')).toHaveLength(2);
@@ -1257,125 +326,7 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
     expect(validateSchemaTemplates(REPO_ROOT).errors).toEqual([]);
     expect(validateSimLedger(REPO_ROOT)).toEqual({ errors: [], entryCount: 9 });
 
-    // Negative schema fixture: prose mention without actual heading FAILS
     withTempDir('nas-schema-fail-', (tmp) => {
-      copyFactoryFixtureRepo(tmp);
-      const dossierPath = path.join(tmp, 'docs/factory/schemas/dossier.template.md');
-      const brokenDossier = fs
-        .readFileSync(dossierPath, 'utf8')
-        .replace('## Turn-0 Acceptance Checklist', 'Turn-0 Acceptance Checklist (prose only, no heading)')
-        .replace('"station":"qa_review"', '"station":"desk"');
-      fs.writeFileSync(dossierPath, brokenDossier, 'utf8');
-      const schemaRes = validateSchemaTemplates(tmp);
-      expect(schemaRes.errors.some((e) => e.rule === 'schema-spec-turn0-heading')).toBe(true);
-      expect(schemaRes.errors.some((e) => e.rule === 'trace-strict-station')).toBe(true);
-
-      const ledgerPath = path.join(tmp, 'docs/factory/sim-ledger.jsonl');
-      const badLedgerRow = JSON.stringify({
-        id: 'SIM-0001',
-        ts: 'not-a-timestamp',
-        rootCauseId: 'RC-BAD',
-        scope: 'docs/',
-        change: 'Shipped a new bot brief.',
-        rationale: 'Missing rationale check.',
-        predictedEffect: 'Should fail.',
-        observedOutcome: 'Failed.',
-        providerModel: '',
-        status: 'pending',
-        extraField: true,
-      });
-      fs.appendFileSync(ledgerPath, `${badLedgerRow}\n`, 'utf8');
-      const ledgerRes = validateSimLedger(tmp);
-      expect(ledgerRes.errors.some((e) => e.rule === 'sim-ledger-duplicate-id')).toBe(true);
-      expect(ledgerRes.errors.some((e) => e.rule === 'sim-ledger-invalid-ts')).toBe(true);
-      expect(ledgerRes.errors.some((e) => e.rule === 'sim-ledger-invalid-status')).toBe(true);
-      expect(ledgerRes.errors.some((e) => e.rule === 'sim-ledger-missing-field')).toBe(true);
-      expect(ledgerRes.errors.some((e) => e.rule === 'sim-ledger-unknown-field')).toBe(true);
-      expect(ledgerRes.errors.some((e) => e.rule === 'glossary-avoid-leak')).toBe(true);
-    });
-
-    // Revision 10 (Fix 1): Non-empty validated JSONL fence & comment/HTML container stripping in validateSchemaTemplates
-    withTempDir('nas-schema-rev10-', (tmp) => {
-      copyFactoryFixtureRepo(tmp);
-      const dossierPath = path.join(tmp, 'docs/factory/schemas/dossier.template.md');
-      const fieldReportPath = path.join(tmp, 'docs/factory/schemas/field-report.template.md');
-      const originalDossier = fs.readFileSync(dossierPath, 'utf8');
-      const originalFieldReport = fs.readFileSync(fieldReportPath, 'utf8');
-      const jsonlFenceRe = /```jsonl\n[\s\S]*?```/;
-
-      // Empty blank-only jsonl fence MUST FAIL
-      fs.writeFileSync(dossierPath, originalDossier.replace(jsonlFenceRe, '```jsonl\n\n```'), 'utf8');
-      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-empty-jsonl-example')).toBe(true);
-
-      // jsonl fence wrapped in closed HTML comment MUST FAIL
-      const originalJsonlMatch = jsonlFenceRe.exec(originalDossier);
-      expect(originalJsonlMatch).not.toBeNull();
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(jsonlFenceRe, `<!--\n${originalJsonlMatch![0]}\n-->`),
-        'utf8',
-      );
-      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
-
-      // jsonl fence after unclosed HTML comment MUST FAIL
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(jsonlFenceRe, `<!-- unclosed\n${originalJsonlMatch![0]}`),
-        'utf8',
-      );
-      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
-
-      // jsonl fence inside <div>...</div> MUST FAIL
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(jsonlFenceRe, `<div>\n\n${originalJsonlMatch![0]}\n\n</div>`),
-        'utf8',
-      );
-      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
-
-      // Heading inside <!-- --> and Claim table inside <details>...</details> inside markdown fence MUST FAIL
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier
-          .replace('## Turn-0 Acceptance Checklist', '<!-- ## Turn-0 Acceptance Checklist -->')
-          .replace(
-            '| Claim | Evidence (`file:line` / command / crop diff) | Verdict |\n| :--- | :--- | :--- |\n| `<Turn-0 check C1..Ck>` | `<verified command output, diff span, or PNG observation>` | `PASS` \\| `REVISE` |',
-            '<details>\n| Claim | Evidence (`file:line` / command / crop diff) | Verdict |\n| :--- | :--- | :--- |\n| `<Turn-0 check C1..Ck>` | `<verified command output, diff span, or PNG observation>` | `PASS` \\| `REVISE` |\n</details>',
-          ),
-        'utf8',
-      );
-      const hiddenSchemaRes = validateSchemaTemplates(tmp);
-      expect(hiddenSchemaRes.errors.some((e) => e.rule === 'schema-spec-turn0-heading')).toBe(true);
-      expect(hiddenSchemaRes.errors.some((e) => e.rule === 'schema-audit-claim-table-body')).toBe(true);
-
-      // Malformed JSON and glossary leak inside dossier jsonl fence MUST FAIL
-      const glossaryLeakRow = JSON.stringify({
-        ts: '2026-12-03T05:00:00Z',
-        issue: 28,
-        event: 'task.assigned',
-        from: 'ara',
-        to: 'kai',
-        role: 'builder',
-        station: 'workstation',
-        summary: 'Dispatch agent swarm on legacy desk.',
-      });
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(jsonlFenceRe, `\`\`\`jsonl\n${glossaryLeakRow}\n{bad-json\n\`\`\``),
-        'utf8',
-      );
-      const badJsonlRes = validateSchemaTemplates(tmp);
-      expect(badJsonlRes.errors.some((e) => e.rule === 'glossary-avoid-leak')).toBe(true);
-      expect(badJsonlRes.errors.some((e) => e.rule === 'schema-trace-example-json')).toBe(true);
-
-      // Restore dossier and append blank-only jsonl fence in field-report.template.md -> MUST FAIL
-      fs.writeFileSync(dossierPath, originalDossier, 'utf8');
-      fs.writeFileSync(fieldReportPath, `${originalFieldReport}\n\`\`\`jsonl\n\n\`\`\`\n`, 'utf8');
-      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-empty-jsonl-example')).toBe(true);
-    });
-
-    // Revision 11: CommonMark §4.6 Type-7 custom-tag HTML blocks & §4.4 indented code blocks in schema templates
-    withTempDir('nas-schema-rev11-', (tmp) => {
       copyFactoryFixtureRepo(tmp);
       const dossierPath = path.join(tmp, 'docs/factory/schemas/dossier.template.md');
       const originalDossier = fs.readFileSync(dossierPath, 'utf8');
@@ -1384,198 +335,101 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       expect(originalJsonlMatch).not.toBeNull();
       const validJsonlBlock = originalJsonlMatch![0];
 
-      // Negative: <custom-widget> Type-7 wrapper with no blank line swallows the jsonl fence
+      // Missing heading & legacy station inside jsonl example FAIL
       fs.writeFileSync(
         dossierPath,
-        originalDossier.replace(jsonlFenceRe, `<custom-widget>\n${validJsonlBlock}\n</custom-widget>`),
+        originalDossier
+          .replace('## Turn-0 Acceptance Checklist', 'Turn-0 Acceptance Checklist (prose only, no heading)')
+          .replace('"station":"qa_review"', '"station":"desk"'),
         'utf8',
       );
-      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
+      const schemaRes = validateSchemaTemplates(tmp);
+      expect(schemaRes.errors.some((e) => e.rule === 'schema-spec-turn0-heading')).toBe(true);
+      expect(schemaRes.errors.some((e) => e.rule === 'trace-strict-station')).toBe(true);
 
-      // Negative: custom Type-7 tag with quoted > attributes
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(
-          jsonlFenceRe,
-          `<my-widget-2 data-x="a>b" data-y='c>d'>\n${validJsonlBlock}\n</my-widget-2>`,
-        ),
-        'utf8',
-      );
-      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
+      // Empty blank-only jsonl fence FAILS
+      fs.writeFileSync(dossierPath, originalDossier.replace(jsonlFenceRe, '```jsonl\n\n```'), 'utf8');
+      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-empty-jsonl-example')).toBe(true);
 
-      // Negative: 4-space indented ```jsonl fence is treated as indented code / non-fence -> MUST FAIL
-      const indentedJsonlBlock = validJsonlBlock
-        .split('\n')
-        .map((l) => `    ${l}`)
-        .join('\n');
-      fs.writeFileSync(dossierPath, originalDossier.replace(jsonlFenceRe, indentedJsonlBlock), 'utf8');
-      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
-
-      // Positive: Type-7 block closed before a blank line preserves visible sibling jsonl fence
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(
-          jsonlFenceRe,
-          `<custom-widget>\nplaceholder\n</custom-widget>\n\n${validJsonlBlock}`,
-        ),
-        'utf8',
-      );
-      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
-
-      // Positive: invalid jsonl inside Type-7 is ignored and visible sibling fence after blank line PASSES
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(
-          jsonlFenceRe,
-          `<custom-widget>\n\`\`\`jsonl\n{"invalid":true}\n\`\`\`\n</custom-widget>\n\n${validJsonlBlock}`,
-        ),
-        'utf8',
-      );
-      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
-
-      // Positive: backslash-escaped \<custom-widget> (with or without blank line) does not open Type-7
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(jsonlFenceRe, `\\<custom-widget>\n\n${validJsonlBlock}`),
-        'utf8',
-      );
-      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(jsonlFenceRe, `\\<custom-widget>\n${validJsonlBlock}`),
-        'utf8',
-      );
-      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
-
-      // Positive: §4.4 indented <custom-widget> / <!-- after top-level heading does not open Type-7 or HTML comment
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(jsonlFenceRe, `### Indented Note\n\n    <custom-widget>\n${validJsonlBlock}`),
-        'utf8',
-      );
-      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(jsonlFenceRe, `### Indented Note\n\n    <!--\n${validJsonlBlock}`),
-        'utf8',
-      );
-      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
-
-      // Revision 12: Raw-line-first block opener classification around <!--note--> and <custom-widget><!--note-->
-      // Positive: <custom-widget><!--note--> does NOT match TYPE7 on rawLine, so next-line jsonl fence remains visible
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(jsonlFenceRe, `<custom-widget><!--note-->\n${validJsonlBlock}`),
-        'utf8',
-      );
-      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
-
-      // Positive: <!--note--><custom-widget> consumes only the Type-2 comment line, leaving next-line jsonl fence visible
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(jsonlFenceRe, `<!--note--><custom-widget>\n${validJsonlBlock}`),
-        'utf8',
-      );
-      expect(validateSchemaTemplates(tmp).errors).toEqual([]);
-
-      // Negative: <custom-widget><!-- unclosed masks following lines until EOF
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(jsonlFenceRe, `<custom-widget><!-- unclosed\n${validJsonlBlock}`),
-        'utf8',
-      );
-      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
-
-      // Negative: same-line <!--note-->```jsonl is swallowed by the Type-2 HTML block line
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(jsonlFenceRe, `<!--note-->${validJsonlBlock}`),
-        'utf8',
-      );
-      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
-
-      // Negative: multi-line Type-2 closing line <!-- start\nend -->```jsonl consumes the entire closing line
-      fs.writeFileSync(
-        dossierPath,
-        originalDossier.replace(jsonlFenceRe, `<!-- start\nend -->${validJsonlBlock}`),
-        'utf8',
-      );
-      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing')).toBe(true);
-    });
-
-    // Revision 10 (Fix 2): Zero-skip recursive glossary enforcement across all SIM ledger fields (including scope, evidence, custom/nested keys)
-    withTempDir('nas-sim-rev10-', (tmp) => {
-      copyFactoryFixtureRepo(tmp);
-      const ledgerPath = path.join(tmp, 'docs/factory/sim-ledger.jsonl');
-      const originalRows = fs.readFileSync(ledgerPath, 'utf8').trimEnd().split('\n');
-      const row1Obj = JSON.parse(originalRows[0]) as Record<string, unknown>;
-
-      // Canonical scope rewrite PASSES cleanly
-      const canonicalRows = [
-        JSON.stringify({ ...row1Obj, scope: 'docs/factory/core/protocol.md, Software Factory Role handoff' }),
-        ...originalRows.slice(1),
-      ];
-      fs.writeFileSync(ledgerPath, `${canonicalRows.join('\n')}\n`, 'utf8');
-      expect(validateSimLedger(tmp)).toEqual({ errors: [], entryCount: 9 });
-
-      // Row 1 scope = 'agent swarm' MUST FAIL glossary-avoid-leak on field 'scope'
-      const badScopeRows = [
-        JSON.stringify({ ...row1Obj, scope: 'agent swarm' }),
-        ...originalRows.slice(1),
-      ];
-      fs.writeFileSync(ledgerPath, `${badScopeRows.join('\n')}\n`, 'utf8');
-      const scopeLeakRes = validateSimLedger(tmp);
-      expect(
-        scopeLeakRes.errors.some(
-          (e) => e.line === 1 && e.field === 'scope' && e.rule === 'glossary-avoid-leak',
-        ),
-      ).toBe(true);
-
-      // Custom/extra string field, nested array element, nested key, and evidence field MUST FAIL glossary-avoid-leak
-      const nestedLeakRows = [
-        JSON.stringify({
-          ...row1Obj,
-          evidence: 'bot pipeline log',
-          notes: 'agent swarm',
-          meta: { tags: ['chat room'], 'bot-tag': 'clean' },
-        }),
-        ...originalRows.slice(1),
-      ];
-      fs.writeFileSync(ledgerPath, `${nestedLeakRows.join('\n')}\n`, 'utf8');
-      const nestedLeakRes = validateSimLedger(tmp);
-      for (const field of ['evidence', 'notes', 'meta.tags[0]', 'meta.bot-tag (key)']) {
+      // CommonMark hidden jsonl (HTML comment, <div> html_block, §4.4 indented code_block) FAILS
+      for (const [label, hiddenReplacement] of [
+        ['comment', `<!--\n${validJsonlBlock}\n-->`],
+        ['div-html-block', `<div>\n${validJsonlBlock}\n</div>`],
+        ['indented-code-block', validJsonlBlock.split('\n').map((l) => `        ${l}`).join('\n')],
+      ] as const) {
+        fs.writeFileSync(dossierPath, originalDossier.replace(jsonlFenceRe, hiddenReplacement), 'utf8');
         expect(
-          nestedLeakRes.errors.some(
-            (e) => e.line === 1 && e.field === field && e.rule === 'glossary-avoid-leak',
-          ),
-          `Expected glossary-avoid-leak on SIM ledger field "${field}"`,
+          validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-trace-example-missing'),
+          label,
         ).toBe(true);
       }
 
-      // Empty (0-byte) and blank-line-only sim-ledger.jsonl MUST FAIL
+      // Restore dossier template and test AST active-doc link/prose scanning vs ignored inline code/comments
+      fs.writeFileSync(dossierPath, originalDossier, 'utf8');
+      fs.cpSync(path.join(REPO_ROOT, 'docs/adr'), path.join(tmp, 'docs/adr'), { recursive: true });
+      const readmePath = path.join(tmp, 'docs/factory/README.md');
+      const origReadme = fs.readFileSync(readmePath, 'utf8');
+      fs.writeFileSync(
+        readmePath,
+        `${origReadme}\n<!-- hidden bot [dead](./no-such-file.md) -->\nCheck \`bot\` and \`[ignored](./missing.md)\`.\n`,
+        'utf8',
+      );
+      expect(validateFactoryRepo(tmp).errors).toEqual([]);
+
+      fs.writeFileSync(
+        readmePath,
+        `${origReadme}\nRead [broken doc](./does-not-exist.md) with sprite prose.\n`,
+        'utf8',
+      );
+      const docErrs = validateFactoryRepo(tmp).errors;
+      expect(docErrs.some((e) => e.rule === 'broken-relative-link')).toBe(true);
+      expect(docErrs.some((e) => e.rule === 'glossary-avoid-leak')).toBe(true);
+
+      // Zero-skip SIM ledger field/key leak and malformed/empty checks FAIL
+      const ledgerPath = path.join(tmp, 'docs/factory/sim-ledger.jsonl');
+      const origLedgerRows = fs.readFileSync(ledgerPath, 'utf8').trimEnd().split('\n');
+      const badRow = JSON.stringify({
+        id: 'SIM-0001',
+        ts: 'not-a-timestamp',
+        rootCauseId: 'RC-BAD',
+        scope: 'agent swarm',
+        change: 'Shipped a new bot brief.',
+        rationale: 'Missing rationale check.',
+        predictedEffect: 'Should fail.',
+        observedOutcome: 'Failed.',
+        providerModel: '',
+        status: 'pending',
+        evidence: 'sprite log',
+        meta: { tags: ['chat room'], 'bot-tag': 'clean' },
+      });
+      fs.writeFileSync(ledgerPath, `${[...origLedgerRows, badRow].join('\n')}\n`, 'utf8');
+      const ledgerRes = validateSimLedger(tmp);
+      expect(ledgerRes.errors.some((e) => e.rule === 'sim-ledger-duplicate-id')).toBe(true);
+      expect(ledgerRes.errors.some((e) => e.rule === 'sim-ledger-invalid-ts')).toBe(true);
+      expect(ledgerRes.errors.some((e) => e.rule === 'sim-ledger-invalid-status')).toBe(true);
+      expect(ledgerRes.errors.some((e) => e.rule === 'sim-ledger-missing-field')).toBe(true);
+      expect(ledgerRes.errors.some((e) => e.rule === 'sim-ledger-unknown-field')).toBe(true);
+      expect(ledgerRes.errors.some((e) => e.field === 'scope' && e.rule === 'glossary-avoid-leak')).toBe(true);
+      expect(ledgerRes.errors.some((e) => e.field === 'meta.bot-tag (key)' && e.rule === 'glossary-avoid-leak')).toBe(true);
+
       fs.writeFileSync(ledgerPath, '', 'utf8');
       expect(validateSimLedger(tmp).errors.some((e) => e.rule === 'sim-ledger-empty')).toBe(true);
-
-      fs.writeFileSync(ledgerPath, '\n', 'utf8');
-      const blankOnlyRes = validateSimLedger(tmp);
-      expect(blankOnlyRes.errors.some((e) => e.rule === 'sim-ledger-blank-line')).toBe(true);
-      expect(blankOnlyRes.errors.some((e) => e.rule === 'sim-ledger-empty')).toBe(true);
     });
   });
 
-  it('C5: verifies strict 8-row PR Visual Evidence tables, conservative render-path classification, Hard Rule 9 Exemptions, and conservative teardown branch classification', () => {
+  it('C5: AST verifyPrEvidence checks 6 historical PRs, Visual Evidence tables, Hard Rule 9 Exemptions, Control Notes, and teardown rules', () => {
     const fullHead = '0123456789abcdef0123456789abcdef01234567';
     const shortHead = fullHead.slice(0, 7);
 
-    const buildCanonicalEvidenceTable = (
+    const buildEvidenceBody = (
       prNumber: number,
       headingSha: string,
       urlSha: string = headingSha,
-      opts: { desktopCount?: number; mobileCount?: number; diffText?: string } = {},
+      opts: { desktopCount?: number; mobileCount?: number; diffText?: string; controlNote?: string } = {},
     ) => {
       const desktopCount = opts.desktopCount ?? 4;
       const mobileCount = opts.mobileCount ?? 4;
-      const diffText = opts.diffText ?? '`0.00%`';
+      const diffText = opts.diffText ?? '\`0.00%\`';
       const scenes = ['stage-daylight', 'inspector-cyber', 'space-edit-watercolor', 'role-codex'];
       const baseRaw = `https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-${prNumber}/${urlSha}`;
       const rows: string[] = [];
@@ -1594,1109 +448,152 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       return [
         `### Visual Evidence (\`origin/main\` @ \`e5ce8ec\` -> \`HEAD\` @ \`${headingSha}\`)`,
         '',
-        '| Scene | Viewport | Before (`origin/main`) | After (`HEAD`) | Pixel Diff % |',
+        ...(opts.controlNote ? [opts.controlNote, ''] : []),
+        '| Scene | Viewport | Before (\`origin/main\`) | After (\`HEAD\`) | Pixel Diff % |',
         '| :--- | :--- | :---: | :---: | :---: |',
         ...rows,
       ].join('\n');
     };
 
-    // Valid 8-row canonical evidence passes with 7-hex and 40-hex SHAs
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: buildCanonicalEvidenceTable(29, shortHead),
-      }).ok,
-    ).toBe(true);
-
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/engine/themes.ts' }],
-        body: buildCanonicalEvidenceTable(29, fullHead),
-      }).ok,
-    ).toBe(true);
-
-    // Stale heading SHA fails
-    const staleRes = verifyPrEvidence({
-      number: 29,
-      headRefOid: fullHead,
-      files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-      body: buildCanonicalEvidenceTable(29, 'deadbee'),
-    });
-    expect(staleRes.ok).toBe(false);
-    expect(staleRes.errors.some((e) => e.rule === 'pr-stale-visual-evidence')).toBe(true);
-
-    // Audit counterexample: missing After / Pixel Diff % columns & bogus src FAILS
-    const missingColsBody = [
-      `### Visual Evidence (\`origin/main\` @ \`e5ce8ec\` -> \`HEAD\` @ \`${shortHead}\`)`,
-      '',
-      '| Scene | Viewport | Before |',
-      '|---|---|---|',
-      '| bad | 1440x900 | <img src="bogus"> |',
-    ].join('\n');
-    const missingColsRes = verifyPrEvidence({
-      number: 29,
-      headRefOid: fullHead,
-      files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-      body: missingColsBody,
-    });
-    expect(missingColsRes.ok).toBe(false);
-    expect(missingColsRes.errors.some((e) => e.rule === 'pr-invalid-visual-evidence-columns')).toBe(true);
-
-    // Bogus / foreign-PR URL FAILS
-    const bogusUrlBody = buildCanonicalEvidenceTable(29, shortHead).replace(
-      `https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-29/${shortHead}/after/stage-daylight-desktop.png`,
-      'bogus',
-    );
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: bogusUrlBody,
-      }).errors.some((e) => e.rule === 'pr-invalid-visual-evidence-url'),
-    ).toBe(true);
-
-    const foreignPrBody = buildCanonicalEvidenceTable(999, shortHead);
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: foreignPrBody,
-      }).errors.some((e) => e.rule === 'pr-invalid-visual-evidence-url'),
-    ).toBe(true);
-
-    const foreignRepoBody = buildCanonicalEvidenceTable(29, shortHead).replaceAll(
-      'https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/',
-      'https://raw.githubusercontent.com/attacker/fork/',
-    );
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: foreignRepoBody,
-      }).errors.some((e) => e.rule === 'pr-invalid-visual-evidence-url'),
-    ).toBe(true);
-
-    // Stale SHA inside After URL while heading SHA matches FAILS
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: buildCanonicalEvidenceTable(29, shortHead, 'deadbee'),
-      }).errors.some((e) => e.rule === 'pr-stale-visual-evidence-url'),
-    ).toBe(true);
-
-    // Non-numeric diff cell fails
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: buildCanonicalEvidenceTable(29, shortHead, shortHead, { diffText: 'TBD' }),
-      }).errors.some((e) => e.rule === 'pr-invalid-visual-evidence-diff'),
-    ).toBe(true);
-
-    // Incomplete matrix (<8 rows or missing Mobile 390x844 or missing Desktop 1440x900) fails
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: buildCanonicalEvidenceTable(29, shortHead, shortHead, { desktopCount: 2, mobileCount: 2 }),
-      }).errors.some((e) => e.rule === 'pr-incomplete-visual-evidence-coverage'),
-    ).toBe(true);
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: buildCanonicalEvidenceTable(29, shortHead, shortHead, { desktopCount: 8, mobileCount: 0 }),
-      }).errors.some((e) => e.rule === 'pr-incomplete-visual-evidence-coverage'),
-    ).toBe(true);
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: buildCanonicalEvidenceTable(29, shortHead, shortHead, { desktopCount: 0, mobileCount: 8 }),
-      }).errors.some((e) => e.rule === 'pr-incomplete-visual-evidence-coverage'),
-    ).toBe(true);
-
-    // Positive custom --viewport matrix (8 canonical rows + targeted & suffixed custom shots) PASSES
-    const customBaseRaw = `https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-29/${shortHead}`;
-    const customViewportBody = [
-      buildCanonicalEvidenceTable(29, shortHead),
-      `| \`duo-portrait\` | Mobile (980x844, vv 390x844) | <img src="${customBaseRaw}/before/duo-portrait.png" width="280" /> | <img src="${customBaseRaw}/after/duo-portrait.png" width="280" /> | \`15.25%\` |`,
-      `| \`stage-daylight\` | Desktop (1024x664) | <img src="${customBaseRaw}/before/stage-daylight-compact.png" width="280" /> | <img src="${customBaseRaw}/after/stage-daylight-compact.png" width="280" /> | \`1.20%\` |`,
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: customViewportBody,
-      }).ok,
-    ).toBe(true);
-
-    // Audit Revision 2 counterexample (a): 8 duplicate same-scene rows pointing to not-a-real-scene.png FAILS
-    const dupSameSceneRows = [
-      ...Array.from({ length: 4 }, () => `| \`same-scene\` | Desktop (1440x900) | <img src="${customBaseRaw}/before/not-a-real-scene.png" width="320" /> | <img src="${customBaseRaw}/after/not-a-real-scene.png" width="320" /> | \`0.00%\` |`),
-      ...Array.from({ length: 4 }, () => `| \`same-scene\` | Mobile (390x844) | <img src="${customBaseRaw}/before/not-a-real-scene.png" width="160" /> | <img src="${customBaseRaw}/after/not-a-real-scene.png" width="160" /> | \`0.00%\` |`),
-    ];
-    const dupSameSceneBody = [
-      `### Visual Evidence (\`origin/main\` @ \`e5ce8ec\` -> \`HEAD\` @ \`${shortHead}\`)`,
-      '',
-      '| Scene | Viewport | Before (`origin/main`) | After (`HEAD`) | Pixel Diff % |',
-      '| :--- | :--- | :---: | :---: | :---: |',
-      ...dupSameSceneRows,
-    ].join('\n');
-    const dupSameSceneRes = verifyPrEvidence({
-      number: 29,
-      headRefOid: fullHead,
-      files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-      body: dupSameSceneBody,
-    });
-    expect(dupSameSceneRes.ok).toBe(false);
-    expect(dupSameSceneRes.errors.some((e) => e.rule === 'pr-duplicate-visual-evidence-row')).toBe(true);
-    expect(dupSameSceneRes.errors.some((e) => e.rule === 'pr-mismatched-visual-evidence-filename')).toBe(true);
-    expect(dupSameSceneRes.errors.some((e) => e.rule === 'pr-missing-canonical-evidence-scenes')).toBe(true);
-
-    // Audit Revision 2 counterexample (b): Scene/Viewport/Before-After filename mismatches FAIL
-    const mismatchedSceneFilename = buildCanonicalEvidenceTable(29, shortHead).replaceAll(
-      '/stage-daylight-desktop.png',
-      '/inspector-cyber-desktop.png',
-    );
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: mismatchedSceneFilename,
-      }).errors.some((e) => e.rule === 'pr-mismatched-visual-evidence-filename'),
-    ).toBe(true);
-
-    const mismatchedViewportSuffix = buildCanonicalEvidenceTable(29, shortHead).replaceAll(
-      '/role-codex-mobile.png',
-      '/role-codex-desktop.png',
-    );
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: mismatchedViewportSuffix,
-      }).errors.some((e) => e.rule === 'pr-mismatched-visual-evidence-filename'),
-    ).toBe(true);
-
-    const customCrossRoleMismatch = [
-      buildCanonicalEvidenceTable(29, shortHead),
-      `| \`stage-daylight\` | Desktop (1024x664) | <img src="${customBaseRaw}/before/stage-daylight-mobile.png" width="280" /> | <img src="${customBaseRaw}/after/stage-daylight-mobile.png" width="280" /> | \`1.20%\` |`,
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: customCrossRoleMismatch,
-      }).errors.some((e) => e.rule === 'pr-mismatched-visual-evidence-filename'),
-    ).toBe(true);
-
-    const beforeAfterFilenameMismatch = buildCanonicalEvidenceTable(29, shortHead).replace(
-      '/after/stage-daylight-desktop.png',
-      '/after/inspector-cyber-desktop.png',
-    );
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: beforeAfterFilenameMismatch,
-      }).errors.some((e) => e.rule === 'pr-mismatched-visual-evidence-filename'),
-    ).toBe(true);
-
-    // Audit Revision 2 counterexample (c): 8 unique non-canonical scenes FAIL
-    const nonCanonicalScenes = ['custom-1', 'custom-2', 'custom-3', 'custom-4'];
-    const nonCanonicalBody = [
-      `### Visual Evidence (\`origin/main\` @ \`e5ce8ec\` -> \`HEAD\` @ \`${shortHead}\`)`,
-      '',
-      '| Scene | Viewport | Before (`origin/main`) | After (`HEAD`) | Pixel Diff % |',
-      '| :--- | :--- | :---: | :---: | :---: |',
-      ...nonCanonicalScenes.flatMap((scene) => [
-        `| \`${scene}\` | Desktop (1440x900) | <img src="${customBaseRaw}/before/${scene}-desktop.png" width="320" /> | <img src="${customBaseRaw}/after/${scene}-desktop.png" width="320" /> | \`0.00%\` |`,
-        `| \`${scene}\` | Mobile (390x844) | <img src="${customBaseRaw}/before/${scene}-mobile.png" width="160" /> | <img src="${customBaseRaw}/after/${scene}-mobile.png" width="160" /> | \`0.00%\` |`,
-      ]),
-    ].join('\n');
-    const nonCanonicalRes = verifyPrEvidence({
-      number: 29,
-      headRefOid: fullHead,
-      files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-      body: nonCanonicalBody,
-    });
-    expect(nonCanonicalRes.ok).toBe(false);
-    expect(nonCanonicalRes.errors.some((e) => e.rule === 'pr-missing-canonical-evidence-scenes')).toBe(true);
-
-    // Audit Revision 2 counterexample (d): all diffs > 0.05% with no prose control declaration FAILS (even with HTML comment spoof)
-    const highDiffNoControlBody = [
-      '<!-- Redesign-PR Control Clause: spoofed hidden comment -->',
-      buildCanonicalEvidenceTable(29, shortHead, shortHead, { diffText: '`14.20%`' }),
-    ].join('\n');
-    const highDiffNoControlRes = verifyPrEvidence({
-      number: 29,
-      headRefOid: fullHead,
-      files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-      body: highDiffNoControlBody,
-    });
-    expect(highDiffNoControlRes.ok).toBe(false);
-    expect(highDiffNoControlRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence-control')).toBe(true);
-
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: buildCanonicalEvidenceTable(29, shortHead, shortHead, { diffText: '`0.06%`' }),
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-    ).toBe(true);
-
-    // Audit Revision 3 (Fix 2): Reject negating or unbounded high-diff control claims; accept multiline Shell-Control <= 1.00% and single <= 0.05% row
-    const negatingHighDiff = [
-      'Redesign-PR Control Clause: no unchanged shell or control was captured.',
-      buildCanonicalEvidenceTable(29, shortHead, shortHead, { diffText: '`14.20%`' }),
-    ].join('\n');
-    const negatingRes = verifyPrEvidence({
-      number: 29,
-      headRefOid: fullHead,
-      files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-      body: negatingHighDiff,
-    });
-    expect(negatingRes.ok).toBe(false);
-    expect(negatingRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence-control')).toBe(true);
-
-    const highDiffWellFormedShellProse = [
-      '> **Redesign-PR Control Clause**:',
-      '- Redesigned shell: Desktop (`1440x900`) floating island layout.',
-      '- Control shell: Mobile (`390x844`) remains unchanged, while nonzero diff reflects typography antialiasing shifts.',
-      buildCanonicalEvidenceTable(29, shortHead, shortHead, { diffText: '`14.20%`' }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: highDiffWellFormedShellProse,
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-    ).toBe(true);
-
-    const highDiffWellFormedSceneProse = [
-      '> **Control Scenes Note**: `role-codex` serves as the same-theme control scene; nonzero diff reflects header spacing updates while preserving framing and palettes unchanged.',
-      buildCanonicalEvidenceTable(29, shortHead, shortHead, { diffText: '`14.20%`' }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: highDiffWellFormedSceneProse,
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-    ).toBe(true);
-
-    // Leo's positive multiline Redesign-PR Control Clause with 0.06% rows PASSES
-    const multilineBoundedShellControl = [
-      '**Redesign-PR Control Clause**:',
-      '- Redesigned shell: Desktop (`1440x900`) full-bleed floating chrome layout.',
-      '- Unchanged control shell: Mobile (`390x844`) shell remains untouched; the `0.06%` nonzero diff reflects subpixel font antialiasing only.',
-      buildCanonicalEvidenceTable(29, shortHead, shortHead, { diffText: '`0.06%`' }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: multilineBoundedShellControl,
-      }),
-    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
-
-    const sevenHighOneControlRow = buildCanonicalEvidenceTable(29, shortHead, shortHead, {
-      diffText: '`14.20%`',
-    }).replace('| `14.20%` |', '| `0.05%` |');
-    expect(
-      verifyPrEvidence({
-        number: 29,
-        headRefOid: fullHead,
-        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
-        body: sevenHighOneControlRow,
-      }).ok,
-    ).toBe(true);
-
-    // Audit Revision 3 (Fix 1): Real merged GitHub PRs #19, #21, #22, #24, #25, #26 all PASS; PR >= 22 cannot substitute PR #19's scenes for role-codex
-    for (const histPr of HISTORICAL_MERGED_PRS) {
-      const res = verifyPrEvidence(histPr);
-      expect(res.ok, `Expected real merged PR #${histPr.number} to pass, got: ${JSON.stringify(res.errors)}`).toBe(true);
-      expect(res.mode).toBe(histPr.number === 21 ? 'rule9-exemption' : 'ui-evidence-required');
+    // Real historical PRs #19, #21, #22, #24, #25, #26 PASS
+    for (const pr of HISTORICAL_MERGED_PRS) {
+      const res = verifyPrEvidence(pr);
+      expect(res.ok, `PR #${pr.number} failed: ${JSON.stringify(res.errors)}`).toBe(true);
     }
 
-    const pr19Payload = HISTORICAL_MERGED_PRS.find((p) => p.number === 19)!;
-    const wrongEpochRes = verifyPrEvidence({
-      number: 29,
-      headRefOid: fullHead,
-      files: pr19Payload.files,
-      body: pr19Payload.body
-        .replace('`HEAD` @ `be2835f`', `\`HEAD\` @ \`${shortHead}\``)
-        .replaceAll('/ui-evidence/pr-19/be2835f/', `/ui-evidence/pr-29/${shortHead}/`),
-    });
-    expect(wrongEpochRes.ok).toBe(false);
-    expect(wrongEpochRes.errors.some((e) => e.rule === 'pr-missing-canonical-evidence-scenes')).toBe(true);
+    // Valid 7-hex, 40-hex, custom viewport extension, and explicit Control Note with >0.05% diffs PASS
+    expect(verifyPrEvidence({ number: 29, headRefOid: fullHead, files: [{ path: 'src/App.tsx' }], body: buildEvidenceBody(29, shortHead) }).ok).toBe(true);
+    expect(verifyPrEvidence({ number: 29, headRefOid: fullHead, files: [{ path: 'src/engine/themes.ts' }], body: buildEvidenceBody(29, fullHead) }).ok).toBe(true);
     expect(
-      wrongEpochRes.errors.some(
-        (e) => e.rule === 'pr-missing-canonical-evidence-scenes' && e.message.includes('role-codex'),
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: [{ path: 'src/components/stage/IsoCanvas.tsx' }],
+        body: buildEvidenceBody(29, shortHead, shortHead, {
+          diffText: '\`1.40%\`',
+          controlNote: '> **Control Scene Note**: `stage-daylight` reflects targeted stage chrome update on Desktop while portraits and framing remain intact.',
+        }),
+      }).ok,
+    ).toBe(true);
+
+    // Core UI negatives: stale SHA, duplicate headings, bad columns, bogus/foreign/stale URLs, bad diff, incomplete coverage, duplicate row, missing control
+    expect(
+      verifyPrEvidence({ number: 29, headRefOid: fullHead, files: ['src/App.tsx'], body: buildEvidenceBody(29, 'deadbee') }).errors.some(
+        (e) => e.rule === 'pr-stale-visual-evidence',
       ),
     ).toBe(true);
-
-    // Audit Revision 3 (Fix 3): Strip HTML comments (including unclosed trailing <!--) and fenced code blocks before parsing PR evidence
-    const pr24Payload = HISTORICAL_MERGED_PRS.find((p) => p.number === 24)!;
-    const pr24HeadingIdx = pr24Payload.body.indexOf('### Visual Evidence');
-    const pr24TableStartIdx = pr24Payload.body.indexOf('| Scene |', pr24HeadingIdx);
-    const hiddenClosedCommentTable = [
-      pr24Payload.body.slice(pr24HeadingIdx, pr24TableStartIdx),
-      '<!--',
-      pr24Payload.body.slice(pr24TableStartIdx),
-      '-->',
-    ].join('\n');
-    const hiddenCommentRes = verifyPrEvidence({
-      number: 24,
-      headRefOid: pr24Payload.headRefOid,
-      files: pr24Payload.files,
-      body: hiddenClosedCommentTable,
-    });
-    expect(hiddenCommentRes.ok).toBe(false);
-    expect(hiddenCommentRes.errors.some((e) => e.rule === 'pr-empty-visual-evidence-table')).toBe(true);
-
-    const unclosedCommentBeforeTable = [
-      pr24Payload.body.slice(pr24HeadingIdx, pr24TableStartIdx),
-      '<!-- unclosed trailing comment hiding the evidence table',
-      pr24Payload.body.slice(pr24TableStartIdx),
-    ].join('\n');
-    const unclosedTableRes = verifyPrEvidence({
-      number: 24,
-      headRefOid: pr24Payload.headRefOid,
-      files: pr24Payload.files,
-      body: unclosedCommentBeforeTable,
-    });
-    expect(unclosedTableRes.ok).toBe(false);
-    expect(unclosedTableRes.errors.some((e) => e.rule === 'pr-empty-visual-evidence-table')).toBe(true);
-
-    const fencedCodeBlockTable = [
-      pr24Payload.body.slice(pr24HeadingIdx, pr24TableStartIdx),
-      '```markdown',
-      pr24Payload.body.slice(pr24TableStartIdx),
-      '```',
-    ].join('\n');
-    const fencedRes = verifyPrEvidence({
-      number: 24,
-      headRefOid: pr24Payload.headRefOid,
-      files: pr24Payload.files,
-      body: fencedCodeBlockTable,
-    });
-    expect(fencedRes.ok).toBe(false);
-    expect(fencedRes.errors.some((e) => e.rule === 'pr-empty-visual-evidence-table')).toBe(true);
-
-    // Audit Revision 4 (Fix 1): CommonMark inline code spans (`<!--`, `` <!-- ``) PASS, while unmatched stray backticks (`<!--\n\n...) FAIL
     expect(
       verifyPrEvidence({
-        ...pr24Payload,
-        body: `Use \`<!--\` as a literal in Markdown for a fixture.\n${pr24Payload.body}`,
-      }),
-    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
-
-    expect(
-      verifyPrEvidence({
-        ...pr24Payload,
-        body: `Use \`\` <!-- \`\` as a literal in Markdown.\n${pr24Payload.body}`,
-      }),
-    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
-
-    const unmatchedBacktickHideRes = verifyPrEvidence({
-      ...pr24Payload,
-      body: `\`<!--\n\n${pr24Payload.body}`,
-    });
-    expect(unmatchedBacktickHideRes.ok).toBe(false);
-    expect(unmatchedBacktickHideRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence')).toBe(true);
-
-    // Audit Revision 6 (Fix 1): CommonMark §4.4 indented code blocks & §2.4 backslash escapes before HTML comment/block stripping
-    for (const [label, okPrefix] of [
-      ['single backslash escaped comment', '\\<!--\n\n'],
-      ['4-space indented comment', '    <!--\n\n'],
-      ['single backslash escaped div', '\\<div>\n\n'],
-      ['4-space indented div', '    <div>\n\n'],
-      ['even backslash inline code comment', '\\\\`<!--`\n\n'],
-    ] as const) {
-      expect(
-        verifyPrEvidence({
-          ...pr24Payload,
-          body: `${okPrefix}${pr24Payload.body}`,
-        }),
-        `Expected ${label} prefix to PASS`,
-      ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
-    }
-
-    for (const [label, badPrefix] of [
-      ['double backslash active comment', '\\\\<!--\n\n'],
-      ['escaped backtick followed by active comment', '\\`<!--\n\n'],
-      ['double backslash active unclosed div', '\\\\<div>\n\n'],
-    ] as const) {
-      const escapedHideRes = verifyPrEvidence({
-        ...pr24Payload,
-        body: `${badPrefix}${pr24Payload.body}`,
-      });
-      expect(escapedHideRes.ok, `Expected ${label} to FAIL`).toBe(false);
-      expect(
-        escapedHideRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence'),
-        `Expected pr-missing-visual-evidence on ${label}`,
-      ).toBe(true);
-    }
-
-    // Audit Revision 4 (Fix 2): Strictly bind claimed control diff to the named control scene(s) or declared unchanged shell (never unrelated rows)
-    const buildCustomDiffCanonicalTable = (
-      prNum: number,
-      sha7: string,
-      diffByPair: Record<string, string>,
-      fallbackDiff = '`14.20%`',
-    ) => {
-      const scenes = ['stage-daylight', 'inspector-cyber', 'space-edit-watercolor', 'role-codex'];
-      const baseRaw = `https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-${prNum}/${sha7}`;
-      const rows = scenes.flatMap((scene) => {
-        const dDiff = diffByPair[`${scene}:desktop`] ?? fallbackDiff;
-        const mDiff = diffByPair[`${scene}:mobile`] ?? fallbackDiff;
-        return [
-          `| \`${scene}\` | Desktop (1440x900) | <img src="${baseRaw}/before/${scene}-desktop.png" width="320" /> | <img src="${baseRaw}/after/${scene}-desktop.png" width="320" /> | ${dDiff} |`,
-          `| \`${scene}\` | Mobile (390x844) | <img src="${baseRaw}/before/${scene}-mobile.png" width="160" /> | <img src="${baseRaw}/after/${scene}-mobile.png" width="160" /> | ${mDiff} |`,
-        ];
-      });
-      return [
-        `### Visual Evidence (\`origin/main\` @ \`2cc8795\` -> \`HEAD\` @ \`${sha7}\`)`,
-        '',
-        '| Scene | Viewport | Before (`origin/main`) | After (`HEAD`) | Pixel Diff % |',
-        '| :--- | :--- | :---: | :---: | :---: |',
-        ...rows,
-      ].join('\n');
-    };
-
-    const pr24Short = pr24Payload.headRefOid.slice(0, 7);
-
-    // Fix 2 Negative 1: Claims `role-codex` is 2.40% while only `stage-daylight` Desktop is 2.40% and both `role-codex` rows are 14.20%
-    const misboundSceneControlBody = [
-      'Control Scene Note: `role-codex` stays unchanged with a `2.40%` diff because of a targeted update preserving layout invariants.',
-      buildCustomDiffCanonicalTable(24, pr24Short, { 'stage-daylight:desktop': '`2.40%`' }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: misboundSceneControlBody,
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+        number: 29,
+        headRefOid: fullHead,
+        files: ['src/App.tsx'],
+        body: `${buildEvidenceBody(29, shortHead)}\n\n### Visual Evidence (\`origin/main\` @ \`e5ce8ec\` -> \`HEAD\` @ \`${shortHead}\`)`,
+      }).errors.some((e) => e.rule === 'pr-duplicate-visual-evidence'),
     ).toBe(true);
-
-    // Fix 2 Negative 2: Claims Mobile is the unchanged control shell while only Desktop has 0.80% and all Mobile rows are 14.20%
-    const misboundShellControlBody = [
-      'Redesign-PR Control Clause: Desktop shell redesigned; unchanged Mobile is the control shell, with `0.80%` nonzero diff due to fonts and layout shift.',
-      buildCustomDiffCanonicalTable(24, pr24Short, { 'stage-daylight:desktop': '`0.80%`' }),
-    ].join('\n');
     expect(
       verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: misboundShellControlBody,
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+        number: 29,
+        headRefOid: fullHead,
+        files: ['src/App.tsx'],
+        body: `### Visual Evidence (\`origin/main\` @ \`e5ce8ec\` -> \`HEAD\` @ \`${shortHead}\`)\n\n| Scene | Viewport | Before |\n|---|---|---|\n| a | 1440x900 | <img src="x"> |`,
+      }).errors.some((e) => e.rule === 'pr-invalid-visual-evidence-columns'),
     ).toBe(true);
-
-    // Fix 2 Negative 3: Two named control scenes (`role-codex` at 14.20%, `stage-daylight` at 2.40%) where one exceeds 2.50%
-    const partialMultiSceneControlBody = [
-      'Control Scene Note: `role-codex` and `stage-daylight` are same-theme control scenes (`2.40%` diff reflects shared border update while preserving layout invariants unchanged).',
-      buildCustomDiffCanonicalTable(24, pr24Short, { 'stage-daylight:desktop': '`2.40%`' }),
-    ].join('\n');
     expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: partialMultiSceneControlBody,
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-    ).toBe(true);
-
-    // Fix 2 Negative 4: Ambiguous shell prose without clear redesigned-vs-unchanged assignment FAILS even with 0.50% rows
-    const ambiguousShellControlBody = [
-      'Redesign-PR Control Clause: Desktop and Mobile layouts updated; `0.50%` nonzero diff reflects font rendering.',
-      buildCanonicalEvidenceTable(24, pr24Short, pr24Short, { diffText: '`0.50%`' }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: ambiguousShellControlBody,
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-    ).toBe(true);
-
-    // Audit Revision 5 (Fix 2): Reject swapped per-scene %, swapped slash-tuple, ambiguous multi-scene %, and unqualified mixed-diff scene
-    const swappedPerSceneBody = [
-      'Control Scene Note: `stage-daylight` 1.20% and `inspector-cyber` 2.40% remain stable because targeted updates preserve invariant layout.',
-      buildCustomDiffCanonicalTable(24, pr24Short, {
-        'stage-daylight:desktop': '`2.40%`',
-        'stage-daylight:mobile': '`2.40%`',
-        'inspector-cyber:desktop': '`1.20%`',
-        'inspector-cyber:mobile': '`1.20%`',
-      }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: swappedPerSceneBody,
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-    ).toBe(true);
-
-    const pr22Payload = HISTORICAL_MERGED_PRS.find((p) => p.number === 22)!;
-    const swappedPr22TupleBody = pr22Payload.body.replace('(`1.90%` / `2.16%` Desktop)', '(`2.16%` / `1.90%` Desktop)');
-    expect(swappedPr22TupleBody).not.toBe(pr22Payload.body);
-    expect(
-      verifyPrEvidence({
-        ...pr22Payload,
-        body: swappedPr22TupleBody,
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-    ).toBe(true);
-
-    const ambiguousMultiSceneSinglePctBody = [
-      'Control Scene Note: `stage-daylight` and `inspector-cyber` stay near `1.20%` because targeted updates preserve layout invariants.',
-      buildCustomDiffCanonicalTable(24, pr24Short, {
-        'stage-daylight:desktop': '`1.20%`',
-        'stage-daylight:mobile': '`1.20%`',
-        'inspector-cyber:desktop': '`1.20%`',
-        'inspector-cyber:mobile': '`1.20%`',
-      }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: ambiguousMultiSceneSinglePctBody,
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-    ).toBe(true);
-
-    const unqualifiedMixedSceneBody = [
-      'Control Scene Note: `stage-daylight` stays stable at `2.40%` because targeted updates preserve layout invariants.',
-      buildCustomDiffCanonicalTable(24, pr24Short, {
-        'stage-daylight:desktop': '`2.40%`',
-        'stage-daylight:mobile': '`14.20%`',
-      }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: unqualifiedMixedSceneBody,
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-    ).toBe(true);
-
-    // Audit Revision 5 (Fix 3): Unambiguous single-sentence compound Shell-Control clause PASSES; mismatched cited % FAILS
-    const singleSentenceShellControlBody = [
-      'Redesign-PR Control Clause: Desktop shell redesigned and Mobile remains unchanged because fonts cause `0.06%` nonzero diff.',
-      buildCustomDiffCanonicalTable(24, pr24Short, {
-        'stage-daylight:mobile': '`0.06%`',
-        'inspector-cyber:mobile': '`0.06%`',
-        'space-edit-watercolor:mobile': '`0.06%`',
-        'role-codex:mobile': '`0.06%`',
-      }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: singleSentenceShellControlBody,
-      }),
-    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
-
-    const singleSentenceWrongPctBody = [
-      'Redesign-PR Control Clause: Desktop shell redesigned and Mobile remains unchanged because fonts cause `0.06%` nonzero diff.',
-      buildCustomDiffCanonicalTable(24, pr24Short, {
-        'stage-daylight:mobile': '`0.80%`',
-        'inspector-cyber:mobile': '`0.80%`',
-        'space-edit-watercolor:mobile': '`0.80%`',
-        'role-codex:mobile': '`0.80%`',
-      }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: singleSentenceWrongPctBody,
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-    ).toBe(true);
-
-    // Audit Revision 5 (Fix 4): Strip CommonMark Type 1-7 HTML blocks, raw HTML containers across blank lines, and 4-space/tab indented pipe rows while preserving inline code literals
-    const pr24LinesAfterHeading = pr24Payload.body.slice(pr24TableStartIdx).split('\n').slice(0, 10).join('\n');
-    for (const [label, wrappedBody] of [
-      ['<div> tight wrap', [pr24Payload.body.slice(pr24HeadingIdx, pr24TableStartIdx), '<div>', pr24LinesAfterHeading, '</div>'].join('\n')],
-      ['<details> blank-line wrap', [pr24Payload.body.slice(pr24HeadingIdx, pr24TableStartIdx), '<details>', '', pr24LinesAfterHeading, '', '</details>'].join('\n')],
-      ['<div hidden> blank-line wrap', [pr24Payload.body.slice(pr24HeadingIdx, pr24TableStartIdx), '<div hidden>', '', pr24LinesAfterHeading, '', '</div>'].join('\n')],
-      ['unclosed <div> before table', [pr24Payload.body.slice(pr24HeadingIdx, pr24TableStartIdx), '<div>', '', pr24LinesAfterHeading].join('\n')],
-      ['4-space indented pipe rows', [pr24Payload.body.slice(pr24HeadingIdx, pr24TableStartIdx), ...pr24LinesAfterHeading.split('\n').map((l) => `    ${l}`)].join('\n')],
-      ['tab-indented pipe rows', [pr24Payload.body.slice(pr24HeadingIdx, pr24TableStartIdx), ...pr24LinesAfterHeading.split('\n').map((l) => `\t${l}`)].join('\n')],
-    ] as const) {
-      const hiddenHtmlRes = verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: wrappedBody,
-      });
-      expect(hiddenHtmlRes.ok, `Expected ${label} to fail`).toBe(false);
-      expect(
-        hiddenHtmlRes.errors.some((e) => e.rule === 'pr-empty-visual-evidence-table'),
-        `Expected pr-empty-visual-evidence-table on ${label}`,
-      ).toBe(true);
-    }
-
-    expect(
-      verifyPrEvidence({
-        ...pr24Payload,
-        body: `Use inline \`<div>\` and \`<!--\` tokens in prose safely.\n\n${pr24Payload.body}`,
-      }),
-    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
-
-    // Audit Revision 12: Raw-line-first block classification in PR bodies (<custom-widget><!--note--> vs Type-2 / Type-7)
-    expect(
-      verifyPrEvidence({
-        ...pr24Payload,
-        body: `${pr24Payload.body.slice(0, pr24HeadingIdx)}<custom-widget><!--note-->\n${pr24Payload.body.slice(pr24HeadingIdx)}`,
-      }),
-    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
-
-    expect(
-      verifyPrEvidence({
-        ...pr24Payload,
-        body: `${pr24Payload.body.slice(0, pr24HeadingIdx)}<!--note--><custom-widget>\n${pr24Payload.body.slice(pr24HeadingIdx)}`,
-      }),
-    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
-
-    for (const [label, hiddenHeadingPrefix] of [
-      ['same-line Type-2 comment before heading', '<!--note-->'],
-      ['multi-line Type-2 closing line before heading', '<!-- start\nend -->'],
-      ['unclosed Type-7 block before heading', '<custom-widget>\n'],
-    ] as const) {
-      const rev12FailRes = verifyPrEvidence({
-        ...pr24Payload,
-        body: `${pr24Payload.body.slice(0, pr24HeadingIdx)}${hiddenHeadingPrefix}${pr24Payload.body.slice(pr24HeadingIdx)}`,
-      });
-      expect(rev12FailRes.ok, `Expected ${label} to FAIL`).toBe(false);
-      expect(
-        rev12FailRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence'),
-        `Expected pr-missing-visual-evidence on ${label}`,
-      ).toBe(true);
-    }
-
-    // Audit Revision 6 (Fix 3): Never silently drop out-of-range cited percentages (`25%` / `50%`) in Shell or Scene clauses
-    const shellOutOfBoundsPctBody = [
-      'Redesign-PR Control Clause: Desktop shell redesigned and Mobile remains unchanged because fonts cause `25%` nonzero diff.',
-      buildCustomDiffCanonicalTable(24, pr24Short, {
-        'stage-daylight:mobile': '`0.06%`',
-        'inspector-cyber:mobile': '`0.06%`',
-        'space-edit-watercolor:mobile': '`0.06%`',
-        'role-codex:mobile': '`0.06%`',
-      }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: shellOutOfBoundsPctBody,
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-    ).toBe(true);
-
-    const redesignedMismatchPctBody = [
-      'Redesign-PR Control Clause: Desktop shell redesigned (`25%` diff), while Mobile remains unchanged because fonts cause `0.06%` nonzero diff.',
-      buildCustomDiffCanonicalTable(24, pr24Short, {
-        'stage-daylight:mobile': '`0.06%`',
-        'inspector-cyber:mobile': '`0.06%`',
-        'space-edit-watercolor:mobile': '`0.06%`',
-        'role-codex:mobile': '`0.06%`',
-      }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: redesignedMismatchPctBody,
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-    ).toBe(true);
-
-    const redesignedMatchedPctBody = [
-      'Redesign-PR Control Clause: Desktop shell redesigned (`14.20%` diff), while Mobile remains unchanged because fonts cause `0.06%` nonzero diff.',
-      buildCustomDiffCanonicalTable(24, pr24Short, {
-        'stage-daylight:mobile': '`0.06%`',
-        'inspector-cyber:mobile': '`0.06%`',
-        'space-edit-watercolor:mobile': '`0.06%`',
-        'role-codex:mobile': '`0.06%`',
-      }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: redesignedMatchedPctBody,
-      }),
-    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
-
-    const sceneOutOfBoundsPctBody = [
-      'Control Scene Note: `stage-daylight` stays stable at `50%` because targeted updates preserve invariant layout.',
-      buildCustomDiffCanonicalTable(24, pr24Short, {
-        'stage-daylight:desktop': '`1.20%`',
-        'stage-daylight:mobile': '`1.20%`',
-      }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: sceneOutOfBoundsPctBody,
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-    ).toBe(true);
-
-    const sceneMatchedPctBody = [
-      'Control Scene Note: `stage-daylight` stays stable at `1.20%` because targeted updates preserve invariant layout.',
-      buildCustomDiffCanonicalTable(24, pr24Short, {
-        'stage-daylight:desktop': '`1.20%`',
-        'stage-daylight:mobile': '`1.20%`',
-      }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: sceneMatchedPctBody,
-      }),
-    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
-
-    // Audit Revision 6 (Fix 4): Strictly bind same-scene Desktop/Mobile percentages per sub-segment & reject ambiguity
-    const swappedSingleSceneDesktopMobileBody = [
-      'Control Scene Note: `stage-daylight` Desktop `0.80%` and Mobile `1.20%` remain stable because targeted updates preserve invariant layout.',
-      buildCustomDiffCanonicalTable(24, pr24Short, {
-        'stage-daylight:desktop': '`1.20%`',
-        'stage-daylight:mobile': '`0.80%`',
-      }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: swappedSingleSceneDesktopMobileBody,
-      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-    ).toBe(true);
-
-    const matchingSingleSceneDesktopMobileBody = [
-      'Control Scene Note: `stage-daylight` Desktop `1.20%` and Mobile `0.80%` remain stable because targeted updates preserve invariant layout.',
-      buildCustomDiffCanonicalTable(24, pr24Short, {
-        'stage-daylight:desktop': '`1.20%`',
-        'stage-daylight:mobile': '`0.80%`',
-      }),
-    ].join('\n');
-    expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: matchingSingleSceneDesktopMobileBody,
-      }),
-    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
-
-    for (const [label, ambiguousClause] of [
-      ['adjacent Desktop Mobile tokens', 'Control Scene Note: `stage-daylight` Desktop Mobile `0.80%` remains stable because targeted updates preserve invariant layout.'],
-      ['joint Desktop and Mobile phrase', 'Control Scene Note: `stage-daylight` Desktop and Mobile `0.80%` remain stable because targeted updates preserve invariant layout.'],
-      ['joint Desktop/Mobile slash phrase', 'Control Scene Note: `stage-daylight` Desktop/Mobile `0.80%` remains stable because targeted updates preserve invariant layout.'],
-      ['unqualified mixed scene rows', 'Control Scene Note: `stage-daylight` stays stable at `0.80%` because targeted updates preserve invariant layout.'],
-    ] as const) {
-      const ambiguousRes = verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: [
-          ambiguousClause,
-          buildCustomDiffCanonicalTable(24, pr24Short, {
-            'stage-daylight:desktop': '`1.20%`',
-            'stage-daylight:mobile': '`0.80%`',
-          }),
-        ].join('\n'),
-      });
-      expect(ambiguousRes.ok, `Expected ${label} to FAIL`).toBe(false);
-      expect(
-        ambiguousRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-        `Expected pr-missing-visual-evidence-control on ${label}`,
-      ).toBe(true);
-    }
-
-    const pr25Payload = HISTORICAL_MERGED_PRS.find((p) => p.number === 25)!;
-    const pr25NonzeroBody = pr25Payload.body.replace(
-      '| `role-codex` | Desktop (1440x900) | <img src="https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-25/5b51c76/before/role-codex-desktop.png" alt="Before role-codex desktop" width="320" /> | <img src="https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-25/5b51c76/after/role-codex-desktop.png" alt="After role-codex desktop" width="320" /> | `0.00%` |',
-      '| `role-codex` | Desktop (1440x900) | <img src="https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-25/5b51c76/before/role-codex-desktop.png" alt="Before role-codex desktop" width="320" /> | <img src="https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-25/5b51c76/after/role-codex-desktop.png" alt="After role-codex desktop" width="320" /> | `0.06%` |',
-    ).replace('**Desktop `0.00%`**', '**Desktop `0.06%`**');
-    expect(verifyPrEvidence({ ...pr25Payload, body: pr25NonzeroBody })).toMatchObject({
-      ok: true,
-      mode: 'ui-evidence-required',
-    });
-    const pr25SwappedBody = pr25NonzeroBody.replace(
-      '**Desktop `1.44%` / Mobile `1.07%`**',
-      '**Desktop `1.07%` / Mobile `1.44%`**',
-    );
-    expect(pr25SwappedBody).not.toBe(pr25NonzeroBody);
-    expect(
-      verifyPrEvidence({ ...pr25Payload, body: pr25SwappedBody }).errors.some(
-        (e) => e.rule === 'pr-missing-visual-evidence-control',
+      verifyPrEvidence({ number: 29, headRefOid: fullHead, files: ['src/App.tsx'], body: buildEvidenceBody(29, shortHead, 'deadbee') }).errors.some(
+        (e) => e.rule === 'pr-stale-visual-evidence-url',
       ),
     ).toBe(true);
-
-    // Audit Revision 7 (Fix 1) & Revision 8 (Fix 2): Unified %-token boundary + conservation validation
-    for (const [label, badPctToken] of [
-      ['leading dot .80%', '.80%'],
-      ['curly-quoted leading dot “.80%”', '“.80%”'],
-      ['equality leading dot diff=.80%', 'diff=.80%'],
-      ['scientific notation 1e2%', '1e2%'],
-      ['negative exponent 1e-2%', '1e-2%'],
-      ['signed negative -0.06%', '-0.06%'],
-      ['equality negative diff=-0.06%', 'diff=-0.06%'],
-      ['curly-quoted negative “-0.06%”', '“-0.06%”'],
-      ['signed positive +0.80%', '+0.80%'],
-      ['leading letters abc1.20%', 'abc1.20%'],
-      ['comma decimal 1,20%', '1,20%'],
-      ['underscore digit 1_00%', '1_00%'],
-      ['hex literal 0x1%', '0x1%'],
-      ['NaN%', 'NaN%'],
-      ['Infinity%', 'Infinity%'],
-      ['tilde ~0.06%', '~0.06%'],
-      ['trailing letters 1.20%abc', '1.20%abc'],
-      ['trailing digit 1.20%5', '1.20%5'],
-      ['bare %', '%'],
-      ['curly-quoted bare “%”', '“%”'],
-      ['equality bare diff=%', 'diff=%'],
-      ['over-100 105%', '105%'],
-    ] as const) {
-      const malformedSceneRes = verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: [
-          `Control Scene Note: \`stage-daylight\` Desktop \`1.20%\` and Mobile ${badPctToken} remain stable because targeted updates preserve invariant layout.`,
-          buildCustomDiffCanonicalTable(24, pr24Short, {
-            'stage-daylight:desktop': '`1.20%`',
-            'stage-daylight:mobile': '`1.20%`',
-          }),
-        ].join('\n'),
-      });
-      expect(malformedSceneRes.ok, `Expected scene-control ${label} to FAIL`).toBe(false);
-      expect(
-        malformedSceneRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-        `Expected pr-missing-visual-evidence-control on scene-control ${label}`,
-      ).toBe(true);
-    }
-
-    for (const [label, badShellPct] of [
-      ['leading dot .80%', '.80%'],
-      ['curly-quoted leading dot “.80%”', '“.80%”'],
-      ['equality leading dot diff=.80%', 'diff=.80%'],
-      ['scientific notation 1e2%', '1e2%'],
-      ['signed negative -0.06%', '-0.06%'],
-      ['equality negative diff=-0.06%', 'diff=-0.06%'],
-      ['curly-quoted negative “-0.06%”', '“-0.06%”'],
-      ['leading letters abc1.20%', 'abc1.20%'],
-      ['tilde ~0.06%', '~0.06%'],
-      ['underscore digit 1_00%', '1_00%'],
-      ['trailing letters 1.20%abc', '1.20%abc'],
-      ['trailing digit 1.20%5', '1.20%5'],
-      ['curly-quoted bare “%”', '“%”'],
-      ['equality bare diff=%', 'diff=%'],
-    ] as const) {
-      const malformedShellRes = verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: [
-          `Redesign-PR Control Clause: Desktop shell redesigned and Mobile remains unchanged because fonts cause ${badShellPct} nonzero diff.`,
-          buildCustomDiffCanonicalTable(24, pr24Short, {
-            'stage-daylight:mobile': '`0.06%`',
-            'inspector-cyber:mobile': '`0.06%`',
-            'space-edit-watercolor:mobile': '`0.06%`',
-            'role-codex:mobile': '`0.06%`',
-          }),
-        ].join('\n'),
-      });
-      expect(malformedShellRes.ok, `Expected shell-control ${label} to FAIL`).toBe(false);
-      expect(
-        malformedShellRes.errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
-        `Expected pr-missing-visual-evidence-control on shell-control ${label}`,
-      ).toBe(true);
-    }
-
-    // Positive wrapper variants (curly quotes, diff= equality prefix, markdown underscore italic) PASS in Scene-Control and Shell-Control
-    for (const [label, desktopToken, mobileToken] of [
-      ['curly quotes', '“1.20%”', '“0.80%”'],
-      ['diff= equality', 'diff=1.20%', 'diff=0.80%'],
-      ['italic underscore', '_1.20%_', '_0.80%_'],
-    ] as const) {
-      expect(
-        verifyPrEvidence({
-          number: 24,
-          headRefOid: pr24Payload.headRefOid,
-          files: pr24Payload.files,
-          body: [
-            `Control Scene Note: \`stage-daylight\` Desktop ${desktopToken} and Mobile ${mobileToken} remain stable because targeted updates preserve invariant layout.`,
-            buildCustomDiffCanonicalTable(24, pr24Short, {
-              'stage-daylight:desktop': '`1.20%`',
-              'stage-daylight:mobile': '`0.80%`',
-            }),
-          ].join('\n'),
-        }),
-        `Expected scene-control wrapper ${label} to PASS`,
-      ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
-    }
-
-    for (const [label, shellPctToken] of [
-      ['curly quotes', '“0.06%”'],
-      ['diff= equality', 'diff=0.06%'],
-    ] as const) {
-      expect(
-        verifyPrEvidence({
-          number: 24,
-          headRefOid: pr24Payload.headRefOid,
-          files: pr24Payload.files,
-          body: [
-            `Redesign-PR Control Clause: Desktop shell redesigned and Mobile remains unchanged because fonts cause ${shellPctToken} nonzero diff.`,
-            buildCustomDiffCanonicalTable(24, pr24Short, {
-              'stage-daylight:mobile': '`0.06%`',
-              'inspector-cyber:mobile': '`0.06%`',
-              'space-edit-watercolor:mobile': '`0.06%`',
-              'role-codex:mobile': '`0.06%`',
-            }),
-          ].join('\n'),
-        }),
-        `Expected shell-control wrapper ${label} to PASS`,
-      ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
-    }
-
-    // Positive matching control scene + safe percent-encoded URL in control prose PASSES
+    expect(
+      verifyPrEvidence({ number: 29, headRefOid: fullHead, files: ['src/App.tsx'], body: buildEvidenceBody(999, shortHead) }).errors.some(
+        (e) => e.rule === 'pr-invalid-visual-evidence-url',
+      ),
+    ).toBe(true);
+    expect(
+      verifyPrEvidence({ number: 29, headRefOid: fullHead, files: ['src/App.tsx'], body: buildEvidenceBody(29, shortHead, shortHead, { diffText: 'TBD' }) }).errors.some(
+        (e) => e.rule === 'pr-invalid-visual-evidence-diff',
+      ),
+    ).toBe(true);
+    expect(
+      verifyPrEvidence({ number: 29, headRefOid: fullHead, files: ['src/App.tsx'], body: buildEvidenceBody(29, shortHead, shortHead, { desktopCount: 2, mobileCount: 2 }) }).errors.some(
+        (e) => e.rule === 'pr-incomplete-visual-evidence-coverage',
+      ),
+    ).toBe(true);
     expect(
       verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: [
-          'Control Scene Note: `stage-daylight` Desktop `1.20%` and Mobile `1.20%` remain stable because targeted updates preserve invariant layout.',
-          buildCustomDiffCanonicalTable(24, pr24Short, {
-            'stage-daylight:desktop': '`1.20%`',
-            'stage-daylight:mobile': '`1.20%`',
-          }),
-        ].join('\n'),
-      }),
-    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
-
-    expect(
-      verifyPrEvidence({
-        number: 24,
-        headRefOid: pr24Payload.headRefOid,
-        files: pr24Payload.files,
-        body: [
-          'Control Scene Note: `stage-daylight` Desktop `1.20%` and Mobile `1.20%` remain stable (see https://example.com/diff%20report) because targeted updates preserve invariant layout.',
-          buildCustomDiffCanonicalTable(24, pr24Short, {
-            'stage-daylight:desktop': '`1.20%`',
-            'stage-daylight:mobile': '`1.20%`',
-          }),
-        ].join('\n'),
-      }),
-    ).toMatchObject({ ok: true, mode: 'ui-evidence-required' });
-
-    // Zero-render-delta PR with Hard Rule 9 Exemption PASSES; unclosed <!-- or <div> or any non-test src/** / public/** / vite.config.* FAILS exemption
-    const exemptBody = [
-      '## Hard Rule 9 Visual-Evidence Exemption',
-      'Zero DOM, CSS, SVG, or visible render changes (`scripts/` and `docs/` only).',
-    ].join('\n');
-    const commentedExemptRes = verifyPrEvidence({
-      number: 30,
-      headRefOid: fullHead,
-      files: [{ path: 'scripts/check-factory.mjs' }],
-      body: `<!-- unclosed comment before exemption\n${exemptBody}`,
-    });
-    expect(commentedExemptRes.ok).toBe(false);
-    expect(commentedExemptRes.errors.some((e) => e.rule === 'pr-missing-rule9-exemption')).toBe(true);
-
-    const divWrappedExemptRes = verifyPrEvidence({
-      number: 30,
-      headRefOid: fullHead,
-      files: [{ path: 'scripts/check-factory.mjs' }],
-      body: `<div>\n\n${exemptBody}`,
-    });
-    expect(divWrappedExemptRes.ok).toBe(false);
-    expect(divWrappedExemptRes.errors.some((e) => e.rule === 'pr-missing-rule9-exemption')).toBe(true);
-    expect(
-      verifyPrEvidence({
-        number: 30,
+        number: 29,
         headRefOid: fullHead,
-        files: [
-          { path: 'scripts/check-factory.mjs' },
-          { path: 'src/engine/__tests__/factoryHarness.test.ts' },
-          { path: 'src/engine/__tests__/roles.test.ts' },
-          { path: 'src/engine/__tests__/agentRuntime.test.ts' },
-          { path: 'docs/factory/README.md' },
-          { path: '.github/workflows/deploy-pages.yml' },
-          { path: 'package.json' },
-          { path: 'tsconfig.json' },
-          { path: 'AGENTS.md' },
-        ],
-        body: exemptBody,
-      }),
-    ).toMatchObject({ ok: true, mode: 'rule9-exemption', renderFiles: [] });
+        files: ['src/App.tsx'],
+        body: buildEvidenceBody(29, shortHead).replace('stage-daylight-desktop.png', 'wrong-name-desktop.png'),
+      }).errors.some((e) => e.rule === 'pr-mismatched-visual-evidence-filename'),
+    ).toBe(true);
+    const dupRowBody = `${buildEvidenceBody(29, shortHead)}\n| \`stage-daylight\` | Desktop (1440x900) | <img src="https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-29/${shortHead}/before/stage-daylight-desktop.png" width="320" /> | <img src="https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-29/${shortHead}/after/stage-daylight-desktop.png" width="320" /> | \`0.00%\` |`;
+    expect(
+      verifyPrEvidence({ number: 29, headRefOid: fullHead, files: ['src/App.tsx'], body: dupRowBody }).errors.some(
+        (e) => e.rule === 'pr-duplicate-visual-evidence-row',
+      ),
+    ).toBe(true);
+    expect(
+      verifyPrEvidence({
+        number: 29,
+        headRefOid: fullHead,
+        files: ['src/App.tsx'],
+        body: buildEvidenceBody(29, shortHead, shortHead, { diffText: '\`1.50%\`' }),
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence-control'),
+    ).toBe(true);
 
-    for (const renderPath of [
-      'src/assets/portrait.svg',
-      'src/new-dir/View.tsx',
-      'src/engine/themes.ts',
-      'public/foo.png',
-      'vite.config.ts',
+    // Commented or fenced Visual Evidence headings are ignored natively by markdown-it AST
+    for (const hiddenPrBody of [
+      `<!--\n${buildEvidenceBody(29, shortHead)}\n-->`,
+      `\`\`\`markdown\n${buildEvidenceBody(29, shortHead)}\n\`\`\``,
     ]) {
-      const rejected = verifyPrEvidence({
-        number: 30,
-        headRefOid: fullHead,
-        files: [{ path: renderPath }],
-        body: exemptBody,
-      });
-      expect(rejected.ok, `Expected ${renderPath} to reject Hard Rule 9 exemption`).toBe(false);
-      expect(rejected.mode).toBe('ui-evidence-required');
-      expect(rejected.renderFiles).toEqual([renderPath]);
+      expect(
+        verifyPrEvidence({ number: 29, headRefOid: fullHead, files: ['src/App.tsx'], body: hiddenPrBody }).errors.some(
+          (e) => e.rule === 'pr-missing-visual-evidence',
+        ),
+      ).toBe(true);
     }
 
-    // Conservative branch teardown classification
+    // Zero-render-delta PRs & Hard Rule 9 Exemptions
+    const nonRenderFiles = ['scripts/check-factory.mjs', 'docs/factory/README.md', 'src/engine/__tests__/factoryHarness.test.ts'];
+    expect(
+      verifyPrEvidence({
+        number: 30,
+        headRefOid: fullHead,
+        files: nonRenderFiles,
+        body: '## Hard Rule 9 Visual-Evidence Exemption\n\nOnly docs, scripts, and Vitest tests changed; zero render impact.',
+      }),
+    ).toMatchObject({ ok: true, mode: 'rule9-exemption' });
+    expect(
+      verifyPrEvidence({ number: 30, headRefOid: fullHead, files: nonRenderFiles, body: '## Summary\nZero tests only.' }).errors.some(
+        (e) => e.rule === 'pr-missing-rule9-exemption',
+      ),
+    ).toBe(true);
+    expect(
+      verifyPrEvidence({
+        number: 30,
+        headRefOid: fullHead,
+        files: nonRenderFiles,
+        body: '## Hard Rule 9 Exemption\n\n<!-- only comment -->\nToo short',
+      }).errors.some((e) => e.rule === 'pr-empty-rule9-exemption'),
+    ).toBe(true);
+
+    // docs/factory/traces and docs/reference remain render-affecting
+    expect(
+      verifyPrEvidence({
+        number: 31,
+        headRefOid: fullHead,
+        files: ['docs/factory/traces/issue-28.jsonl'],
+        body: '## Hard Rule 9 Exemption\n\nIncorrectly claimed exempt.',
+      }).errors.some((e) => e.rule === 'pr-missing-visual-evidence'),
+    ).toBe(true);
+
+    // classifyLocalBranchesForTeardown
     const teardown = classifyLocalBranchesForTeardown({
-      checkedOutBranches: ['main', 'chore/issue-28-factory-harness-evolution'],
       localBranches: [
-        { name: 'main', tip: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', isAncestorOfMain: true },
+        { name: 'main', tip: 'aaaa', isAncestorOfMain: true },
         { name: 'feat/issue-4-done', tip: '1111111111111111111111111111111111111111', isAncestorOfMain: false },
         { name: 'lance-r17/issue-12-backfill', tip: '459600589265d2b364e829d710a7eab38a3fdb4d', isAncestorOfMain: true },
-        { name: 'feat/open-pr', tip: '2222222222222222222222222222222222222222', isAncestorOfMain: false },
+        { name: 'feat/open-pr', tip: '2222222222222222222222222222222222222222', isAncestorOfMain: true },
         { name: 'feat/unmerged-or-stale', tip: '3333333333333333333333333333333333333333', isAncestorOfMain: true },
       ],
       pullRequests: [

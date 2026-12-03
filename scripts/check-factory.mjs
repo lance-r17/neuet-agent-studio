@@ -5,9 +5,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import MarkdownIt from 'markdown-it';
 import { classifyCiDiff } from './lib/ci-diff-classifier.mjs';
 import { createGlossaryMatcher } from './lib/glossary-guard.mjs';
 import { FROZEN_TRACE_MANIFEST } from './lib/trace-manifest.mjs';
+
+const MD = new MarkdownIt({ html: true });
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..');
@@ -1167,551 +1170,177 @@ export function validateSimLedger(repoRoot, glossaryMatcher = loadGlossaryMatche
   return { errors, entryCount };
 }
 
-const TYPE7_COMPLETE_HTML_TAG_RE =
-  /^[ ]{0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^'\n]*'|"[^"\n]*"))?)*[ \t]*\/?>|<\/[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$/;
-
-/**
- * Strips §2.4 backslash escapes verbatim, matched inline backtick code spans verbatim,
- * and Type 2-5 delimited HTML comments/declarations across a single line.
- * @param {string} rawText
- * @param {'-->' | ']]>' | '?>' | '>' | null} [startDelimitedEnd]
- * @returns {{ text: string; inDelimitedEnd: '-->' | ']]>' | '?>' | '>' | null }}
- */
-function stripInlineEscapesAndComments(rawText, startDelimitedEnd = null) {
-  let text = '';
-  let idx = 0;
-  let inDelimitedEnd = startDelimitedEnd;
-
-  while (idx < rawText.length) {
-    if (inDelimitedEnd) {
-      const closeIdx = rawText.indexOf(inDelimitedEnd, idx);
-      if (closeIdx === -1) {
-        idx = rawText.length;
-        break;
-      }
-      idx = closeIdx + inDelimitedEnd.length;
-      inDelimitedEnd = null;
-      continue;
-    }
-
-    if (rawText[idx] === '\\' && idx + 1 < rawText.length && isAsciiPunctuation(rawText[idx + 1])) {
-      text += rawText.slice(idx, idx + 2);
-      idx += 2;
-      continue;
-    }
-
-    if (rawText[idx] === '`') {
-      const endIdx = findInlineCodeSpanEnd(rawText, idx, rawText.length);
-      if (endIdx !== -1) {
-        text += rawText.slice(idx, endIdx);
-        idx = endIdx;
-        continue;
-      }
-      let runEnd = idx;
-      while (runEnd < rawText.length && rawText[runEnd] === '`') runEnd += 1;
-      text += rawText.slice(idx, runEnd);
-      idx = runEnd;
-      continue;
-    }
-
-    if (rawText.startsWith('<!--', idx)) {
-      const closeIdx = rawText.indexOf('-->', idx + 4);
-      if (closeIdx === -1) {
-        inDelimitedEnd = '-->';
-        break;
-      }
-      idx = closeIdx + 3;
-      continue;
-    }
-
-    if (rawText.startsWith('<![CDATA[', idx)) {
-      const closeIdx = rawText.indexOf(']]>', idx + 9);
-      if (closeIdx === -1) {
-        inDelimitedEnd = ']]>';
-        break;
-      }
-      idx = closeIdx + 3;
-      continue;
-    }
-
-    if (rawText.startsWith('<?', idx)) {
-      const closeIdx = rawText.indexOf('?>', idx + 2);
-      if (closeIdx === -1) {
-        inDelimitedEnd = '?>';
-        break;
-      }
-      idx = closeIdx + 2;
-      continue;
-    }
-
-    if (rawText[idx] === '<' && /^<![A-Za-z]/.test(rawText.slice(idx, idx + 3))) {
-      const closeIdx = rawText.indexOf('>', idx + 2);
-      if (closeIdx === -1) {
-        inDelimitedEnd = '>';
-        break;
-      }
-      idx = closeIdx + 1;
-      continue;
-    }
-
-    text += rawText[idx];
-    idx += 1;
+function getInlineVisibleText(inlineToken, { includeCode = true, preserveRawBackticks = false } = {}) {
+  const children = inlineToken?.children;
+  if (!children || children.length === 0) {
+    return inlineToken?.content ?? '';
   }
-
-  return { text, inDelimitedEnd };
+  let out = '';
+  for (const child of children) {
+    if (child.type === 'text') {
+      out += child.content;
+    } else if (child.type === 'code_inline') {
+      if (!includeCode) {
+        out += ' ';
+      } else if (preserveRawBackticks) {
+        out += `\`${child.content}\``;
+      } else {
+        out += child.content;
+      }
+    } else if (child.type === 'softbreak' || child.type === 'hardbreak') {
+      out += '\n';
+    } else if (child.type === 'html_inline' && !includeCode) {
+      const nlCount = (child.content.match(/\n/g) ?? []).length;
+      if (nlCount > 0) {
+        out += '\n'.repeat(nlCount);
+      }
+    }
+  }
+  return out;
 }
 
-/**
- * Updates the open raw-HTML container tag stack from a code-masked, comment-masked line.
- * @param {string} lineNoCode
- * @param {string[]} containerStack
- * @returns {boolean}
- */
-function updateContainerStackFromHtml(lineNoCode, containerStack) {
-  let hadContainerTag = false;
-  const tagRe = /<(\/)?([A-Za-z][A-Za-z0-9-]*)(?:\s[^<>]*)?(\/?)>/g;
-  for (const m of lineNoCode.matchAll(tagRe)) {
-    const isClosing = Boolean(m[1]);
-    const tagName = m[2].toLowerCase();
-    const isSelfClosing = m[3] === '/';
-    if (!RAW_HTML_CONTAINER_TAGS.has(tagName)) continue;
-    hadContainerTag = true;
-    if (isSelfClosing) continue;
-    if (!isClosing) {
-      containerStack.push(tagName);
-    } else {
-      for (let s = containerStack.length - 1; s >= 0; s--) {
-        if (containerStack[s] === tagName) {
-          containerStack.splice(s, 1);
-          break;
-        }
-      }
+function getInlineRawHtml(inlineToken) {
+  const children = inlineToken?.children;
+  if (!children || children.length === 0) {
+    return inlineToken?.content ?? '';
+  }
+  let out = '';
+  for (const child of children) {
+    if (child.type === 'html_inline' && !child.content.trim().startsWith('<!--')) {
+      out += child.content;
     }
   }
-
-  const unclosedContainerOpener = /<([A-Za-z][A-Za-z0-9-]*)(?:\s[^<>]*)?$/.exec(lineNoCode);
-  if (unclosedContainerOpener && RAW_HTML_CONTAINER_TAGS.has(unclosedContainerOpener[1].toLowerCase())) {
-    containerStack.push(unclosedContainerOpener[1].toLowerCase());
-    hadContainerTag = true;
-  }
-
-  return hadContainerTag;
+  return out;
 }
 
-/**
- * CommonMark §4.4 / §4.5 / §4.6 / §2.4 raw-line-first hidden-block stripper:
- * classifies line-start fences, Type 1-7 HTML blocks (including TYPE7_COMPLETE_HTML_TAG_RE),
- * and §4.4 indented code lines on the raw unstripped line before inline comment/escape scanning.
- * Preserves 1-to-1 line numbering and keeps visible top-level fences intact when `preserveFences` is true.
- * @param {string} markdown
- * @param {{ preserveFences: boolean }} options
- * @returns {string}
- */
-function stripCommonMarkHiddenBlocks(markdown, { preserveFences }) {
-  const rawLines = String(markdown ?? '').replace(/\r\n/g, '\n').split('\n');
-  const outLines = [];
-  /** @type {{ char: string; len: number; quoteDepth: number } | null} */
-  let inFence = null;
-  /** @type {string | null} */
-  let inType1Tag = null;
-  /** @type {'-->' | ']]>' | '?>' | '>' | null} */
-  let inBlockDelimitedEnd = null;
-  /** @type {'-->' | ']]>' | '?>' | '>' | null} */
-  let inInlineDelimitedEnd = null;
-  let inHtmlBlockUntilBlankLine = false;
+function extractAstTable(tokens, tableOpenIndex) {
   /** @type {string[]} */
-  const containerStack = [];
-  let canStartIndentedCode = true;
-  let canStartType7 = true;
-  /** @type {number | null} */
-  let listContentIndent = null;
+  const headers = [];
+  /** @type {Array<Array<{ text: string; rawHtml: string }>>} */
+  const rows = [];
+  /** @type {Array<{ text: string; rawHtml: string }>} */
+  let currentRow = [];
+  let inHead = false;
+  let inBody = false;
 
-  for (const rawLine of rawLines) {
-    if (inFence) {
-      if (inFence.quoteDepth > 0) {
-        let rem = rawLine;
-        let q = 0;
-        while (q < inFence.quoteDepth) {
-          const m = /^[ ]{0,3}>[ ]?(.*)$/.exec(rem);
-          if (!m) break;
-          rem = m[1];
-          q += 1;
-        }
-        if (q < inFence.quoteDepth) {
-          inFence = null;
-        } else {
-          const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
-          if (closeRe.test(rem.trimEnd())) {
-            inFence = null;
-            canStartIndentedCode = true;
-            canStartType7 = true;
-            listContentIndent = null;
-          }
-          outLines.push('');
-          continue;
-        }
-      } else {
-        outLines.push(preserveFences ? rawLine : '');
-        const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
-        if (closeRe.test(rawLine.trimEnd())) {
-          inFence = null;
-          canStartIndentedCode = true;
-          canStartType7 = true;
-          listContentIndent = null;
-        }
-        continue;
-      }
+  for (let i = tableOpenIndex + 1; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.type === 'table_close') {
+      return { headers, rows, endIndex: i };
     }
-
-    if (inType1Tag) {
-      const closeTagRe = new RegExp(`</${inType1Tag}(?:\\s[^>]*)?>`, 'i');
-      if (closeTagRe.test(rawLine)) {
-        inType1Tag = null;
-        canStartIndentedCode = true;
-        canStartType7 = true;
-        listContentIndent = null;
-      }
-      outLines.push('');
-      continue;
+    if (tok.type === 'thead_open') inHead = true;
+    else if (tok.type === 'thead_close') inHead = false;
+    else if (tok.type === 'tbody_open') inBody = true;
+    else if (tok.type === 'tbody_close') inBody = false;
+    else if (tok.type === 'tr_open') currentRow = [];
+    else if (tok.type === 'tr_close' && inBody) rows.push(currentRow);
+    else if (tok.type === 'th_open' && inHead && tokens[i + 1]?.type === 'inline') {
+      headers.push(getInlineVisibleText(tokens[i + 1], { includeCode: true }).trim());
+      i += 1;
+    } else if (tok.type === 'td_open' && inBody && tokens[i + 1]?.type === 'inline') {
+      const inlineTok = tokens[i + 1];
+      currentRow.push({
+        text: getInlineVisibleText(inlineTok, { includeCode: true }).trim(),
+        rawHtml: getInlineRawHtml(inlineTok),
+      });
+      i += 1;
     }
-
-    if (inBlockDelimitedEnd) {
-      if (rawLine.includes(inBlockDelimitedEnd)) {
-        inBlockDelimitedEnd = null;
-        canStartIndentedCode = true;
-        canStartType7 = true;
-        listContentIndent = null;
-      }
-      outLines.push('');
-      continue;
-    }
-
-    if (inHtmlBlockUntilBlankLine && containerStack.length === 0) {
-      if (/^[ \t]*$/.test(rawLine)) {
-        inHtmlBlockUntilBlankLine = false;
-        canStartIndentedCode = true;
-        canStartType7 = true;
-        listContentIndent = null;
-      }
-      outLines.push('');
-      continue;
-    }
-
-    if (inInlineDelimitedEnd) {
-      const closeIdx = rawLine.indexOf(inInlineDelimitedEnd);
-      if (closeIdx === -1) {
-        outLines.push('');
-        continue;
-      }
-      const afterClose = rawLine.slice(closeIdx + inInlineDelimitedEnd.length);
-      inInlineDelimitedEnd = null;
-      const tailScan = stripInlineEscapesAndComments(afterClose, null);
-      inInlineDelimitedEnd = tailScan.inDelimitedEnd;
-      if (containerStack.length > 0) {
-        updateContainerStackFromHtml(stripInlineCodeSpansFromLine(tailScan.text), containerStack);
-        outLines.push('');
-        continue;
-      }
-      if (/^[ \t]*$/.test(tailScan.text) || /^[ \t]*(?:#{1,6}(?:[ \t]|$)|`{3,}|~{3,}|\|)/.test(tailScan.text)) {
-        outLines.push('');
-        canStartIndentedCode = /^[ \t]*$/.test(tailScan.text);
-        canStartType7 = canStartIndentedCode;
-        listContentIndent = null;
-      } else {
-        outLines.push(tailScan.text);
-        canStartIndentedCode = false;
-        canStartType7 = false;
-      }
-      continue;
-    }
-
-    if (/^[ \t]*$/.test(rawLine)) {
-      inHtmlBlockUntilBlankLine = false;
-      canStartIndentedCode = true;
-      canStartType7 = true;
-      outLines.push('');
-      continue;
-    }
-
-    if (containerStack.length > 0) {
-      const containerScan = stripInlineEscapesAndComments(rawLine, null);
-      inInlineDelimitedEnd = containerScan.inDelimitedEnd;
-      updateContainerStackFromHtml(stripInlineCodeSpansFromLine(containerScan.text), containerStack);
-      outLines.push('');
-      continue;
-    }
-
-    const indentCols = getLeadingIndentCols(rawLine);
-    if (listContentIndent !== null && indentCols < listContentIndent) {
-      listContentIndent = null;
-    }
-    const requiredCodeIndent = listContentIndent !== null ? listContentIndent + 4 : 4;
-    if (canStartIndentedCode && indentCols >= requiredCodeIndent) {
-      outLines.push('');
-      continue;
-    }
-
-    if (!preserveFences) {
-      const quotedOpenMatch =
-        /^[ ]{0,3}((?:>[ ]?)+)[ ]{0,3}(`{3,})[^`]*$/.exec(rawLine) ||
-        /^[ ]{0,3}((?:>[ ]?)+)[ ]{0,3}(~{3,}).*$/.exec(rawLine);
-      if (quotedOpenMatch) {
-        const quoteDepth = (quotedOpenMatch[1].match(/>/g) ?? []).length;
-        inFence = { char: quotedOpenMatch[2][0], len: quotedOpenMatch[2].length, quoteDepth };
-        listContentIndent = null;
-        outLines.push('');
-        continue;
-      }
-    }
-
-    const openMatch =
-      /^[ ]{0,3}(`{3,})[^`]*$/.exec(rawLine) || /^[ ]{0,3}(~{3,}).*$/.exec(rawLine);
-    if (openMatch) {
-      inFence = { char: openMatch[1][0], len: openMatch[1].length, quoteDepth: 0 };
-      listContentIndent = null;
-      outLines.push(preserveFences ? rawLine : '');
-      continue;
-    }
-
-    const type1BlockOpen = /^[ ]{0,3}<(pre|script|style|textarea)(?=[\s/>]|$)/i.exec(rawLine);
-    if (type1BlockOpen) {
-      const closeSameLineRe = new RegExp(`</${type1BlockOpen[1]}(?:\\s[^>]*)?>`, 'i');
-      if (!closeSameLineRe.test(rawLine.slice(type1BlockOpen[0].length))) {
-        inType1Tag = type1BlockOpen[1].toLowerCase();
-      } else {
-        canStartIndentedCode = true;
-        canStartType7 = true;
-        listContentIndent = null;
-      }
-      outLines.push('');
-      continue;
-    }
-
-    const type2Open = /^[ ]{0,3}<!--/.exec(rawLine);
-    if (type2Open) {
-      if (!rawLine.includes('-->', type2Open[0].length)) {
-        inBlockDelimitedEnd = '-->';
-      } else {
-        canStartIndentedCode = true;
-        canStartType7 = true;
-        listContentIndent = null;
-      }
-      outLines.push('');
-      continue;
-    }
-
-    const type5Open = /^[ ]{0,3}<!\[CDATA\[/.exec(rawLine);
-    if (type5Open) {
-      if (!rawLine.includes(']]>', type5Open[0].length)) {
-        inBlockDelimitedEnd = ']]>';
-      } else {
-        canStartIndentedCode = true;
-        canStartType7 = true;
-        listContentIndent = null;
-      }
-      outLines.push('');
-      continue;
-    }
-
-    const type3Open = /^[ ]{0,3}<\?/.exec(rawLine);
-    if (type3Open) {
-      if (!rawLine.includes('?>', type3Open[0].length)) {
-        inBlockDelimitedEnd = '?>';
-      } else {
-        canStartIndentedCode = true;
-        canStartType7 = true;
-        listContentIndent = null;
-      }
-      outLines.push('');
-      continue;
-    }
-
-    const type4Open = /^[ ]{0,3}<![A-Za-z]/.exec(rawLine);
-    if (type4Open) {
-      if (!rawLine.includes('>', type4Open[0].length)) {
-        inBlockDelimitedEnd = '>';
-      } else {
-        canStartIndentedCode = true;
-        canStartType7 = true;
-        listContentIndent = null;
-      }
-      outLines.push('');
-      continue;
-    }
-
-    const rawLineNoCode = stripInlineCodeSpansFromLine(rawLine);
-    const startsType6 = TYPE6_HTML_BLOCK_RE.test(rawLineNoCode);
-    const startsType7 =
-      canStartType7 && !startsType6 && TYPE7_COMPLETE_HTML_TAG_RE.test(rawLineNoCode);
-    if (startsType7) {
-      inHtmlBlockUntilBlankLine = true;
-      outLines.push('');
-      continue;
-    }
-    if (startsType6) {
-      const sameLineCommentMasked = stripInlineEscapesAndComments(rawLine, null).text;
-      updateContainerStackFromHtml(stripInlineCodeSpansFromLine(sameLineCommentMasked), containerStack);
-      inHtmlBlockUntilBlankLine = true;
-      outLines.push('');
-      continue;
-    }
-
-    const inlineScan = stripInlineEscapesAndComments(rawLine, null);
-    inInlineDelimitedEnd = inlineScan.inDelimitedEnd;
-    const line = inlineScan.text;
-    const lineNoCode = stripInlineCodeSpansFromLine(line);
-    const hadContainerTagOnLine = updateContainerStackFromHtml(lineNoCode, containerStack);
-    if (containerStack.length > 0 || hadContainerTagOnLine) {
-      outLines.push('');
-      continue;
-    }
-
-    if (/^[ \t]*$/.test(line)) {
-      canStartIndentedCode = true;
-      canStartType7 = true;
-      listContentIndent = null;
-      outLines.push('');
-      continue;
-    }
-
-    outLines.push(line);
-
-    const isAtxHeading = /^[ ]{0,3}#{1,6}(?:[ \t]|$)/.test(line);
-    const isThematicBreak = /^[ ]{0,3}(?:([-*_])(?:[ \t]*\1){2,})[ \t]*$/.test(line);
-    if (isAtxHeading || isThematicBreak) {
-      canStartIndentedCode = true;
-      canStartType7 = true;
-      listContentIndent = null;
-      continue;
-    }
-
-    const listMatch = /^([ ]{0,3})([-*+]|\d{1,9}[.)])([ \t]*)(.*)$/.exec(line);
-    const baseThreshold = listContentIndent ?? 0;
-    if (
-      listMatch &&
-      getLeadingIndentCols(listMatch[1]) - baseThreshold <= 3 &&
-      (listMatch[3].length > 0 || listMatch[4].length === 0)
-    ) {
-      const markerCols = getLeadingIndentCols(listMatch[1]) + listMatch[2].length;
-      let wsCols = 0;
-      let col = markerCols;
-      for (const wch of listMatch[3]) {
-        const adv = wch === '\t' ? 4 - (col % 4) : 1;
-        wsCols += adv;
-        col += adv;
-      }
-      const paddedCols = wsCols === 0 || wsCols >= 5 ? 1 : wsCols;
-      listContentIndent = markerCols + paddedCols;
-      canStartIndentedCode = false;
-      canStartType7 = false;
-      continue;
-    }
-
-    canStartIndentedCode = false;
-    canStartType7 = false;
   }
 
-  return outLines.join('\n');
+  return { headers, rows, endIndex: tokens.length - 1 };
 }
 
-/**
- * Strips HTML comments (closed & unclosed), Type 1-7 raw HTML blocks, container HTML tags,
- * and CommonMark §4.4 indented code blocks line-for-line while preserving visible top-level
- * fenced code blocks (1-to-1 line numbers preserved).
- * @param {string} markdown
- * @returns {string}
- */
-function stripHtmlCommentsAndContainersPreservingFences(markdown) {
-  return stripCommonMarkHiddenBlocks(markdown, { preserveFences: true });
-}
-
-function parseMarkdownStructure(text) {
-  const cleaned = stripHtmlCommentsAndContainersPreservingFences(text);
-  const lines = cleaned.split('\n');
-  const outerHeadings = [];
+function parseTemplateAst(markdownText, lineOffset = 0, parentTopHeading = null) {
+  const normalized = String(markdownText ?? '').replace(/\r\n/g, '\n');
+  const tokens = MD.parse(normalized, {});
+  /** @type {Array<{ level: number; text: string; line: number; parentTopSection: string; bodyParts: string[]; bodyText: string; tables: Array<{ headers: string[]; rows: Array<Array<{ text: string; rawHtml: string }>> }>; hasChecklistItem: boolean }>} */
   const allSections = [];
-  const fencedBlocks = [];
+  /** @type {Array<{ startLine: number; text: string }>} */
+  const jsonlBlocks = [];
 
-  /** @type {{ char: string; len: number; lang: string; startLine: number } | null} */
-  let inFence = null;
-  let fenceLines = [];
-  let currentTopSection = '';
+  let currentTopSection = parentTopHeading ?? '';
+  let activeSection = null;
+  let pendingListItem = false;
 
-  for (let i = 0; i < lines.length; i++) {
-    const lineNumber = i + 1;
-    const line = lines[i];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.type === 'heading_open' && tokens[i + 1]?.type === 'inline') {
+      const level = Number(tok.tag.slice(1));
+      const text = getInlineVisibleText(tokens[i + 1], { includeCode: true }).trim();
+      const line = (tok.map ? tok.map[0] : 0) + lineOffset + 1;
+      if (parentTopHeading === null && level === 2) {
+        currentTopSection = text;
+      }
+      activeSection = {
+        level,
+        text,
+        line,
+        parentTopSection: parentTopHeading ?? currentTopSection,
+        bodyParts: [],
+        bodyText: '',
+        tables: [],
+        hasChecklistItem: false,
+      };
+      allSections.push(activeSection);
+      pendingListItem = false;
+      i += 1;
+      continue;
+    }
 
-    if (inFence) {
-      const closeRe = new RegExp(`^[ ]{0,3}${inFence.char}{${inFence.len},}[ ]*$`);
-      if (closeRe.test(line.trimEnd())) {
-        if (inFence.lang === 'markdown' || inFence.lang === 'md') {
-          const cleanedInner = stripHtmlCommentsAndContainersPreservingFences(fenceLines.join('\n')).split('\n');
-          for (let j = 0; j < cleanedInner.length; j++) {
-            const innerLine = cleanedInner[j];
-            const innerLineNumber = inFence.startLine + j;
-            const hm = /^[ ]{0,3}(#{1,6})\s+(.+?)\s*$/.exec(innerLine);
-            if (hm) {
-              allSections.push({
-                level: hm[1].length,
-                text: hm[2],
-                line: innerLineNumber,
-                parentTopSection: currentTopSection,
-                body: [],
-              });
-            } else if (allSections.length > 0) {
-              allSections[allSections.length - 1].body.push(innerLine);
-            }
-          }
+    if (tok.type === 'table_open') {
+      const table = extractAstTable(tokens, i);
+      if (activeSection) {
+        activeSection.tables.push({ headers: table.headers, rows: table.rows });
+      }
+      i = table.endIndex;
+      continue;
+    }
+
+    if (tok.type === 'list_item_open') {
+      pendingListItem = true;
+      continue;
+    }
+    if (tok.type === 'list_item_close') {
+      pendingListItem = false;
+      continue;
+    }
+
+    if (tok.type === 'inline') {
+      const visible = getInlineVisibleText(tok, { includeCode: true });
+      if (activeSection) {
+        activeSection.bodyParts.push(visible);
+        if (pendingListItem && /^\[\s*[xX ]?\s*\]/.test(visible.trim())) {
+          activeSection.hasChecklistItem = true;
         }
-        fencedBlocks.push({
-          lang: inFence.lang,
-          startLine: inFence.startLine,
-          text: fenceLines.join('\n'),
-          parentTopSection: currentTopSection,
-        });
-        inFence = null;
-        fenceLines = [];
-        continue;
       }
-      fenceLines.push(line);
+      pendingListItem = false;
       continue;
     }
 
-    const openMatch =
-      /^[ ]{0,3}(`{3,})([^`]*)$/.exec(line) || /^[ ]{0,3}(~{3,})(.*)$/.exec(line);
-    if (openMatch) {
-      const info = openMatch[2].trim();
-      const lang = info ? info.split(/\s+/)[0].toLowerCase() : '';
-      inFence = {
-        char: openMatch[1][0],
-        len: openMatch[1].length,
-        lang,
-        startLine: lineNumber + 1,
-      };
-      fenceLines = [];
-      continue;
-    }
-
-    const hm = /^[ ]{0,3}(#{1,6})\s+(.+?)\s*$/.exec(line);
-    if (hm) {
-      if (hm[1].length === 2) {
-        currentTopSection = hm[2];
+    if (tok.type === 'fence') {
+      const lang = tok.info.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+      const fenceStartLine = (tok.map ? tok.map[0] + 1 : 0) + lineOffset + 1;
+      if (lang === 'jsonl') {
+        jsonlBlocks.push({ startLine: fenceStartLine, text: tok.content });
+      } else if (lang === 'markdown' || lang === 'md') {
+        const inner = parseTemplateAst(
+          tok.content,
+          fenceStartLine - 1,
+          parentTopHeading ?? currentTopSection,
+        );
+        allSections.push(...inner.allSections);
+        jsonlBlocks.push(...inner.jsonlBlocks);
       }
-      const entry = {
-        level: hm[1].length,
-        text: hm[2],
-        line: lineNumber,
-        parentTopSection: currentTopSection,
-        body: [],
-      };
-      outerHeadings.push(entry);
-      allSections.push(entry);
-    } else if (allSections.length > 0) {
-      allSections[allSections.length - 1].body.push(line);
     }
   }
 
-  return { outerHeadings, allSections, fencedBlocks };
+  for (const sec of allSections) {
+    if (!sec.bodyText && sec.bodyParts.length > 0) {
+      sec.bodyText = sec.bodyParts.join('\n');
+    }
+  }
+
+  return { allSections, jsonlBlocks };
 }
 
 function checkTemplateHeading(
@@ -1733,11 +1362,16 @@ function checkTemplateHeading(
     errors.push(makeIssue(relPath, 1, 'heading', rule, message));
     return null;
   }
-  if (bodyCheck) {
-    const bodyText = found.body.join('\n');
-    if (!bodyCheck(bodyText)) {
-      errors.push(makeIssue(relPath, found.line, 'section-body', `${rule}-body`, `${message} (missing required structured elements inside section).`));
-    }
+  if (bodyCheck && !bodyCheck(found)) {
+    errors.push(
+      makeIssue(
+        relPath,
+        found.line,
+        'section-body',
+        `${rule}-body`,
+        `${message} (missing required structured elements inside section).`,
+      ),
+    );
   }
   return found;
 }
@@ -1797,7 +1431,7 @@ export function validateSchemaTemplates(repoRoot, glossaryMatcher = loadGlossary
     errors.push(makeIssue(dossierRel, 1, 'file', 'schema-missing', `Missing ${dossierRel}`));
   } else {
     const dossierText = fs.readFileSync(dossierAbs, 'utf8');
-    const parsed = parseMarkdownStructure(dossierText);
+    const parsed = parseTemplateAst(dossierText);
 
     const specParentRe = /^1\.\s+Spec Dossier/;
     const implParentRe = /^2\.\s+Implementation Dossier/;
@@ -1821,7 +1455,7 @@ export function validateSchemaTemplates(repoRoot, glossaryMatcher = loadGlossary
       /^Layer 1\s+[—-]\s+Executable/,
       'schema-spec-layer1-heading',
       'Spec Dossier must include "### Layer 1 — Executable" with binary C1..Ck items.',
-      (body) => /\*\*C1\*\*/.test(body),
+      (sec) => /\bC1\b/.test(sec.bodyText),
       errors,
       specParentRe,
     );
@@ -1831,7 +1465,7 @@ export function validateSchemaTemplates(repoRoot, glossaryMatcher = loadGlossary
       /^Layer 2\s+[—-]\s+Semantic/,
       'schema-spec-layer2-heading',
       'Spec Dossier must include "### Layer 2 — Semantic" with binary checklist items.',
-      (body) => /- \[ \]/.test(body),
+      (sec) => sec.hasChecklistItem,
       errors,
       specParentRe,
     );
@@ -1846,7 +1480,7 @@ export function validateSchemaTemplates(repoRoot, glossaryMatcher = loadGlossary
       /^Audit Verdict Dossier\b/,
       'schema-audit-metadata',
       'Audit Verdict Dossier must include Verdict and Audit Engine fields.',
-      (body) => /\*\*Verdict\*\*:/.test(body) && /\*\*Audit Engine\*\*:/.test(body),
+      (sec) => /\bVerdict\s*:/.test(sec.bodyText) && /\bAudit Engine\s*:/.test(sec.bodyText),
       errors,
       auditParentRe,
     );
@@ -1858,7 +1492,14 @@ export function validateSchemaTemplates(repoRoot, glossaryMatcher = loadGlossary
       /^Claim\s*(?:->|→)\s*Evidence\s*(?:->|→)\s*Verdict/,
       'schema-audit-claim-table',
       'Audit Verdict Dossier must include "## Claim -> Evidence -> Verdict" traceability table.',
-      (body) => /\|\s*Claim\s*\|\s*Evidence/.test(body) && /\|\s*:?-+\s*\|/.test(body),
+      (sec) =>
+        sec.tables.some(
+          (t) =>
+            t.headers.length >= 3 &&
+            /^Claim$/i.test(t.headers[0]) &&
+            /^Evidence\b/i.test(t.headers[1]) &&
+            /^Verdict$/i.test(t.headers[2]),
+        ),
       errors,
       auditParentRe,
     );
@@ -1868,16 +1509,15 @@ export function validateSchemaTemplates(repoRoot, glossaryMatcher = loadGlossary
       /^Required Revisions/,
       'schema-audit-revisions',
       'Audit Verdict Dossier must define "## Required Revisions" documenting [REGRESSION / Δ_hurt] (priority 2) and [GAP / Δ_gap] (priority 1).',
-      (body) => /\[REGRESSION \/ Δ_hurt\]/.test(body) && /\[GAP \/ Δ_gap\]/.test(body),
+      (sec) => /\[REGRESSION \/ Δ_hurt\]/.test(sec.bodyText) && /\[GAP \/ Δ_gap\]/.test(sec.bodyText),
       errors,
       auditParentRe,
     );
 
-    const jsonlBlocks = parsed.fencedBlocks.filter((b) => b.lang === 'jsonl');
-    if (jsonlBlocks.length === 0) {
+    if (parsed.jsonlBlocks.length === 0) {
       errors.push(makeIssue(dossierRel, 1, 'jsonl', 'schema-trace-example-missing', 'dossier.template.md must include an embedded jsonl trace example.'));
     } else {
-      validateJsonlFencedBlocks(dossierRel, jsonlBlocks, glossaryMatcher, errors);
+      validateJsonlFencedBlocks(dossierRel, parsed.jsonlBlocks, glossaryMatcher, errors);
     }
   }
 
@@ -1887,7 +1527,7 @@ export function validateSchemaTemplates(repoRoot, glossaryMatcher = loadGlossary
     errors.push(makeIssue(frRel, 1, 'file', 'schema-missing', `Missing ${frRel}`));
   } else {
     const frText = fs.readFileSync(frAbs, 'utf8');
-    const parsed = parseMarkdownStructure(frText);
+    const parsed = parseTemplateAst(frText);
     const frFrictionParentRe = /^2\.\s+Coordination & Runtime Friction Observed$/;
 
     checkTemplateHeading(frRel, parsed, /^1\.\s+What Worked Well$/, 'schema-fr-worked', 'Field Report template must include "## 1. What Worked Well".', null, errors);
@@ -1908,7 +1548,7 @@ export function validateSchemaTemplates(repoRoot, glossaryMatcher = loadGlossary
       /^Transferable Structural Mechanisms/,
       'schema-fr-transferable',
       'Field Report template must separate "### Transferable Structural Mechanisms" under Section 2.',
-      (body) => />=\s*2|≥\s*2/.test(body) && /fixture/i.test(body),
+      (sec) => /(?:>=|≥)\s*2/.test(sec.bodyText) && /fixture/i.test(sec.bodyText),
       errors,
       frFrictionParentRe,
     );
@@ -1918,7 +1558,10 @@ export function validateSchemaTemplates(repoRoot, glossaryMatcher = loadGlossary
       /^3\.\s+RRSI Sparsity, Attribution & Superseded Rules$/,
       'schema-fr-rrsi',
       'Field Report template must include "## 3. RRSI Sparsity, Attribution & Superseded Rules".',
-      (body) => /<=\s*2|≤\s*2/.test(body) && /sim-ledger\.jsonl/.test(body) && /\|\s*Attribution/.test(body),
+      (sec) =>
+        /(?:<=|≤)\s*2/.test(sec.bodyText) &&
+        /sim-ledger\.jsonl/.test(sec.bodyText) &&
+        sec.tables.some((t) => t.headers.some((h) => /^Attribution$/i.test(h))),
       errors,
     );
     checkTemplateHeading(
@@ -1927,13 +1570,12 @@ export function validateSchemaTemplates(repoRoot, glossaryMatcher = loadGlossary
       /^4\.\s+Backfill Actions into Neuet Agent Studio$/,
       'schema-fr-backfill',
       'Field Report template must include "## 4. Backfill Actions into Neuet Agent Studio".',
-      (body) => /\[iff\b/.test(body) && /\[pinned\]/.test(body) && /orca bot memory forget/.test(body),
+      (sec) => /\[iff\b/.test(sec.bodyText) && /\[pinned\]/.test(sec.bodyText) && /orca bot memory forget/.test(sec.bodyText),
       errors,
     );
 
-    const frJsonlBlocks = parsed.fencedBlocks.filter((b) => b.lang === 'jsonl');
-    if (frJsonlBlocks.length > 0) {
-      validateJsonlFencedBlocks(frRel, frJsonlBlocks, glossaryMatcher, errors);
+    if (parsed.jsonlBlocks.length > 0) {
+      validateJsonlFencedBlocks(frRel, parsed.jsonlBlocks, glossaryMatcher, errors);
     }
   }
 
@@ -1973,47 +1615,78 @@ function collectActiveFactoryMarkdownFiles(repoRoot) {
   return Array.from(new Set(candidates)).sort();
 }
 
-function validateRelativeLinks(repoRoot, relPath, text, errors) {
+function validateRelativeLinks(repoRoot, relPath, tokens, errors) {
   const absDir = path.dirname(path.join(repoRoot, relPath));
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  let inFence = false;
-  const linkRe = /\[[^\]]*\]\(([^)]+)\)/g;
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (/^`{3,}/.test(line.trim())) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
-    const strippedLine = line.replace(/`[^`]*`/g, '');
-    linkRe.lastIndex = 0;
-    for (const m of strippedLine.matchAll(linkRe)) {
-      const target = m[1].trim();
+  for (const tok of tokens) {
+    if (tok.type !== 'inline' || !tok.children) continue;
+    const baseLine = (tok.map ? tok.map[0] : 0) + 1;
+    for (const child of tok.children) {
+      if (child.type !== 'link_open') continue;
+      const href = (child.attrGet('href') ?? '').trim();
       if (
-        !target ||
-        target.startsWith('http://') ||
-        target.startsWith('https://') ||
-        target.startsWith('#') ||
-        target.startsWith('mailto:') ||
-        target.includes('<')
+        !href ||
+        /^(?:https?:|mailto:|#)/i.test(href) ||
+        href.includes('<') ||
+        /%3c/i.test(href)
       ) {
         continue;
       }
-      const filePart = target.split('#')[0];
-      if (!filePart) continue;
-      if (filePart.startsWith('/workspaces/')) continue;
-      const resolved = path.resolve(absDir, filePart);
+      const rawFilePart = href.split('#')[0];
+      if (!rawFilePart || rawFilePart.startsWith('/workspaces/')) continue;
+      let decodedPart = rawFilePart;
+      try {
+        decodedPart = decodeURIComponent(rawFilePart);
+      } catch {
+        decodedPart = rawFilePart;
+      }
+      const resolved = path.resolve(absDir, decodedPart);
       if (!fs.existsSync(resolved)) {
         errors.push(
           makeIssue(
             relPath,
-            i + 1,
+            baseLine,
             'link',
             'broken-relative-link',
-            `Broken relative link "${target}" (resolved to ${path.relative(repoRoot, resolved)}).`,
+            `Broken relative link "${href}" (resolved to ${path.relative(repoRoot, resolved)}).`,
           ),
         );
+      }
+    }
+  }
+}
+
+function scanAstProseForGlossary(repoRoot, relPath, markdownText, glossaryMatcher, errors, lineOffset = 0) {
+  const tokens = MD.parse(String(markdownText ?? '').replace(/\r\n/g, '\n'), {});
+  if (lineOffset === 0) {
+    validateRelativeLinks(repoRoot, relPath, tokens, errors);
+  }
+
+  for (const tok of tokens) {
+    if (tok.type === 'inline') {
+      const prose = getInlineVisibleText(tok, { includeCode: false });
+      if (!prose.trim()) continue;
+      const baseLine = (tok.map ? tok.map[0] : 0) + lineOffset + 1;
+      const leaks = glossaryMatcher.findMatches(prose, {
+        context: relPath,
+        exceptions: DOC_PROSE_EXCEPTIONS,
+      });
+      for (const leak of leaks) {
+        errors.push(
+          makeIssue(
+            relPath,
+            baseLine + leak.line - 1,
+            'prose',
+            'glossary-avoid-leak',
+            `Forbidden glossary synonym "${leak.match}" in ${relPath} (use "${leak.owner}" instead).`,
+          ),
+        );
+      }
+    } else if (tok.type === 'fence') {
+      const lang = tok.info.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+      if (lang === 'markdown' || lang === 'md') {
+        const innerOffset = lineOffset + (tok.map ? tok.map[0] + 1 : 0);
+        scanAstProseForGlossary(repoRoot, relPath, tok.content, glossaryMatcher, errors, innerOffset);
       }
     }
   }
@@ -2025,50 +1698,7 @@ function validateActiveFactoryDocs(repoRoot, glossaryMatcher) {
 
   for (const relPath of docFiles) {
     const text = fs.readFileSync(path.join(repoRoot, relPath), 'utf8');
-    validateRelativeLinks(repoRoot, relPath, text, errors);
-
-    // Strip non-markdown code blocks (`bash`, `sh`, `jsonl`) and quoted URL/code paths are checked by targeted exceptions;
-    // embedded `markdown` template blocks remain included for full prose checking!
-    const lines = text.replace(/\r\n/g, '\n').split('\n');
-    let inFence = false;
-    let fenceLang = '';
-    const checkableLines = [];
-    for (const line of lines) {
-      const fm = /^`{3,}(.*)$/.exec(line.trim());
-      if (!inFence && fm) {
-        inFence = true;
-        fenceLang = fm[1].trim().toLowerCase();
-        checkableLines.push('');
-        continue;
-      }
-      if (inFence && /^`{3,}$/.test(line.trim())) {
-        inFence = false;
-        fenceLang = '';
-        checkableLines.push('');
-        continue;
-      }
-      if (inFence && fenceLang !== 'markdown' && fenceLang !== 'md') {
-        checkableLines.push('');
-      } else {
-        checkableLines.push(line);
-      }
-    }
-
-    const leaks = glossaryMatcher.findMatches(checkableLines.join('\n'), {
-      context: relPath,
-      exceptions: DOC_PROSE_EXCEPTIONS,
-    });
-    for (const leak of leaks) {
-      errors.push(
-        makeIssue(
-          relPath,
-          leak.line,
-          'prose',
-          'glossary-avoid-leak',
-          `Forbidden glossary synonym "${leak.match}" in ${relPath} (use "${leak.owner}" instead).`,
-        ),
-      );
-    }
+    scanAstProseForGlossary(repoRoot, relPath, text, glossaryMatcher, errors);
   }
 
   return { errors, docFilesChecked: docFiles.length };
@@ -2320,17 +1950,6 @@ function isRenderAffectingPath(relPath) {
   return false;
 }
 
-function parseMarkdownTableCells(line) {
-  const trimmed = line.trim();
-  if (!trimmed.startsWith('|') || !trimmed.endsWith('|')) {
-    return null;
-  }
-  return trimmed
-    .slice(1, -1)
-    .split('|')
-    .map((cell) => cell.trim());
-}
-
 const LEGACY_PRE_PR22_CANONICAL_EVIDENCE_SCENES = [
   'stage-daylight',
   'inspector-cyber',
@@ -2357,156 +1976,6 @@ function getRequiredCanonicalEvidenceScenes(prNumber) {
     return LEGACY_PRE_PR22_CANONICAL_EVIDENCE_SCENES;
   }
   return CANONICAL_EVIDENCE_SCENES;
-}
-
-const TYPE6_HTML_BLOCK_RE =
-  /^[ ]{0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul|template|noscript|svg|math)(?=[\s/>]|$)/i;
-
-const RAW_HTML_CONTAINER_TAGS = new Set([
-  'div',
-  'details',
-  'summary',
-  'section',
-  'article',
-  'aside',
-  'main',
-  'header',
-  'footer',
-  'nav',
-  'p',
-  'table',
-  'thead',
-  'tbody',
-  'tr',
-  'td',
-  'th',
-  'blockquote',
-  'ul',
-  'ol',
-  'li',
-  'dl',
-  'dd',
-  'dt',
-  'fieldset',
-  'form',
-  'figure',
-  'figcaption',
-  'dialog',
-  'template',
-  'noscript',
-  'svg',
-  'math',
-]);
-
-/**
- * CommonMark §2.4 ASCII punctuation characters eligible for backslash escaping.
- * @param {string} ch
- */
-function isAsciiPunctuation(ch) {
-  if (!ch) return false;
-  const code = ch.charCodeAt(0);
-  return (
-    (code >= 33 && code <= 47) ||
-    (code >= 58 && code <= 64) ||
-    (code >= 91 && code <= 96) ||
-    (code >= 123 && code <= 126)
-  );
-}
-
-/**
- * Computes CommonMark leading column indentation expanding tabs to 4-column stops.
- * @param {string} line
- */
-function getLeadingIndentCols(line) {
-  let cols = 0;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === ' ') {
-      cols += 1;
-    } else if (ch === '\t') {
-      cols += 4 - (cols % 4);
-    } else {
-      break;
-    }
-  }
-  return cols;
-}
-
-/**
- * Finds the end index (exclusive) of a CommonMark backtick inline-code span starting at `startIdx`
- * within `maxLimit`, or returns -1 if no matching k-backtick closing run exists.
- * @param {string} text
- * @param {number} startIdx
- * @param {number} maxLimit
- */
-function findInlineCodeSpanEnd(text, startIdx, maxLimit) {
-  let runEnd = startIdx;
-  while (runEnd < maxLimit && text[runEnd] === '`') {
-    runEnd += 1;
-  }
-  const k = runEnd - startIdx;
-  if (k <= 0) return -1;
-
-  let scan = runEnd;
-  while (scan < maxLimit) {
-    if (text[scan] === '`') {
-      let closeEnd = scan;
-      while (closeEnd < maxLimit && text[closeEnd] === '`') {
-        closeEnd += 1;
-      }
-      if (closeEnd - scan === k && (closeEnd >= text.length || text[closeEnd] !== '`')) {
-        return closeEnd;
-      }
-      scan = closeEnd;
-    } else {
-      scan += 1;
-    }
-  }
-  return -1;
-}
-
-/**
- * Masks backslash-escaped ASCII punctuation and matched inline backtick code spans on a single line
- * so raw-HTML block/container scanners ignore `\<div>` and `` `<div>` `` while catching `\\<div>` and `` \`<div> ``.
- * @param {string} line
- */
-function stripInlineCodeSpansFromLine(line) {
-  let out = '';
-  let i = 0;
-  while (i < line.length) {
-    if (line[i] === '\\' && i + 1 < line.length && isAsciiPunctuation(line[i + 1])) {
-      out += '__';
-      i += 2;
-      continue;
-    }
-    if (line[i] === '`') {
-      const endIdx = findInlineCodeSpanEnd(line, i, line.length);
-      if (endIdx !== -1) {
-        out += ' '.repeat(endIdx - i);
-        i = endIdx;
-        continue;
-      }
-      let runEnd = i;
-      while (runEnd < line.length && line[runEnd] === '`') runEnd += 1;
-      out += line.slice(i, runEnd);
-      i = runEnd;
-      continue;
-    }
-    out += line[i];
-    i += 1;
-  }
-  return out;
-}
-
-/**
- * CommonMark-faithful block/inline precedence stripper:
- * delegates to `stripCommonMarkHiddenBlocks` with `preserveFences: false` so line-start fences,
- * Type 1-7 HTML blocks, containers, and §4.4 indented code lines are classified on raw lines before
- * inline comment masking while preserving inline code literals and backslash escapes.
- * @param {string} markdown
- */
-function stripMarkdownCommentsAndFences(markdown) {
-  return stripCommonMarkHiddenBlocks(markdown, { preserveFences: false });
 }
 
 /**
@@ -2542,775 +2011,139 @@ function matchesExpectedEvidenceFilename(fileName, sceneSlug, viewportInfo) {
   return true;
 }
 
-const SHELL_CONTROL_LABEL_RE =
-  /^(?:Hard\s+Rule\s+9\s+)?(?:Redesign-PR\s+Control\s+Clause|Same-Shell\s+Control(?:\s+Note)?|Untouched[- ]Shell\s+Control(?:\s+Note)?|Unchanged[- ]Shell\s+Control(?:\s+Note)?)\b/i;
+const CONTROL_NOTE_LABEL_RE =
+  /\b(?:(?:Hard\s+Rule\s+9\s+)?(?:Redesign-PR\s+Control\s+Clause|Same-Shell\s+Control(?:\s+Note)?|Untouched[- ]Shell\s+Control(?:\s+Note)?|Unchanged[- ]Shell\s+Control(?:\s+Note)?|Same-Theme\s+Control(?:\s+Scenes?|\s+Shots?|\s+Note)?|Control\s+Scenes?(?:\s+Note)?|Control\s+Shots?(?:\s+Note)?))\b/i;
 
-const SCENE_CONTROL_LABEL_RE =
-  /^(?:Hard\s+Rule\s+9\s+)?(?:Same-Theme\s+Control(?:\s+Scene(?:s)?|\s+Shot(?:s)?|\s+Note)?|Control\s+Scene(?:s)?(?:\s+Note)?|Control\s+Shot(?:s)?(?:\s+Note)?)\b/i;
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
-const NO_CONTROL_NEGATION_RE =
-  /\b(?:no\s+(?:unchanged|untouched)\s+shell(?:\s+(?:or|and|\/)\s+control)?\b|no\s+(?:desktop|mobile)\s+(?:unchanged\s+|untouched\s+|same-shell\s+)?control\b|no\s+(?:same-theme|same-shell|unchanged|untouched)?\s*control(?:\s+(?:scene|shot|shell|baseline|row)s?)?\s+(?:was|were|is|are|captured|included|provided|present|available|exists?)\b|no\s+(?:same-theme|same-shell|unchanged|untouched)?\s*control(?:\s+(?:scene|shot|shell|baseline|row)s?)?(?:\s*[.,;!?]|\s*$)|without\s+(?:a\s+|any\s+)?(?:unchanged\s+|untouched\s+)?control\b|none\s+captured\b|no\s+baseline(?:\s+(?:was|were|captured|included|provided|available))?\b|control(?:\s+(?:scene|shot|shell|baseline|row)s?)?\s+(?:was|were)\s+(?:not\s+captured|omitted|skipped)\b|zero\s+control(?:s|\s+scenes?|\s+shots?)\b)\b/i;
-
-/**
- * Extracts multi-line Shell-Control and Scene-Control blocks up to the Markdown table, next heading, or HR.
- * @param {string} cleanBody
- * @returns {Array<{ mode: 'shell' | 'scene'; plainFull: string; plainBody: string }>}
- */
-function extractControlClauseBlocks(cleanBody) {
-  const lines = cleanBody.split('\n');
-  /** @type {Array<{ mode: 'shell' | 'scene'; plainFull: string; plainBody: string }>} */
+function collectControlCandidateBlocks(tokens) {
+  /** @type {string[]} */
   const blocks = [];
 
-  for (let i = 0; i < lines.length; i++) {
-    if (/^(?: {4,}|\t)/.test(lines[i])) continue;
-    const strippedPrefix = lines[i]
-      .trim()
-      .replace(/^(?:>\s*)+/, '')
-      .replace(/^(?:[-*+]\s+|#{1,6}\s+)/, '')
-      .replace(/[*_`]/g, '')
-      .trim();
-
-    /** @type {'shell' | 'scene' | null} */
-    let mode = null;
-    if (SHELL_CONTROL_LABEL_RE.test(strippedPrefix)) {
-      mode = 'shell';
-    } else if (SCENE_CONTROL_LABEL_RE.test(strippedPrefix)) {
-      mode = 'scene';
-    }
-    if (!mode) continue;
-
-    const collected = [lines[i]];
-    for (let j = i + 1; j < lines.length; j++) {
-      const nextTrimmed = lines[j].trim();
-      if (nextTrimmed.startsWith('|') || /^#{1,6}\s+/.test(nextTrimmed) || /^[-*_]{3,}$/.test(nextTrimmed)) {
-        break;
+  const collectTextUntil = (startIdx, closeType) => {
+    const parts = [];
+    for (let j = startIdx; j < tokens.length; j++) {
+      const t = tokens[j];
+      if (t.type === closeType) {
+        return { text: parts.join('\n').trim(), endIndex: j };
       }
-      collected.push(lines[j]);
+      if (t.type === 'inline') {
+        const visible = getInlineVisibleText(t, { includeCode: true }).trim();
+        if (visible) parts.push(visible);
+      }
     }
+    return { text: parts.join('\n').trim(), endIndex: tokens.length - 1 };
+  };
 
-    const plainFull = collected
-      .map((l) =>
-        l
-          .replace(/^\s*(?:>\s*)+/, '')
-          .replace(/[*`]/g, '')
-          .replace(/(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g, ''),
-      )
-      .join('\n')
-      .trim();
-    const firstColonIdx = plainFull.indexOf(':');
-    const plainBody =
-      firstColonIdx !== -1 && firstColonIdx < 100
-        ? plainFull.slice(firstColonIdx + 1).trim()
-        : plainFull;
-
-    blocks.push({ mode, plainFull, plainBody });
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.type === 'blockquote_open') {
+      const res = collectTextUntil(i + 1, 'blockquote_close');
+      if (res.text) blocks.push(res.text);
+      i = res.endIndex;
+    } else if (tok.type === 'list_item_open') {
+      const res = collectTextUntil(i + 1, 'list_item_close');
+      if (res.text) blocks.push(res.text);
+      i = res.endIndex;
+    } else if (tok.type === 'heading_open' && tokens[i + 1]?.type === 'inline') {
+      const parts = [getInlineVisibleText(tokens[i + 1], { includeCode: true }).trim()];
+      for (let j = i + 3; j < tokens.length; j++) {
+        if (tokens[j].type === 'heading_open' || tokens[j].type === 'table_open') break;
+        if (tokens[j].type === 'inline') {
+          const visible = getInlineVisibleText(tokens[j], { includeCode: true }).trim();
+          if (visible) parts.push(visible);
+        }
+      }
+      const combined = parts.filter(Boolean).join('\n').trim();
+      if (combined) blocks.push(combined);
+      i += 1;
+    } else if (tok.type === 'inline') {
+      const visible = getInlineVisibleText(tok, { includeCode: true }).trim();
+      if (visible) blocks.push(visible);
+    }
   }
 
   return blocks;
 }
 
-const SHELL_REDESIGN_TERM_RE =
-  /\b(?:redesign(?:ed|ing|s)?|overhaul(?:ed|ing|s)?|refactor(?:ed|ing|s)?|rewrit(?:e|es|ten|ing)|updated|changed|replaced|modified|refresh(?:ed|ing)?|re-?layout|restyl(?:ed|ing)?|revamp(?:ed|ing)?|new\s+shell)\b/i;
+function hasExplicitControlNoteInAst(tokens, validRows) {
+  const capturedSlugs = Array.from(new Set(validRows.map((r) => r.sceneSlug).filter(Boolean)));
+  const hasDesktop = validRows.some((r) => r.isDesktopKind);
+  const hasMobile = validRows.some((r) => r.isMobileKind);
 
-const SHELL_CONTROL_TERM_RE =
-  /\b(?:unchanged|untouched|unmodified|preserved|intact|same-shell\s+control|control\s+shell|is\s+the\s+control|as\s+(?:the\s+)?(?:untouched\s+|unchanged\s+|same-shell\s+)?control)\b/i;
+  for (const blockText of collectControlCandidateBlocks(tokens)) {
+    const labelMatch = CONTROL_NOTE_LABEL_RE.exec(blockText);
+    if (!labelMatch) continue;
+    const afterLabel = blockText
+      .slice((labelMatch.index ?? 0) + labelMatch[0].length)
+      .replace(/^\s*(?:\([^)\n]*\)\s*)?[:\-—]*\s*/, '')
+      .trim();
+    if (afterLabel.length < 15) continue;
 
-const PERCENT_LEFT_ALLOWED = '`*([{"\'“”‘’«»=:;/|–—';
-const PERCENT_RIGHT_ALLOWED = '`*_)]}"\'”’».,;:!?/|–—';
-
-/**
- * Unified `%`-character tokenizer and validator after neutralizing `https?://` URLs:
- * enforces 100% `%`-character conservation with strict unsigned canonical decimals (`/^\d+(?:\.\d+)?$/`)
- * in [0, 100] and explicit left/right token boundaries (supporting curly quotes `“”‘’«»` and `=` wrappers,
- * rejecting `.80%`, `“.80%”`, `diff=.80%`, `1e2%`, `1e-2%`, `-0.06%`, `diff=-0.06%`, `“-0.06%”`, `+0.80%`,
- * `abc1.20%`, `1,20%`, `1_00%`, `0x1%`, `NaN%`, `Infinity%`, `~0.06%`, `1.20%abc`, `1.20%5`, bare `%`, `“%”`, `diff=%`, and `> 100%`).
- * @param {string} rawText
- * @returns {{ ok: boolean; sanitizedText: string; rawPercentCount: number; tokens: Array<{ idx: number; len: number; val: number; rawPrefix: string }> }}
- */
-function extractValidatedPercentTokens(rawText) {
-  const sanitizedText = String(rawText ?? '').replace(
-    /https?:\/\/[^\s)>\]"']+/gi,
-    (m) => ' '.repeat(m.length),
-  );
-  /** @type {number[]} */
-  const rawPercentIndices = [];
-  for (let i = 0; i < sanitizedText.length; i++) {
-    if (sanitizedText[i] === '%') {
-      rawPercentIndices.push(i);
-    }
-  }
-
-  /** @type {Array<{ idx: number; len: number; val: number; rawPrefix: string }>} */
-  const tokens = [];
-  let ok = true;
-
-  for (const pctIdx of rawPercentIndices) {
-    let numStart = pctIdx;
-    while (numStart > 0 && /[0-9.]/.test(sanitizedText[numStart - 1])) {
-      numStart -= 1;
-    }
-
-    const rawPrefix = sanitizedText.slice(numStart, pctIdx);
-    if (!/^\d+(?:\.\d+)?$/.test(rawPrefix)) {
-      ok = false;
-      continue;
-    }
-
-    const prevChar = numStart > 0 ? sanitizedText[numStart - 1] : '';
-    const prevPrevChar = numStart > 1 ? sanitizedText[numStart - 2] : '';
-    const leftOk =
-      prevChar === '' ||
-      /\s/.test(prevChar) ||
-      PERCENT_LEFT_ALLOWED.includes(prevChar) ||
-      (prevChar === '_' && !/\d/.test(prevPrevChar)) ||
-      (prevChar === ',' && !/\d/.test(prevPrevChar)) ||
-      (prevChar === '-' && prevPrevChar === '%');
-    if (!leftOk) {
-      ok = false;
-      continue;
-    }
-
-    const nextChar = pctIdx + 1 < sanitizedText.length ? sanitizedText[pctIdx + 1] : '';
-    const nextNextChar = pctIdx + 2 < sanitizedText.length ? sanitizedText[pctIdx + 2] : '';
-    const rightOk =
-      nextChar === '' ||
-      /\s/.test(nextChar) ||
-      PERCENT_RIGHT_ALLOWED.includes(nextChar) ||
-      (nextChar === '-' && /\d/.test(nextNextChar));
-    if (!rightOk) {
-      ok = false;
-      continue;
-    }
-
-    const val = Number.parseFloat(rawPrefix);
-    if (!Number.isFinite(val) || val < 0 || val > 100) {
-      ok = false;
-      continue;
-    }
-
-    tokens.push({
-      idx: numStart,
-      len: pctIdx - numStart + 1,
-      val,
-      rawPrefix,
-    });
-  }
-
-  if (tokens.length !== rawPercentIndices.length) {
-    ok = false;
-  }
-
-  return {
-    ok,
-    sanitizedText,
-    rawPercentCount: rawPercentIndices.length,
-    tokens,
-  };
-}
-
-/**
- * Splits a Shell-Control clause body into viewport-scoped segments.
- * @param {string} plainBody
- * @returns {string[]}
- */
-function splitShellControlSegments(plainBody) {
-  const majorSegments = plainBody.split(/\n+|;+|(?<!\bvs)\.(?=\s|$)/i);
-  /** @type {string[]} */
-  const out = [];
-
-  for (const major of majorSegments) {
-    const trimmedMajor = major.trim();
-    if (!trimmedMajor) continue;
-    const subSegments =
-      /\bdesktop\b/i.test(trimmedMajor) && /\bmobile\b/i.test(trimmedMajor)
-        ? trimmedMajor.split(
-            /,+(?=\s|$)|\s+[—–]\s+(?!-?\d+(?:\.\d+)?%)|\s+(?:while(?:\s+keeping|\s+leaving)?|whereas|but|keeping|leaving)\s+|(?<!\b(?:desktop|mobile))\s+and\s+/i,
-          )
-        : [trimmedMajor];
-    for (const seg of subSegments) {
-      const s = seg.trim();
-      if (s) out.push(s);
-    }
-  }
-
-  return out;
-}
-
-/**
- * Resolves the single unambiguously declared unchanged/control shell ('desktop' or 'mobile') from plainBody.
- * Ambiguous or contradictory shell mentions return null (never falling back to checking "any" shell).
- * @param {string} plainBody
- * @returns {'desktop' | 'mobile' | null}
- */
-function resolveShellControlViewport(plainBody) {
-  let desktopRedesigned = false;
-  let mobileRedesigned = false;
-  let desktopControl = false;
-  let mobileControl = false;
-
-  for (const s of splitShellControlSegments(plainBody)) {
-    const hasDesktop = /\bdesktop\b/i.test(s);
-    const hasMobile = /\bmobile\b/i.test(s);
-    const hasRedesign = SHELL_REDESIGN_TERM_RE.test(s);
-    const hasControl = SHELL_CONTROL_TERM_RE.test(s);
-
-    if (hasDesktop && hasMobile) {
-      if (hasRedesign || hasControl) {
-        return null;
-      }
-      continue;
-    }
-    if (hasDesktop) {
-      if (hasRedesign && hasControl) return null;
-      if (hasRedesign) desktopRedesigned = true;
-      if (hasControl) desktopControl = true;
-    }
-    if (hasMobile) {
-      if (hasRedesign && hasControl) return null;
-      if (hasRedesign) mobileRedesigned = true;
-      if (hasControl) mobileControl = true;
-    }
-  }
-
-  if (desktopRedesigned && mobileControl && !mobileRedesigned && !desktopControl) {
-    return 'mobile';
-  }
-  if (mobileRedesigned && desktopControl && !desktopRedesigned && !mobileControl) {
-    return 'desktop';
-  }
-  return null;
-}
-
-/**
- * Finds candidate scene slugs occurring in `text` ordered by first appearance index.
- * @param {string} text
- * @param {string[]} candidateSlugs
- */
-function findScenesInTextOrdered(text, candidateSlugs) {
-  /** @type {Array<{ slug: string; index: number }>} */
-  const found = [];
-  for (const slug of candidateSlugs) {
-    const escaped = slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`(?<![A-Za-z0-9_-])${escaped}(?![A-Za-z0-9_-])`, 'i');
-    const m = re.exec(text);
-    if (m) {
-      found.push({ slug, index: m.index });
-    }
-  }
-  found.sort((a, b) => a.index - b.index);
-  return found.map((item) => item.slug);
-}
-
-/**
- * Splits a hard clause on scene boundaries cleanly:
- * - On `;` whenever both sides contain >= 1 scene (keeps single-scene `role-codex: Desktop ...; Mobile ...` intact).
- * - On `,` / `and` / `while` / `whereas` / `but` whenever both sides contain >= 1 scene AND >= 1 `%` occurrence.
- * @param {string} clause
- * @param {string[]} namedControlScenes
- */
-function splitSceneControlHardClause(clause, namedControlScenes) {
-  if (findScenesInTextOrdered(clause, namedControlScenes).length < 2) {
-    return [clause];
-  }
-  const delimRe = /;\s*|,\s*|\s+(?:and|while|whereas|but)\s+/gi;
-  /** @type {Array<{ start: number; end: number }>} */
-  const splitCuts = [];
-  let cursor = 0;
-
-  for (const m of clause.matchAll(delimRe)) {
-    const delimStart = m.index ?? 0;
-    const delimEnd = delimStart + m[0].length;
-    const isSemicolon = m[0].startsWith(';');
-    const left = clause.slice(cursor, delimStart);
-    const right = clause.slice(delimEnd);
-    const leftScenes = findScenesInTextOrdered(left, namedControlScenes).length;
-    const rightScenes = findScenesInTextOrdered(right, namedControlScenes).length;
-    const leftReady =
-      leftScenes >= 1 && (isSemicolon || extractValidatedPercentTokens(left).rawPercentCount >= 1);
-    const rightReady =
-      rightScenes >= 1 && (isSemicolon || extractValidatedPercentTokens(right).rawPercentCount >= 1);
-    if (leftReady && rightReady) {
-      splitCuts.push({ start: delimStart, end: delimEnd });
-      cursor = delimEnd;
-    }
-  }
-
-  if (splitCuts.length === 0) {
-    return [clause];
-  }
-  const parts = [];
-  let last = 0;
-  for (const cut of splitCuts) {
-    parts.push(clause.slice(last, cut.start).trim());
-    last = cut.end;
-  }
-  parts.push(clause.slice(last).trim());
-  return parts.filter(Boolean);
-}
-
-/**
- * Checks whether `validRows` has a captured row matching `(slug, viewport, targetPct ± 0.01%)`.
- * @param {Array<{ sceneSlug: string; isDesktopKind: boolean; isMobileKind: boolean; diffValue: number }>} validRows
- * @param {string} slug
- * @param {'desktop' | 'mobile' | null} viewport
- * @param {number} targetPct
- */
-function matchesSceneRowPercentage(validRows, slug, viewport, targetPct) {
-  return validRows.some((r) => {
-    if (r.sceneSlug !== slug) return false;
-    if (viewport === 'desktop' && !r.isDesktopKind) return false;
-    if (viewport === 'mobile' && !r.isMobileKind) return false;
-    return Number.isFinite(r.diffValue) && Math.abs(r.diffValue - targetPct) <= 0.01 + 1e-9;
-  });
-}
-
-/**
- * Checks whether EVERY captured row of `slug` matches `targetPct ± 0.01%` (for unqualified single-scene claims).
- * @param {Array<{ sceneSlug: string; diffValue: number }>} validRows
- * @param {string} slug
- * @param {number} targetPct
- */
-function matchesAllSceneRowsPercentage(validRows, slug, targetPct) {
-  const sceneRows = validRows.filter((r) => r.sceneSlug === slug);
-  return (
-    sceneRows.length > 0 &&
-    sceneRows.every((r) => Number.isFinite(r.diffValue) && Math.abs(r.diffValue - targetPct) <= 0.01 + 1e-9)
-  );
-}
-
-/**
- * Splits a single-scene sub-clause into viewport-scoped sub-segments while preserving bare joint pairs
- * (`Desktop and Mobile`, `Desktop / Mobile`, `Desktop, Mobile`, `Desktop vs. Mobile`) as ambiguous single segments.
- * @param {string} subClause
- * @returns {string[]}
- */
-function splitViewportScopedSubSegments(subClause) {
-  /** @type {string[]} */
-  const preserved = [];
-  const masked = subClause.replace(
-    /\b(?:Desktop\s*(?:\/|&|,+(?:\s*and)?|\band\b|\bvs\.?)\s*Mobile|Mobile\s*(?:\/|&|,+(?:\s*and)?|\band\b|\bvs\.?)\s*Desktop)\b/gi,
-    (match) => {
-      const idx = preserved.length;
-      preserved.push(match);
-      return `__JOINT_VP_${idx}__`;
-    },
-  );
-  return masked
-    .split(/\s*\/\s*|\s*,\s*|\s*;\s*|\s+\band\b\s+|\s+\bvs\.?\b\s+|\s+\bwhile\b\s+|\n+/i)
-    .map((seg) => seg.replace(/__JOINT_VP_(\d+)__/g, (_, idx) => preserved[Number(idx)] ?? '').trim())
-    .filter(Boolean);
-}
-
-/**
- * Strictly binds 100% of cited percentages in a single-scene clause to Desktop, Mobile, or all rows (unqualified),
- * rejecting malformed `%` tokens, out-of-range (> 2.50%) percentages, mismatched viewports, and ambiguous dual-viewport segments.
- * @param {string} subClause
- * @param {string} singleScene
- * @param {Array<{ sceneSlug: string; isDesktopKind: boolean; isMobileKind: boolean; diffValue: number }>} validRows
- * @param {(slug: string, vp: 'desktop' | 'mobile') => void} addSceneVp
- * @param {Set<string>} unqualifiedScenes
- */
-function bindSingleSceneClause(subClause, singleScene, validRows, addSceneVp, unqualifiedScenes) {
-  const clauseCheck = extractValidatedPercentTokens(subClause);
-  if (!clauseCheck.ok) {
-    return false;
-  }
-  const allPcts = clauseCheck.tokens;
-  const clauseDesktop = /\bdesktop\b/i.test(subClause);
-  const clauseMobile = /\bmobile\b/i.test(subClause);
-
-  if (!clauseDesktop && !clauseMobile) {
-    unqualifiedScenes.add(singleScene);
-    return allPcts.every(
-      (p) => p.val <= 2.5 && matchesAllSceneRowsPercentage(validRows, singleScene, p.val),
+    const namesCapturedScene = capturedSlugs.some((slug) =>
+      new RegExp(`(?<![a-z0-9_-])${escapeRegExp(slug)}(?![a-z0-9_-])`, 'i').test(blockText),
     );
-  }
+    const namesCapturedViewport =
+      (hasDesktop && /\bdesktop\b/i.test(afterLabel)) ||
+      (hasMobile && /\bmobile\b/i.test(afterLabel));
 
-  const exclusiveClauseVp =
-    clauseDesktop && !clauseMobile ? 'desktop' : clauseMobile && !clauseDesktop ? 'mobile' : null;
-
-  let seenSegPctCount = 0;
-  for (const seg of splitViewportScopedSubSegments(subClause)) {
-    const segDesktop = /\bdesktop\b/i.test(seg);
-    const segMobile = /\bmobile\b/i.test(seg);
-    const segCheck = extractValidatedPercentTokens(seg);
-    if (!segCheck.ok) {
-      return false;
-    }
-    const segPcts = segCheck.tokens;
-    seenSegPctCount += segPcts.length;
-
-    if (segDesktop && segMobile) {
-      addSceneVp(singleScene, 'desktop');
-      addSceneVp(singleScene, 'mobile');
-      if (segPcts.length > 0) {
-        return false;
-      }
-      continue;
-    }
-
-    if (segDesktop) addSceneVp(singleScene, 'desktop');
-    if (segMobile) addSceneVp(singleScene, 'mobile');
-
-    if (segPcts.length > 0) {
-      const segVp = segDesktop ? 'desktop' : segMobile ? 'mobile' : exclusiveClauseVp;
-      if (!segVp) {
-        return false;
-      }
-      const segOk = segPcts.every(
-        (p) => p.val <= 2.5 && matchesSceneRowPercentage(validRows, singleScene, segVp, p.val),
-      );
-      if (!segOk) {
-        return false;
-      }
-    }
-  }
-
-  return seenSegPctCount === clauseCheck.rawPercentCount;
-}
-
-/**
- * Validates substantive multi-line control prose strictly bound per scene (with ordered K-tuple or sub-segment viewport binding)
- * or strictly bound to the declared unchanged shell with 100% `%`-character conservation.
- * @param {string} cleanBody
- * @param {Array<{ sceneSlug: string; isCanonicalDesktop: boolean; isCanonicalMobile: boolean; isDesktopKind: boolean; isMobileKind: boolean; diffValue: number }>} validRows
- */
-function hasSubstantiveBoundedControlClause(cleanBody, validRows) {
-  const blocks = extractControlClauseBlocks(cleanBody);
-  if (blocks.length === 0) {
-    return false;
-  }
-
-  if (blocks.some((b) => NO_CONTROL_NEGATION_RE.test(b.plainFull))) {
-    return false;
-  }
-
-  const rowScenes = Array.from(new Set(validRows.map((r) => r.sceneSlug)));
-
-  for (const block of blocks) {
-    const fullPctCheck = extractValidatedPercentTokens(block.plainFull);
-    const bodyPctCheck = extractValidatedPercentTokens(block.plainBody);
-    if (
-      !fullPctCheck.ok ||
-      !bodyPctCheck.ok ||
-      fullPctCheck.rawPercentCount !== bodyPctCheck.rawPercentCount
-    ) {
-      continue;
-    }
-
-    const sanitizedBody = bodyPctCheck.sanitizedText;
-    const compactBody = sanitizedBody.replace(/\s+/g, ' ').trim();
-    if (compactBody.length < 30) {
-      continue;
-    }
-
-    if (block.mode === 'shell') {
-      const explainsNonzeroDiff =
-        /\b(?:because|reflect(?:s|ing)?|due\s+to|caused\s+by|from|intentional(?:ly)?|only|explain(?:s|ing)?|non-?zero|diff(?:s|erence)?|delta(?:s)?|anti-?alias|sub-?pixel|font|hinting|harness|chrome|layout|border|padding|re-?render|shift|drift)\b/i.test(
-          compactBody,
-        );
-      const controlViewport = resolveShellControlViewport(sanitizedBody);
-      if (!explainsNonzeroDiff || !controlViewport) {
-        continue;
-      }
-
-      const redesignedViewport = controlViewport === 'mobile' ? 'desktop' : 'mobile';
-      const controlRows = validRows.filter((r) =>
-        controlViewport === 'mobile' ? r.isMobileKind : r.isDesktopKind,
-      );
-      const redesignedRows = validRows.filter((r) =>
-        redesignedViewport === 'mobile' ? r.isMobileKind : r.isDesktopKind,
-      );
-      if (
-        controlRows.length === 0 ||
-        !controlRows.every((r) => Number.isFinite(r.diffValue) && r.diffValue <= 1.0)
-      ) {
-        continue;
-      }
-
-      let citedMatchOk = true;
-      let totalMatchedPcts = 0;
-      /** @type {'control' | 'redesigned' | null} */
-      let lastRole = null;
-      const controlVpRe = controlViewport === 'mobile' ? /\bmobile\b/i : /\bdesktop\b/i;
-      const redesignedVpRe = redesignedViewport === 'mobile' ? /\bmobile\b/i : /\bdesktop\b/i;
-
-      for (const seg of splitShellControlSegments(sanitizedBody)) {
-        const hasControlVp = controlVpRe.test(seg);
-        const hasRedesignedVp = redesignedVpRe.test(seg);
-        const segCheck = extractValidatedPercentTokens(seg);
-        if (!segCheck.ok) {
-          citedMatchOk = false;
-          break;
-        }
-        const segPcts = segCheck.tokens;
-        totalMatchedPcts += segPcts.length;
-
-        if (hasControlVp && hasRedesignedVp) {
-          if (segPcts.length > 0) {
-            citedMatchOk = false;
-            break;
-          }
-          lastRole = null;
-          continue;
-        }
-
-        if (hasControlVp) {
-          lastRole = 'control';
-          const ok = segPcts.every(
-            (p) =>
-              p.val <= 1.0 &&
-              controlRows.some((r) => Math.abs(r.diffValue - p.val) <= 0.01 + 1e-9),
-          );
-          if (!ok) {
-            citedMatchOk = false;
-            break;
-          }
-        } else if (hasRedesignedVp) {
-          lastRole = 'redesigned';
-          const ok = segPcts.every(
-            (p) =>
-              p.val <= 100 &&
-              redesignedRows.some((r) => Math.abs(r.diffValue - p.val) <= 0.01 + 1e-9),
-          );
-          if (!ok) {
-            citedMatchOk = false;
-            break;
-          }
-        } else if (segPcts.length > 0) {
-          if (lastRole !== 'control') {
-            citedMatchOk = false;
-            break;
-          }
-          const ok = segPcts.every(
-            (p) =>
-              p.val <= 1.0 &&
-              controlRows.some((r) => Math.abs(r.diffValue - p.val) <= 0.01 + 1e-9),
-          );
-          if (!ok) {
-            citedMatchOk = false;
-            break;
-          }
-        }
-      }
-
-      if (!citedMatchOk || totalMatchedPcts !== bodyPctCheck.rawPercentCount) {
-        continue;
-      }
-
+    if (namesCapturedScene || namesCapturedViewport) {
       return true;
-    }
-
-    if (block.mode === 'scene') {
-      const namedControlScenes = findScenesInTextOrdered(block.plainFull, rowScenes);
-      if (namedControlScenes.length === 0) {
-        continue;
-      }
-
-      const explainsNonzeroDiff =
-        /\b(?:because|reflect(?:s|ing)?|intentional(?:ly)?|expected|due\s+to|caused\s+by|targeted|updates?|changes?|adds?|modif(?:y|ies|ied)|non-?zero|delta(?:s)?|diff(?:s)?)\b/i.test(
-          compactBody,
-        );
-      const statesInvariantsPreserved =
-        /\b(?:preserv(?:e|es|ed|ing)|unchanged|untouched|intact|stable|identical|invariant(?:s)?|remain(?:s|ed|ing)?\s+(?:unchanged|untouched|intact|identical|pixel-identical|stable)|without\s+(?:altering|changing|affecting|regressing)|zero\s+regressions?)\b/i.test(
-          compactBody,
-        );
-      if (!explainsNonzeroDiff || !statesInvariantsPreserved) {
-        continue;
-      }
-
-      const hardClauses = sanitizedBody
-        .split(/\n+|(?<!\bvs)\.(?=\s|$)/i)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const subClauses = hardClauses.flatMap((hc) => splitSceneControlHardClause(hc, namedControlScenes));
-
-      /** @type {Map<string, Set<'desktop' | 'mobile'>>} */
-      const perSceneViewports = new Map();
-      /** @type {Set<string>} */
-      const unqualifiedScenes = new Set();
-      const addSceneVp = (slug, vp) => {
-        if (!vp) return;
-        let set = perSceneViewports.get(slug);
-        if (!set) {
-          set = new Set();
-          perSceneViewports.set(slug, set);
-        }
-        set.add(vp);
-      };
-
-      let bindingOk = true;
-      let seenScenePctCount = 0;
-
-      for (const subClause of subClauses) {
-        const subCheck = extractValidatedPercentTokens(subClause);
-        if (!subCheck.ok) {
-          bindingOk = false;
-          break;
-        }
-        seenScenePctCount += subCheck.rawPercentCount;
-
-        const clauseScenes = findScenesInTextOrdered(subClause, namedControlScenes);
-        const clauseDesktop = /\bdesktop\b/i.test(subClause);
-        const clauseMobile = /\bmobile\b/i.test(subClause);
-        const exclusiveClauseVp =
-          clauseDesktop && !clauseMobile ? 'desktop' : clauseMobile && !clauseDesktop ? 'mobile' : null;
-
-        const allPcts = subCheck.tokens;
-
-        if (clauseScenes.length === 1) {
-          if (
-            !bindSingleSceneClause(
-              subClause,
-              clauseScenes[0],
-              validRows,
-              addSceneVp,
-              unqualifiedScenes,
-            )
-          ) {
-            bindingOk = false;
-            break;
-          }
-        } else {
-          const targetScenes = clauseScenes.length >= 2 ? clauseScenes : namedControlScenes;
-          const kLen = targetScenes.length;
-
-          if (kLen === 1) {
-            if (
-              !bindSingleSceneClause(
-                subClause,
-                targetScenes[0],
-                validRows,
-                addSceneVp,
-                unqualifiedScenes,
-              )
-            ) {
-              bindingOk = false;
-              break;
-            }
-            continue;
-          }
-
-          if (allPcts.length === 0) {
-            if (clauseScenes.length >= 2 && exclusiveClauseVp) {
-              for (const s of clauseScenes) addSceneVp(s, exclusiveClauseVp);
-            }
-            continue;
-          }
-
-          if (allPcts.some((p) => p.val > 2.5)) {
-            bindingOk = false;
-            break;
-          }
-
-          const tupleRe =
-            /(?:\b(Desktop|Mobile)\b\s+)?(\d+(?:\.\d+)?%(?:\s*\/\s*\d+(?:\.\d+)?%)+)(?:\s*\b(Desktop|Mobile)\b)?/gi;
-          /** @type {Array<{ start: number; end: number; nums: number[]; vp: 'desktop' | 'mobile' | 'unqualified' }>} */
-          const validTuples = [];
-          for (const tm of subClause.matchAll(tupleRe)) {
-            const nums = tm[2]
-              .split('/')
-              .map((part) => Number.parseFloat(part.trim().replace('%', '')))
-              .filter((n) => Number.isFinite(n));
-            if (nums.length !== kLen) continue;
-
-            const preVp = tm[1] ? tm[1].toLowerCase() : null;
-            const postVp = tm[3] ? tm[3].toLowerCase() : null;
-            if (preVp && postVp && preVp !== postVp) {
-              bindingOk = false;
-              break;
-            }
-            const explicitTupleVp = preVp || postVp;
-            /** @type {'desktop' | 'mobile' | 'unqualified' | null} */
-            let resolvedTupleVp = null;
-            if (explicitTupleVp === 'desktop' || explicitTupleVp === 'mobile') {
-              resolvedTupleVp = explicitTupleVp;
-            } else if (exclusiveClauseVp) {
-              resolvedTupleVp = exclusiveClauseVp;
-            } else if (!clauseDesktop && !clauseMobile) {
-              resolvedTupleVp = 'unqualified';
-            } else {
-              bindingOk = false;
-              break;
-            }
-
-            const start = tm.index ?? 0;
-            validTuples.push({ start, end: start + tm[0].length, nums, vp: resolvedTupleVp });
-          }
-
-          if (!bindingOk) break;
-
-          const allPctInValidTuples = allPcts.every((pm) =>
-            validTuples.some((t) => pm.idx >= t.start && pm.idx + pm.len <= t.end),
-          );
-          if (validTuples.length === 0 || !allPctInValidTuples) {
-            bindingOk = false;
-            break;
-          }
-
-          for (const tuple of validTuples) {
-            for (let idx = 0; idx < kLen; idx++) {
-              const s = targetScenes[idx];
-              const pctVal = tuple.nums[idx];
-              if (!Number.isFinite(pctVal) || pctVal < 0 || pctVal > 2.5) {
-                bindingOk = false;
-                break;
-              }
-              if (tuple.vp === 'unqualified') {
-                unqualifiedScenes.add(s);
-                if (!matchesAllSceneRowsPercentage(validRows, s, pctVal)) {
-                  bindingOk = false;
-                  break;
-                }
-              } else {
-                addSceneVp(s, tuple.vp);
-                if (!matchesSceneRowPercentage(validRows, s, tuple.vp, pctVal)) {
-                  bindingOk = false;
-                  break;
-                }
-              }
-            }
-            if (!bindingOk) break;
-          }
-        }
-
-        if (!bindingOk) break;
-      }
-
-      if (!bindingOk || seenScenePctCount !== bodyPctCheck.rawPercentCount) {
-        continue;
-      }
-
-      const allNamedScenesBounded = namedControlScenes.every((slug) => {
-        const sceneRows = validRows.filter((r) => r.sceneSlug === slug);
-        if (unqualifiedScenes.has(slug)) {
-          return sceneRows.length > 0 && sceneRows.every((r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5);
-        }
-        const vpSet = perSceneViewports.get(slug);
-        if (vpSet && vpSet.size === 1 && vpSet.has('desktop')) {
-          const desktopRows = sceneRows.filter((r) => r.isDesktopKind);
-          if (desktopRows.length === 0) return false;
-          const canonical = desktopRows.filter((r) => r.isCanonicalDesktop);
-          const checkSet = canonical.length > 0 ? canonical : desktopRows;
-          return checkSet.every((r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5);
-        }
-        if (vpSet && vpSet.size === 1 && vpSet.has('mobile')) {
-          const mobileRows = sceneRows.filter((r) => r.isMobileKind);
-          if (mobileRows.length === 0) return false;
-          const canonical = mobileRows.filter((r) => r.isCanonicalMobile);
-          const checkSet = canonical.length > 0 ? canonical : mobileRows;
-          return checkSet.every((r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5);
-        }
-        return sceneRows.length > 0 && sceneRows.every((r) => Number.isFinite(r.diffValue) && r.diffValue <= 2.5);
-      });
-
-      if (allNamedScenesBounded) {
-        return true;
-      }
     }
   }
 
   return false;
+}
+
+function findRule9ExemptionInAst(tokens) {
+  const headingExemptionRe = /Hard\s+Rule\s+9[^\n]*\b(?:Exemption|exempt)\b/i;
+  const inlineExemptionRe =
+    /^Hard\s+Rule\s+9[^\n:]*\b(?:Exemption|exempt)\b[^\n:]*:\s*([\s\S]*)$/i;
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.type === 'heading_open' && /^h[234]$/.test(tok.tag) && tokens[i + 1]?.type === 'inline') {
+      const headingText = getInlineVisibleText(tokens[i + 1], { includeCode: true }).trim();
+      if (headingExemptionRe.test(headingText)) {
+        const parts = [];
+        for (let j = i + 3; j < tokens.length; j++) {
+          const next = tokens[j];
+          if (next.type === 'heading_open' && /^h[1234]$/.test(next.tag)) break;
+          if (next.type === 'inline') {
+            const visible = getInlineVisibleText(next, { includeCode: true }).trim();
+            if (visible) parts.push(visible);
+          }
+        }
+        return { found: true, rationale: parts.join(' ').trim() };
+      }
+    }
+
+    if (tok.type === 'blockquote_open' || tok.type === 'paragraph_open') {
+      const closeType = tok.type === 'blockquote_open' ? 'blockquote_close' : 'paragraph_close';
+      const parts = [];
+      let endIdx = i;
+      for (let j = i + 1; j < tokens.length; j++) {
+        if (tokens[j].type === closeType) {
+          endIdx = j;
+          break;
+        }
+        if (tokens[j].type === 'inline') {
+          const visible = getInlineVisibleText(tokens[j], { includeCode: true }).trim();
+          if (visible) parts.push(visible);
+        }
+      }
+      const blockText = parts.join(' ').trim();
+      const m = inlineExemptionRe.exec(blockText);
+      if (m) {
+        return { found: true, rationale: (m[1] ?? '').trim() };
+      }
+      i = endIdx;
+    }
+  }
+
+  return { found: false, rationale: '' };
 }
 
 function extractEvidenceImageUrl(cellText, prNumber, headOid, expectedKind) {
@@ -3385,18 +2218,26 @@ export function verifyPrEvidence(prData) {
     ? prData.files.map((f) => (typeof f === 'string' ? f : f?.path)).filter(Boolean)
     : [];
   const renderFiles = filePaths.filter(isRenderAffectingPath);
-  const body = stripMarkdownCommentsAndFences(String(prData.body ?? ''));
+  const tokens = MD.parse(String(prData.body ?? '').replace(/\r\n/g, '\n'), {});
   const requiredCanonicalScenes = getRequiredCanonicalEvidenceScenes(prData.number);
   const requiredCanonicalSceneSet = new Set(requiredCanonicalScenes);
 
-  const headingRe = /^[ ]{0,3}###\s+Visual Evidence\s+\(`[^`]+`\s+@\s+`([0-9a-f]{7,40})`\s*->\s*`HEAD`\s+@\s+`([0-9a-f]{7,40})`(?:,\s*[^)\n]+)?\)\s*$/gim;
-  const evidenceMatches = Array.from(body.matchAll(headingRe));
-
-  const exemptionHeadingRe = /^[ ]{0,3}#{2,4}\s+[^\n]*Hard Rule 9[^\n]*\b(?:Exemption|exempt)\b[^\n]*$/im;
-  const exemptionCalloutRe =
-    /^[ ]{0,3}(?:>\s*)?(?:\*\*)?Hard Rule 9[^\n:]*\b(?:Exemption|exempt)\b[^\n:]*?(?:\*\*)?\s*:\s*([^\n]*)$/im;
-  const exemptionHeadingMatch = exemptionHeadingRe.exec(body);
-  const exemptionCalloutMatch = exemptionHeadingMatch ? null : exemptionCalloutRe.exec(body);
+  const headingRe = /^Visual Evidence\s+\(`[^`]+`\s+@\s+`([0-9a-f]{7,40})`\s*->\s*`HEAD`\s+@\s+`([0-9a-f]{7,40})`(?:,\s*[^)\n]+)?\)\s*$/i;
+  /** @type {Array<{ tokenIndex: number; recordedHeadSha: string }>} */
+  const evidenceMatches = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.type === 'heading_open' && tok.tag === 'h3' && tokens[i + 1]?.type === 'inline') {
+      const text = getInlineVisibleText(tokens[i + 1], {
+        includeCode: true,
+        preserveRawBackticks: true,
+      }).trim();
+      const m = headingRe.exec(text);
+      if (m) {
+        evidenceMatches.push({ tokenIndex: i, recordedHeadSha: m[2].toLowerCase() });
+      }
+    }
+  }
 
   if (renderFiles.length > 0) {
     if (evidenceMatches.length === 0) {
@@ -3424,7 +2265,7 @@ export function verifyPrEvidence(prData) {
     }
 
     const chosen = evidenceMatches[0];
-    const recordedHeadSha = chosen[2].toLowerCase();
+    const recordedHeadSha = chosen.recordedHeadSha;
     const expectedShort7 = headOid.slice(0, 7);
     const shaMatches =
       recordedHeadSha.length === 40
@@ -3443,11 +2284,36 @@ export function verifyPrEvidence(prData) {
       );
     }
 
-    const afterHeading = body.slice((chosen.index ?? 0) + chosen[0].length);
-    const lines = afterHeading.split('\n');
-    let sawHeader = false;
-    let sawSeparator = false;
-    let totalDataRows = 0;
+    let table = null;
+    for (let i = chosen.tokenIndex + 3; i < tokens.length; i++) {
+      if (tokens[i].type === 'heading_open') break;
+      if (tokens[i].type === 'table_open') {
+        table = extractAstTable(tokens, i);
+        break;
+      }
+    }
+
+    const headerOk =
+      table &&
+      table.headers.length === 5 &&
+      /^Scene$/i.test(table.headers[0]) &&
+      /^Viewport$/i.test(table.headers[1]) &&
+      /^Before\b/i.test(table.headers[2]) &&
+      /^After\b/i.test(table.headers[3]) &&
+      /^Pixel\s+Diff\s*%$/i.test(table.headers[4]);
+
+    if (table && !headerOk) {
+      errors.push(
+        makeIssue(
+          `pr#${prData.number}`,
+          1,
+          'visual-evidence-table',
+          'pr-invalid-visual-evidence-columns',
+          'Visual Evidence table header must have all 5 columns: Scene | Viewport | Before | After | Pixel Diff %.',
+        ),
+      );
+    }
+
     let validRowCount = 0;
     let hasDesktop1440 = false;
     let hasMobile390 = false;
@@ -3457,257 +2323,7 @@ export function verifyPrEvidence(prData) {
     /** @type {Array<{ sceneName: string; sceneSlug: string; viewportText: string; isCanonicalDesktop: boolean; isCanonicalMobile: boolean; isDesktopKind: boolean; isMobileKind: boolean; diffValue: number }>} */
     const validRows = [];
 
-    for (const rawLine of lines) {
-      if (/^(?: {4,}|\t)/.test(rawLine)) {
-        if (sawHeader) break;
-        continue;
-      }
-      const trimmed = rawLine.trim();
-      if (!trimmed) {
-        if (sawHeader) break;
-        continue;
-      }
-      if (/^#{1,6}\s+/.test(trimmed)) break;
-      if (!/^[ ]{0,3}\|/.test(rawLine)) {
-        if (sawHeader) break;
-        continue;
-      }
-
-      const cells = parseMarkdownTableCells(trimmed);
-      if (!sawHeader) {
-        if (
-          cells &&
-          cells.length === 5 &&
-          /^Scene$/i.test(cells[0]) &&
-          /^Viewport$/i.test(cells[1]) &&
-          /^Before\b/i.test(cells[2]) &&
-          /^After\b/i.test(cells[3]) &&
-          /^Pixel\s+Diff\s*%$/i.test(cells[4])
-        ) {
-          sawHeader = true;
-        } else {
-          errors.push(
-            makeIssue(
-              `pr#${prData.number}`,
-              1,
-              'visual-evidence-table',
-              'pr-invalid-visual-evidence-columns',
-              'Visual Evidence table header must have all 5 columns: Scene | Viewport | Before | After | Pixel Diff %.',
-            ),
-          );
-          break;
-        }
-        continue;
-      }
-
-      if (!sawSeparator) {
-        if (cells && cells.length === 5 && cells.every((c) => /^:?-{3,}:?$/.test(c))) {
-          sawSeparator = true;
-        } else {
-          errors.push(
-            makeIssue(
-              `pr#${prData.number}`,
-              1,
-              'visual-evidence-table',
-              'pr-invalid-visual-evidence-columns',
-              'Visual Evidence table separator row must match 5 Markdown columns.',
-            ),
-          );
-          break;
-        }
-        continue;
-      }
-
-      totalDataRows += 1;
-
-      if (!cells || cells.length !== 5) {
-        errors.push(
-          makeIssue(
-            `pr#${prData.number}`,
-            1,
-            'visual-evidence-table',
-            'pr-invalid-visual-evidence-columns',
-            `Visual Evidence data row must have 5 cells, got ${cells ? cells.length : 0}.`,
-          ),
-        );
-        continue;
-      }
-
-      const sceneName = cells[0].replace(/^`+|`+$/g, '').trim();
-      const sceneSlug = sceneName.toLowerCase();
-      const viewportText = cells[1].trim();
-      const beforeCell = cells[2];
-      const afterCell = cells[3];
-      const diffCell = cells[4].trim();
-
-      let rowValid = true;
-      if (!sceneName) {
-        rowValid = false;
-        errors.push(makeIssue(`pr#${prData.number}`, 1, 'visual-evidence-scene', 'pr-invalid-visual-evidence-row', 'Visual Evidence row has empty Scene cell.'));
-      }
-
-      const viewportValid = /^(?:(?:Desktop|Mobile)\s*\(\d+x\d+(?:,\s*[^)]+)?\)|\d+x\d+)$/i.test(viewportText);
-      const isCanonicalDesktop = /^(?:Desktop\s*\(\s*1440x900\s*\)|1440x900)$/i.test(viewportText);
-      const isCanonicalMobile = /^(?:Mobile\s*\(\s*390x844\s*\)|390x844)$/i.test(viewportText);
-      const isDesktopKind = /^Desktop\b/i.test(viewportText) || isCanonicalDesktop;
-      const isMobileKind = /^Mobile\b/i.test(viewportText) || isCanonicalMobile;
-
-      if (!viewportValid) {
-        rowValid = false;
-        errors.push(
-          makeIssue(
-            `pr#${prData.number}`,
-            1,
-            'visual-evidence-viewport',
-            'pr-invalid-visual-evidence-row',
-            `Invalid Viewport cell "${viewportText}" (expected Desktop (1440x900) / Mobile (390x844) / <W>x<H>).`,
-          ),
-        );
-      }
-
-      if (sceneName && viewportValid) {
-        const normalizedViewport = isCanonicalDesktop
-          ? 'desktop (1440x900)'
-          : isCanonicalMobile
-            ? 'mobile (390x844)'
-            : viewportText.toLowerCase().replace(/\s+/g, ' ');
-        const rowKey = `${sceneSlug}::${normalizedViewport}`;
-        if (seenRowKeys.has(rowKey)) {
-          rowValid = false;
-          errors.push(
-            makeIssue(
-              `pr#${prData.number}`,
-              1,
-              'visual-evidence-table',
-              'pr-duplicate-visual-evidence-row',
-              `Duplicate Visual Evidence row for (${sceneName}, ${viewportText}).`,
-            ),
-          );
-        } else {
-          seenRowKeys.add(rowKey);
-        }
-      }
-
-      const beforeImg = extractEvidenceImageUrl(beforeCell, prData.number, headOid, 'before');
-      if (!beforeImg.ok) {
-        rowValid = false;
-        errors.push(makeIssue(`pr#${prData.number}`, 1, 'visual-evidence-before', beforeImg.rule, beforeImg.reason));
-      }
-
-      const afterImg = extractEvidenceImageUrl(afterCell, prData.number, headOid, 'after');
-      if (!afterImg.ok) {
-        rowValid = false;
-        errors.push(makeIssue(`pr#${prData.number}`, 1, 'visual-evidence-after', afterImg.rule, afterImg.reason));
-      }
-
-      if (beforeImg.ok && afterImg.ok) {
-        if (beforeImg.url === afterImg.url) {
-          rowValid = false;
-          errors.push(
-            makeIssue(
-              `pr#${prData.number}`,
-              1,
-              'visual-evidence-table',
-              'pr-invalid-visual-evidence-row',
-              'Before and After cells must reference distinct image URLs.',
-            ),
-          );
-        }
-        if (beforeImg.fileName.toLowerCase() !== afterImg.fileName.toLowerCase()) {
-          rowValid = false;
-          errors.push(
-            makeIssue(
-              `pr#${prData.number}`,
-              1,
-              'visual-evidence-table',
-              'pr-mismatched-visual-evidence-filename',
-              `Before filename "${beforeImg.fileName}" does not match After filename "${afterImg.fileName}" for (${sceneName || '<empty>'}, ${viewportText}).`,
-            ),
-          );
-        }
-      }
-
-      if (sceneName && viewportValid) {
-        const viewportInfo = {
-          isCanonicalDesktop,
-          isCanonicalMobile,
-          isDesktopKind,
-          isMobileKind,
-        };
-        if (beforeImg.ok && !matchesExpectedEvidenceFilename(beforeImg.fileName, sceneSlug, viewportInfo)) {
-          rowValid = false;
-          errors.push(
-            makeIssue(
-              `pr#${prData.number}`,
-              1,
-              'visual-evidence-before',
-              'pr-mismatched-visual-evidence-filename',
-              `Before image "${beforeImg.fileName}" does not match Scene "${sceneName}" and Viewport "${viewportText}".`,
-            ),
-          );
-        }
-        if (
-          afterImg.ok &&
-          (!beforeImg.ok || afterImg.fileName.toLowerCase() !== beforeImg.fileName.toLowerCase()) &&
-          !matchesExpectedEvidenceFilename(afterImg.fileName, sceneSlug, viewportInfo)
-        ) {
-          rowValid = false;
-          errors.push(
-            makeIssue(
-              `pr#${prData.number}`,
-              1,
-              'visual-evidence-after',
-              'pr-mismatched-visual-evidence-filename',
-              `After image "${afterImg.fileName}" does not match Scene "${sceneName}" and Viewport "${viewportText}".`,
-            ),
-          );
-        }
-      }
-
-      let diffValue = Number.NaN;
-      if (!/^`?\d+(?:\.\d+)?%`?$/.test(diffCell)) {
-        rowValid = false;
-        errors.push(
-          makeIssue(
-            `pr#${prData.number}`,
-            1,
-            'visual-evidence-diff',
-            'pr-invalid-visual-evidence-diff',
-            `Invalid Pixel Diff % cell "${diffCell}" (expected numeric percentage like 0.00%).`,
-          ),
-        );
-      } else {
-        diffValue = Number.parseFloat(diffCell.replace(/[`%\s]/g, ''));
-      }
-
-      if (rowValid) {
-        validRowCount += 1;
-        if (isCanonicalDesktop) {
-          hasDesktop1440 = true;
-          if (requiredCanonicalSceneSet.has(sceneSlug)) {
-            canonicalDesktopSeen.add(sceneSlug);
-          }
-        }
-        if (isCanonicalMobile) {
-          hasMobile390 = true;
-          if (requiredCanonicalSceneSet.has(sceneSlug)) {
-            canonicalMobileSeen.add(sceneSlug);
-          }
-        }
-        validRows.push({
-          sceneName,
-          sceneSlug,
-          viewportText,
-          isCanonicalDesktop,
-          isCanonicalMobile,
-          isDesktopKind,
-          isMobileKind,
-          diffValue,
-        });
-      }
-    }
-
-    if (!sawHeader || !sawSeparator || totalDataRows === 0) {
+    if (!table || !headerOk || table.rows.length === 0) {
       errors.push(
         makeIssue(
           `pr#${prData.number}`,
@@ -3718,6 +2334,194 @@ export function verifyPrEvidence(prData) {
         ),
       );
     } else {
+      for (const row of table.rows) {
+        if (row.length !== 5) {
+          errors.push(
+            makeIssue(
+              `pr#${prData.number}`,
+              1,
+              'visual-evidence-table',
+              'pr-invalid-visual-evidence-columns',
+              `Visual Evidence data row must have 5 cells, got ${row.length}.`,
+            ),
+          );
+          continue;
+        }
+
+        const sceneName = row[0].text.trim();
+        const sceneSlug = sceneName.toLowerCase();
+        const viewportText = row[1].text.trim();
+        const beforeCell = row[2].rawHtml;
+        const afterCell = row[3].rawHtml;
+        const diffCell = row[4].text.trim();
+
+        let rowValid = true;
+        if (!sceneName) {
+          rowValid = false;
+          errors.push(makeIssue(`pr#${prData.number}`, 1, 'visual-evidence-scene', 'pr-invalid-visual-evidence-row', 'Visual Evidence row has empty Scene cell.'));
+        }
+
+        const viewportValid = /^(?:(?:Desktop|Mobile)\s*\(\d+x\d+(?:,\s*[^)]+)?\)|\d+x\d+)$/i.test(viewportText);
+        const isCanonicalDesktop = /^(?:Desktop\s*\(\s*1440x900\s*\)|1440x900)$/i.test(viewportText);
+        const isCanonicalMobile = /^(?:Mobile\s*\(\s*390x844\s*\)|390x844)$/i.test(viewportText);
+        const isDesktopKind = /^Desktop\b/i.test(viewportText) || isCanonicalDesktop;
+        const isMobileKind = /^Mobile\b/i.test(viewportText) || isCanonicalMobile;
+
+        if (!viewportValid) {
+          rowValid = false;
+          errors.push(
+            makeIssue(
+              `pr#${prData.number}`,
+              1,
+              'visual-evidence-viewport',
+              'pr-invalid-visual-evidence-row',
+              `Invalid Viewport cell "${viewportText}" (expected Desktop (1440x900) / Mobile (390x844) / <W>x<H>).`,
+            ),
+          );
+        }
+
+        if (sceneName && viewportValid) {
+          const normalizedViewport = isCanonicalDesktop
+            ? 'desktop (1440x900)'
+            : isCanonicalMobile
+              ? 'mobile (390x844)'
+              : viewportText.toLowerCase().replace(/\s+/g, ' ');
+          const rowKey = `${sceneSlug}::${normalizedViewport}`;
+          if (seenRowKeys.has(rowKey)) {
+            rowValid = false;
+            errors.push(
+              makeIssue(
+                `pr#${prData.number}`,
+                1,
+                'visual-evidence-table',
+                'pr-duplicate-visual-evidence-row',
+                `Duplicate Visual Evidence row for (${sceneName}, ${viewportText}).`,
+              ),
+            );
+          } else {
+            seenRowKeys.add(rowKey);
+          }
+        }
+
+        const beforeImg = extractEvidenceImageUrl(beforeCell, prData.number, headOid, 'before');
+        if (!beforeImg.ok) {
+          rowValid = false;
+          errors.push(makeIssue(`pr#${prData.number}`, 1, 'visual-evidence-before', beforeImg.rule, beforeImg.reason));
+        }
+
+        const afterImg = extractEvidenceImageUrl(afterCell, prData.number, headOid, 'after');
+        if (!afterImg.ok) {
+          rowValid = false;
+          errors.push(makeIssue(`pr#${prData.number}`, 1, 'visual-evidence-after', afterImg.rule, afterImg.reason));
+        }
+
+        if (beforeImg.ok && afterImg.ok) {
+          if (beforeImg.url === afterImg.url) {
+            rowValid = false;
+            errors.push(
+              makeIssue(
+                `pr#${prData.number}`,
+                1,
+                'visual-evidence-table',
+                'pr-invalid-visual-evidence-row',
+                'Before and After cells must reference distinct image URLs.',
+              ),
+            );
+          }
+          if (beforeImg.fileName.toLowerCase() !== afterImg.fileName.toLowerCase()) {
+            rowValid = false;
+            errors.push(
+              makeIssue(
+                `pr#${prData.number}`,
+                1,
+                'visual-evidence-table',
+                'pr-mismatched-visual-evidence-filename',
+                `Before filename "${beforeImg.fileName}" does not match After filename "${afterImg.fileName}" for (${sceneName || '<empty>'}, ${viewportText}).`,
+              ),
+            );
+          }
+        }
+
+        if (sceneName && viewportValid) {
+          const viewportInfo = {
+            isCanonicalDesktop,
+            isCanonicalMobile,
+            isDesktopKind,
+            isMobileKind,
+          };
+          if (beforeImg.ok && !matchesExpectedEvidenceFilename(beforeImg.fileName, sceneSlug, viewportInfo)) {
+            rowValid = false;
+            errors.push(
+              makeIssue(
+                `pr#${prData.number}`,
+                1,
+                'visual-evidence-before',
+                'pr-mismatched-visual-evidence-filename',
+                `Before image "${beforeImg.fileName}" does not match Scene "${sceneName}" and Viewport "${viewportText}".`,
+              ),
+            );
+          }
+          if (
+            afterImg.ok &&
+            (!beforeImg.ok || afterImg.fileName.toLowerCase() !== beforeImg.fileName.toLowerCase()) &&
+            !matchesExpectedEvidenceFilename(afterImg.fileName, sceneSlug, viewportInfo)
+          ) {
+            rowValid = false;
+            errors.push(
+              makeIssue(
+                `pr#${prData.number}`,
+                1,
+                'visual-evidence-after',
+                'pr-mismatched-visual-evidence-filename',
+                `After image "${afterImg.fileName}" does not match Scene "${sceneName}" and Viewport "${viewportText}".`,
+              ),
+            );
+          }
+        }
+
+        let diffValue = Number.NaN;
+        if (!/^\d+(?:\.\d+)?%$/.test(diffCell)) {
+          rowValid = false;
+          errors.push(
+            makeIssue(
+              `pr#${prData.number}`,
+              1,
+              'visual-evidence-diff',
+              'pr-invalid-visual-evidence-diff',
+              `Invalid Pixel Diff % cell "${diffCell}" (expected numeric percentage like 0.00%).`,
+            ),
+          );
+        } else {
+          diffValue = Number.parseFloat(diffCell.replace(/%\s*$/, ''));
+        }
+
+        if (rowValid) {
+          validRowCount += 1;
+          if (isCanonicalDesktop) {
+            hasDesktop1440 = true;
+            if (requiredCanonicalSceneSet.has(sceneSlug)) {
+              canonicalDesktopSeen.add(sceneSlug);
+            }
+          }
+          if (isCanonicalMobile) {
+            hasMobile390 = true;
+            if (requiredCanonicalSceneSet.has(sceneSlug)) {
+              canonicalMobileSeen.add(sceneSlug);
+            }
+          }
+          validRows.push({
+            sceneName,
+            sceneSlug,
+            viewportText,
+            isCanonicalDesktop,
+            isCanonicalMobile,
+            isDesktopKind,
+            isMobileKind,
+            diffValue,
+          });
+        }
+      }
+
       if (validRowCount < 8 || !hasDesktop1440 || !hasMobile390) {
         errors.push(
           makeIssue(
@@ -3757,7 +2561,7 @@ export function verifyPrEvidence(prData) {
       if (
         validRowCount > 0 &&
         !hasUnchangedControlRow &&
-        !hasSubstantiveBoundedControlClause(body, validRows)
+        !hasExplicitControlNoteInAst(tokens, validRows)
       ) {
         errors.push(
           makeIssue(
@@ -3765,7 +2569,7 @@ export function verifyPrEvidence(prData) {
             1,
             'visual-evidence-control',
             'pr-missing-visual-evidence-control',
-            'Visual Evidence requires >= 1 captured row with Pixel Diff <= 0.05% OR a substantive non-negating Control Clause (Redesign-PR Control Clause with Desktop/Mobile shells + <= 1.00% control diff, or Control Scene Note naming a captured scene + rationale + invariants + <= 2.50% diff).',
+            'Visual Evidence requires >= 1 captured row with Pixel Diff <= 0.05% OR an explicit Control Note naming a captured scene or viewport with rationale.',
           ),
         );
       }
@@ -3781,7 +2585,8 @@ export function verifyPrEvidence(prData) {
   }
 
   // Zero-render-delta PR: require explicit Hard Rule 9 Exemption
-  if (!exemptionHeadingMatch && !exemptionCalloutMatch) {
+  const exemption = findRule9ExemptionInAst(tokens);
+  if (!exemption.found) {
     errors.push(
       makeIssue(
         `pr#${prData.number}`,
@@ -3794,24 +2599,7 @@ export function verifyPrEvidence(prData) {
     return { ok: false, mode: 'rule9-exemption', renderFiles, errors };
   }
 
-  let sectionText = '';
-  if (exemptionHeadingMatch) {
-    const afterEx = body.slice((exemptionHeadingMatch.index ?? 0) + exemptionHeadingMatch[0].length);
-    const nextSectionIdx = afterEx.search(/\n#{1,4}\s+/);
-    sectionText = (nextSectionIdx === -1 ? afterEx : afterEx.slice(0, nextSectionIdx)).trim();
-  } else if (exemptionCalloutMatch) {
-    const inlineText = (exemptionCalloutMatch[1] ?? '').trim();
-    const afterLine = body.slice((exemptionCalloutMatch.index ?? 0) + exemptionCalloutMatch[0].length);
-    const extraLines = [];
-    for (const rawLine of afterLine.split('\n').slice(1)) {
-      const trimmed = rawLine.trim();
-      if (!trimmed || /^#{1,4}\s+/.test(trimmed)) break;
-      extraLines.push(trimmed.replace(/^>\s*/, ''));
-    }
-    sectionText = [inlineText, ...extraLines].filter(Boolean).join(' ').trim();
-  }
-
-  if (sectionText.length < 15) {
+  if (exemption.rationale.length < 15) {
     errors.push(
       makeIssue(
         `pr#${prData.number}`,
