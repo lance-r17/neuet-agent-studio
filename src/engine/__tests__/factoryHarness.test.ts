@@ -701,11 +701,101 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
           station: 'workstation',
           summary: 'A floor lamp Prop next to a Station that hosts agent Slots stays idle.',
         },
+        {
+          ts: '2026-12-03T06:32:51Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'A floor lamp Prop has not a single Slot.',
+        },
+        {
+          ts: '2026-12-03T06:32:52Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'A Prop holds not even one Slot.',
+        },
+        {
+          ts: '2026-12-03T06:32:53Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'No Prop hosts two Slots.',
+        },
+        {
+          ts: '2026-12-03T06:32:54Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'Neither Prop has a Slot.',
+        },
+        {
+          ts: '2026-12-03T06:32:55Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'No Station has zero Slots.',
+        },
+        {
+          ts: '2026-12-03T06:32:56Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'No Station is without Slots.',
+        },
+        {
+          ts: '2026-12-03T06:32:57Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'A Station is not without Slots.',
+        },
+        {
+          ts: '2026-12-03T06:32:58Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'A Prop with no Slots.',
+        },
+        {
+          ts: '2026-12-03T06:32:59Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'A Prop toggles visual state without hosting Agent occupancy Slots.',
+        },
       ];
       fs.writeFileSync(issue28Path, `${positiveRows.map((r) => JSON.stringify(r)).join('\n')}\n`, 'utf8');
       const okRes = validateFactoryTraces(tmp);
       expect(okRes.errors).toEqual([]);
-      expect(okRes.strictRows).toBe(10);
+      expect(okRes.strictRows).toBe(19);
 
       const negativeRows = [
         {
@@ -852,6 +942,96 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
           station: 'workstation',
           summary: 'A floor lamp Prop provides 2 Slots.',
         },
+        {
+          ts: '2026-12-03T06:40:20Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'A Prop hosts two Slots.',
+        },
+        {
+          ts: '2026-12-03T06:40:30Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'A Prop contains Agent Slots.',
+        },
+        {
+          ts: '2026-12-03T06:40:40Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'A Prop has a Slot.',
+        },
+        {
+          ts: '2026-12-03T06:40:50Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          role: 'creator',
+          station: 'workstation',
+          summary: 'A Prop with Slots.',
+        },
+        {
+          ts: '2026-12-03T06:41:00Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'A Station with no Slots.',
+        },
+        {
+          ts: '2026-12-03T06:41:10Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'A Station has zero Agent Slots.',
+        },
+        {
+          ts: '2026-12-03T06:41:20Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'A Station does not have any Slots.',
+        },
+        {
+          ts: '2026-12-03T06:41:30Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'A Station has not a single Slot.',
+        },
+        {
+          ts: '2026-12-03T06:41:40Z',
+          issue: 28,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'kai',
+          role: 'builder',
+          station: 'workstation',
+          summary: 'A Station holds not even one Slot.',
+        },
       ];
       fs.writeFileSync(issue28Path, `${negativeRows.map((r) => JSON.stringify(r)).join('\n')}\n`, 'utf8');
       const badRes = validateFactoryTraces(tmp);
@@ -871,6 +1051,15 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         [12, 'summary'],
         [13, 'summary'],
         [14, 'summary'],
+        [15, 'summary'],
+        [16, 'summary'],
+        [17, 'summary'],
+        [18, 'summary'],
+        [19, 'summary'],
+        [20, 'summary'],
+        [21, 'summary'],
+        [22, 'summary'],
+        [23, 'summary'],
       ] as const) {
         expect(
           badRes.errors.some(
@@ -989,38 +1178,55 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       matcher.findMatches('A desk is a Prop.').map((m) => m.match),
     ).toEqual(['Prop']);
 
-    // Revision 8 (Fix 1): Polarity-aware Station/Prop <-> Slot rules (positive vs contradiction)
-    expect(
-      matcher.findMatches('A floor lamp Prop has no Slots inside the Room Module.'),
-    ).toEqual([]);
-    expect(
-      matcher.findMatches('A potted plant Prop hosts zero Slots beside the Station.'),
-    ).toEqual([]);
-    expect(
-      matcher.findMatches('A floor lamp Prop without Slots stands next to a Station with two Slots.'),
-    ).toEqual([]);
-    expect(
-      matcher.findMatches('A floor lamp Prop next to a Station that hosts agent Slots stays idle.'),
-    ).toEqual([]);
-    expect(
-      matcher.findMatches('A potted plant Prop beside two Stations hosting Slots stays idle.'),
-    ).toEqual([]);
-
-    for (const [label, badText, expectedMatch] of [
-      ['Station with no Slots', 'Configured a corner Station with no Slots.', 'Station'],
-      ['Station has zero Agent Slots', 'A corner Station has zero Agent Slots.', 'Station'],
-      ['Station hosting 0 Slots', 'Configured a corner Station hosting 0 occupancy Slots.', 'Station'],
-      ['Station lacks Slots', 'A corner Station lacks agent Slots.', 'Station'],
-      ['Station lacking Slots', 'Configured a corner Station is lacking Slots.', 'Station'],
-      ['Station does not have Slots', 'This Station does not have Agent Slots.', 'Station'],
-      ['Station cannot host Slots', 'This Station cannot host Slots.', 'Station'],
-      ['Prop contains Slots', 'A floor lamp Prop contains Slots for active Roles.', 'Prop'],
-      ['Prop hosts agent Slots', 'A potted plant Prop hosts agent Slots.', 'Prop'],
-      ['Prop holds 2 Slots', 'This floor lamp Prop holds 2 Slots.', 'Prop'],
-      ['Prop includes occupancy Slots', 'This floor lamp Prop includes occupancy Slots.', 'Prop'],
-      ['Prop provides 2 Slots', 'A floor lamp Prop provides 2 Slots.', 'Prop'],
+    // Revision 8 (Fix 1) & Revision 9: Closed affirmative Prop/Station Slot modifier whitelist & subject-negation guards
+    for (const [label, okText] of [
+      ['floor lamp Prop has not a single Slot', 'A floor lamp Prop has not a single Slot.'],
+      ['Prop holds not even one Slot', 'A Prop holds not even one Slot.'],
+      ['No Prop hosts two Slots', 'No Prop hosts two Slots.'],
+      ['Neither Prop has a Slot', 'Neither Prop has a Slot.'],
+      ['No Station has zero Slots', 'No Station has zero Slots.'],
+      ['No Station is without Slots', 'No Station is without Slots.'],
+      ['Station is not without Slots', 'A Station is not without Slots.'],
+      ['Station is never without Slots', 'A Station is never without Slots.'],
+      ['Prop with no Slots', 'A Prop with no Slots.'],
+      ['Prop has no Slots inside Room Module', 'A floor lamp Prop has no Slots inside the Room Module.'],
+      ['Prop hosts zero Slots beside Station', 'A potted plant Prop hosts zero Slots beside the Station.'],
+      ['Prop without Slots next to Station with two Slots', 'A floor lamp Prop without Slots stands next to a Station with two Slots.'],
+      ['Prop next to Station hosting agent Slots', 'A floor lamp Prop next to a Station that hosts agent Slots stays idle.'],
+      ['Prop beside Stations hosting Slots', 'A potted plant Prop beside two Stations hosting Slots stays idle.'],
+      ['Prop toggles without hosting Slots', 'A Prop toggles visual state without hosting Agent occupancy Slots.'],
+      ['Prop does not host two Slots', 'A Prop does not host two Slots.'],
     ] as const) {
-      expect(matcher.findMatches(badText).map((m) => m.match), label).toEqual([expectedMatch]);
+      expect(matcher.findMatches(okText), label).toEqual([]);
+    }
+
+    for (const [label, badText, expectedMatch, expectedOwner] of [
+      ['Station with no Slots', 'A Station with no Slots.', 'Station', 'Prop'],
+      ['Station has zero Agent Slots', 'A Station has zero Agent Slots.', 'Station', 'Prop'],
+      ['Station hosting 0 Slots', 'Configured a corner Station hosting 0 occupancy Slots.', 'Station', 'Prop'],
+      ['Station lacks Slots', 'A corner Station lacks agent Slots.', 'Station', 'Prop'],
+      ['Station lacking Slots', 'Configured a corner Station is lacking Slots.', 'Station', 'Prop'],
+      ['Station does not have any Slots', 'A Station does not have any Slots.', 'Station', 'Prop'],
+      ['Station cannot host Slots', 'This Station cannot host Slots.', 'Station', 'Prop'],
+      ['Station has not a single Slot', 'A Station has not a single Slot.', 'Station', 'Prop'],
+      ['Station holds not even one Slot', 'A Station holds not even one Slot.', 'Station', 'Prop'],
+      ['floor lamp Station', 'Toggled the floor lamp Station in the corner.', 'Station', 'Prop'],
+      ['potted plant Station without Agent Slots', 'Placed a decorative potted plant Station without Agent Slots.', 'Station', 'Prop'],
+      ['Prop hosts two Slots', 'A Prop hosts two Slots.', 'Prop', 'Station'],
+      ['Prop contains Agent Slots', 'A Prop contains Agent Slots.', 'Prop', 'Station'],
+      ['Prop has a Slot', 'A Prop has a Slot.', 'Prop', 'Station'],
+      ['Prop with Slots', 'A Prop with Slots.', 'Prop', 'Station'],
+      ['desk Prop with two Slots', 'The Agent occupies a desk Prop with two Slots.', 'Prop', 'Station'],
+      ['Prop contains Slots', 'A floor lamp Prop contains Slots for active Roles.', 'Prop', 'Station'],
+      ['Prop hosts agent Slots', 'A potted plant Prop hosts agent Slots.', 'Prop', 'Station'],
+      ['Prop holds 2 Slots', 'This floor lamp Prop holds 2 Slots.', 'Prop', 'Station'],
+      ['Prop includes occupancy Slots', 'This floor lamp Prop includes occupancy Slots.', 'Prop', 'Station'],
+      ['Prop provides 2 Slots', 'A floor lamp Prop provides 2 Slots.', 'Prop', 'Station'],
+    ] as const) {
+      expect(
+        matcher.findMatches(badText).map((m) => ({ match: m.match, owner: m.owner })),
+        label,
+      ).toEqual([{ match: expectedMatch, owner: expectedOwner }]);
     }
 
     // Verify both Vitest suites consume scripts/lib/glossary-guard.mjs without BANNED_GLOSSARY_RE

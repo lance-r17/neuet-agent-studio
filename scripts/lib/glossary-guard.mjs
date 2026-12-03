@@ -255,6 +255,21 @@ function extractLocalClause(input, start, end) {
   };
 }
 
+const SUBJECT_NEGATION_RE = /\b(?:no|neither|never)\s+(?:[a-z0-9-]+\s+){0,2}$/i;
+
+const STATION_DOUBLE_NEGATION_WITHOUT_RE =
+  /^\s+(?:(?:that|which)\s+)?(?:(?:is|are|was|were)\s+)?(?:not|never)\s+(?:without|lacking)\b/i;
+
+const STATION_ZERO_SLOT_PATTERNS = [
+  /^\s+(?:(?:that|which)\s+)?(?:(?:is|are|was|were)\s+)?(?:without|lacking)\s+(?:(?:a|an|any|no|single|agent|occupancy)\s+)*slots?\b/i,
+  /^\s+(?:(?:that|which)\s+)?lacks?\s+(?:(?:a|an|any|single|agent|occupancy)\s+)*slots?\b/i,
+  /^\s+(?:(?:that|which)\s+)?(?:with|having|containing|hosting|holding|including|providing|has|have|contains?|hosts?|holds?|includes?|provides?)\s+(?:no|zero|0|not\s+(?:even\s+)?(?:a\s+single|a|an|any|one))\s+(?:(?:agent|occupancy)\s+)*slots?\b/i,
+  /^\s+(?:(?:that|which)\s+)?(?:do(?:es)?\s+not|don['’]t|doesn['’]t|cannot|can['’]t|never)\s+(?:have|contain|host|hold|include|provide)\s+(?:(?:a|an|any|even\s+one|a\s+single|single|agent|occupancy)\s+)*slots?\b/i,
+];
+
+const PROP_POSITIVE_SLOT_RE =
+  /^\s+(?:(?:that|which)\s+)?(?:with|containing|contains?|hosting|hosts?|having|has|have|holding|holds?|including|includes?|providing|provides?)\s+(?:(?:a|an|the|its|their|one|two|three|four|five|six|seven|eight|nine|ten|[1-9]\d*|multiple|several|some|many|both|shared|dedicated|active|open|available|coordinated|primary|partner|collaboration|agent|occupancy)\s+){0,3}slots?\b/i;
+
 /**
  * Checks whether a canonical-owner cross-avoid token (`station` <-> `prop`) is directly
  * mislabeling the opposite domain concept within the same noun phrase, Slot modifier, or copular clause.
@@ -266,6 +281,7 @@ function isReciprocalCanonicalMisuse(input, cand) {
   const { clause, relStart, relEnd } = extractLocalClause(input, cand.start, cand.end);
   const before = clause.slice(0, relStart).replace(/[*`]+$/g, '');
   const after = clause.slice(relEnd).replace(/^[*`]+/g, '');
+  const subjectNegated = SUBJECT_NEGATION_RE.test(before);
 
   if (cand.rule.normalized === 'station') {
     if (
@@ -276,18 +292,9 @@ function isReciprocalCanonicalMisuse(input, cand) {
       return true;
     }
     if (
-      /^\s+(?:(?:that|which)\s+)?(?:(?:is|are|was|were)\s+)?(?:without|lacking)\s+(?:(?:a|an|any|no|agent|occupancy)\s+)*slots?\b/i.test(
-        after,
-      ) ||
-      /^\s+(?:(?:that|which)\s+)?lacks?\s+(?:(?:a|an|any|agent|occupancy)\s+)*slots?\b/i.test(
-        after,
-      ) ||
-      /^\s+(?:(?:that|which)\s+)?(?:with|having|containing|hosting|holding|has|have|contains?|hosts?|holds?)\s+(?:no|zero|0)\s+(?:(?:agent|occupancy)\s+)*slots?\b/i.test(
-        after,
-      ) ||
-      /^\s+(?:(?:that|which)\s+)?(?:do(?:es)?\s+not|don['’]t|doesn['’]t|cannot|can['’]t)\s+(?:have|contain|host|hold|provide)\s+(?:(?:a|an|any|agent|occupancy)\s+)*slots?\b/i.test(
-        after,
-      )
+      !subjectNegated &&
+      !STATION_DOUBLE_NEGATION_WITHOUT_RE.test(after) &&
+      STATION_ZERO_SLOT_PATTERNS.some((re) => re.test(after))
     ) {
       return true;
     }
@@ -309,12 +316,7 @@ function isReciprocalCanonicalMisuse(input, cand) {
     ) {
       return true;
     }
-    if (
-      /^\s+(?:(?:that|which)\s+)?(?:with|containing|contains?|hosting|hosts?|having|has|have|holding|holds?|including|includes?|providing|provides?)\s+(?!(?:no|zero|0|without|never)\b)(?:(?!(?:station|stations|module|modules|no|zero|0|without|next|beside|near|inside|at|by|from)\b)[a-z0-9-]+\s+){0,3}slots?\b/i.test(
-        after,
-      ) ||
-      /^\s+slots?\b/i.test(after)
-    ) {
+    if (!subjectNegated && (PROP_POSITIVE_SLOT_RE.test(after) || /^\s+slots?\b/i.test(after))) {
       return true;
     }
     if (
