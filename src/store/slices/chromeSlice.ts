@@ -1,0 +1,674 @@
+import { AGENT_ROSTER } from '../../engine/catalog';
+import { THEME_ICON_MAP, type ToastIcon } from '../../engine/icons';
+import { computeSnapCandidates, getRoomsCenterUV, ROOM_S, wPt } from '../../engine/isometric';
+import {
+  computeFollowAgentCamera,
+  computePortraitCamera,
+  computeRoomsWorldBounds,
+  PORTRAIT_MAX_ZOOM,
+  PORTRAIT_MIN_ZOOM,
+} from '../../engine/portraitFraming';
+import { ROLES_SPEC } from '../../engine/roles';
+import { THEMES } from '../../engine/themes';
+import type {
+  AgentId,
+  AgentRuntimeState,
+  DesktopInspectorTab,
+  FloatingFx,
+  FloatingFxPayload,
+  LoadoutSlotId,
+  MobileAgentSubTab,
+  MobileTabId,
+  PropKey,
+  RoomKind,
+  RoomModuleInstance,
+  SheetDetent,
+  ThemeId,
+} from '../../engine/types';
+import type { LabelsMode } from '../../engine/urlHarness';
+import type { StateAccess, WorkspaceState } from './types';
+
+export interface ChromeSliceDeps {
+  autoAnimate: boolean;
+  stateAccess: StateAccess;
+}
+
+export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps) {
+  let fxIdSeq = 1;
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  const fxTimers = new Set<ReturnType<typeof setTimeout>>();
+
+  function scheduleTimeout(fn: () => void, ms: number) {
+    const t = setTimeout(() => {
+      fxTimers.delete(t);
+      if (stateAccess.isDisposed()) return;
+      fn();
+    }, ms);
+    fxTimers.add(t);
+    return t;
+  }
+
+  function showToast(icon: ToastIcon, text: string) {
+    stateAccess.commit({
+      toast: { icon, text, visible: true },
+    });
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+    if (autoAnimate && !stateAccess.getState().freeze) {
+      toastTimer = setTimeout(() => {
+        toastTimer = null;
+        if (stateAccess.isDisposed()) return;
+        const cur = stateAccess.getState();
+        stateAccess.commit({
+          toast: { ...cur.toast, visible: false },
+        });
+      }, 2800);
+    }
+  }
+
+  function spawnAgentFloatingFx(agentId: AgentId, payload: FloatingFxPayload) {
+    const state = stateAccess.getState();
+    const ag = state.agents[agentId];
+    if (!ag) return;
+    const fxId = ++fxIdSeq;
+    const fx: FloatingFx = {
+      id: fxId,
+      agentId,
+      u: ag.u,
+      v: ag.v,
+      z: (ag.z || 0) + 74,
+      icon: payload.icon,
+      text: payload.text,
+    };
+    stateAccess.commit({
+      floatingFx: [...state.floatingFx, fx],
+    });
+    if (autoAnimate && !stateAccess.getState().freeze) {
+      scheduleTimeout(() => {
+        const cur = stateAccess.getState();
+        stateAccess.commit({
+          floatingFx: cur.floatingFx.filter((item) => item.id !== fxId),
+        });
+      }, 1250);
+    }
+  }
+
+  function getPropInspectPatch(propKey: PropKey, badge: string, desc: string) {
+    return {
+      lastInspectedProp: propKey,
+      inspectorMode: 'prop' as const,
+      inspectedPropBadge: badge,
+      inspectedPropDesc: desc,
+    };
+  }
+
+  function openThreadAfterSubmit(opts?: { clearPrompt?: boolean }) {
+    return {
+      ...(opts?.clearPrompt ? { commandPrompt: '' } : {}),
+      commandPopoverOpen: false,
+      spliceMode: false,
+      inspectorOpen: true,
+      desktopInspectorTab: 'thread' as const,
+      mobileAgentSubTab: 'thread' as const,
+    };
+  }
+
+  function getRoomResetCameraPatch(roomCount: number) {
+    return {
+      camX: 0,
+      camY: 18,
+      camZoom: roomCount >= 5 ? 0.88 : 1.02,
+    };
+  }
+
+  function computeFollowCameraPatch(
+    nextAgents: Record<AgentId, AgentRuntimeState>,
+    clampedDt: number,
+    anyActive: boolean,
+  ): Partial<Pick<WorkspaceState, 'camX' | 'camY' | 'camZoom'>> {
+    const state = stateAccess.getState();
+    if (!state.followSelectedAgent) {
+      return {};
+    }
+    const selAg = nextAgents[state.selectedAgentId];
+    if (!selAg) {
+      return {};
+    }
+    const center = getRoomsCenterUV(state.rooms);
+    const agentPt = wPt(selAg.u, selAg.v, selAg.z || 0, center);
+    const target = computeFollowAgentCamera(
+      agentPt,
+      state.camZoom,
+      state.stageViewportSize.width,
+      state.stageViewportSize.height,
+      { topInsetPx: 8, bottomInsetPx: 52 },
+    );
+    const nextCamZoom = target.zoom;
+    let nextCamX: number;
+    let nextCamY: number;
+    if (anyActive) {
+      const alpha = Math.min(1, Math.max(0.2, clampedDt * 12));
+      nextCamX = +(state.camX + (target.panX - state.camX) * alpha).toFixed(2);
+      nextCamY = +(state.camY + (target.panY - state.camY) * alpha).toFixed(2);
+    } else {
+      nextCamX = target.panX;
+      nextCamY = target.panY;
+    }
+    return { camX: nextCamX, camY: nextCamY, camZoom: nextCamZoom };
+  }
+
+  function disposeTimers() {
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+    for (const t of fxTimers) {
+      clearTimeout(t);
+    }
+    fxTimers.clear();
+  }
+
+  const actions = {
+    showToast,
+    spawnAgentFloatingFx,
+
+    switchTheme(themeId: ThemeId) {
+      const state = stateAccess.getState();
+      stateAccess.commit({
+        theme: themeId,
+        propState: {
+          ...state.propState,
+          holoTableMode: themeId === 'cyber' ? 'floating' : 'pillar',
+        },
+      });
+      showToast(
+        { kind: 'icon', icon: THEME_ICON_MAP[themeId] },
+        `Switched to ${THEMES[themeId].name}`,
+      );
+    },
+
+    cycleNextTheme() {
+      const order: ThemeId[] = ['daylight', 'cyber', 'watercolor'];
+      const next = order[(order.indexOf(stateAccess.getState().theme) + 1) % order.length];
+      actions.switchTheme(next);
+    },
+
+    toggleSpliceMode(forceVal?: boolean) {
+      const state = stateAccess.getState();
+      const nextSplice = typeof forceVal === 'boolean' ? forceVal : !state.spliceMode;
+      stateAccess.commit({
+        spliceMode: nextSplice,
+        commandPopoverOpen: nextSplice ? false : state.commandPopoverOpen,
+        pickerTarget: nextSplice ? state.pickerTarget : null,
+        camZoom: nextSplice ? Math.min(state.camZoom, 0.9) : state.camZoom,
+      });
+      if (nextSplice) {
+        showToast(
+          { kind: 'icon', icon: 'ui_puzzle' },
+          'Click any [ + Add Room ] slot to open visual room previews!',
+        );
+      }
+    },
+
+    openRoomPicker(
+      ru: number,
+      rv: number,
+      mode: 'add' | 'replace',
+      anchorX: number,
+      anchorY: number,
+      forceSplice = false,
+    ) {
+      const state = stateAccess.getState();
+      stateAccess.commit({
+        spliceMode: forceSplice ? true : state.spliceMode,
+        commandPopoverOpen: false,
+        pickerTarget: { ru, rv, mode, anchorX, anchorY },
+      });
+    },
+
+    closeRoomPicker() {
+      if (!stateAccess.getState().pickerTarget) return;
+      stateAccess.commit({ pickerTarget: null });
+    },
+
+    selectAgent(agentId: AgentId) {
+      const state = stateAccess.getState();
+      if (!state.agents[agentId]) return;
+      const meta = AGENT_ROSTER[agentId];
+      const roleSpec = ROLES_SPEC[state.agentLoadouts[agentId].role];
+      stateAccess.commit({
+        selectedAgentId: agentId,
+        inspectorMode: 'agent',
+        openLoadoutSlot: null,
+      });
+      showToast({ kind: 'portrait', agentId }, `Selected ${meta.name} · ${roleSpec.name}`);
+    },
+
+    cycleSelectedAgent() {
+      const state = stateAccess.getState();
+      if (!state.activeAgentIds.length) return;
+      const idx = state.activeAgentIds.indexOf(state.selectedAgentId);
+      const nextId = state.activeAgentIds[(idx + 1) % state.activeAgentIds.length];
+      actions.selectAgent(nextId);
+    },
+
+    toggleSlotDrawer(slot: LoadoutSlotId | null) {
+      if (slot === 'primary') return;
+      const state = stateAccess.getState();
+      stateAccess.commit({
+        openLoadoutSlot: state.openLoadoutSlot === slot ? null : slot,
+      });
+    },
+
+    setManageTeamModalOpen(open: boolean) {
+      stateAccess.commit({
+        manageTeamModalOpen: open,
+        ...(open
+          ? { mobileTab: 'squads' as MobileTabId, sheetDetent: 'full' as SheetDetent }
+          : {}),
+      });
+    },
+
+    setRoleCodexModalOpen(open: boolean) {
+      const state = stateAccess.getState();
+      stateAccess.commit({
+        roleCodexModalOpen: open,
+        ...(open
+          ? {
+              mobileTab: 'dex' as MobileTabId,
+              sheetDetent:
+                state.sheetDetent === 'collapsed' || state.sheetDetent === 'peek'
+                  ? ('half' as SheetDetent)
+                  : state.sheetDetent,
+            }
+          : state.mobileTab === 'dex'
+            ? { mobileTab: 'stage' as MobileTabId, sheetDetent: 'collapsed' as SheetDetent }
+            : {}),
+      });
+    },
+
+    selectMobileTab(tab: MobileTabId) {
+      const state = stateAccess.getState();
+      if (tab === 'stage') {
+        if (state.mobileTab === 'stage' && state.sheetDetent === 'collapsed') {
+          const ag = state.agents[state.selectedAgentId];
+          if (ag) {
+            const center = getRoomsCenterUV(state.rooms);
+            const pt = wPt(ag.u, ag.v, ag.z || 0, center);
+            const frame = computeFollowAgentCamera(
+              pt,
+              state.camZoom,
+              state.stageViewportSize.width,
+              state.stageViewportSize.height,
+              { topInsetPx: 8, bottomInsetPx: 52 },
+            );
+            stateAccess.commit({
+              camX: frame.panX,
+              camY: frame.panY,
+              camZoom: frame.zoom,
+            });
+            showToast(
+              { kind: 'portrait', agentId: state.selectedAgentId },
+              `Centered camera on ${AGENT_ROSTER[state.selectedAgentId].name}`,
+            );
+          }
+          return;
+        }
+        stateAccess.commit({
+          mobileTab: 'stage',
+          sheetDetent: 'collapsed',
+          pickerTarget: null,
+          manageTeamModalOpen: false,
+          roleCodexModalOpen: false,
+        });
+        return;
+      }
+
+      const nextDetent: SheetDetent =
+        state.mobileTab === tab && (state.sheetDetent === 'half' || state.sheetDetent === 'full')
+          ? state.sheetDetent
+          : 'half';
+
+      stateAccess.commit({
+        mobileTab: tab,
+        sheetDetent: nextDetent,
+        pickerTarget: tab === 'build' ? state.pickerTarget : null,
+        manageTeamModalOpen: tab === 'squads' ? state.manageTeamModalOpen : false,
+        roleCodexModalOpen: tab === 'dex',
+      });
+    },
+
+    setSheetDetent(detent: SheetDetent) {
+      const state = stateAccess.getState();
+      if (detent === 'collapsed') {
+        stateAccess.commit({
+          sheetDetent: 'collapsed',
+          mobileTab: 'stage',
+          pickerTarget: null,
+          manageTeamModalOpen: false,
+          roleCodexModalOpen: false,
+        });
+      } else {
+        stateAccess.commit({
+          sheetDetent: detent,
+          mobileTab: state.mobileTab === 'stage' ? 'agent' : state.mobileTab,
+        });
+      }
+    },
+
+    openMobilePeek() {
+      stateAccess.commit({
+        mobileTab: 'agent',
+        sheetDetent: 'peek',
+        pickerTarget: null,
+        manageTeamModalOpen: false,
+        roleCodexModalOpen: false,
+      });
+    },
+
+    openMobileRoomPicker(
+      ru: number,
+      rv: number,
+      mode: 'add' | 'replace',
+      anchorX: number,
+      anchorY: number,
+      forceSplice = false,
+    ) {
+      const state = stateAccess.getState();
+      const center = getRoomsCenterUV(state.rooms);
+      const slotPt = wPt(ru * ROOM_S + ROOM_S * 0.5, rv * ROOM_S + ROOM_S * 0.5, 0, center);
+      const sw = Math.max(1, state.stageViewportSize.width);
+      const sh = Math.max(1, state.stageViewportSize.height);
+      const vbScale = Math.min(sw / 1520, sh / 760);
+      const outerH = sh + 108;
+      const sheetH = outerH * 0.5;
+      const upperH = Math.max(110, sh - sheetH);
+      const targetSvgY = 80 + (upperH * 0.5 - sh * 0.5) / vbScale;
+      const zoom = Math.max(PORTRAIT_MIN_ZOOM, Math.min(1.6, state.camZoom));
+      const panX = +(-slotPt.x * zoom).toFixed(2);
+      const panY = +(targetSvgY - slotPt.y * zoom).toFixed(2);
+
+      stateAccess.commit({
+        spliceMode: forceSplice ? true : state.spliceMode,
+        commandPopoverOpen: false,
+        pickerTarget: { ru, rv, mode, anchorX, anchorY },
+        mobileTab: 'build',
+        sheetDetent: 'half',
+        followSelectedAgent: false,
+        camX: panX,
+        camY: panY,
+        camZoom: zoom,
+      });
+    },
+
+    toggleFollowSelectedAgent(forceVal?: boolean) {
+      const state = stateAccess.getState();
+      const nextFollow = typeof forceVal === 'boolean' ? forceVal : !state.followSelectedAgent;
+      if (nextFollow) {
+        const ag = state.agents[state.selectedAgentId];
+        if (ag) {
+          const center = getRoomsCenterUV(state.rooms);
+          const pt = wPt(ag.u, ag.v, ag.z || 0, center);
+          const frame = computeFollowAgentCamera(
+            pt,
+            state.camZoom,
+            state.stageViewportSize.width,
+            state.stageViewportSize.height,
+            { topInsetPx: 8, bottomInsetPx: 52 },
+          );
+          stateAccess.commit({
+            followSelectedAgent: true,
+            camX: frame.panX,
+            camY: frame.panY,
+            camZoom: frame.zoom,
+          });
+          return;
+        }
+      }
+      stateAccess.commit({ followSelectedAgent: nextFollow });
+    },
+
+    setLabelsMode(mode: LabelsMode) {
+      stateAccess.commit({ labelsMode: mode });
+    },
+
+    setStageViewportSize(width: number, height: number) {
+      const state = stateAccess.getState();
+      const w = Math.max(1, Math.round(width));
+      const h = Math.max(1, Math.round(height));
+      if (state.stageViewportSize.width === w && state.stageViewportSize.height === h) {
+        return;
+      }
+      stateAccess.commit({
+        stageViewportSize: { width: w, height: h },
+      });
+    },
+
+    framePortraitStage(opts?: { width?: number; height?: number; detent?: SheetDetent }) {
+      const state = stateAccess.getState();
+      const sw = Math.max(1, Math.round(opts?.width ?? state.stageViewportSize.width));
+      const sh = Math.max(1, Math.round(opts?.height ?? state.stageViewportSize.height));
+      const detent = opts?.detent ?? state.sheetDetent;
+      const roomsForBounds: RoomModuleInstance[] = state.spliceMode
+        ? [
+            ...state.rooms,
+            ...computeSnapCandidates(state.rooms).map((c) => ({
+              ru: c.ru,
+              rv: c.rv,
+              kind: 'pod_cmd' as RoomKind,
+            })),
+          ]
+        : state.rooms;
+      const bounds = computeRoomsWorldBounds(roomsForBounds);
+      const outerH = sh + 108;
+      const sheetHeightPx =
+        detent === 'half'
+          ? Math.round(outerH * 0.5)
+          : detent === 'full'
+            ? Math.round(outerH * 0.72)
+            : detent === 'peek'
+              ? 110
+              : 0;
+      const frame = computePortraitCamera(bounds, sw, sh, {
+        topInsetPx: 8,
+        bottomInsetPx: sheetHeightPx > 0 ? 8 : 52,
+        sheetHeightPx,
+      });
+      stateAccess.commit({
+        stageViewportSize: { width: sw, height: sh },
+        camX: frame.panX,
+        camY: frame.panY,
+        camZoom: frame.zoom,
+      });
+    },
+
+    setCamera(camX: number, camY: number, camZoom?: number) {
+      const state = stateAccess.getState();
+      const resolvedZoom =
+        camZoom !== undefined
+          ? Math.max(PORTRAIT_MIN_ZOOM, Math.min(PORTRAIT_MAX_ZOOM, +camZoom.toFixed(2)))
+          : state.camZoom;
+      stateAccess.commit({
+        camX,
+        camY,
+        camZoom: resolvedZoom,
+      });
+    },
+
+    stepZoom(delta: number) {
+      const state = stateAccess.getState();
+      const nextZoom = Math.max(
+        PORTRAIT_MIN_ZOOM,
+        Math.min(PORTRAIT_MAX_ZOOM, +(state.camZoom + delta).toFixed(2)),
+      );
+      stateAccess.commit({ camZoom: nextZoom });
+    },
+
+    zoomToCloseup() {
+      stateAccess.commit({ camZoom: 1.4, camX: 0, camY: 24 });
+      showToast(
+        { kind: 'icon', icon: 'ui_zoom' },
+        'Zoomed to 140% — inspect spacious walkways & Ligne Claire linework',
+      );
+    },
+
+    resetCamera() {
+      stateAccess.commit(getRoomResetCameraPatch(stateAccess.getState().rooms.length));
+    },
+
+    setInspectorOpen(open: boolean) {
+      if (stateAccess.getState().inspectorOpen === open) return;
+      stateAccess.commit({ inspectorOpen: open });
+    },
+
+    toggleInspectorOpen() {
+      stateAccess.commit({ inspectorOpen: !stateAccess.getState().inspectorOpen });
+    },
+
+    setDesktopInspectorTab(tab: DesktopInspectorTab) {
+      const state = stateAccess.getState();
+      if (state.desktopInspectorTab === tab && state.inspectorOpen) return;
+      stateAccess.commit({
+        desktopInspectorTab: tab,
+        inspectorOpen: true,
+      });
+    },
+
+    setSquadDrawerOpen(open: boolean) {
+      const state = stateAccess.getState();
+      if (state.squadDrawerOpen === open) return;
+      stateAccess.commit({
+        squadDrawerOpen: open,
+        commandPopoverOpen: open ? false : state.commandPopoverOpen,
+      });
+    },
+
+    toggleSquadDrawer() {
+      const state = stateAccess.getState();
+      const nextOpen = !state.squadDrawerOpen;
+      stateAccess.commit({
+        squadDrawerOpen: nextOpen,
+        commandPopoverOpen: nextOpen ? false : state.commandPopoverOpen,
+      });
+    },
+
+    setDesktopHelpOpen(open: boolean) {
+      const state = stateAccess.getState();
+      if (state.desktopHelpOpen === open) return;
+      stateAccess.commit({
+        desktopHelpOpen: open,
+        commandPopoverOpen: open ? false : state.commandPopoverOpen,
+      });
+    },
+
+    toggleDesktopHelpOpen() {
+      const state = stateAccess.getState();
+      const nextHelp = !state.desktopHelpOpen;
+      stateAccess.commit({
+        desktopHelpOpen: nextHelp,
+        commandPopoverOpen: nextHelp ? false : state.commandPopoverOpen,
+      });
+    },
+
+    setCommandMention(target: AgentId | 'squad') {
+      stateAccess.commit({
+        commandMention: target,
+        commandPopoverOpen: false,
+      });
+    },
+
+    setCommandPrompt(value: string) {
+      stateAccess.commit({
+        commandPrompt: value,
+      });
+    },
+
+    toggleCommandPopover(forceVal?: boolean) {
+      const state = stateAccess.getState();
+      const nextOpen = typeof forceVal === 'boolean' ? forceVal : !state.commandPopoverOpen;
+      stateAccess.commit({
+        commandPopoverOpen: nextOpen,
+        spliceMode: nextOpen ? false : state.spliceMode,
+        pickerTarget: nextOpen ? null : state.pickerTarget,
+        squadDrawerOpen: nextOpen ? false : state.squadDrawerOpen,
+        desktopHelpOpen: nextOpen ? false : state.desktopHelpOpen,
+      });
+    },
+
+    setMobileAgentSubTab(tab: MobileAgentSubTab) {
+      if (stateAccess.getState().mobileAgentSubTab === tab) return;
+      stateAccess.commit({ mobileAgentSubTab: tab });
+    },
+
+    openMobileCommandComposer() {
+      const state = stateAccess.getState();
+      stateAccess.commit({
+        mobileTab: 'agent',
+        mobileAgentSubTab: 'thread',
+        sheetDetent: state.sheetDetent === 'full' ? 'full' : 'half',
+        pickerTarget: null,
+        manageTeamModalOpen: false,
+        roleCodexModalOpen: false,
+      });
+    },
+
+    selectArchivedOutput(outputId: string) {
+      stateAccess.commit({ selectedOutputId: outputId });
+    },
+
+    reviewPendingApprovalDraft(opts: { openMobileSheet?: boolean } = {}) {
+      const state = stateAccess.getState();
+      stateAccess.commit({
+        spliceMode: false,
+        inspectorOpen: true,
+        desktopInspectorTab: 'outputs',
+        mobileAgentSubTab: 'outputs',
+        ...(opts.openMobileSheet
+          ? {
+              mobileTab: 'agent' as MobileTabId,
+              sheetDetent:
+                state.sheetDetent === 'full' ? ('full' as SheetDetent) : ('half' as SheetDetent),
+            }
+          : {}),
+      });
+    },
+
+    closeAllOverlays() {
+      const state = stateAccess.getState();
+      if (
+        !state.pickerTarget &&
+        !state.manageTeamModalOpen &&
+        !state.roleCodexModalOpen &&
+        !state.squadDrawerOpen &&
+        !state.desktopHelpOpen &&
+        !state.commandPopoverOpen &&
+        state.sheetDetent === 'collapsed'
+      ) {
+        return;
+      }
+      stateAccess.commit({
+        pickerTarget: null,
+        manageTeamModalOpen: false,
+        roleCodexModalOpen: false,
+        squadDrawerOpen: false,
+        desktopHelpOpen: false,
+        commandPopoverOpen: false,
+        mobileTab: 'stage',
+        sheetDetent: 'collapsed',
+      });
+    },
+  };
+
+  return {
+    actions,
+    showToast,
+    spawnAgentFloatingFx,
+    getPropInspectPatch,
+    openThreadAfterSubmit,
+    getRoomResetCameraPatch,
+    computeFollowCameraPatch,
+    disposeTimers,
+  };
+}
