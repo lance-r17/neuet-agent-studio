@@ -1450,24 +1450,35 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
         await assertZeroEmojiInRenderedDom(page, baseLabel);
         await assertZeroCjkInRenderedDom(page, baseLabel);
 
-        // Also verify ?splice=1&scenario=hitl (desktop-build-panel + approval-gate-card) has zero overlap across 1440x900 & 1024x664
+        // Verify ?splice=1 on idle unbound studio keeps desktop-build-panel open with zero overlap
+        await page.goto(
+          `./?freeze=1&clock=09:42&theme=${theme}&preset=mega&splice=1`,
+        );
+        await expect(page.getByTestId('desktop-build-panel')).toBeVisible();
+        await assertZeroDesktopSurfaceOverlap(
+          page,
+          `${vp.width}x${vp.height} ${theme} ?splice=1 unbound`,
+        );
+
+        // Verify ?splice=1&scenario=hitl locks desktop-build-panel on bound active Thread while approval-gate-card & presets remain unobstructed
         await page.goto(
           `./?freeze=1&clock=09:42&theme=${theme}&preset=mega&splice=1&scenario=hitl`,
         );
-        await expect(page.getByTestId('desktop-build-panel')).toBeVisible();
+        await expect(page.getByTestId('desktop-build-panel')).toHaveCount(0);
+        await expect(page.getByTestId('desktop-space-edit-toggle')).toBeDisabled();
         await expect(page.getByTestId('approval-gate-card')).toBeVisible();
         await assertZeroDesktopSurfaceOverlap(
           page,
-          `${vp.width}x${vp.height} ${theme} ?splice=1&scenario=hitl`,
+          `${vp.width}x${vp.height} ${theme} ?splice=1&scenario=hitl locked build`,
         );
 
-        // Opening command-presets-popover exits spliceMode cleanly so popovers/drawers never overlap
+        // Opening command-presets-popover while bound live Thread is authoritative has zero overlap
         await page.getByTestId('command-presets-btn').click();
         await expect(page.getByTestId('command-presets-popover')).toBeVisible();
         await expect(page.getByTestId('desktop-build-panel')).toHaveCount(0);
         await assertZeroDesktopSurfaceOverlap(
           page,
-          `${vp.width}x${vp.height} ${theme} command-presets-popover after splice exit`,
+          `${vp.width}x${vp.height} ${theme} command-presets-popover after splice lock`,
         );
       }
     }
@@ -2257,6 +2268,62 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.getByTestId('background-gate-chip')).toHaveCount(0);
     await expect(page.getByTestId('approval-gate-card')).toBeVisible();
 
+    expect(errors).toEqual([]);
+  });
+
+  test('Issue #41 Revision 1 Desktop negative regressions: active/completed bound locks, zero bystander Luna, cross-context Gate suppression & composer lock', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=hitl&panel=roster');
+
+    // Active live bound Thread locks Space Edit & excludes bystander Luna from stage + Roster
+    await expect(page.getByTestId('desktop-space-edit-toggle')).toBeDisabled();
+    await expect(page.getByTestId('approval-gate-card')).toBeVisible();
+    await expect(page.getByTestId('stage-agent-miro')).toBeVisible();
+    await expect(page.getByTestId('stage-agent-luna')).toHaveCount(0);
+    await expect(page.getByTestId('roster-agent-luna')).toHaveCount(0);
+
+    // Switch to recorded factory-14 while live Gate remains active on 'mkt'
+    await page.getByTestId('desktop-squad-toggle').click();
+    await page.getByTestId('squad-card-factory').click();
+    await page.getByTestId('squad-switch-confirm-btn').click();
+
+    await expect(page.getByTestId('approval-gate-card')).toHaveCount(0);
+    await expect(page.getByTestId('background-gate-chip')).toBeVisible();
+    await expect(page.getByTestId('stage-agent-zoe')).toBeVisible();
+
+    // Command composer is strictly locked across prompt, presets, submit, and mention controls
+    await expect(page.getByTestId('command-bar-composer')).toHaveAttribute('data-locked', 'true');
+    await expect(page.getByTestId('command-prompt-input')).toBeDisabled();
+    await expect(page.getByTestId('command-presets-btn')).toBeDisabled();
+    await expect(page.getByTestId('command-submit-btn')).toBeDisabled();
+    await expect(page.getByTestId('command-target-squad')).toBeDisabled();
+    await expect(page.getByTestId('command-target-selected')).toBeDisabled();
+
+    // Historical Outputs view suppresses unrelated mkt Gate and revision forms
+    await page.getByTestId('desktop-tab-outputs').click();
+    await expect(page.getByTestId('outputs-pending-draft-card')).toHaveCount(0);
+    await expect(page.getByTestId('outputs-approve-btn')).toHaveCount(0);
+    await expect(page.getByTestId('output-request-revisions-btn')).toHaveCount(0);
+
+    // Jump to Live Gate via BackgroundGateChip restores actionable Gate & composer
+    await page.getByTestId('background-gate-chip').click();
+    await expect(page.getByTestId('background-gate-chip')).toHaveCount(0);
+    await expect(page.getByTestId('outputs-pending-draft-card')).toBeVisible();
+    await expect(page.getByTestId('outputs-approve-btn')).toBeVisible();
+    await expect(page.getByTestId('command-prompt-input')).toBeEnabled();
+
+    // Approving Gate settles bound Thread, which STILL keeps Space Edit locked
+    await page.getByTestId('outputs-approve-btn').click();
+    await expect(page.getByTestId('outputs-pending-draft-card')).toHaveCount(0);
+    await expect(page.getByTestId('desktop-space-edit-toggle')).toBeDisabled();
+
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #41 Revision 1');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #41 Revision 1');
     expect(errors).toEqual([]);
   });
 });

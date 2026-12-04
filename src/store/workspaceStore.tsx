@@ -20,10 +20,13 @@ import {
   selectDisplayedActiveAgentIds,
   selectDisplayedArchivedOutputs,
   selectDisplayedLoadouts,
+  selectDisplayedPendingApprovalGate,
   selectDisplayedSelectedAgentId,
+  selectDisplayedThread,
   selectDisplayedThreadEntries,
   selectHasBackgroundGate,
   selectIsDisplayedViewLocked,
+  selectIsViewingAuthoritativeLiveRun,
   selectThreadsForDisplayedSquad,
 } from './slices/threadSlice';
 
@@ -33,11 +36,14 @@ export {
   selectDisplayedActiveAgentIds,
   selectDisplayedArchivedOutputs,
   selectDisplayedLoadouts,
+  selectDisplayedPendingApprovalGate,
   selectDisplayedSelectedAgentId,
   selectDisplayedStage,
+  selectDisplayedThread,
   selectDisplayedThreadEntries,
   selectHasBackgroundGate,
   selectIsDisplayedViewLocked,
+  selectIsViewingAuthoritativeLiveRun,
   selectThreadsForDisplayedSquad,
 };
 

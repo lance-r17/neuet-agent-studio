@@ -1,7 +1,8 @@
 import React, { useCallback, useLayoutEffect, useRef } from 'react';
-import { TEAMS } from '../../engine/catalog';
+import { AGENT_ROSTER, TEAMS } from '../../engine/catalog';
 import { THEMES } from '../../engine/themes';
 import {
+  selectDisplayedPendingApprovalGate,
   selectDisplayedSelectedAgentId,
   selectDisplayedStage,
   selectHasBackgroundGate,
@@ -27,6 +28,7 @@ export const IsometricStage: React.FC = () => {
   const archivedOutputCount = useWorkspaceSelector((s) => s.archivedOutputCount);
   const activeDossierRelay = useWorkspaceSelector((s) => s.activeDossierRelay);
   const pendingApprovalGate = useWorkspaceSelector((s) => s.pendingApprovalGate);
+  const displayedPendingApprovalGate = useWorkspaceSelector(selectDisplayedPendingApprovalGate);
   const hasBackgroundGate = useWorkspaceSelector(selectHasBackgroundGate);
   const inspectorOpen = useWorkspaceSelector((s) => s.inspectorOpen);
   const squadDrawerOpen = useWorkspaceSelector((s) => s.squadDrawerOpen);
@@ -91,8 +93,11 @@ export const IsometricStage: React.FC = () => {
         toast={toast}
         archivedOutputCount={archivedOutputCount}
         activeDossierRelay={activeDossierRelay}
-        pendingApprovalGate={pendingApprovalGate}
+        pendingApprovalGate={displayedPendingApprovalGate}
         hasBackgroundGate={hasBackgroundGate}
+        backgroundGateAgentName={
+          pendingApprovalGate ? AGENT_ROSTER[pendingApprovalGate.agentId].name : undefined
+        }
         liveSquadName={liveTeam?.name}
         inspectorOpen={inspectorOpen}
         squadDrawerOpen={squadDrawerOpen}

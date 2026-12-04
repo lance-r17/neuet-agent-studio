@@ -34,6 +34,7 @@ import {
   selectDisplayedThread,
   selectDisplayedThreadEntries,
   selectHasBackgroundGate,
+  selectIsViewingAuthoritativeLiveRun,
 } from './threadSlice';
 import type { StateAccess, WorkspaceState } from './types';
 
@@ -709,8 +710,9 @@ export function createReplaySlice({
     returnToLive(opts?: { jumpToGate?: boolean }) {
       const state = stateAccess.getState();
       const rs = state.replaySession;
+      const isAuthoritativeLive = selectIsViewingAuthoritativeLiveRun(state);
       const hasBackgroundGate = selectHasBackgroundGate(state);
-      if (!rs && !(opts?.jumpToGate && hasBackgroundGate)) {
+      if (!rs && isAuthoritativeLive && !(opts?.jumpToGate && hasBackgroundGate)) {
         return;
       }
 
@@ -732,6 +734,7 @@ export function createReplaySlice({
           replaySession: null,
           displayedSquadId: state.teamId,
           displayedThreadId: state.activeLiveThreadId,
+          viewedThreadRunId: null,
           pendingSquadSwitchId: null,
           displayedCamera: null,
           lastReplayFocusEntryId: null,
@@ -747,6 +750,19 @@ export function createReplaySlice({
           sheetDetent: nextSheetDetent,
           commandPopoverKind: null,
           ...focusPatch,
+        });
+        return;
+      }
+
+      if (!rs && !isAuthoritativeLive) {
+        stateAccess.commit({
+          displayedSquadId: state.teamId,
+          displayedThreadId: state.activeLiveThreadId,
+          viewedThreadRunId: null,
+          pendingSquadSwitchId: null,
+          displayedCamera: null,
+          lastReplayFocusEntryId: null,
+          commandPopoverKind: null,
         });
         return;
       }

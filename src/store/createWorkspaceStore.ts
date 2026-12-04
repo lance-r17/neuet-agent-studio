@@ -4,6 +4,7 @@ import {
   HARNESS_FROZEN_REPLAY_PROGRESS,
   resolveOutputProvenanceFocus,
 } from '../engine/choreography';
+import { projectCastFilteredSnapshot } from '../engine/choreography';
 import { assignAgentsToRooms } from '../engine/coordination';
 import type {
   AgentId,
@@ -35,6 +36,7 @@ import {
   selectDisplayedArchivedOutputs,
   selectDisplayedThread,
   selectDisplayedThreadEntries,
+  selectIsViewingNonAuthoritativeContext,
 } from './slices/threadSlice';
 import type { StateAccess, WorkspaceState, WorkspaceStoreOptions } from './slices/types';
 
@@ -46,15 +48,17 @@ export function selectDisplayedStage(state: WorkspaceState): StageWorldSnapshot 
   if (state.replaySession) {
     return state.replaySession.workingStage;
   }
-  const boundProjection = selectBoundStageProjection(state);
-  if (boundProjection) {
-    return boundProjection;
+  if (selectIsViewingNonAuthoritativeContext(state)) {
+    const boundProjection = selectBoundStageProjection(state);
+    if (boundProjection) {
+      return boundProjection;
+    }
   }
   const cached = LIVE_STAGE_PROJECTION_CACHE.get(state);
   if (cached) {
     return cached;
   }
-  const projection: StageWorldSnapshot = {
+  const liveBase: StageWorldSnapshot = {
     rooms: state.rooms,
     activeAgentIds: state.activeAgentIds,
     agentLoadouts: state.agentLoadouts,
@@ -73,6 +77,10 @@ export function selectDisplayedStage(state: WorkspaceState): StageWorldSnapshot 
       camZoom: state.camZoom,
     },
   };
+  const activeThread = selectDisplayedThread(state);
+  const projection = activeThread
+    ? projectCastFilteredSnapshot(liveBase, activeThread.participantAgentIds)
+    : liveBase;
   LIVE_STAGE_PROJECTION_CACHE.set(state, projection);
   return projection;
 }

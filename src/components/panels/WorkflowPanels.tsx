@@ -947,6 +947,7 @@ export interface OutputsPanelContentProps {
   outputs: ArchivedOutputEntry[];
   pendingApprovalGate: PendingApprovalGate | null;
   selectedOutputId?: string | null;
+  revisionsDisabled?: boolean;
   theme: ThemeId;
   activeRunId?: string | null;
   retainedThreadsByRun?: Readonly<Record<string, ThreadEntry[]>>;
@@ -962,6 +963,7 @@ export function OutputsPanelContent({
   outputs,
   pendingApprovalGate,
   selectedOutputId,
+  revisionsDisabled = false,
   theme,
   activeRunId = null,
   retainedThreadsByRun,
@@ -1303,39 +1305,41 @@ export function OutputsPanelContent({
               >
                 {renderSafeMarkdown(entry.markdownBody)}
 
-                <form
-                  onSubmit={(ev) => {
-                    ev.preventDefault();
-                    const trimmed = outputFeedback.trim();
-                    onRequestOutputRevisions?.(
-                      entry.id,
-                      trimmed || `Re-open OUTPUT #${entry.number} for revisions`,
-                    );
-                    setOutputFeedback('');
-                  }}
-                  className="flex items-center gap-1.5"
-                >
-                  <input
-                    type="text"
-                    value={outputFeedback}
-                    onChange={(ev) => setOutputFeedback(ev.target.value)}
-                    placeholder="Optional revision note..."
-                    aria-label={`Revision notes for Output #${entry.number}`}
-                    className="workflow-outputs__input"
-                  />
-                  <button
-                    type="submit"
-                    data-testid="output-request-revisions-btn"
-                    className="h-7 px-2.5 rounded-lg border text-[10px] font-bold shrink-0 cursor-pointer"
-                    style={{
-                      borderColor: 'var(--border-col)',
-                      background: 'var(--accent-soft)',
-                      color: 'var(--accent)',
+                {!revisionsDisabled ? (
+                  <form
+                    onSubmit={(ev) => {
+                      ev.preventDefault();
+                      const trimmed = outputFeedback.trim();
+                      onRequestOutputRevisions?.(
+                        entry.id,
+                        trimmed || `Re-open OUTPUT #${entry.number} for revisions`,
+                      );
+                      setOutputFeedback('');
                     }}
+                    className="flex items-center gap-1.5"
                   >
-                    Request Revisions
-                  </button>
-                </form>
+                    <input
+                      type="text"
+                      value={outputFeedback}
+                      onChange={(ev) => setOutputFeedback(ev.target.value)}
+                      placeholder="Optional revision note..."
+                      aria-label={`Revision notes for Output #${entry.number}`}
+                      className="workflow-outputs__input"
+                    />
+                    <button
+                      type="submit"
+                      data-testid="output-request-revisions-btn"
+                      className="h-7 px-2.5 rounded-lg border text-[10px] font-bold shrink-0 cursor-pointer"
+                      style={{
+                        borderColor: 'var(--border-col)',
+                        background: 'var(--accent-soft)',
+                        color: 'var(--accent)',
+                      }}
+                    >
+                      Request Revisions
+                    </button>
+                  </form>
+                ) : null}
               </div>
             ) : null}
           </article>

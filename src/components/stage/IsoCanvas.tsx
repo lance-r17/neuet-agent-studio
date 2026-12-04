@@ -203,6 +203,7 @@ export interface IsoCanvasProps {
   displayedStage?: StageWorldSnapshot;
   replaySession?: ReplaySessionState | null;
   hasBackgroundGate?: boolean;
+  backgroundGateAgentName?: string;
   liveSquadName?: string;
   reducedMotion?: boolean;
   onReplaySeek?: (progress: number) => void;
@@ -295,6 +296,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   displayedStage,
   replaySession = null,
   hasBackgroundGate = false,
+  backgroundGateAgentName,
   liveSquadName,
   reducedMotion = false,
   onReplaySeek,
@@ -2060,11 +2062,11 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         reducedMotion={reducedMotion}
       />
 
-      {!replaySession && hasBackgroundGate && pendingApprovalGate ? (
+      {!replaySession && hasBackgroundGate && (backgroundGateAgentName || pendingApprovalGate) ? (
         <BackgroundGateChip
           theme={T.id}
           squadName={liveSquadName ?? 'Live Squad'}
-          agentName={AGENT_ROSTER[pendingApprovalGate.agentId].name}
+          agentName={backgroundGateAgentName ?? AGENT_ROSTER[pendingApprovalGate!.agentId].name}
           compact={viewportMode === 'mobile'}
           onJumpToGate={() => onJumpToBackgroundGate?.()}
         />

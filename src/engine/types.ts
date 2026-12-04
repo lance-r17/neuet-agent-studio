@@ -725,6 +725,7 @@ export interface ThreadEntry {
   summary: string;
   fromAgentId?: AgentId;
   toAgentId?: AgentId;
+  explicitAgentIds?: readonly AgentId[];
   role?: RoleId;
   mcp?: McpModuleId;
   verdict?: AuditVerdict;

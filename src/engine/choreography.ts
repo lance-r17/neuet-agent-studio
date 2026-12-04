@@ -2251,6 +2251,13 @@ export function deriveThreadParticipantCast(
     if (entry.toAgentId && isAgentId(entry.toAgentId)) {
       found.add(entry.toAgentId);
     }
+    if (Array.isArray(entry.explicitAgentIds)) {
+      for (const id of entry.explicitAgentIds) {
+        if (isAgentId(id)) {
+          found.add(id);
+        }
+      }
+    }
     if (Array.isArray(entry.actScript)) {
       for (const act of entry.actScript) {
         if (isAgentId(act.actorId)) {
@@ -2287,7 +2294,11 @@ export function projectCastFilteredSnapshot(
 
   for (const id of orderedCast) {
     const existing = snapshot.agents[id];
-    if (existing && !occupiedPoints.some((p) => coordsCollide(p.u, p.v, existing.u, existing.v))) {
+    if (
+      existing &&
+      (existing.path.length > 0 ||
+        !occupiedPoints.some((p) => coordsCollide(p.u, p.v, existing.u, existing.v)))
+    ) {
       nextAgents[id] = { ...existing, path: [...existing.path] };
       occupiedPoints.push({ u: existing.u, v: existing.v });
       if (existing.stationKey) usedSlotKeys.add(existing.stationKey);

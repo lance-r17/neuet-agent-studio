@@ -28,10 +28,14 @@ import { useWorkspaceClock } from './hooks/useWorkspaceClock';
 import {
   selectDisplayedActiveAgentIds,
   selectDisplayedArchivedOutputs,
+  selectDisplayedLoadouts,
+  selectDisplayedPendingApprovalGate,
   selectDisplayedSelectedAgentId,
   selectDisplayedStage,
+  selectDisplayedThread,
   selectDisplayedThreadEntries,
   selectIsDisplayedViewLocked,
+  selectIsViewingAuthoritativeLiveRun,
   selectThreadsForDisplayedSquad,
   useWorkspaceActions,
   useWorkspaceSelector,
@@ -59,15 +63,14 @@ const DesktopShell: React.FC = () => {
   const displayedThreadId = useWorkspaceSelector((s) => s.displayedThreadId);
   const displayedActiveAgentIds = useWorkspaceSelector(selectDisplayedActiveAgentIds);
   const displayedSelectedAgentId = useWorkspaceSelector(selectDisplayedSelectedAgentId);
+  const displayedLoadouts = useWorkspaceSelector(selectDisplayedLoadouts);
   const displayedStage = useWorkspaceSelector(selectDisplayedStage);
   const displayedThreadEntries = useWorkspaceSelector(selectDisplayedThreadEntries);
   const displayedArchivedOutputs = useWorkspaceSelector(selectDisplayedArchivedOutputs);
   const threadsForDisplayedSquad = useWorkspaceSelector(selectThreadsForDisplayedSquad);
   const isViewLocked = useWorkspaceSelector(selectIsDisplayedViewLocked);
+  const isAuthoritativeLiveRun = useWorkspaceSelector(selectIsViewingAuthoritativeLiveRun);
   const lastReplayFocusEntryId = useWorkspaceSelector((s) => s.lastReplayFocusEntryId);
-  const activeAgentIds = useWorkspaceSelector((s) => s.activeAgentIds);
-  const agentLoadouts = useWorkspaceSelector((s) => s.agentLoadouts);
-  const selectedAgentId = useWorkspaceSelector((s) => s.selectedAgentId);
   const spliceMode = useWorkspaceSelector((s) => s.spliceMode);
   const squadDrawerOpen = useWorkspaceSelector((s) => s.squadDrawerOpen);
   const desktopHelpOpen = useWorkspaceSelector((s) => s.desktopHelpOpen);
@@ -77,7 +80,10 @@ const DesktopShell: React.FC = () => {
   const pinnedClock = useWorkspaceSelector((s) => s.pinnedClock);
   const workflowRunStatus = useWorkspaceSelector((s) => s.workflowRunStatus);
   const activeRunTitle = useWorkspaceSelector((s) => s.activeRunTitle);
-  const pendingApprovalGate = useWorkspaceSelector((s) => s.pendingApprovalGate);
+  const displayedPendingApprovalGate = useWorkspaceSelector(selectDisplayedPendingApprovalGate);
+  const displayedThread = useWorkspaceSelector(selectDisplayedThread);
+  const commandDispatchLocked =
+    !isAuthoritativeLiveRun || displayedThread?.origin === 'recorded';
   const selectedOutputId = useWorkspaceSelector((s) => s.selectedOutputId);
   const commandMention = useWorkspaceSelector((s) => s.commandMention);
   const commandPrompt = useWorkspaceSelector((s) => s.commandPrompt);
@@ -168,7 +174,7 @@ const DesktopShell: React.FC = () => {
             activeTab={desktopInspectorTab}
             activeAgentCount={displayedActiveAgentIds.length}
             maxAgentCount={AGENT_ORDER.length}
-            pendingGateCount={pendingApprovalGate ? 1 : 0}
+            pendingGateCount={displayedPendingApprovalGate ? 1 : 0}
             outputCount={displayedArchivedOutputs.length}
             onOpenChange={(nextOpen) => actions.setInspectorOpen(nextOpen)}
             onTabChange={(nextTab) => actions.setDesktopInspectorTab(nextTab)}
@@ -206,22 +212,20 @@ const DesktopShell: React.FC = () => {
             outputsSlot={
               <OutputsPanelContent
                 outputs={displayedArchivedOutputs}
-                pendingApprovalGate={pendingApprovalGate}
+                pendingApprovalGate={displayedPendingApprovalGate}
                 selectedOutputId={selectedOutputId}
+                revisionsDisabled={commandDispatchLocked}
                 theme={theme}
                 activeRunId={activeRunId}
                 retainedThreadsByRun={retainedThreadsByRun}
                 onSelectOutput={(id) => actions.selectArchivedOutput(id)}
                 onApprovePendingGate={() => {
-                  if (replaySession) actions.returnToLive();
                   actions.approvePendingGate();
                 }}
                 onRequestPendingRevisions={(feedback) => {
-                  if (replaySession) actions.returnToLive();
                   actions.requestApprovalRevisions(feedback);
                 }}
                 onRequestOutputRevisions={(outputId, feedback) => {
-                  if (replaySession) actions.returnToLive();
                   actions.requestOutputRevisions(outputId, feedback);
                 }}
                 onReplaySealing={(outputId) => actions.startOutputSealingReplay(outputId)}
@@ -239,24 +243,23 @@ const DesktopShell: React.FC = () => {
           theme={theme}
           commandSlot={
             <CommandBarComposer
-              selectedAgentId={selectedAgentId}
+              selectedAgentId={displayedSelectedAgentId}
               selectedMention={commandMention}
-              activeAgentIds={activeAgentIds}
-              agentLoadouts={agentLoadouts}
+              activeAgentIds={displayedActiveAgentIds}
+              agentLoadouts={displayedLoadouts}
               promptValue={commandPrompt}
-              runStatus={workflowRunStatus}
+              runStatus={commandDispatchLocked ? 'idle' : workflowRunStatus}
               popoverKind={commandPopoverKind}
               scenarios={[...SCENARIO_CATALOG]}
               theme={theme}
+              dispatchLocked={commandDispatchLocked}
               onPromptChange={(value) => actions.setCommandPrompt(value)}
               onSelectMention={(target) => actions.setCommandMention(target)}
               onTogglePopover={handleToggleCommandPopover}
               onSelectScenario={(scenarioId) => {
-                if (replaySession) actions.returnToLive();
                 actions.runScenarioPreset(scenarioId);
               }}
               onSubmitPrompt={() => {
-                if (replaySession) actions.returnToLive();
                 actions.submitCommandPrompt();
               }}
             />

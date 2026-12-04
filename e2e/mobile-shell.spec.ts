@@ -1959,4 +1959,68 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await assertZeroCjkInDom(page, 'mobile Issue #41 full pass');
     expect(errors).toEqual([]);
   });
+
+  test('Issue #41 Revision 1 Mobile negative regressions: cross-context Gate suppression, stage/composer lock & BackgroundGateChip recovery', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=hitl');
+
+    await expect(page.getByTestId('approval-gate-card')).toBeVisible();
+    await expect(page.getByTestId('stage-agent-luna')).toHaveCount(0);
+
+    // Switch to NAS Factory recorded view -> confirm Option 1A view-only switch
+    await page.getByTestId('dock-squads').tap();
+    await page.getByTestId('squad-card-factory').tap();
+    await page.getByTestId('squad-switch-confirm-btn').tap();
+
+    // Close sheet back to Stage and confirm Gate suppression, BackgroundGateChip & locked stage command bar
+    await page.getByTestId('sheet-close-btn').tap();
+    await expect(page.locator('#stageViewport')).toHaveAttribute('data-sheet-detent', 'collapsed');
+    await expect(page.getByTestId('approval-gate-card')).toHaveCount(0);
+    await expect(page.getByTestId('background-gate-chip')).toBeVisible();
+    await expect(page.getByTestId('stage-agent-zoe')).toHaveCount(1);
+    await expect(page.getByTestId('command-target-squad')).toBeDisabled();
+    await expect(page.getByTestId('command-target-selected')).toBeDisabled();
+    await expect(page.getByTestId('mobile-open-command-btn')).toBeDisabled();
+
+    // Open Agent sheet -> composer locked in Thread tab & Gate suppressed in Outputs tab
+    await page.getByTestId('dock-agent').tap();
+    await page.getByTestId('mobile-subtab-thread').tap();
+    await expect(page.getByTestId('command-bar-composer')).toHaveAttribute('data-locked', 'true');
+    await expect(page.getByTestId('command-prompt-input')).toBeDisabled();
+    await expect(page.getByTestId('command-presets-btn')).toBeDisabled();
+    await expect(page.getByTestId('command-submit-btn')).toBeDisabled();
+
+    await page.getByTestId('mobile-subtab-outputs').tap();
+    await expect(page.getByTestId('outputs-pending-draft-card')).toHaveCount(0);
+    await expect(page.getByTestId('outputs-approve-btn')).toHaveCount(0);
+    await expect(page.getByTestId('output-request-revisions-btn')).toHaveCount(0);
+
+    // Collapse sheet -> tap BackgroundGateChip -> returns directly to live 'mkt' Outputs Gate sheet
+    await page.getByTestId('sheet-close-btn').tap();
+    await page.getByTestId('background-gate-chip').tap();
+    await expect(page.getByTestId('background-gate-chip')).toHaveCount(0);
+    await expect(page.locator('#stageViewport')).toHaveAttribute('data-sheet-detent', 'half');
+    await expect(page.getByTestId('outputs-pending-draft-card')).toBeVisible();
+    await expect(page.getByTestId('outputs-approve-btn')).toBeVisible();
+
+    // Closing the sheet reveals the floating approval-gate-card on stage; approving via Outputs resolves Gate cleanly
+    await page.getByTestId('sheet-close-btn').tap();
+    await expect(page.getByTestId('approval-gate-card')).toBeVisible();
+
+    await page.getByTestId('dock-agent').tap();
+    await page.getByTestId('mobile-subtab-outputs').tap();
+    await expect(page.getByTestId('outputs-approve-btn')).toBeVisible();
+    await page.getByTestId('outputs-approve-btn').tap();
+    await expect(page.getByTestId('outputs-pending-draft-card')).toHaveCount(0);
+
+    await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile Issue #41 Revision 1');
+    await assertZeroEmojiInDom(page, 'mobile Issue #41 Revision 1');
+    await assertZeroCjkInDom(page, 'mobile Issue #41 Revision 1');
+    expect(errors).toEqual([]);
+  });
 });

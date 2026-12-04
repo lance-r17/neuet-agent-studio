@@ -11,10 +11,14 @@ import type { AgentId, RuntimeEvent } from '../../engine/types';
 import { parseHarnessParams } from '../../engine/urlHarness';
 import { createWorkspaceStore, selectDisplayedStage } from '../createWorkspaceStore';
 import {
+  selectBoundStageProjection,
   selectDisplayedActiveAgentIds,
   selectDisplayedLoadouts,
+  selectDisplayedPendingApprovalGate,
+  selectDisplayedSelectedAgentId,
   selectHasBackgroundGate,
   selectIsDisplayedViewLocked,
+  selectIsViewingAuthoritativeLiveRun,
 } from '../slices/threadSlice';
 
 afterEach(() => {
@@ -100,10 +104,12 @@ describe('Bound Thread Envelopes, Option 1A Switch Guard, Whole-Thread Cast & Co
       expect(store.getState().workflowRunStatus).toBe('awaiting_approval');
       expect(store.getState().pendingApprovalGate?.gateId).toBe('gate_mkt_1');
 
-      // Stage stale picker & overlay before requesting Squad switch
+      // Active bound live Thread locks openRoomPicker; stage allowed command popover before requesting Squad switch
       store.actions.openRoomPicker(1, 1, 'add', 100, 100, true);
-      expect(store.getState().spliceMode).toBe(true);
-      expect(store.getState().pickerTarget).not.toBeNull();
+      expect(store.getState().spliceMode).toBe(false);
+      expect(store.getState().pickerTarget).toBeNull();
+      store.actions.toggleCommandPopover(true, 'presets');
+      expect(store.getState().commandPopoverKind).toBe('presets');
 
       // Request same Squad is no-op
       store.actions.selectSidebarTeam('mkt');
@@ -119,12 +125,12 @@ describe('Bound Thread Envelopes, Option 1A Switch Guard, Whole-Thread Cast & Co
       expect(store.getState().pendingSquadSwitchId).toBeNull();
       expect(store.getState().displayedSquadId).toBe('mkt');
 
-      // Escape (closeAllOverlays) prioritizes clearing pendingSquadSwitchId while keeping picker/inspector first
+      // Escape (closeAllOverlays) prioritizes clearing pendingSquadSwitchId while keeping live overlay first
       store.actions.selectSidebarTeam('factory');
       expect(store.getState().pendingSquadSwitchId).toBe('factory');
       store.actions.closeAllOverlays();
       expect(store.getState().pendingSquadSwitchId).toBeNull();
-      expect(store.getState().pickerTarget).not.toBeNull();
+      expect(store.getState().commandPopoverKind).toBe('presets');
 
       // Confirm switches view-only & clears stale overlays once while keeping live 'mkt' running in background
       store.actions.selectSidebarTeam('factory');
@@ -135,6 +141,7 @@ describe('Bound Thread Envelopes, Option 1A Switch Guard, Whole-Thread Cast & Co
       expect(s.displayedThreadId).toBe('factory-14');
       expect(s.pickerTarget).toBeNull();
       expect(s.spliceMode).toBe(false);
+      expect(s.commandPopoverKind).toBeNull();
       expect(s.teamId).toBe('mkt');
       expect(s.workflowRunStatus).toBe('awaiting_approval');
       expect(s.pendingApprovalGate?.gateId).toBe('gate_mkt_1');
@@ -442,6 +449,437 @@ describe('Bound Thread Envelopes, Option 1A Switch Guard, Whole-Thread Cast & Co
       expect(computeReplayWallDurationMs(baseline3x, 3)).toBe(2200);
       expect(computeReplayWallDurationMs(baseline3x, 2)).toBe(3300);
       expect(computeReplayWallDurationMs(baseline3x, 4)).toBe(1650);
+    } finally {
+      store.dispose();
+    }
+  });
+});
+
+describe('Revision 1 Audit Regressions (Findings 1-4)', () => {
+  it('Finding 1: suppresses unrelated live Gate UI/actions across factory-14, replay, and historical runs, restoring via Jump to Gate', () => {
+    let emit: ((ev: RuntimeEvent) => void) | null = null;
+    const emitEvent = (ev: RuntimeEvent) => {
+      emit?.(ev);
+    };
+    const resolutions: ApprovalGateResolution[] = [];
+    let runSeq = 0;
+    const adapter: AgentRuntimeAdapter = {
+      mode: 'mock',
+      subscribe(fn) {
+        emit = fn;
+        return () => {
+          emit = null;
+        };
+      },
+      startRun() {
+        runSeq += 1;
+        return `run_${runSeq}`;
+      },
+      resolveApprovalGate(res) {
+        resolutions.push(res);
+        emitEvent({
+          ts: '2026-12-04T10:01:00Z',
+          eventId: `res_${res.gateId}`,
+          lifecycle: 'completed',
+          runId: res.runId,
+          event: 'hitl.resolved',
+          from: 'owner',
+          to: 'ara',
+          role: 'orchestrator',
+          gateId: res.gateId,
+          decision: res.decision,
+          title: 'Approved Gate',
+        });
+        emitEvent({
+          ts: '2026-12-04T10:01:05Z',
+          eventId: `arch_${res.gateId}`,
+          lifecycle: 'completed',
+          runId: res.runId,
+          event: 'output.archived',
+          from: 'ara',
+          to: 'archive',
+          agentId: 'ara',
+          role: 'orchestrator',
+          outputId: `out_hist_${runSeq}`,
+          outputNumber: 8 + runSeq,
+          outputTitle: `Output ${runSeq}`,
+          markdownBody: '# Output\nDone.',
+          title: `Sealed Output ${runSeq}`,
+        });
+      },
+      dispose() {
+        emit = null;
+      },
+    };
+
+    const store = createWorkspaceStore({ autoAnimate: false, adapter, initialPreset: 'mega' });
+    try {
+      // Run 1 completes and seals out_hist_1 so a retained historical run exists
+      store.actions.submitCommandPrompt();
+      emitEvent({
+        ts: '2026-12-04T10:00:00Z',
+        eventId: 'r1_s',
+        lifecycle: 'completed',
+        runId: 'run_1',
+        event: 'run.started',
+        from: 'ara',
+        agentId: 'ara',
+        title: 'Run 1',
+      });
+      emitEvent({
+        ts: '2026-12-04T10:00:05Z',
+        eventId: 'r1_g',
+        lifecycle: 'completed',
+        runId: 'run_1',
+        event: 'hitl.requested',
+        from: 'ara',
+        to: 'owner',
+        agentId: 'ara',
+        gateId: 'gate_1',
+        gateKind: 'merge_signoff',
+        interactiveGate: true,
+        title: 'Gate 1',
+      });
+      store.actions.approvePendingGate();
+      for (let i = 0; i < 60; i++) {
+        store.stepSimulation(0.2);
+        if (store.getState().workflowRunStatus === 'completed') break;
+      }
+      expect(store.getState().workflowRunStatus).toBe('completed');
+
+      // Run 2 pauses on an active live Gate
+      store.actions.setCommandPrompt('Run 2 Gate');
+      store.actions.submitCommandPrompt();
+      emitEvent({
+        ts: '2026-12-04T10:02:00Z',
+        eventId: 'r2_s',
+        lifecycle: 'completed',
+        runId: 'run_2',
+        event: 'run.started',
+        from: 'ara',
+        agentId: 'ara',
+        title: 'Run 2',
+      });
+      emitEvent({
+        ts: '2026-12-04T10:02:05Z',
+        eventId: 'r2_g',
+        lifecycle: 'completed',
+        runId: 'run_2',
+        event: 'hitl.requested',
+        from: 'miro',
+        to: 'owner',
+        agentId: 'miro',
+        gateId: 'gate_2',
+        gateKind: 'pre_publish',
+        interactiveGate: true,
+        title: 'Gate 2',
+      });
+      expect(store.getState().workflowRunStatus).toBe('awaiting_approval');
+      expect(selectDisplayedPendingApprovalGate(store.getState())?.gateId).toBe('gate_2');
+
+      // Switch to factory-14 -> Gate suppressed in displayed selector, all 3 Gate actions refuse
+      store.actions.selectSidebarTeam('factory');
+      store.actions.confirmSquadSwitch();
+      const sFactory = store.getState();
+      expect(sFactory.displayedSquadId).toBe('factory');
+      expect(selectIsViewingAuthoritativeLiveRun(sFactory)).toBe(false);
+      expect(selectDisplayedPendingApprovalGate(sFactory)).toBeNull();
+      expect(selectHasBackgroundGate(sFactory)).toBe(true);
+
+      store.actions.setInspectorOpen(false);
+      store.actions.approvePendingGate();
+      store.actions.requestApprovalRevisions('Should not send');
+      store.actions.reviewPendingApprovalDraft();
+      expect(resolutions).toHaveLength(1);
+      expect(store.getState().pendingApprovalGate?.gateId).toBe('gate_2');
+      expect(store.getState().inspectorOpen).toBe(false);
+
+      // Jump back to live Gate -> inspect Run 1's historical retained run -> Gate again suppressed & guarded
+      store.actions.returnToLive({ jumpToGate: true });
+      expect(selectIsViewingAuthoritativeLiveRun(store.getState())).toBe(true);
+      store.actions.viewOutputRunInThread('out_hist_1');
+      expect(store.getState().viewedThreadRunId).toBe('run_1');
+      expect(selectIsViewingAuthoritativeLiveRun(store.getState())).toBe(false);
+      expect(selectDisplayedPendingApprovalGate(store.getState())).toBeNull();
+      expect(selectHasBackgroundGate(store.getState())).toBe(true);
+      store.actions.approvePendingGate();
+      expect(resolutions).toHaveLength(1);
+
+      // Return to live Run 2 -> start replay -> Gate again suppressed & guarded
+      store.actions.returnToLive({ jumpToGate: true });
+      const r2ReplayId = store
+        .getState()
+        .threadEntries.find((e) => e.actScript && e.actScript.length > 0)!.id;
+      store.actions.startThreadReplay(r2ReplayId);
+      expect(store.getState().replaySession).not.toBeNull();
+      expect(selectIsViewingAuthoritativeLiveRun(store.getState())).toBe(false);
+      expect(selectDisplayedPendingApprovalGate(store.getState())).toBeNull();
+      store.actions.approvePendingGate();
+      store.actions.requestApprovalRevisions('Blocked in replay');
+      expect(resolutions).toHaveLength(1);
+
+      // Explicit returnToLive({ jumpToGate: true }) restores live Gate -> approval succeeds
+      store.actions.returnToLive({ jumpToGate: true });
+      expect(selectDisplayedPendingApprovalGate(store.getState())?.gateId).toBe('gate_2');
+      store.actions.approvePendingGate();
+      for (let i = 0; i < 60; i++) {
+        store.stepSimulation(0.2);
+        if (store.getState().workflowRunStatus === 'completed') break;
+      }
+      expect(resolutions).toHaveLength(2);
+      expect(store.getState().workflowRunStatus).toBe('completed');
+      expect(store.getState().pendingApprovalGate).toBeNull();
+    } finally {
+      store.dispose();
+    }
+  });
+
+  it('Finding 2: refuses cross-context command dispatch, presets, mentions, popovers, output revisions, and manual relays until returning to live Squad', () => {
+    const startCalls: RuntimeRunRequest[] = [];
+    const spyAdapter: AgentRuntimeAdapter = {
+      mode: 'mock',
+      subscribe: () => () => {},
+      startRun(req) {
+        startCalls.push(req);
+        return `spy_run_${startCalls.length}`;
+      },
+      resolveApprovalGate: () => {},
+      dispose: () => {},
+    };
+
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      harness: { thread: 'factory-14' },
+      adapter: spyAdapter,
+    });
+    try {
+      // Viewing recorded factory-14 on boot -> all dispatch/mention/popover/relay mutations refuse
+      expect(store.getState().displayedSquadId).toBe('factory');
+      expect(store.getState().displayedThreadId).toBe('factory-14');
+      expect(selectIsViewingAuthoritativeLiveRun(store.getState())).toBe(false);
+
+      const prevMention = store.getState().commandMention;
+      store.actions.setCommandMention('zoe');
+      store.actions.toggleCommandPopover(true, 'presets');
+      store.actions.openMobileCommandComposer();
+      store.actions.submitCommandPrompt();
+      store.actions.runScenarioPreset('launch_campaign');
+      store.actions.runScenarioPreset('factory_issue_2');
+      store.actions.requestOutputRevisions('factory_output_14', 'Unauthorized revise');
+      store.actions.triggerDossierRelay({ fromAgentId: 'ara', kind: 'dossier' });
+
+      expect(startCalls).toHaveLength(0);
+      expect(store.getState().displayedSquadId).toBe('factory');
+      expect(store.getState().displayedThreadId).toBe('factory-14');
+      expect(store.getState().commandMention).toBe(prevMention);
+      expect(store.getState().commandPopoverKind).toBeNull();
+      expect(store.getState().activeDossierRelay).toBeNull();
+
+      // Switch to idle playable live Squad 'mkt' -> preset flow & prompt dispatch work normally
+      store.actions.selectSidebarTeam('mkt');
+      expect(store.getState().displayedSquadId).toBe('mkt');
+      expect(store.getState().displayedThreadId).toBeNull();
+      expect(selectIsViewingAuthoritativeLiveRun(store.getState())).toBe(true);
+      store.actions.runScenarioPreset('factory_issue_2');
+      expect(startCalls).toHaveLength(1);
+      expect(startCalls[0].scenarioId).toBe('factory_issue_2');
+
+      // During active replay of recorded Thread -> dispatch & presets are again refused
+      store.actions.selectSidebarTeam('factory');
+      store.actions.confirmSquadSwitch();
+      const f14ReplayId = store
+        .getState()
+        .threadsById['factory-14'].entries.find((e) => e.actScript && e.actScript.length > 0)!.id;
+      store.actions.startThreadReplay(f14ReplayId);
+      expect(store.getState().replaySession).not.toBeNull();
+      store.actions.submitCommandPrompt();
+      store.actions.runScenarioPreset('factory_issue_4');
+      store.actions.toggleCommandPopover(true, 'agent');
+      expect(startCalls).toHaveLength(1);
+      expect(store.getState().replaySession).not.toBeNull();
+      expect(store.getState().commandPopoverKind).toBeNull();
+
+      // First returnToLive() exits replay back to recorded factory-14; second returnToLive() returns to live 'mkt'
+      store.actions.returnToLive();
+      expect(store.getState().replaySession).toBeNull();
+      expect(store.getState().displayedSquadId).toBe('factory');
+      store.actions.returnToLive();
+      expect(store.getState().displayedSquadId).toBe('mkt');
+      store.actions.runScenarioPreset('factory_issue_4');
+      expect(startCalls).toHaveLength(2);
+    } finally {
+      store.dispose();
+    }
+  });
+
+  it('Finding 3: locks Build/Space Edit, rooms, presets, roster, and Loadouts across active AND completed live bound Threads while keeping idle studio editable', () => {
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      initialPreset: 'mega',
+      harness: { freeze: true },
+    });
+    try {
+      // Idle unbound studio -> opening Build works, and starting a run automatically clears stale splice/picker state
+      store.actions.openRoomPicker(1, 1, 'add', 100, 100, true);
+      expect(store.getState().spliceMode).toBe(true);
+      store.actions.runScenarioPreset('launch_campaign');
+
+      // Active live bound Thread (awaiting_approval) -> strictly locked
+      expect(store.getState().spliceMode).toBe(false);
+      expect(store.getState().pickerTarget).toBeNull();
+      expect(selectIsDisplayedViewLocked(store.getState())).toBe(true);
+
+      const snapshotBefore = {
+        rooms: store.getState().rooms,
+        activeAgentIds: store.getState().activeAgentIds,
+        agentLoadouts: store.getState().agentLoadouts,
+      };
+
+      const attemptAllMutations = () => {
+        store.actions.toggleSpliceMode(true);
+        store.actions.applyPresetLayout('quad');
+        store.actions.removeRoomAt(-1, 0);
+        store.actions.openRoomPicker(1, 1, 'add', 100, 100, true);
+        store.actions.openMobileRoomPicker(1, 1, 'add', 100, 100, true);
+        store.actions.confirmRoomSelection('lounge');
+        store.actions.toggleAgentInTeam('zoe');
+        store.actions.deployAllTenAgents();
+        store.actions.resetTeamDefaultAgents();
+        store.actions.assignRoleToSelected('auditor');
+        store.actions.equipMcpModule('mcp_memory');
+        store.actions.equipProtocol('proto_consensus');
+      };
+
+      attemptAllMutations();
+      expect(store.getState().spliceMode).toBe(false);
+      expect(store.getState().rooms).toEqual(snapshotBefore.rooms);
+      expect(store.getState().activeAgentIds).toEqual(snapshotBefore.activeAgentIds);
+      expect(store.getState().agentLoadouts).toEqual(snapshotBefore.agentLoadouts);
+
+      // Settle to 'completed' -> completed bound Thread STILL remains locked
+      store.actions.approvePendingGate();
+      for (let i = 0; i < 60; i++) {
+        store.stepSimulation(0.2);
+        if (store.getState().workflowRunStatus === 'completed') break;
+      }
+      expect(store.getState().workflowRunStatus).toBe('completed');
+      expect(selectIsDisplayedViewLocked(store.getState())).toBe(true);
+
+      attemptAllMutations();
+      expect(store.getState().spliceMode).toBe(false);
+      expect(store.getState().rooms).toEqual(snapshotBefore.rooms);
+      expect(store.getState().activeAgentIds).toEqual(snapshotBefore.activeAgentIds);
+      expect(store.getState().agentLoadouts).toEqual(snapshotBefore.agentLoadouts);
+
+      // Switching to idle Squad 'dev' leaves no dangling bound Thread -> editable again
+      store.actions.selectSidebarTeam('dev');
+      expect(store.getState().displayedSquadId).toBe('dev');
+      expect(store.getState().displayedThreadId).toBeNull();
+      expect(store.getState().activeLiveThreadId).toBeNull();
+      expect(selectIsDisplayedViewLocked(store.getState())).toBe(false);
+      store.actions.toggleSpliceMode(true);
+      expect(store.getState().spliceMode).toBe(true);
+    } finally {
+      store.dispose();
+    }
+  });
+
+  it('Finding 4: filters active live subset Thread stage & Slots to explicit participants with zero bystanders or fallback cast', () => {
+    let emit: ((ev: RuntimeEvent) => void) | null = null;
+    const emitEvent = (ev: RuntimeEvent) => {
+      emit?.(ev);
+    };
+    const adapter: AgentRuntimeAdapter = {
+      mode: 'mock',
+      subscribe(fn) {
+        emit = fn;
+        return () => {
+          emit = null;
+        };
+      },
+      startRun: () => 'sub_run_1',
+      resolveApprovalGate: () => {},
+      dispose: () => {
+        emit = null;
+      },
+    };
+
+    const store = createWorkspaceStore({ autoAnimate: false, adapter, initialPreset: 'mega' });
+    try {
+      // Explicit zero-participant bound Thread projects empty cast [] (never AGENT_ORDER.slice(0, 4))
+      const baseState = store.getState();
+      const baseFactory14 = baseState.threadsById['factory-14'];
+      const emptyBoundState = {
+        ...baseState,
+        displayedSquadId: 'factory' as const,
+        displayedThreadId: 'empty_bound_test',
+        threadsById: {
+          ...baseState.threadsById,
+          empty_bound_test: {
+            ...baseFactory14,
+            threadId: 'empty_bound_test',
+            participantAgentIds: [],
+            entries: [],
+          },
+        },
+      };
+      expect(selectDisplayedActiveAgentIds(emptyBoundState)).toEqual([]);
+      expect(selectBoundStageProjection(emptyBoundState)?.activeAgentIds).toEqual([]);
+      expect(Object.keys(selectBoundStageProjection(emptyBoundState)?.agents ?? {})).toEqual([]);
+
+      store.actions.setCommandPrompt('Subset task for Ara and Miro only');
+      store.actions.submitCommandPrompt();
+
+      // Only 'ara' and 'miro' participate; 'remi', 'kai', 'luna' remain bystanders
+      emitEvent({
+        ts: '2026-12-04T11:00:00Z',
+        eventId: 'sub_0',
+        lifecycle: 'completed',
+        runId: 'sub_run_1',
+        event: 'run.started',
+        from: 'ara',
+        agentId: 'ara',
+        title: 'Subset start',
+      });
+      emitEvent({
+        ts: '2026-12-04T11:00:02Z',
+        eventId: 'sub_1',
+        lifecycle: 'completed',
+        runId: 'sub_run_1',
+        event: 'task.assigned',
+        from: 'ara',
+        to: 'miro',
+        agentId: 'miro',
+        role: 'creator',
+        station: 'workstation',
+        title: 'Miro task',
+      });
+
+      const activeState = store.getState();
+      expect(activeState.activeAgentIds).toEqual(['ara', 'miro', 'remi', 'luna']);
+      expect(selectDisplayedActiveAgentIds(activeState)).toEqual(['ara', 'miro']);
+      const displayedAgents = selectDisplayedStage(activeState).agents;
+      expect(Object.keys(displayedAgents).sort()).toEqual(['ara', 'miro']);
+      expect(displayedAgents.luna).toBeUndefined();
+      expect(displayedAgents.remi).toBeUndefined();
+      expect(displayedAgents.kai).toBeUndefined();
+
+      // Selecting bystander 'luna' refuses while displayed participant 'miro' succeeds
+      store.actions.selectAgent('luna');
+      expect(selectDisplayedSelectedAgentId(store.getState())).not.toBe('luna');
+      store.actions.selectAgent('miro');
+      expect(selectDisplayedSelectedAgentId(store.getState())).toBe('miro');
+
+      // Switching away to factory-14 and back preserves exact subset cast with zero bystanders
+      store.actions.selectSidebarTeam('factory');
+      store.actions.confirmSquadSwitch();
+      expect(selectDisplayedActiveAgentIds(store.getState())).toContain('zoe');
+      store.actions.selectStudioThread('sub_run_1');
+      expect(selectDisplayedActiveAgentIds(store.getState())).toEqual(['ara', 'miro']);
+      expect(Object.keys(selectDisplayedStage(store.getState()).agents).sort()).toEqual([
+        'ara',
+        'miro',
+      ]);
     } finally {
       store.dispose();
     }

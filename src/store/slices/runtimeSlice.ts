@@ -41,6 +41,7 @@ import type {
   ThreadEntry,
   WorkflowRunStatus,
 } from '../../engine/types';
+import { selectDisplayedThread, selectIsViewingAuthoritativeLiveRun } from './threadSlice';
 import type {
   ChromeHooks,
   PreparedManualRelay,
@@ -531,20 +532,28 @@ export function createRuntimeSlice({
     title?: string | null;
     agentIds?: AgentId[];
     loadouts?: Record<AgentId, AgentLoadout>;
-  }): Pick<
-    WorkspaceState,
-    'threadsById' | 'threadIdsBySquad' | 'activeLiveThreadId' | 'displayedThreadId' | 'lastViewedThreadBySquad'
+  }): Partial<
+    Pick<
+      WorkspaceState,
+      | 'threadsById'
+      | 'threadIdsBySquad'
+      | 'activeLiveThreadId'
+      | 'displayedThreadId'
+      | 'lastViewedThreadBySquad'
+      | 'spliceMode'
+      | 'pickerTarget'
+      | 'manageTeamModalOpen'
+    >
   > {
-    const { state, runId, entries, outputs, status, title, agentIds, loadouts } = opts;
+    const { state, runId, entries, outputs, status, title, loadouts } = opts;
     const existing = state.threadsById[runId];
     const squadId = existing?.squadId ?? state.teamId;
     const derivedCast = deriveThreadParticipantCast(entries);
-    const participantAgentIds =
-      derivedCast.length > 0
-        ? derivedCast
-        : existing?.participantAgentIds?.length
-          ? existing.participantAgentIds
-          : [...(agentIds ?? state.activeAgentIds)];
+    const mergedCast = new Set<AgentId>([
+      ...(existing?.participantAgentIds ?? []),
+      ...derivedCast,
+    ]);
+    const participantAgentIds = AGENT_ORDER.filter((id) => mergedCast.has(id));
     const lockedRooms =
       existing?.lockedRooms ?? state.rooms.map((r) => ({ ...r }));
     const participantLoadouts =
@@ -565,7 +574,10 @@ export function createRuntimeSlice({
       squadId,
       origin: existing?.origin ?? 'live',
       title: title ?? existing?.title ?? state.activeRunTitle ?? 'Live Sprint Run',
-      subtitle: existing?.subtitle ?? `${participantAgentIds.length} Agents · Live Run`,
+      subtitle:
+        existing?.origin === 'recorded'
+          ? existing.subtitle
+          : `${participantAgentIds.length} ${participantAgentIds.length === 1 ? 'Agent' : 'Agents'} · Live Run`,
       status,
       lockedRooms,
       participantLoadouts,
@@ -604,6 +616,13 @@ export function createRuntimeSlice({
       lastViewedThreadBySquad: userOnLiveSlot
         ? { ...state.lastViewedThreadBySquad, [state.teamId]: runId }
         : state.lastViewedThreadBySquad,
+      ...(userOnLiveSlot
+        ? {
+            spliceMode: false,
+            pickerTarget: null,
+            manageTeamModalOpen: false,
+          }
+        : {}),
     };
   }
 
@@ -702,6 +721,16 @@ export function createRuntimeSlice({
     const fromAgentId = isValidAgentId(ev.from) ? ev.from : undefined;
     const toAgentId = isValidAgentId(ev.to) ? ev.to : undefined;
     const primaryActor = ev.agentId ?? toAgentId ?? fromAgentId;
+    const qaTargetId =
+      ev.event === 'qa.completed' && isValidAgentId(ev.targetAgentId)
+        ? ev.targetAgentId
+        : undefined;
+    const explicitSet = new Set<AgentId>();
+    if (fromAgentId) explicitSet.add(fromAgentId);
+    if (toAgentId) explicitSet.add(toAgentId);
+    if (isValidAgentId(ev.agentId)) explicitSet.add(ev.agentId);
+    if (qaTargetId) explicitSet.add(qaTargetId);
+    const explicitAgentIds = AGENT_ORDER.filter((id) => explicitSet.has(id));
 
     const isStaleOtherRun = Boolean(
       activeRunId && ev.event !== 'run.started' && runId !== activeRunId,
@@ -800,6 +829,7 @@ export function createRuntimeSlice({
         summary: ev.summary ?? '',
         fromAgentId,
         toAgentId,
+        explicitAgentIds,
         role: ev.role ?? (primaryActor ? state.agentLoadouts[primaryActor]?.role : undefined),
         mcp: undefined,
         verdict: undefined,
@@ -826,6 +856,11 @@ export function createRuntimeSlice({
         summary: ev.summary ?? matchedEntry.summary,
         verdict: ev.event === 'qa.completed' ? ev.verdict : matchedEntry.verdict,
         auditEngine: ev.event === 'qa.completed' ? ev.auditEngine : matchedEntry.auditEngine,
+        explicitAgentIds: AGENT_ORDER.filter(
+          (id) =>
+            explicitSet.has(id) ||
+            (matchedEntry.explicitAgentIds?.includes(id) ?? false),
+        ),
         pr: ev.pr ?? matchedEntry.pr,
         delivered:
           ev.event === 'dossier.relayed'
@@ -864,6 +899,7 @@ export function createRuntimeSlice({
         summary: ev.summary ?? '',
         fromAgentId,
         toAgentId,
+        explicitAgentIds,
         role: ev.role ?? (primaryActor ? state.agentLoadouts[primaryActor]?.role : undefined),
         mcp: 'mcp' in ev ? ev.mcp : undefined,
         verdict: ev.event === 'qa.completed' ? ev.verdict : undefined,
@@ -2075,6 +2111,12 @@ export function createRuntimeSlice({
   const actions = {
     submitCommandPrompt() {
       const preState = stateAccess.getState();
+      if (
+        !selectIsViewingAuthoritativeLiveRun(preState) ||
+        selectDisplayedThread(preState)?.origin === 'recorded'
+      ) {
+        return;
+      }
       const requestedTarget = preState.commandMention;
       let targetRemovedOnRestore = false;
 
@@ -2127,6 +2169,13 @@ export function createRuntimeSlice({
     },
 
     runScenarioPreset(scenarioId: ScenarioPresetId) {
+      const initialState = stateAccess.getState();
+      if (
+        !selectIsViewingAuthoritativeLiveRun(initialState) ||
+        selectDisplayedThread(initialState)?.origin === 'recorded'
+      ) {
+        return;
+      }
       if (!isKnownScenarioPresetId(scenarioId)) {
         return;
       }
@@ -2160,7 +2209,9 @@ export function createRuntimeSlice({
     },
 
     approvePendingGate() {
-      const gate = stateAccess.getState().pendingApprovalGate;
+      const state = stateAccess.getState();
+      if (!selectIsViewingAuthoritativeLiveRun(state)) return;
+      const gate = state.pendingApprovalGate;
       if (!gate) return;
 
       startAdapterRunWithChoreography(() => {
@@ -2173,7 +2224,9 @@ export function createRuntimeSlice({
     },
 
     requestApprovalRevisions(feedback: string) {
-      const gate = stateAccess.getState().pendingApprovalGate;
+      const state = stateAccess.getState();
+      if (!selectIsViewingAuthoritativeLiveRun(state)) return;
+      const gate = state.pendingApprovalGate;
       if (!gate) return;
 
       startAdapterRunWithChoreography(() => {
@@ -2188,11 +2241,13 @@ export function createRuntimeSlice({
 
     requestOutputRevisions(outputId: string, feedback: string) {
       const state = stateAccess.getState();
-      const targetOutput =
-        state.archivedOutputs.find((item) => item.id === outputId) ??
-        Object.values(state.threadsById)
-          .flatMap((t) => t.archivedOutputs)
-          .find((item) => item.id === outputId);
+      if (
+        !selectIsViewingAuthoritativeLiveRun(state) ||
+        selectDisplayedThread(state)?.origin === 'recorded'
+      ) {
+        return;
+      }
+      const targetOutput = state.archivedOutputs.find((item) => item.id === outputId);
       if (!targetOutput) return;
       if (state.factoryReplayActive && preReplaySnapshot) {
         restorePreReplayLoadoutsInternal({ silentToast: true });

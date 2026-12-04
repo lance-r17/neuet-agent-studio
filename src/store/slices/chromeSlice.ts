@@ -31,8 +31,10 @@ import {
   selectDisplayedActiveAgentIds,
   selectDisplayedLoadouts,
   selectDisplayedSelectedAgentId,
+  selectDisplayedThread,
   selectIsDisplayedViewLocked,
-  selectIsViewingBoundContext,
+  selectIsViewingAuthoritativeLiveRun,
+  selectIsViewingNonAuthoritativeContext,
 } from './threadSlice';
 import type { ReplayHooksForSpatial, StateAccess, WorkspaceState } from './types';
 
@@ -257,6 +259,9 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
         (forceVal === true || (forceVal === undefined && !state.spliceMode)) &&
         selectIsDisplayedViewLocked(state)
       ) {
+        if (state.commandPopoverKind !== null || state.commandPopoverOpen) {
+          stateAccess.commit({ commandPopoverKind: null, commandPopoverOpen: false });
+        }
         return;
       }
       const nextSplice = typeof forceVal === 'boolean' ? forceVal : !state.spliceMode;
@@ -299,9 +304,8 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
     selectAgent(agentId: AgentId) {
       const state = stateAccess.getState();
       const displayedCast = selectDisplayedActiveAgentIds(state);
-      const isBound = selectIsDisplayedViewLocked(state);
-      if (isBound) {
-        if (!displayedCast.includes(agentId)) return;
+      if (!displayedCast.includes(agentId)) return;
+      if (selectIsViewingNonAuthoritativeContext(state)) {
         const loadouts = selectDisplayedLoadouts(state);
         const meta = AGENT_ROSTER[agentId];
         const roleSpec = ROLES_SPEC[(loadouts[agentId] ?? state.agentLoadouts[agentId]).role];
@@ -313,12 +317,13 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
         showToast({ kind: 'portrait', agentId }, `Selected ${meta.name} · ${roleSpec.name}`);
         return;
       }
-      if (!state.activeAgentIds.includes(agentId) || !state.agents[agentId]) return;
+      if (!state.agents[agentId]) return;
       const meta = AGENT_ROSTER[agentId];
       const roleSpec = ROLES_SPEC[state.agentLoadouts[agentId].role];
       const nextMention = state.commandMention === 'squad' ? 'squad' : agentId;
       stateAccess.commit({
         selectedAgentId: agentId,
+        displayedSelectedAgentId: agentId,
         commandMention: nextMention,
         inspectorMode: 'agent',
         openLoadoutSlot: null,
@@ -471,6 +476,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
       forceSplice = false,
     ) {
       const state = stateAccess.getState();
+      if (selectIsDisplayedViewLocked(state)) return;
       const center = getRoomsCenterUV(state.rooms);
       const slotPt = wPt(ru * ROOM_S + ROOM_S * 0.5, rv * ROOM_S + ROOM_S * 0.5, 0, center);
       const sw = Math.max(1, state.stageViewportSize.width);
@@ -587,7 +593,8 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     setCamera(camX: number, camY: number, camZoom?: number) {
       const state = stateAccess.getState();
-      const baseCam = selectIsViewingBoundContext(state)
+      const isIsolatedCam = selectIsViewingNonAuthoritativeContext(state) && !state.replaySession;
+      const baseCam = isIsolatedCam
         ? (state.displayedCamera ?? { camX: 0, camY: 18, camZoom: state.camZoom })
         : state;
       const resolvedZoom =
@@ -595,7 +602,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
           ? Math.max(PORTRAIT_MIN_ZOOM, Math.min(PORTRAIT_MAX_ZOOM, +camZoom.toFixed(2)))
           : baseCam.camZoom;
       replay?.onLiveCameraManualMove();
-      if (selectIsViewingBoundContext(state) && !state.replaySession) {
+      if (isIsolatedCam) {
         stateAccess.commit({
           displayedCamera: { camX, camY, camZoom: resolvedZoom },
           exitDisplayCamera: null,
@@ -612,7 +619,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     stepZoom(delta: number) {
       const state = stateAccess.getState();
-      if (selectIsViewingBoundContext(state) && !state.replaySession) {
+      if (selectIsViewingNonAuthoritativeContext(state) && !state.replaySession) {
         const cur = state.displayedCamera ?? { camX: 0, camY: 18, camZoom: state.camZoom };
         const nextZoom = Math.max(
           PORTRAIT_MIN_ZOOM,
@@ -635,7 +642,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
     zoomToCloseup() {
       const state = stateAccess.getState();
       replay?.onLiveCameraManualMove();
-      if (selectIsViewingBoundContext(state) && !state.replaySession) {
+      if (selectIsViewingNonAuthoritativeContext(state) && !state.replaySession) {
         stateAccess.commit({
           displayedCamera: { camZoom: 1.4, camX: 0, camY: 24 },
           exitDisplayCamera: null,
@@ -651,7 +658,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     resetCamera() {
       const state = stateAccess.getState();
-      if (selectIsViewingBoundContext(state) && !state.replaySession) {
+      if (selectIsViewingNonAuthoritativeContext(state) && !state.replaySession) {
         stateAccess.commit({
           displayedCamera: { camX: 0, camY: 18, camZoom: 0.88 },
           exitDisplayCamera: null,
@@ -717,8 +724,15 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     setCommandMention(target: AgentId | 'squad') {
       const state = stateAccess.getState();
+      if (
+        !selectIsViewingAuthoritativeLiveRun(state) ||
+        selectDisplayedThread(state)?.origin === 'recorded'
+      ) {
+        return;
+      }
       if (target !== 'squad') {
-        if (!state.activeAgentIds.includes(target) || !state.agents[target]) {
+        const displayedCast = selectDisplayedActiveAgentIds(state);
+        if (!displayedCast.includes(target) || !state.agents[target]) {
           return;
         }
       }
@@ -760,6 +774,13 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     toggleCommandPopover(forceVal?: boolean, kind?: Exclude<CommandPopoverKind, null>) {
       const state = stateAccess.getState();
+      if (
+        forceVal !== false &&
+        (!selectIsViewingAuthoritativeLiveRun(state) ||
+          selectDisplayedThread(state)?.origin === 'recorded')
+      ) {
+        return;
+      }
       const targetKind: Exclude<CommandPopoverKind, null> = kind ?? 'presets';
       let nextKind: CommandPopoverKind;
       if (forceVal === false) {
@@ -794,6 +815,12 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     openMobileCommandComposer() {
       const state = stateAccess.getState();
+      if (
+        !selectIsViewingAuthoritativeLiveRun(state) ||
+        selectDisplayedThread(state)?.origin === 'recorded'
+      ) {
+        return;
+      }
       stateAccess.commit({
         mobileTab: 'agent',
         mobileAgentSubTab: 'thread',
@@ -811,6 +838,9 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     reviewPendingApprovalDraft(opts: { openMobileSheet?: boolean } = {}) {
       const state = stateAccess.getState();
+      if (!state.pendingApprovalGate || !selectIsViewingAuthoritativeLiveRun(state)) {
+        return;
+      }
       stateAccess.commit({
         spliceMode: false,
         inspectorOpen: true,

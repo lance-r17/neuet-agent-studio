@@ -1,7 +1,6 @@
-import { AGENT_ORDER, PRESET_LAYOUTS, TEAMS } from '../../engine/catalog';
+import { PRESET_LAYOUTS, TEAMS } from '../../engine/catalog';
 import {
   compileRecordedFactoryThread,
-  deriveThreadParticipantCast,
   evaluateChoreographyAtProgress,
   getChronologicalReplayableEntries,
   projectCastFilteredSnapshot,
@@ -15,6 +14,7 @@ import type {
   AgentId,
   AgentLoadout,
   ArchivedOutputEntry,
+  PendingApprovalGate,
   StageWorldSnapshot,
   StudioThread,
   TeamId,
@@ -117,13 +117,32 @@ export function selectThreadsForDisplayedSquad(state: WorkspaceState): StudioThr
   return list;
 }
 
-export function selectIsViewingBoundContext(state: WorkspaceState): boolean {
+export function selectIsViewingAuthoritativeLiveRun(state: WorkspaceState): boolean {
+  if (state.replaySession) return false;
+  if (state.displayedSquadId !== state.teamId) return false;
+  if (state.displayedThreadId !== null && state.displayedThreadId !== state.activeLiveThreadId) {
+    return false;
+  }
+  if (state.viewedThreadRunId !== null && state.viewedThreadRunId !== state.activeRunId) {
+    return false;
+  }
+  return true;
+}
+
+export function selectIsViewingNonAuthoritativeContext(state: WorkspaceState): boolean {
+  return !selectIsViewingAuthoritativeLiveRun(state);
+}
+
+export function selectDisplayedPendingApprovalGate(
+  state: WorkspaceState,
+): PendingApprovalGate | null {
+  if (!state.pendingApprovalGate) return null;
+  return selectIsViewingAuthoritativeLiveRun(state) ? state.pendingApprovalGate : null;
+}
+
+function selectIsViewingBoundContext(state: WorkspaceState): boolean {
   if (state.displayedSquadId !== state.teamId) return true;
-  const thread = selectDisplayedThread(state);
-  if (!thread) return false;
-  if (thread.origin === 'recorded') return true;
-  if (thread.threadId !== state.activeLiveThreadId) return true;
-  return false;
+  return selectDisplayedThread(state) !== null;
 }
 
 export function selectIsDisplayedViewLocked(state: WorkspaceState): boolean {
@@ -176,18 +195,16 @@ export function selectDisplayedActiveAgentIds(state: WorkspaceState): AgentId[] 
   let result: AgentId[];
   if (state.replaySession) {
     result = state.replaySession.workingStage.activeAgentIds;
-  } else if (selectIsViewingBoundContext(state)) {
+  } else {
     const thread = selectDisplayedThread(state);
-    if (thread && thread.participantAgentIds.length > 0) {
+    if (thread) {
       result = thread.participantAgentIds;
-    } else if (thread && thread.entries.length > 0) {
-      result = deriveThreadParticipantCast(thread.entries);
-    } else {
+    } else if (state.displayedSquadId !== state.teamId) {
       const team = TEAMS.find((item) => item.id === state.displayedSquadId);
       result = team ? [...team.squad] : state.activeAgentIds;
+    } else {
+      result = state.activeAgentIds;
     }
-  } else {
-    result = state.activeAgentIds;
   }
   DISPLAYED_ACTIVE_CAST_CACHE.set(state, result);
   return result;
@@ -195,9 +212,15 @@ export function selectDisplayedActiveAgentIds(state: WorkspaceState): AgentId[] 
 
 export function selectDisplayedSelectedAgentId(state: WorkspaceState): AgentId {
   const cast = selectDisplayedActiveAgentIds(state);
-  if (state.replaySession || selectIsViewingBoundContext(state)) {
+  if (selectIsViewingNonAuthoritativeContext(state)) {
     if (state.displayedSelectedAgentId && cast.includes(state.displayedSelectedAgentId)) {
       return state.displayedSelectedAgentId;
+    }
+    return cast[0] ?? state.selectedAgentId;
+  }
+  if (selectDisplayedThread(state)) {
+    if (cast.includes(state.selectedAgentId)) {
+      return state.selectedAgentId;
     }
     return cast[0] ?? state.selectedAgentId;
   }
@@ -218,7 +241,7 @@ export function selectDisplayedLoadouts(
     return merged;
   }
   const thread = selectDisplayedThread(state);
-  if (thread && selectIsViewingBoundContext(state)) {
+  if (thread && (thread.origin === 'recorded' || selectIsViewingNonAuthoritativeContext(state))) {
     const merged = {
       ...state.agentLoadouts,
       ...thread.participantLoadouts,
@@ -232,23 +255,14 @@ export function selectDisplayedLoadouts(
 
 export function selectHasBackgroundGate(state: WorkspaceState): boolean {
   if (!state.pendingApprovalGate) return false;
-  if (state.replaySession) return true;
-  if (state.displayedSquadId !== state.teamId) return true;
-  if (
-    state.displayedThreadId !== null &&
-    state.activeLiveThreadId !== null &&
-    state.displayedThreadId !== state.activeLiveThreadId
-  ) {
-    return true;
-  }
-  return false;
+  return !selectIsViewingAuthoritativeLiveRun(state);
 }
 
 export function selectBoundStageProjection(state: WorkspaceState): StageWorldSnapshot | null {
   if (BOUND_STAGE_CACHE.has(state)) {
     return BOUND_STAGE_CACHE.get(state) ?? null;
   }
-  if (!selectIsViewingBoundContext(state)) {
+  if (!selectIsViewingNonAuthoritativeContext(state)) {
     BOUND_STAGE_CACHE.set(state, null);
     return null;
   }
@@ -256,10 +270,7 @@ export function selectBoundStageProjection(state: WorkspaceState): StageWorldSna
   if (thread) {
     const replayable = getChronologicalReplayableEntries(thread.entries);
     const lastEntry = replayable[replayable.length - 1];
-    const castIds =
-      thread.participantAgentIds.length > 0
-        ? thread.participantAgentIds
-        : deriveThreadParticipantCast(thread.entries);
+    const castIds = thread.participantAgentIds;
     let baseSnapshot: StageWorldSnapshot;
     if (lastEntry?.snapshotBefore && lastEntry.actScript) {
       baseSnapshot = evaluateChoreographyAtProgress(
@@ -272,7 +283,7 @@ export function selectBoundStageProjection(state: WorkspaceState): StageWorldSna
       baseSnapshot = thread.initialSnapshot;
     } else {
       const rooms = thread.lockedRooms.map((r) => ({ ...r }));
-      const squad = castIds.length > 0 ? castIds : AGENT_ORDER.slice(0, 4);
+      const squad = [...castIds];
       const agents = assignAgentsToRooms(rooms, squad, {}, false, { current: 0 });
       baseSnapshot = {
         rooms,
@@ -297,7 +308,7 @@ export function selectBoundStageProjection(state: WorkspaceState): StageWorldSna
       state.displayedCamera
         ? { ...baseSnapshot, camera: state.displayedCamera }
         : baseSnapshot,
-      castIds.length > 0 ? castIds : baseSnapshot.activeAgentIds,
+      castIds,
     );
     BOUND_STAGE_CACHE.set(state, projected);
     return projected;
@@ -379,6 +390,7 @@ export function createThreadSlice({
     stateAccess.commit({
       displayedSquadId: targetSquadId,
       displayedThreadId: nextThreadId,
+      viewedThreadRunId: null,
       pendingSquadSwitchId: null,
       displayedSelectedAgentId: defaultAgent,
       displayedCamera: nextCamera,
@@ -407,6 +419,8 @@ export function createThreadSlice({
       teamId: t.id,
       displayedSquadId: t.id,
       displayedThreadId: priorLiveThreadForSquad,
+      activeLiveThreadId: priorLiveThreadForSquad,
+      viewedThreadRunId: null,
       pendingSquadSwitchId: null,
       displayedSelectedAgentId: nextSquad[0],
       displayedCamera: null,
@@ -446,6 +460,7 @@ export function createThreadSlice({
       stateAccess.commit({
         displayedSquadId: target.squadId,
         displayedThreadId: target.threadId,
+        viewedThreadRunId: null,
         lastViewedThreadBySquad: {
           ...fresh.lastViewedThreadBySquad,
           [target.squadId]: target.threadId,

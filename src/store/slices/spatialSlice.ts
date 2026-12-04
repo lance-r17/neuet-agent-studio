@@ -47,7 +47,11 @@ import type {
   StationSlot,
   WorldUV,
 } from '../../engine/types';
-import { selectIsDisplayedViewLocked } from './threadSlice';
+import {
+  selectDisplayedThread,
+  selectIsDisplayedViewLocked,
+  selectIsViewingAuthoritativeLiveRun,
+} from './threadSlice';
 import type {
   ChromeHooks,
   PreparedManualRelay,
@@ -338,6 +342,12 @@ export function createSpatialSlice({
     } = {},
   ): PreparedManualRelay | null {
     const state = stateAccess.getState();
+    if (
+      !selectIsViewingAuthoritativeLiveRun(state) ||
+      selectDisplayedThread(state)?.origin === 'recorded'
+    ) {
+      return null;
+    }
     const fromId = opts.fromAgentId ?? state.selectedAgentId;
     const fromAg = state.agents[fromId];
     if (!fromAg) return null;
