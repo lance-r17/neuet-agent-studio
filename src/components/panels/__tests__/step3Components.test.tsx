@@ -32,6 +32,7 @@ import {
 import {
   CommandBarComposer,
   type CommandBarComposerProps,
+  CommandTargetSegment,
 } from '../CommandBarComposer';
 import {
   MobileAgentSubTabBar,
@@ -430,12 +431,13 @@ describe('CommandBarComposer', () => {
     for (const theme of ALL_THEMES) {
       for (const runStatus of ALL_RUN_STATUSES) {
         const closedProps: CommandBarComposerProps = {
+          selectedAgentId: runStatus === 'idle' ? 'miro' : 'zoe',
           selectedMention: runStatus === 'idle' ? 'squad' : 'zoe',
           activeAgentIds: activeAgents,
           agentLoadouts: loadouts,
           promptValue: 'Coordinate launch assets and run QA scan',
           runStatus,
-          popoverOpen: false,
+          popoverKind: null,
           scenarios: SAMPLE_SCENARIOS,
           theme,
           onPromptChange: () => {},
@@ -449,19 +451,31 @@ describe('CommandBarComposer', () => {
         assertCleanRenderedHtml(closedHtml, `composer-closed-${theme}-${runStatus}`);
         expect(closedHtml).toContain('data-testid="command-bar-composer"');
         expect(closedHtml).toContain(`data-run-status="${runStatus}"`);
-        expect(closedHtml).toContain('data-testid="command-mention-btn"');
+        expect(closedHtml).toContain('data-testid="command-target-group"');
+        expect(closedHtml).toContain('data-testid="command-target-squad"');
+        expect(closedHtml).toContain('data-testid="command-target-selected"');
+        expect(closedHtml).toContain('data-testid="command-agent-switcher-btn"');
         expect(closedHtml).toContain('data-testid="command-prompt-input"');
         expect(closedHtml).toContain('data-testid="command-presets-btn"');
         expect(closedHtml).toContain('data-testid="command-submit-btn"');
+        expect(closedHtml).not.toContain('data-testid="command-mention-btn"');
         expect(closedHtml).not.toContain('data-testid="command-mention-popover"');
+        expect(closedHtml).not.toContain('data-testid="command-agent-popover"');
+        expect(closedHtml).not.toContain('data-testid="command-presets-popover"');
 
         if (runStatus === 'idle') {
           expect(closedHtml).toContain('@Squad');
+          expect(closedHtml).toContain('@Miro');
+          expect(closedHtml).toContain('data-portrait-agent="miro"');
           expect(closedHtml).toContain('data-vector-icon="ui_people"');
+          expect(closedHtml).toMatch(/data-testid="command-target-squad"[^>]*aria-pressed="true"/);
+          expect(closedHtml).toMatch(/data-testid="command-target-selected"[^>]*aria-pressed="false"/);
           expect(closedHtml).toContain('>Run<');
         } else if (runStatus === 'running') {
           expect(closedHtml).toContain('@Zoe');
           expect(closedHtml).toContain('data-portrait-agent="zoe"');
+          expect(closedHtml).toMatch(/data-testid="command-target-squad"[^>]*aria-pressed="false"/);
+          expect(closedHtml).toMatch(/data-testid="command-target-selected"[^>]*aria-pressed="true"/);
           expect(closedHtml).toContain('>Running...<');
         } else if (runStatus === 'awaiting_approval') {
           expect(closedHtml).toContain('>Paused<');
@@ -470,14 +484,15 @@ describe('CommandBarComposer', () => {
         }
       }
 
-      const openHtml = renderToStaticMarkup(
+      const agentOpenHtml = renderToStaticMarkup(
         <CommandBarComposer
+          selectedAgentId="ara"
           selectedMention="ara"
           activeAgentIds={activeAgents}
           agentLoadouts={loadouts}
           promptValue=""
           runStatus="idle"
-          popoverOpen
+          popoverKind="agent"
           compact
           scenarios={SAMPLE_SCENARIOS}
           theme={theme}
@@ -489,68 +504,144 @@ describe('CommandBarComposer', () => {
         />,
       );
 
-      assertCleanRenderedHtml(openHtml, `composer-open-${theme}`);
-      expect(openHtml).toContain('data-testid="command-mention-popover"');
-      expect(openHtml).toContain('bottom:calc(100% + 8px)');
-      expect(openHtml).toContain('width:288px');
-      expect(openHtml).toContain('data-testid="mention-option-squad"');
+      assertCleanRenderedHtml(agentOpenHtml, `composer-agent-open-${theme}`);
+      expect(agentOpenHtml).toContain('data-testid="command-agent-popover"');
+      expect(agentOpenHtml).not.toContain('data-testid="command-presets-popover"');
+      expect(agentOpenHtml).not.toContain('data-testid="mention-option-squad"');
+      expect(agentOpenHtml).not.toContain('data-testid="scenario-option-');
       for (const agentId of activeAgents) {
-        expect(openHtml).toContain(`data-testid="mention-option-${agentId}"`);
+        expect(agentOpenHtml).toContain(`data-testid="mention-option-${agentId}"`);
       }
+
+      const presetsOpenHtml = renderToStaticMarkup(
+        <CommandBarComposer
+          selectedAgentId="ara"
+          selectedMention="squad"
+          activeAgentIds={activeAgents}
+          agentLoadouts={loadouts}
+          promptValue=""
+          runStatus="idle"
+          popoverKind="presets"
+          compact
+          scenarios={SAMPLE_SCENARIOS}
+          theme={theme}
+          onPromptChange={() => {}}
+          onSelectMention={() => {}}
+          onTogglePopover={() => {}}
+          onSelectScenario={() => {}}
+          onSubmitPrompt={() => {}}
+        />,
+      );
+
+      assertCleanRenderedHtml(presetsOpenHtml, `composer-presets-open-${theme}`);
+      expect(presetsOpenHtml).toContain('data-testid="command-presets-popover"');
+      expect(presetsOpenHtml).not.toContain('data-testid="command-agent-popover"');
+      expect(presetsOpenHtml).not.toContain('data-testid="mention-option-');
       for (const sc of SAMPLE_SCENARIOS) {
-        expect(openHtml).toContain(`data-testid="scenario-option-${sc.id}"`);
-        expect(openHtml).toContain(sc.label.replace(/&/g, '&amp;'));
+        expect(presetsOpenHtml).toContain(`data-testid="scenario-option-${sc.id}"`);
+        expect(presetsOpenHtml).toContain(sc.label.replace(/&/g, '&amp;'));
       }
-      expect(openHtml).toContain('Factory Sprint Replays');
+      expect(presetsOpenHtml).toContain('Factory Sprint Replays');
     }
+
+    const stageSegmentHtml = renderToStaticMarkup(
+      <CommandTargetSegment
+        selectedAgentId="kai"
+        selectedMention="squad"
+        theme="cyber"
+        compact
+        showAgentSwitcher={false}
+        onSelectMention={() => {}}
+      />,
+    );
+    expect(stageSegmentHtml).toContain('data-testid="command-target-squad"');
+    expect(stageSegmentHtml).toContain('data-testid="command-target-selected"');
+    expect(stageSegmentHtml).toContain('@Kai');
+    expect(stageSegmentHtml).not.toContain('data-testid="command-agent-switcher-btn"');
   });
 
-  it('dispatches mention, scenario, popover toggle, prompt input, and submit callbacks cleanly', () => {
-    const onPromptChange = vi.fn<(val: string) => void>();
+  it('wires CommandTargetSegment callbacks directly and keeps CommandBarComposer aria-controls synchronized across compact and desktop renders', () => {
     const onSelectMention = vi.fn<(target: AgentId | 'squad') => void>();
-    const onTogglePopover = vi.fn();
-    const onSelectScenario = vi.fn<(id: ScenarioPresetId) => void>();
-    const onSubmitPrompt = vi.fn();
+    const onToggleAgentPopover = vi.fn();
 
-    const tree = CommandBarComposer({
+    const segTree = CommandTargetSegment({
+      selectedAgentId: 'kai',
       selectedMention: 'squad',
-      activeAgentIds: ['ara', 'kai'],
-      agentLoadouts: loadouts,
-      promptValue: 'Ship it',
-      runStatus: 'idle',
-      popoverOpen: true,
-      scenarios: SAMPLE_SCENARIOS,
       theme: 'cyber',
-      onPromptChange,
+      showAgentSwitcher: true,
+      agentPopoverOpen: false,
+      agentPopoverId: 'seg-agent-pop',
       onSelectMention,
-      onTogglePopover,
-      onSelectScenario,
-      onSubmitPrompt,
+      onToggleAgentPopover,
     });
-
-    (findElementByProp(tree, 'data-testid', 'command-mention-btn')!.props.onClick as () => void)();
-    (findElementByProp(tree, 'data-testid', 'command-presets-btn')!.props.onClick as () => void)();
-    expect(onTogglePopover).toHaveBeenCalledTimes(2);
-
-    (findElementByProp(tree, 'data-testid', 'mention-option-kai')!.props.onClick as () => void)();
-    (findElementByProp(tree, 'data-testid', 'mention-option-squad')!.props.onClick as () => void)();
-    expect(onSelectMention).toHaveBeenNthCalledWith(1, 'kai');
-    expect(onSelectMention).toHaveBeenNthCalledWith(2, 'squad');
 
     (
-      findElementByProp(tree, 'data-testid', 'scenario-option-factory_issue_4')!.props
+      findElementByProp(segTree, 'data-testid', 'command-target-squad')!.props
         .onClick as () => void
     )();
-    expect(onSelectScenario).toHaveBeenCalledWith('factory_issue_4');
+    (
+      findElementByProp(segTree, 'data-testid', 'command-target-selected')!.props
+        .onClick as () => void
+    )();
+    (
+      findElementByProp(segTree, 'data-testid', 'command-agent-switcher-btn')!.props
+        .onClick as () => void
+    )();
+    expect(onSelectMention).toHaveBeenNthCalledWith(1, 'squad');
+    expect(onSelectMention).toHaveBeenNthCalledWith(2, 'kai');
+    expect(onToggleAgentPopover).toHaveBeenCalledTimes(1);
 
-    const inputEl = findElementByProp(tree, 'data-testid', 'command-prompt-input')!;
-    (inputEl.props.onChange as (ev: { target: { value: string } }) => void)({
-      target: { value: 'Updated prompt' },
-    });
-    expect(onPromptChange).toHaveBeenCalledWith('Updated prompt');
+    const desktopAgentHtml = renderToStaticMarkup(
+      <CommandBarComposer
+        selectedAgentId="ara"
+        selectedMention="squad"
+        activeAgentIds={['ara', 'kai']}
+        agentLoadouts={loadouts}
+        promptValue="Ship it"
+        runStatus="idle"
+        popoverKind="agent"
+        scenarios={SAMPLE_SCENARIOS}
+        theme="cyber"
+        onPromptChange={() => {}}
+        onSelectMention={() => {}}
+        onTogglePopover={() => {}}
+        onSelectScenario={() => {}}
+        onSubmitPrompt={() => {}}
+      />,
+    );
+    const agentPopIdMatch = desktopAgentHtml.match(
+      /id="([^"]+)"[^>]*data-testid="command-agent-popover"/,
+    );
+    expect(agentPopIdMatch).not.toBeNull();
+    expect(desktopAgentHtml).toContain(`aria-controls="${agentPopIdMatch![1]}"`);
+    expect(desktopAgentHtml).toMatch(/data-testid="command-agent-switcher-btn"[^>]*aria-expanded="true"/);
+    expect(desktopAgentHtml).toMatch(/data-testid="command-presets-btn"[^>]*aria-expanded="false"/);
 
-    (findElementByProp(tree, 'data-testid', 'command-submit-btn')!.props.onClick as () => void)();
-    expect(onSubmitPrompt).toHaveBeenCalledTimes(1);
+    const desktopPresetsHtml = renderToStaticMarkup(
+      <CommandBarComposer
+        selectedAgentId="ara"
+        selectedMention="ara"
+        activeAgentIds={['ara', 'kai']}
+        agentLoadouts={loadouts}
+        promptValue="Ship it"
+        runStatus="idle"
+        popoverKind="presets"
+        scenarios={SAMPLE_SCENARIOS}
+        theme="daylight"
+        onPromptChange={() => {}}
+        onSelectMention={() => {}}
+        onTogglePopover={() => {}}
+        onSelectScenario={() => {}}
+        onSubmitPrompt={() => {}}
+      />,
+    );
+    const presetsPopIdMatch = desktopPresetsHtml.match(
+      /id="([^"]+)"[^>]*data-testid="command-presets-popover"/,
+    );
+    expect(presetsPopIdMatch).not.toBeNull();
+    expect(desktopPresetsHtml).toContain(`aria-controls="${presetsPopIdMatch![1]}"`);
+    expect(desktopPresetsHtml).toMatch(/data-testid="command-presets-btn"[^>]*aria-expanded="true"/);
+    expect(desktopPresetsHtml).toMatch(/data-testid="command-agent-switcher-btn"[^>]*aria-expanded="false"/);
   });
 });
 

@@ -403,14 +403,14 @@ describe('FloatingInspectorDock (Zone 3 - Right Floating Island)', () => {
   });
 });
 
-describe('BottomCommandDock (Zone 4 - Unified Bottom-Center Command & Camera Dock)', () => {
-  it('renders dispatchSlot alongside Reset, Follow, ASCII -/+ zoom steppers, and Detail zoom across all 3 themes', () => {
+describe('BottomCommandDock (Single-Row Bottom-Center Command & Camera Dock)', () => {
+  it('renders commandSlot alongside Reset, Follow, ASCII -/+ zoom steppers, and Detail zoom across all 3 themes', () => {
     for (const theme of ALL_THEMES) {
       const props: BottomCommandDockProps = {
         theme,
-        dispatchSlot: (
-          <div data-testid="quick-dispatch-bar">
-            <span id="bottomAgentName">@Ara</span>
+        commandSlot: (
+          <div data-testid="mock-command-composer">
+            <span>@Squad</span>
           </div>
         ),
         onResetCamera: () => {},
@@ -427,9 +427,11 @@ describe('BottomCommandDock (Zone 4 - Unified Bottom-Center Command & Camera Doc
       const html = renderToStaticMarkup(<BottomCommandDock {...props} />);
       expect(html).toContain('data-testid="desktop-bottom-dock"');
       expect(html).toContain(`data-theme="${theme}"`);
+      expect(html).toContain('aria-label="Workflow and camera controls"');
       expect(html).toContain('desktop-bottom-dock');
-      expect(html).toContain('data-testid="quick-dispatch-bar"');
-      expect(html).toContain('id="bottomAgentName">@Ara<');
+      expect(html).not.toContain('desktop-bottom-dock--two-row');
+      expect(html).not.toContain('data-testid="quick-dispatch-bar"');
+      expect(html).toContain('data-testid="mock-command-composer"');
       expect(html).toContain('data-testid="desktop-camera-reset"');
       expect(html).toContain('aria-label="Reset camera view"');
       expect(html).toContain('data-vector-icon="ui_reset_view"');
@@ -461,7 +463,6 @@ describe('BottomCommandDock (Zone 4 - Unified Bottom-Center Command & Camera Doc
 
     const tree = BottomCommandDock({
       theme: 'daylight',
-      dispatchSlot: null,
       onResetCamera,
       followSelected: false,
       canFollow: true,
@@ -487,7 +488,6 @@ describe('BottomCommandDock (Zone 4 - Unified Bottom-Center Command & Camera Doc
     // Disabled follow button does not fire onToggleFollow
     const disabledTree = BottomCommandDock({
       theme: 'cyber',
-      dispatchSlot: null,
       onResetCamera,
       followSelected: false,
       canFollow: false,
@@ -542,9 +542,9 @@ describe('Composite Uniqueness, Glossary Cleanliness, Zero-Store & CSS Audit', (
         />
         <BottomCommandDock
           theme="cyber"
-          dispatchSlot={
-            <div data-testid="quick-dispatch-bar">
-              <span id="bottomAgentName">@Ara</span>
+          commandSlot={
+            <div data-testid="mock-command-composer">
+              <span>@Squad</span>
             </div>
           }
           onResetCamera={() => {}}
@@ -571,7 +571,6 @@ describe('Composite Uniqueness, Glossary Cleanliness, Zero-Store & CSS Audit', (
       'topSpliceBtnText',
       'synergyDexBtnLabel',
       'editModeBanner',
-      'bottomAgentName',
     ];
     for (const id of requiredLegacyIds) {
       expect(allIds).toContain(id);
@@ -612,6 +611,8 @@ describe('Composite Uniqueness, Glossary Cleanliness, Zero-Store & CSS Audit', (
     expect(css).toContain('.desktop-right-column');
     expect(css).toContain('.desktop-inspector-dock');
     expect(css).toContain('.desktop-bottom-dock');
+    expect(css).toContain('.command-target-segment');
+    expect(css).toContain('.mobile-stage-command-bar');
     expect(css).toContain('backdrop-filter: blur(12px)');
     expect(css).toContain('1.5px solid var(--ink)');
     expect(css).toContain('env(safe-area-inset-bottom');

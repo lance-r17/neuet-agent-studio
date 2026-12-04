@@ -700,14 +700,19 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
         adapter: spyAdapter,
       });
       try {
-        // Verify bidirectional spliceMode <-> commandPopoverOpen mutual exclusion
+        // Verify bidirectional spliceMode <-> commandPopoverKind mutual exclusion & split switching
         customStore.actions.toggleSpliceMode(true);
         expect(customStore.getState().spliceMode).toBe(true);
-        customStore.actions.toggleCommandPopover(true);
+        customStore.actions.toggleCommandPopover(undefined, 'agent');
+        expect(customStore.getState().commandPopoverKind).toBe('agent');
         expect(customStore.getState().commandPopoverOpen).toBe(true);
         expect(customStore.getState().spliceMode).toBe(false);
+        customStore.actions.toggleCommandPopover(undefined, 'presets');
+        expect(customStore.getState().commandPopoverKind).toBe('presets');
+        expect(customStore.getState().commandPopoverOpen).toBe(true);
         customStore.actions.openRoomPicker(0, 0, 'replace', 200, 200, true);
         expect(customStore.getState().spliceMode).toBe(true);
+        expect(customStore.getState().commandPopoverKind).toBeNull();
         expect(customStore.getState().commandPopoverOpen).toBe(false);
 
         customStore.actions.setCommandMention('miro');
@@ -808,7 +813,7 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
     expect(desktopClamped.left).toBeGreaterThanOrEqual(312);
     expect(desktopClamped.left + desktopClamped.width).toBeLessThanOrEqual(1440 - 360);
 
-    // Desktop bottom dock clearance (bottom <= stageH - 112)
+    // Desktop single-row bottom dock clearance (default fallback bottom <= stageH - 66, measured bottomChromeReserve honored)
     const desktopBottom = clampApprovalCardPosition({
       anchorX: 20,
       anchorY: 890,
@@ -820,7 +825,18 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
       squadDrawerOpen: true,
     });
     expect(desktopBottom.left).toBe(312);
-    expect(desktopBottom.top + 184).toBeLessThanOrEqual(900 - 112);
+    expect(desktopBottom.top + 184).toBeLessThanOrEqual(900 - 66);
+
+    const desktopMeasured = clampApprovalCardPosition({
+      anchorX: 20,
+      anchorY: 890,
+      stageWidth: 1440,
+      stageHeight: 900,
+      viewportMode: 'desktop',
+      cardHeight: 184,
+      bottomChromeReserve: 68,
+    });
+    expect(desktopMeasured.top + 184).toBeLessThanOrEqual(900 - 68);
 
     // Compact 1024x664 with 59px safe-area insets + SquadDrawer + Inspector open simultaneously
     const compactInsets = clampApprovalCardPosition({
@@ -838,9 +854,9 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
     });
     expect(compactInsets.left).toBeGreaterThanOrEqual(367);
     expect(compactInsets.left + compactInsets.width).toBeLessThanOrEqual(645);
-    expect(compactInsets.top + 180).toBeLessThanOrEqual(664 - 112);
+    expect(compactInsets.top + 180).toBeLessThanOrEqual(664 - 66);
 
-    // Mobile 390x736 stage (inside 390x844 MobileShell) with collapsed vs half SnapSheet
+    // Mobile 390x736 stage (inside 390x844 MobileShell) with collapsed single bar vs half SnapSheet
     const mobileCollapsed = clampApprovalCardPosition({
       anchorX: 380,
       anchorY: 720,
@@ -852,7 +868,19 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
     });
     expect(mobileCollapsed.width).toBe(244);
     expect(mobileCollapsed.left + mobileCollapsed.width).toBeLessThanOrEqual(390 - 12);
-    expect(mobileCollapsed.top + 176).toBeLessThanOrEqual(736 - 96);
+    expect(mobileCollapsed.top + 176).toBeLessThanOrEqual(736 - 52);
+
+    const mobileMeasuredCollapsed = clampApprovalCardPosition({
+      anchorX: 380,
+      anchorY: 720,
+      stageWidth: 390,
+      stageHeight: 736,
+      viewportMode: 'mobile',
+      cardHeight: 176,
+      sheetDetent: 'collapsed',
+      bottomChromeReserve: 54,
+    });
+    expect(mobileMeasuredCollapsed.top + 176).toBeLessThanOrEqual(736 - 54);
 
     const mobileHalf = clampApprovalCardPosition({
       anchorX: 5,

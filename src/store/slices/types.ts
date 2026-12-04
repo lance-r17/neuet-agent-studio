@@ -6,6 +6,7 @@ import type {
   AgentRuntimeState,
   ArchivedOutputEntry,
   CapabilityResolution,
+  CommandPopoverKind,
   DesktopInspectorTab,
   DossierRelayKind,
   DossierRelayState,
@@ -68,6 +69,7 @@ export interface WorkspaceState {
   selectedOutputId: string | null;
   commandMention: AgentId | 'squad';
   commandPrompt: string;
+  commandPopoverKind: CommandPopoverKind;
   commandPopoverOpen: boolean;
   mobileAgentSubTab: MobileAgentSubTab;
   factoryReplayActive: boolean;
@@ -132,7 +134,7 @@ export interface ChromeHooks {
   >;
   openThreadAfterSubmit: (opts?: { clearPrompt?: boolean }) => Pick<
     WorkspaceState,
-    | 'commandPopoverOpen'
+    | 'commandPopoverKind'
     | 'spliceMode'
     | 'inspectorOpen'
     | 'desktopInspectorTab'

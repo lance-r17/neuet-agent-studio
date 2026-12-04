@@ -654,11 +654,49 @@ describe('WorkspaceStore Regression Fixtures (C2 & C3 Pre-Slice Baseline)', () =
       expect(store.getState().threadEntries).toHaveLength(27);
 
       // Submitting a studio command prompt automatically restores pre-replay Squad/Loadouts
-      store.actions.setCommandMention('squad');
-      store.actions.setCommandPrompt('Resume regular Studio launch check');
+      // and preserves active non-replay-only target (@Ara), while pausing cleanly if a replay-only
+      // Agent (@Zoe) left during restore.
+      store.actions.setCommandMention('zoe');
+      store.actions.setCommandPrompt('Check replay-only Agent safety');
       store.actions.submitCommandPrompt();
       expect(store.getState().factoryReplayActive).toBe(false);
       expect(store.getState().agentLoadouts.miro).toEqual(customLoadoutsBeforeReplay);
+      expect(store.getState().commandPrompt).toBe('Check replay-only Agent safety');
+      expect(store.getState().toast.visible).toBe(true);
+      expect(store.getState().toast.text).toContain('Zoe left after replay');
+
+      // Re-run replay, target active non-replay-only Agent (@Ara), and submit -> preserves @Ara
+      store.actions.runScenarioPreset('factory_issue_4');
+      store.actions.setCommandMention('ara');
+      store.actions.setCommandPrompt('Dispatch to @Ara after replay');
+      store.actions.submitCommandPrompt();
+      expect(store.getState().factoryReplayActive).toBe(false);
+      expect(store.getState().selectedAgentId).toBe('ara');
+      expect(store.getState().commandMention).toBe('ara');
+      expect(store.getState().commandPrompt).toBe('');
+
+      // Bi-directional selectAgent <-> setCommandMention sync + invalid rejection
+      store.actions.toggleCommandPopover(true, 'agent');
+      expect(store.getState().commandPopoverKind).toBe('agent');
+      store.actions.setCommandMention('leo'); // rejected pre-mutation when inactive
+      expect(store.getState().commandPopoverKind).toBe('agent');
+      expect(store.getState().commandMention).toBe('ara');
+
+      store.actions.setCommandMention('miro');
+      expect(store.getState().selectedAgentId).toBe('miro');
+      expect(store.getState().commandMention).toBe('miro');
+      expect(store.getState().commandPopoverKind).toBeNull();
+
+      store.actions.selectAgent('luna');
+      expect(store.getState().selectedAgentId).toBe('luna');
+      expect(store.getState().commandMention).toBe('luna');
+
+      store.actions.setCommandMention('squad');
+      expect(store.getState().commandMention).toBe('squad');
+      expect(store.getState().selectedAgentId).toBe('luna');
+      store.actions.selectAgent('ara');
+      expect(store.getState().selectedAgentId).toBe('ara');
+      expect(store.getState().commandMention).toBe('squad');
     } finally {
       store.dispose();
     }

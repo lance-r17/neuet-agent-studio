@@ -2,6 +2,7 @@ import { PRESET_LAYOUTS, TEAMS } from '../engine/catalog';
 import { assignAgentsToRooms } from '../engine/coordination';
 import type {
   AgentId,
+  CommandPopoverKind,
   DesktopInspectorTab,
   DossierRelayKind,
   DossierRelayState,
@@ -131,6 +132,7 @@ function buildInitialState(
     selectedOutputId: 'output_8',
     commandMention: 'squad',
     commandPrompt: '',
+    commandPopoverKind: null,
     commandPopoverOpen: false,
     mobileAgentSubTab: initialMobileAgentSubTab,
     factoryReplayActive: false,
@@ -175,16 +177,54 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     for (const l of listeners) l();
   }
 
+  function applyNormalizedPatch(
+    prevState: WorkspaceState,
+    patch: Partial<WorkspaceState>,
+  ): WorkspaceState {
+    const next: WorkspaceState = { ...prevState, ...patch };
+    const nextActive =
+      next.activeAgentIds.length > 0 ? next.activeAgentIds : prevState.activeAgentIds;
+    const validSelected = nextActive.includes(next.selectedAgentId)
+      ? next.selectedAgentId
+      : (nextActive[0] ?? prevState.selectedAgentId);
+    const nextPopoverKind: CommandPopoverKind =
+      patch.commandPopoverKind !== undefined
+        ? patch.commandPopoverKind
+        : patch.commandPopoverOpen === false
+          ? null
+          : patch.commandPopoverOpen === true
+            ? (prevState.commandPopoverKind ?? 'presets')
+            : next.commandPopoverKind;
+    let nextMention: AgentId | 'squad' = next.commandMention;
+    if (nextMention !== 'squad') {
+      nextMention =
+        patch.commandMention &&
+        patch.commandMention !== 'squad' &&
+        nextActive.includes(patch.commandMention)
+          ? patch.commandMention
+          : validSelected;
+    }
+
+    return {
+      ...next,
+      activeAgentIds: nextActive,
+      selectedAgentId: validSelected,
+      commandMention: nextMention,
+      commandPopoverKind: nextPopoverKind,
+      commandPopoverOpen: nextPopoverKind !== null,
+    };
+  }
+
   const stateAccess: StateAccess = {
     getState: () => state,
     commit: (patch) => {
       if (disposed) return;
-      state = { ...state, ...patch };
+      state = applyNormalizedPatch(state, patch);
       emit();
     },
     setStateSilent: (patch) => {
       if (disposed) return;
-      state = { ...state, ...patch };
+      state = applyNormalizedPatch(state, patch);
     },
     isDisposed: () => disposed,
   };
@@ -301,6 +341,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
         agentLoadouts: restoredLoadouts,
         factoryReplayActive: false,
         selectedAgentId: nextSquad[0],
+        commandPopoverKind: null,
         inspectorMode: 'agent',
         openLoadoutSlot: null,
         agents: nextAgents,

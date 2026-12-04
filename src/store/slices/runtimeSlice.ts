@@ -865,9 +865,17 @@ export function createRuntimeSlice({
       }
       const restoredLoadouts = spatial.cloneLoadouts(preReplaySnapshot.loadouts);
       const restoredActiveIds = [...preReplaySnapshot.activeAgentIds];
-      const restoredSelected = restoredActiveIds.includes(preReplaySnapshot.selectedAgentId)
-        ? preReplaySnapshot.selectedAgentId
-        : restoredActiveIds[0];
+      const restoredSelected = restoredActiveIds.includes(state.selectedAgentId)
+        ? state.selectedAgentId
+        : restoredActiveIds.includes(preReplaySnapshot.selectedAgentId)
+          ? preReplaySnapshot.selectedAgentId
+          : restoredActiveIds[0];
+      const restoredMention =
+        state.commandMention === 'squad'
+          ? 'squad'
+          : restoredActiveIds.includes(state.commandMention)
+            ? state.commandMention
+            : restoredSelected;
       const restoredAgents = spatial.assignAgentsForLayout(
         state.rooms,
         restoredActiveIds,
@@ -881,6 +889,7 @@ export function createRuntimeSlice({
         agentLoadouts: restoredLoadouts,
         agents: restoredAgents,
         selectedAgentId: restoredSelected,
+        commandMention: restoredMention,
         factoryReplayActive: false,
       });
 
@@ -893,9 +902,32 @@ export function createRuntimeSlice({
     },
 
     submitCommandPrompt() {
-      if (stateAccess.getState().factoryReplayActive && preReplaySnapshot) {
+      const preState = stateAccess.getState();
+      const requestedTarget = preState.commandMention;
+      let targetRemovedOnRestore = false;
+
+      if (preState.factoryReplayActive && preReplaySnapshot) {
         actions.restoreStudioLoadouts({ silentToast: true });
+        const postRestore = stateAccess.getState();
+        if (
+          requestedTarget !== 'squad' &&
+          !postRestore.activeAgentIds.includes(requestedTarget)
+        ) {
+          targetRemovedOnRestore = true;
+          stateAccess.commit({
+            commandPopoverKind: null,
+          });
+          chrome.showToast(
+            { kind: 'portrait', agentId: postRestore.selectedAgentId },
+            `${AGENT_ROSTER[requestedTarget].name} left after replay; restored target to @${AGENT_ROSTER[postRestore.selectedAgentId].name} — press Run to dispatch`,
+          );
+        }
       }
+
+      if (targetRemovedOnRestore) {
+        return;
+      }
+
       const state = stateAccess.getState();
       const promptText = state.commandPrompt;
       const targetMention = state.commandMention;

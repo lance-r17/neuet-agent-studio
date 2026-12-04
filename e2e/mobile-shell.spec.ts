@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import {
   installSimulatedVisualViewport,
@@ -6,6 +8,24 @@ import {
   setSimulatedWindowMetrics,
   setVisualViewport,
 } from './support/simulateWkWebView';
+
+function discoverExpectedScenarioOptionTestIds(): string[] {
+  const tracesDir = path.resolve(process.cwd(), 'docs/factory/traces');
+  const issueNumbers = fs
+    .readdirSync(tracesDir)
+    .map((file) => /^issue-(\d+)\.jsonl$/.exec(file))
+    .filter((m): m is RegExpExecArray => Boolean(m))
+    .map((m) => Number(m[1]));
+  const featured = [4, 2, 3, 23].filter((num) => issueNumbers.includes(num));
+  const remaining = issueNumbers
+    .filter((num) => !featured.includes(num))
+    .sort((a, b) => a - b);
+  return [
+    'scenario-option-launch_campaign',
+    'scenario-option-full_stack_feature',
+    ...[...featured, ...remaining].map((num) => `scenario-option-factory_issue_${num}`),
+  ];
+}
 
 const FORBIDDEN_EMOJI_PATTERN =
   '[\\u{1F000}-\\u{1FAFF}\\u2600-\\u27BF\\u2B00-\\u2BFF\\uFE0F\\u200D\\u2713\\u2715\\u2726\\u25CF\\u25CB\\u2600\\u2615\\u26A0\\u26A1\\u2190\\u2192\\u21BB\\u23F0\\u{1F504}]';
@@ -112,18 +132,20 @@ async function assertMobileChromeNonOverlap(page: Page, label: string) {
     }
   }
 
-  const popLoc = page.getByTestId('command-mention-popover');
-  if ((await popLoc.count()) > 0 && (await popLoc.isVisible())) {
-    const popBox = await popLoc.boundingBox();
-    expect(popBox, `command-mention-popover boundingBox (${label})`).not.toBeNull();
-    expect(
-      boxesOverlap(popBox!, topBarBox!),
-      `command-mention-popover must not overlap mobile-top-bar (${label})`,
-    ).toBe(false);
-    expect(
-      boxesOverlap(popBox!, dockBox!),
-      `command-mention-popover must not overlap mobile-dock (${label})`,
-    ).toBe(false);
+  for (const popTestId of ['command-agent-popover', 'command-presets-popover'] as const) {
+    const popLoc = page.getByTestId(popTestId);
+    if ((await popLoc.count()) > 0 && (await popLoc.isVisible())) {
+      const popBox = await popLoc.boundingBox();
+      expect(popBox, `${popTestId} boundingBox (${label})`).not.toBeNull();
+      expect(
+        boxesOverlap(popBox!, topBarBox!),
+        `${popTestId} must not overlap mobile-top-bar (${label})`,
+      ).toBe(false);
+      expect(
+        boxesOverlap(popBox!, dockBox!),
+        `${popTestId} must not overlap mobile-dock (${label})`,
+      ).toBe(false);
+    }
   }
 }
 
@@ -652,16 +674,17 @@ test.describe('Mobile Responsive Shell (< 1024px), Touch Stage & Deterministic H
         );
         await page.getByTestId('dock-stage').tap();
       } else {
-        const bottomDispatchBar = page.getByTestId('quick-dispatch-bar');
-        const bottomAgentLabel = page.locator('#bottomAgentName');
-        await expect(bottomDispatchBar).toBeVisible();
-        await expect(bottomAgentLabel).toBeVisible();
+        const bottomDock = page.getByTestId('desktop-bottom-dock');
+        const targetLabel = page.getByTestId('command-target-selected');
+        await expect(bottomDock).toBeVisible();
+        await expect(targetLabel).toBeVisible();
 
-        const barBox = await bottomDispatchBar.boundingBox();
-        const agentBox = await bottomAgentLabel.boundingBox();
-        expect(barBox, `Desktop quick-dispatch bar exists on ${vp.label}`).not.toBeNull();
-        expect(agentBox, `#bottomAgentName exists on ${vp.label}`).not.toBeNull();
+        const barBox = await bottomDock.boundingBox();
+        const agentBox = await targetLabel.boundingBox();
+        expect(barBox, `Desktop bottom dock exists on ${vp.label}`).not.toBeNull();
+        expect(agentBox, `command-target-selected exists on ${vp.label}`).not.toBeNull();
 
+        expect(barBox!.height).toBeLessThanOrEqual(52);
         expect(barBox!.y).toBeGreaterThanOrEqual(0);
         expect(
           barBox!.y + barBox!.height,
@@ -761,15 +784,18 @@ test.describe('WKWebView dual-monitor divergence', () => {
       await expect(mobileShell).toHaveAttribute('data-mobile-orientation', sc.expectedOrientation);
       await assertNoHorizontalOverflowAndUniqueIds(page, sc.label);
 
-      // Mobile QuickDispatchBar never renders "Dispatch to:" even when layoutW is 980 or 1120
-      await expect(page.getByTestId('quick-dispatch-bar')).not.toContainText('Dispatch to:');
+      // QuickDispatchBar is retired; collapsed stage renders compact single-row mobile-stage-command-bar
+      await expect(page.getByTestId('quick-dispatch-bar')).toHaveCount(0);
+      const stageBarBox = await page.getByTestId('mobile-stage-command-bar').boundingBox();
+      expect(stageBarBox).not.toBeNull();
+      expect(stageBarBox!.height).toBeLessThanOrEqual(44);
 
       // (3) Key chrome surfaces stay strictly within [offsetLeft - 1, offsetLeft + vv.width + 1]
       const boundedTestIds = [
         'mobile-top-bar',
         'mobile-clock-pill',
         'mobile-theme-switcher',
-        'quick-dispatch-bar',
+        'mobile-stage-command-bar',
         'mobile-dock',
         'dock-dex',
       ] as const;
@@ -790,7 +816,7 @@ test.describe('WKWebView dual-monitor divergence', () => {
       // (4) Zero internal bar horizontal overflow when vv.width >= 540
       if (sc.vvW >= 540) {
         const barMetrics = await page.evaluate(() => {
-          const ids = ['quick-dispatch-bar', 'mobile-top-bar', 'mobile-dock'];
+          const ids = ['mobile-stage-command-bar', 'mobile-top-bar', 'mobile-dock'];
           return ids.map((id) => {
             const el = document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
             return {
@@ -887,12 +913,12 @@ test.describe('WKWebView dual-monitor divergence', () => {
 
       const pillBoxCollapsed = await pill.boundingBox();
       const topBarBox = await page.getByTestId('mobile-top-bar').boundingBox();
-      const dispatchBox = await page.getByTestId('quick-dispatch-bar').boundingBox();
+      const stageBarBox = await page.getByTestId('mobile-stage-command-bar').boundingBox();
       const dockBox = await page.getByTestId('mobile-dock').boundingBox();
 
       expect(pillBoxCollapsed).not.toBeNull();
       expect(topBarBox).not.toBeNull();
-      expect(dispatchBox).not.toBeNull();
+      expect(stageBarBox).not.toBeNull();
       expect(dockBox).not.toBeNull();
 
       expect(pillBoxCollapsed!.x).toBeGreaterThanOrEqual(0);
@@ -901,7 +927,7 @@ test.describe('WKWebView dual-monitor divergence', () => {
       expect(pillBoxCollapsed!.y + pillBoxCollapsed!.height).toBeLessThanOrEqual(844);
 
       expect(rectsOverlap(pillBoxCollapsed!, topBarBox!)).toBe(false);
-      expect(rectsOverlap(pillBoxCollapsed!, dispatchBox!)).toBe(false);
+      expect(rectsOverlap(pillBoxCollapsed!, stageBarBox!)).toBe(false);
       expect(rectsOverlap(pillBoxCollapsed!, dockBox!)).toBe(false);
 
       // Open peek sheet by tapping stage Agent and verify zero overlap with peek snap-sheet
@@ -1033,9 +1059,10 @@ test.describe('WKWebView dual-monitor divergence', () => {
     expect(clampedShellBox!.height).toBe(547);
     expect(clampedDockBox!.y + clampedDockBox!.height).toBeLessThanOrEqual(547);
 
-    // Every bottom dock tab & QuickDispatchBar stays completely inside the 547px native WKWebView clip height
+    // Every bottom dock tab & single-row mobile-stage-command-bar stays completely inside the 547px native WKWebView clip height
+    await expect(page.getByTestId('quick-dispatch-bar')).toHaveCount(0);
     for (const tabId of [
-      'quick-dispatch-bar',
+      'mobile-stage-command-bar',
       'dock-squads',
       'dock-build',
       'dock-stage',
@@ -1165,11 +1192,13 @@ test.describe('WKWebView dual-monitor divergence', () => {
 
     for (const chromeId of [
       'mobile-top-bar',
+      'mobile-stage-command-bar',
       'mobile-reset-camera',
+      'command-target-squad',
+      'command-target-selected',
       'mobile-open-command-btn',
       'mobile-zoom-in',
       'mobile-zoom-out',
-      'quick-dispatch-bar',
       'mobile-dock',
     ] as const) {
       const cBox = await page.getByTestId(chromeId).boundingBox();
@@ -1180,6 +1209,9 @@ test.describe('WKWebView dual-monitor divergence', () => {
       ).toBe(false);
     }
 
+    // Check Inspector sub-tab carries all 5 station dispatch buttons, then test Review Draft -> OUTPUT #9
+    await expect(page.getByTestId('quick-dispatch-bar')).toHaveCount(0);
+
     // 2. Tap Review Draft -> opens SnapSheet to Outputs sub-tab (hiding stage approval-gate-card) -> Approve & Publish -> OUTPUT #9
     await page.getByTestId('approval-gate-review-btn').tap();
     await expect(page.locator('#stageViewport')).toHaveAttribute('data-mobile-tab', 'agent');
@@ -1187,6 +1219,14 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await expect(page.getByTestId('approval-gate-card')).toHaveCount(0);
     await expect(page.getByTestId('outputs-pending-draft-card')).toBeVisible();
     await assertMobileChromeNonOverlap(page, 'mobile 390x844 outputs review sheet');
+
+    // Verify 5-station Inspector dispatch grid inside Mobile Agent sheet
+    await page.getByTestId('mobile-subtab-inspector').tap();
+    await expect(page.getByTestId('inspector-dispatch-grid')).toBeVisible();
+    for (const st of ['desk', 'coffee', 'board', 'sofa', 'arcade'] as const) {
+      await expect(page.getByTestId(`inspector-dispatch-${st}`)).toBeEnabled();
+    }
+    await page.getByTestId('mobile-subtab-outputs').tap();
 
     await page.getByTestId('outputs-approve-btn').tap();
     await expect(page.getByTestId('output-entry-9')).toBeVisible();
@@ -1197,11 +1237,19 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await assertZeroEmojiInDom(page, 'mobile 390x844 output #9 archived');
     await assertZeroCjkInDom(page, 'mobile 390x844 output #9 archived');
 
-    // Collapse back to Stage and verify QuickDispatchBar retains exact 5 dispatch chips
+    // Collapse back to Stage, toggle @Squad/@<Selected Agent> in place, then open Prompt composer
     await page.getByTestId('dock-stage').tap();
-    await expect(page.locator('[data-testid="quick-dispatch-bar"] [data-testid^="dispatch-"]')).toHaveCount(5);
+    await expect(page.getByTestId('mobile-stage-command-bar')).toBeVisible();
+    const stageSquadBtn = page.getByTestId('command-target-squad');
+    const stageSelectedBtn = page.getByTestId('command-target-selected');
+    await expect(stageSquadBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(stageSelectedBtn).toContainText('@Ara');
+    await stageSelectedBtn.tap();
+    await expect(stageSelectedBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(stageSquadBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#stageViewport')).toHaveAttribute('data-sheet-detent', 'collapsed');
 
-    // 3. Pan & zoom camera manually, open Prompt composer, focus input, and simulate iOS virtual keyboard height shrink (844 -> 500 -> 844)
+    // 3. Pan & zoom camera manually, open Prompt composer, verify single-owner mounting + split popovers + layered Escape + keyboard shrink guard
     await page.getByTestId('mobile-zoom-in').tap();
     await page.evaluate(() => {
       const vp = document.getElementById('stageViewport')!;
@@ -1239,12 +1287,40 @@ test.describe('WKWebView dual-monitor divergence', () => {
     );
 
     await page.getByTestId('mobile-open-command-btn').tap();
+    await expect(page.getByTestId('mobile-stage-command-bar')).toHaveCount(0);
+    await expect(page.getByTestId('command-bar-composer')).toHaveCount(1);
+    await expect(page.getByTestId('command-target-squad')).toHaveCount(1);
     await expect(page.getByTestId('mobile-subtab-thread')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('command-target-selected')).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      await page.getByTestId('command-prompt-input').evaluate((el) => document.activeElement === el),
+    ).toBe(false);
+
     await page.getByTestId('command-presets-btn').tap();
-    await expect(page.getByTestId('command-mention-popover')).toBeVisible();
-    await assertMobileChromeNonOverlap(page, 'mobile 390x844 thread command-mention-popover open');
-    await page.getByTestId('command-presets-btn').tap();
-    await expect(page.getByTestId('command-mention-popover')).toHaveCount(0);
+    await expect(page.getByTestId('command-presets-popover')).toBeVisible();
+    await assertMobileChromeNonOverlap(page, 'mobile 390x844 thread command-presets-popover open');
+
+    await page.getByTestId('command-agent-switcher-btn').tap();
+    await expect(page.getByTestId('command-presets-popover')).toHaveCount(0);
+    await expect(page.getByTestId('command-agent-popover')).toBeVisible();
+    await assertMobileChromeNonOverlap(page, 'mobile 390x844 thread command-agent-popover open');
+
+    // First Escape closes ONLY popover & restores focus to switcher trigger; sheet remains half
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('command-agent-popover')).toHaveCount(0);
+    await expect(page.locator('#stageViewport')).toHaveAttribute('data-sheet-detent', 'half');
+    expect(
+      await page
+        .getByTestId('command-agent-switcher-btn')
+        .evaluate((el) => document.activeElement === el),
+    ).toBe(true);
+
+    // Second Escape collapses the sheet back to Stage, then reopen Prompt for keyboard shrink test
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#stageViewport')).toHaveAttribute('data-sheet-detent', 'collapsed');
+    await expect(page.getByTestId('mobile-stage-command-bar')).toBeVisible();
+    await page.getByTestId('mobile-open-command-btn').tap();
+    await expect(page.getByTestId('mobile-subtab-thread')).toHaveAttribute('aria-selected', 'true');
 
     const promptInput = page.getByTestId('command-prompt-input');
     await promptInput.focus();
@@ -1560,11 +1636,13 @@ test.describe('WKWebView dual-monitor divergence', () => {
     ).toBe(true);
   });
 
-  test('reaches all 13 Factory Sprint Replays inside mobile CommandBarComposer and executes Issue #5 replay to OUTPUT #9', async ({
+  test('reaches all dynamically discovered Factory Sprint Replays inside mobile CommandBarComposer and executes Issue #5 replay to OUTPUT #9', async ({
     page,
   }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
+
+    const expectedScenarioTestIds = discoverExpectedScenarioOptionTestIds();
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('./?preset=mega');
@@ -1573,9 +1651,10 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await expect(page.getByTestId('mobile-subtab-thread')).toHaveAttribute('aria-selected', 'true');
 
     await page.getByTestId('command-presets-btn').tap();
-    const popover = page.getByTestId('command-mention-popover');
+    const popover = page.getByTestId('command-presets-popover');
     await expect(popover).toBeVisible();
-    await assertMobileChromeNonOverlap(page, 'mobile 390x844 13-trace popover open');
+    await expect(popover.locator('[data-testid^="mention-option-"]')).toHaveCount(0);
+    await assertMobileChromeNonOverlap(page, 'mobile 390x844 dynamic replay popover open');
 
     const metrics = await popover.evaluate((el) => ({
       clientHeight: el.clientHeight,
@@ -1586,7 +1665,17 @@ test.describe('WKWebView dual-monitor divergence', () => {
     expect(metrics.clientHeight).toBeLessThanOrEqual(302);
     expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
     expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
-    await expect(popover.locator('[data-testid^="scenario-option-"]')).toHaveCount(15);
+
+    const renderedIds = await popover
+      .locator('[data-testid^="scenario-option-"]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
+    expect(renderedIds).toEqual(expectedScenarioTestIds);
+
+    const lastOption = popover.getByTestId(
+      expectedScenarioTestIds[expectedScenarioTestIds.length - 1],
+    );
+    await lastOption.scrollIntoViewIfNeeded();
+    await expect(lastOption).toBeVisible();
 
     const issue5Btn = page.getByTestId('scenario-option-factory_issue_5');
     await issue5Btn.scrollIntoViewIfNeeded();

@@ -1,8 +1,28 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import {
   installSimulatedVisualViewport,
   setSimulatedVisualViewport,
 } from './support/simulateWkWebView';
+
+function discoverExpectedScenarioOptionTestIds(): string[] {
+  const tracesDir = path.resolve(process.cwd(), 'docs/factory/traces');
+  const issueNumbers = fs
+    .readdirSync(tracesDir)
+    .map((file) => /^issue-(\d+)\.jsonl$/.exec(file))
+    .filter((m): m is RegExpExecArray => Boolean(m))
+    .map((m) => Number(m[1]));
+  const featured = [4, 2, 3, 23].filter((num) => issueNumbers.includes(num));
+  const remaining = issueNumbers
+    .filter((num) => !featured.includes(num))
+    .sort((a, b) => a - b);
+  return [
+    'scenario-option-launch_campaign',
+    'scenario-option-full_stack_feature',
+    ...[...featured, ...remaining].map((num) => `scenario-option-factory_issue_${num}`),
+  ];
+}
 
 const FORBIDDEN_EMOJI_PATTERN =
   '[\\u{1F000}-\\u{1FAFF}\\u2600-\\u27BF\\u2B00-\\u2BFF\\uFE0F\\u200D\\u2713\\u2715\\u2726\\u25CF\\u25CB\\u2600\\u2615\\u26A0\\u26A1\\u2190\\u2192\\u21BB\\u23F0\\u{1F504}]';
@@ -54,7 +74,8 @@ const DESKTOP_FLOATING_SURFACE_TEST_IDS = [
   'desktop-build-panel',
   'desktop-inspector-dock',
   'desktop-bottom-dock',
-  'command-mention-popover',
+  'command-agent-popover',
+  'command-presets-popover',
   'approval-gate-card',
   'viewport-debug-pill',
 ] as const;
@@ -192,8 +213,15 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.locator('#inspTitle')).toHaveText('Ara · AGENT 1');
     await expect(page.locator('#inspIcon svg[data-portrait-agent="ara"]')).toBeVisible();
     await expect(bottomDock).toBeVisible();
-    await expect(page.getByTestId('quick-dispatch-bar')).toBeVisible();
-    await expect(page.locator('#bottomAgentName')).toHaveText('@Ara');
+    await expect(page.getByTestId('quick-dispatch-bar')).toHaveCount(0);
+    await expect(page.locator('#bottomAgentName')).toHaveCount(0);
+    const initialDockBox = await bottomDock.boundingBox();
+    expect(initialDockBox).not.toBeNull();
+    expect(initialDockBox!.height).toBeLessThanOrEqual(52);
+    expect(await bottomDock.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect(page.getByTestId('command-target-squad')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('command-target-selected')).toContainText('@Ara');
+    await expect(page.getByTestId('command-target-selected')).toHaveAttribute('aria-pressed', 'false');
 
     await assertZeroDuplicateIdsAndPrototypeCopy(page, 'initial desktop shell');
     await assertZeroDesktopSurfaceOverlap(page, '1440x900 default state');
@@ -427,8 +455,8 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await roleCodexModal.getByRole('button', { name: 'Back to Office' }).click();
     await expect(roleCodexModal).toHaveCount(0);
 
-    // 6. Dispatch agent to Coffee & select another agent mid-walk (verifies declarative SVG click stability)
-    await page.getByTestId('dispatch-coffee').click();
+    // 6. Dispatch agent to Coffee via Inspector grid & select another agent mid-walk
+    await page.getByTestId('inspector-dispatch-coffee').click();
     await expect(page.locator('#toastIcon svg[data-portrait-agent="ara"]')).toBeAttached();
     await page.getByTestId('desktop-tab-roster').click();
     await page.locator('#activeRosterSidebar').getByText('Miro').click();
@@ -532,9 +560,9 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await assertZeroEmojiInRenderedDom(page, 'Luna migrated to Auditor');
     await assertZeroCjkInRenderedDom(page, 'Luna migrated to Auditor');
 
-    // 3. Seated desk deployment: dispatch Kai to Workstation (`Desk`) and verify desk-deployment-kai
+    // 3. Seated desk deployment: dispatch Kai to Workstation (`Desk`) via Inspector grid and verify desk-deployment-kai
     await page.goto('./?agent=kai');
-    await page.getByTestId('dispatch-desk').click();
+    await page.getByTestId('inspector-dispatch-desk').click();
     const kaiDeployment = page.locator('#depthSortedLayer [data-testid="desk-deployment-kai"]');
     await expect(kaiDeployment).toBeVisible({ timeout: 10000 });
     await expect(kaiDeployment).toHaveAttribute('data-terminal', 'term_dev');
@@ -983,10 +1011,10 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.getByTestId('auditor-scan-beam-0_1_col2_grp')).toBeVisible();
     await expect(page.getByTestId('qa-scan-stamp-0_1_col2_grp')).toContainText('QA PASS');
 
-    // Reassign Luna -> Auditor on live stage and dispatch to occupied desk -> non-evicting QA scan
+    // Reassign Luna -> Auditor on live stage and dispatch to occupied desk via Inspector grid -> non-evicting QA scan
     await page.goto('./?agent=luna');
     await page.locator('#roleSelectorPills').getByTestId('role-tab-auditor').click();
-    await page.getByTestId('dispatch-desk').click();
+    await page.getByTestId('inspector-dispatch-desk').click();
     await expect(page.locator('[data-testid^="qa-scan-stamp-"]').first()).toBeVisible({
       timeout: 10000,
     });
@@ -1092,10 +1120,10 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
       'Expected zero overlap between whiteboard-live-rag-badge and agent-bubble-remi on inspector-cyber',
     ).toBe(false);
 
-    // Compact lshape dispatch-arcade fallback to Command Desk with hint toast
+    // Compact lshape inspector-dispatch-arcade fallback to Command Desk with hint toast
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('./?freeze=1&clock=09:42&preset=lshape');
-    await page.getByTestId('dispatch-arcade').click();
+    await page.getByTestId('inspector-dispatch-arcade').click();
     await expect(page.locator('#toastText')).toContainText('Arcade & Supply not on Floorplan');
     await expect(page.locator('#toastText')).toContainText('Command Desk');
 
@@ -1111,15 +1139,20 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('./?preset=mega');
 
-    // 1. Open @mention popover, select @Miro, submit prompt
-    await page.getByTestId('command-mention-btn').click();
-    const mentionPopover = page.getByTestId('command-mention-popover');
-    await expect(mentionPopover).toBeVisible();
-    await assertZeroDesktopSurfaceOverlap(page, '1440x900 command-mention-popover open');
+    // 1. Open agent switcher popover, select @Miro, submit prompt
+    await page.getByTestId('command-agent-switcher-btn').click();
+    const agentPopover = page.getByTestId('command-agent-popover');
+    await expect(agentPopover).toBeVisible();
+    await expect(agentPopover.getByTestId('mention-option-squad')).toHaveCount(0);
+    await expect(agentPopover.locator('[data-testid^="scenario-option-"]')).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 command-agent-popover open');
 
     await page.getByTestId('mention-option-miro').click();
-    await expect(mentionPopover).toHaveCount(0);
-    await expect(page.getByTestId('command-mention-btn')).toContainText('@Miro');
+    await expect(agentPopover).toHaveCount(0);
+    await expect(page.getByTestId('command-target-selected')).toContainText('@Miro');
+    await expect(page.getByTestId('command-target-selected')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('command-target-squad')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#inspTitle')).toContainText('Miro');
 
     await page
       .getByTestId('command-prompt-input')
@@ -1315,14 +1348,19 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
           }
         }
 
-        // Open command-mention-popover alongside approval-gate-card + debugViewport=1
+        // Open command-presets-popover alongside approval-gate-card + debugViewport=1, then switch to command-agent-popover
         await page.getByTestId('command-presets-btn').click();
-        await expect(page.getByTestId('command-mention-popover')).toBeVisible();
-        await assertZeroDesktopSurfaceOverlap(page, `${baseLabel} + command-mention-popover`);
+        await expect(page.getByTestId('command-presets-popover')).toBeVisible();
+        await assertZeroDesktopSurfaceOverlap(page, `${baseLabel} + command-presets-popover`);
 
-        // Opening Squad drawer auto-closes command-mention-popover and keeps approval-gate-card clear
+        await page.getByTestId('command-agent-switcher-btn').click();
+        await expect(page.getByTestId('command-presets-popover')).toHaveCount(0);
+        await expect(page.getByTestId('command-agent-popover')).toBeVisible();
+        await assertZeroDesktopSurfaceOverlap(page, `${baseLabel} + command-agent-popover`);
+
+        // Opening Squad drawer auto-closes command-agent-popover and keeps approval-gate-card clear
         await page.keyboard.press('[');
-        await expect(page.getByTestId('command-mention-popover')).toHaveCount(0);
+        await expect(page.getByTestId('command-agent-popover')).toHaveCount(0);
         await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
         await page.getByTestId('desktop-help-toggle').click();
         await expect(page.getByTestId('desktop-help-popover')).toBeVisible();
@@ -1331,17 +1369,36 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
           `${baseLabel} + squadDrawer + helpOpen`,
         );
 
-        // At 1024x664, also verify with 59px horizontal safe-area insets + Outputs tab open
+        // At 1024x664, also verify single-row dock, split popovers, and Outputs tab under 59px horizontal safe-area insets
         if (vp.width === 1024) {
           await page.addStyleTag({
             content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
           });
           await page.getByTestId('desktop-tab-outputs').click();
           await expect(page.getByTestId('workflow-outputs-panel')).toBeVisible();
+          const dock1024 = page.getByTestId('desktop-bottom-dock');
+          const box1024 = await dock1024.boundingBox();
+          expect(box1024).not.toBeNull();
+          expect(box1024!.height).toBeLessThanOrEqual(52);
+          expect(await dock1024.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
           await assertZeroDesktopSurfaceOverlap(
             page,
             `${baseLabel} + 59px insets + squadDrawer + helpOpen + Outputs`,
           );
+
+          await page.getByTestId('command-presets-btn').click();
+          await expect(page.getByTestId('command-presets-popover')).toBeVisible();
+          await assertZeroDesktopSurfaceOverlap(
+            page,
+            `${baseLabel} + 59px insets + command-presets-popover`,
+          );
+          await page.getByTestId('command-agent-switcher-btn').click();
+          await expect(page.getByTestId('command-agent-popover')).toBeVisible();
+          await assertZeroDesktopSurfaceOverlap(
+            page,
+            `${baseLabel} + 59px insets + command-agent-popover`,
+          );
+          await page.keyboard.press('Escape');
         }
 
         await assertZeroEmojiInRenderedDom(page, baseLabel);
@@ -1358,13 +1415,13 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
           `${vp.width}x${vp.height} ${theme} ?splice=1&scenario=hitl`,
         );
 
-        // Opening command-mention-popover exits spliceMode cleanly so popovers/drawers never overlap
+        // Opening command-presets-popover exits spliceMode cleanly so popovers/drawers never overlap
         await page.getByTestId('command-presets-btn').click();
-        await expect(page.getByTestId('command-mention-popover')).toBeVisible();
+        await expect(page.getByTestId('command-presets-popover')).toBeVisible();
         await expect(page.getByTestId('desktop-build-panel')).toHaveCount(0);
         await assertZeroDesktopSurfaceOverlap(
           page,
-          `${vp.width}x${vp.height} ${theme} command-mention-popover after splice exit`,
+          `${vp.width}x${vp.height} ${theme} command-presets-popover after splice exit`,
         );
       }
     }
@@ -1494,29 +1551,13 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     expect(errors).toEqual([]);
   });
 
-  test('exposes all 13 Factory Sprint Replays in scrollable CommandBarComposer across 1440x900 & 1024x664 and executes Issue #5 PR #26 replay', async ({
+  test('exposes all Factory Sprint Replays dynamically in scrollable CommandBarComposer across 1440x900 & 1024x664 and executes Issue #5 PR #26 replay', async ({
     page,
   }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
-    const expectedScenarioTestIds = [
-      'scenario-option-launch_campaign',
-      'scenario-option-full_stack_feature',
-      'scenario-option-factory_issue_4',
-      'scenario-option-factory_issue_2',
-      'scenario-option-factory_issue_3',
-      'scenario-option-factory_issue_23',
-      'scenario-option-factory_issue_5',
-      'scenario-option-factory_issue_9',
-      'scenario-option-factory_issue_12',
-      'scenario-option-factory_issue_14',
-      'scenario-option-factory_issue_16',
-      'scenario-option-factory_issue_18',
-      'scenario-option-factory_issue_20',
-      'scenario-option-factory_issue_27',
-      'scenario-option-factory_issue_28',
-    ] as const;
+    const expectedScenarioTestIds = discoverExpectedScenarioOptionTestIds();
 
     for (const vp of [
       { width: 1440, height: 900 },
@@ -1525,9 +1566,10 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
       await page.setViewportSize(vp);
       await page.goto('./?preset=mega');
       await page.getByTestId('command-presets-btn').click();
-      const popover = page.getByTestId('command-mention-popover');
+      const popover = page.getByTestId('command-presets-popover');
       await expect(popover).toBeVisible();
-      await assertZeroDesktopSurfaceOverlap(page, `${vp.width}x${vp.height} 13-trace popover open`);
+      await expect(popover.locator('[data-testid^="mention-option-"]')).toHaveCount(0);
+      await assertZeroDesktopSurfaceOverlap(page, `${vp.width}x${vp.height} dynamic replay popover open`);
 
       const metrics = await popover.evaluate((el) => ({
         clientHeight: el.clientHeight,
@@ -1542,7 +1584,13 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
       const renderedIds = await popover
         .locator('[data-testid^="scenario-option-"]')
         .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
-      expect(renderedIds).toEqual([...expectedScenarioTestIds]);
+      expect(renderedIds).toEqual(expectedScenarioTestIds);
+
+      const lastOption = popover.getByTestId(
+        expectedScenarioTestIds[expectedScenarioTestIds.length - 1],
+      );
+      await lastOption.scrollIntoViewIfNeeded();
+      await expect(lastOption).toBeVisible();
     }
 
     // Run Issue #5 replay on 1440x900 through PR #26 Gate 2 -> OUTPUT #9
@@ -1571,6 +1619,99 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await page.getByTestId('desktop-tab-thread').click();
     await page.getByTestId('restore-studio-loadouts-btn').click();
     await expect(page.getByTestId('restore-studio-loadouts-btn')).toHaveCount(0);
+
+    expect(errors).toEqual([]);
+  });
+
+  test('enforces single-row dock height, 1-click @Squad/@Agent toggle, bi-directional sync, layered Escape focus return, and 5-station Inspector grid', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&preset=mega');
+
+    await expect(page.getByTestId('quick-dispatch-bar')).toHaveCount(0);
+    await expect(page.getByTestId('command-mention-btn')).toHaveCount(0);
+    await expect(page.getByTestId('command-mention-popover')).toHaveCount(0);
+
+    const dock = page.getByTestId('desktop-bottom-dock');
+    const dockBox = await dock.boundingBox();
+    expect(dockBox).not.toBeNull();
+    expect(dockBox!.height).toBeLessThanOrEqual(52);
+    expect(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+
+    const squadBtn = page.getByTestId('command-target-squad');
+    const selectedBtn = page.getByTestId('command-target-selected');
+    const switcherBtn = page.getByTestId('command-agent-switcher-btn');
+    const presetsBtn = page.getByTestId('command-presets-btn');
+    const promptInput = page.getByTestId('command-prompt-input');
+
+    // 1-click toggle updates aria-pressed without opening menus, stealing editor focus, or starting a run
+    await expect(squadBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(selectedBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(selectedBtn).toContainText('@Ara');
+
+    await selectedBtn.click();
+    await expect(selectedBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(squadBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('command-agent-popover')).toHaveCount(0);
+    await expect(page.getByTestId('command-presets-popover')).toHaveCount(0);
+    expect(
+      await promptInput.evaluate((el) => document.activeElement === el),
+    ).toBe(false);
+    await expect(page.getByTestId('desktop-inspector-dock')).toHaveAttribute('data-inspector-tab', 'inspector');
+
+    // Bi-directional sync: selecting Agent via Roster updates both Inspector & target in @Agent mode, while @Squad preserves @Squad
+    await page.getByTestId('desktop-tab-roster').click();
+    await page.locator('#activeRosterSidebar').getByText('Miro').click();
+    await expect(selectedBtn).toContainText('@Miro');
+    await expect(selectedBtn).toHaveAttribute('aria-pressed', 'true');
+
+    await squadBtn.click();
+    await expect(squadBtn).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#activeRosterSidebar').getByText('Luna').click();
+    await expect(selectedBtn).toContainText('@Luna');
+    await expect(squadBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(selectedBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await page.getByTestId('desktop-tab-inspector').click();
+
+    // Keyboard & layered Escape: open drawer first, open popover with Enter/Space, first Escape closes ONLY popover & restores trigger focus, second closes drawer
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+
+    await presetsBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('command-presets-popover')).toBeVisible();
+    await expect(page.getByTestId('desktop-squad-drawer')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('command-presets-popover')).toHaveCount(0);
+    expect(await presetsBtn.evaluate((el) => document.activeElement === el)).toBe(true);
+
+    await switcherBtn.focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('command-agent-popover')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('command-agent-popover')).toHaveCount(0);
+    expect(await switcherBtn.evaluate((el) => document.activeElement === el)).toBe(true);
+
+    // Inspector 5-station grid on real-Arcade layout
+    const grid = page.getByTestId('inspector-dispatch-grid');
+    await expect(grid).toBeVisible();
+    for (const st of ['desk', 'coffee', 'board', 'sofa', 'arcade'] as const) {
+      await expect(page.getByTestId(`inspector-dispatch-${st}`)).toBeEnabled();
+    }
+    await page.getByTestId('inspector-dispatch-arcade').click();
+    await expect(page.locator('#toastText')).not.toContainText('not on Floorplan');
+
+    // Compact @container assertions at 1024x664
+    await page.setViewportSize({ width: 1024, height: 664 });
+    const box1024 = await dock.boundingBox();
+    expect(box1024).not.toBeNull();
+    expect(box1024!.height).toBeLessThanOrEqual(52);
+    expect(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 
     expect(errors).toEqual([]);
   });

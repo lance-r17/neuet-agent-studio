@@ -377,47 +377,70 @@ export const InspectorPanelContent: React.FC<{
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-1">
-            <button
-              type="button"
-              onClick={() => workspaceActions.dispatchSelectedAgentTo('desk')}
-              className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition flex items-center justify-center gap-1"
-              style={{ borderColor: 'var(--border-col)' }}
-              title="Work at Desk"
+          <div className="space-y-1">
+            <div
+              className="text-[10px] font-bold uppercase tracking-wide"
+              style={{ color: 'var(--text-sub)' }}
             >
-              <VectorIconSvg icon="prop_collab_desk" size={13} className="pointer-events-none" />
-              <span>Desk</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => workspaceActions.dispatchSelectedAgentTo('coffee')}
-              className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition flex items-center justify-center gap-1"
-              style={{ borderColor: 'var(--border-col)' }}
-              title="Grab Coffee"
-            >
-              <VectorIconSvg icon="prop_coffee_cart" size={13} className="pointer-events-none" />
-              <span>Coffee</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => workspaceActions.dispatchSelectedAgentTo('board')}
-              className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition flex items-center justify-center gap-1"
-              style={{ borderColor: 'var(--border-col)' }}
-              title="Present at Board"
-            >
-              <VectorIconSvg icon="prop_whiteboard" size={13} className="pointer-events-none" />
-              <span>Board</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => workspaceActions.dispatchSelectedAgentTo('sofa')}
-              className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition flex items-center justify-center gap-1"
-              style={{ borderColor: 'var(--border-col)' }}
-              title="Lounge Sofa"
-            >
-              <VectorIconSvg icon="prop_sofa" size={13} className="pointer-events-none" />
-              <span>Sofa</span>
-            </button>
+              Send Agent to Station
+            </div>
+            <div data-testid="inspector-dispatch-grid" className="grid grid-cols-5 gap-1">
+              <button
+                type="button"
+                data-testid="inspector-dispatch-desk"
+                onClick={() => workspaceActions.dispatchSelectedAgentTo('desk')}
+                className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition flex flex-col items-center justify-center gap-0.5 min-w-0"
+                style={{ borderColor: 'var(--border-col)' }}
+                title="Work at Desk"
+              >
+                <VectorIconSvg icon="prop_collab_desk" size={13} className="pointer-events-none" />
+                <span className="truncate max-w-full">Desk</span>
+              </button>
+              <button
+                type="button"
+                data-testid="inspector-dispatch-coffee"
+                onClick={() => workspaceActions.dispatchSelectedAgentTo('coffee')}
+                className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition flex flex-col items-center justify-center gap-0.5 min-w-0"
+                style={{ borderColor: 'var(--border-col)' }}
+                title="Grab Coffee"
+              >
+                <VectorIconSvg icon="prop_coffee_cart" size={13} className="pointer-events-none" />
+                <span className="truncate max-w-full">Coffee</span>
+              </button>
+              <button
+                type="button"
+                data-testid="inspector-dispatch-board"
+                onClick={() => workspaceActions.dispatchSelectedAgentTo('board')}
+                className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition flex flex-col items-center justify-center gap-0.5 min-w-0"
+                style={{ borderColor: 'var(--border-col)' }}
+                title="Present at Board"
+              >
+                <VectorIconSvg icon="prop_whiteboard" size={13} className="pointer-events-none" />
+                <span className="truncate max-w-full">Board</span>
+              </button>
+              <button
+                type="button"
+                data-testid="inspector-dispatch-sofa"
+                onClick={() => workspaceActions.dispatchSelectedAgentTo('sofa')}
+                className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition flex flex-col items-center justify-center gap-0.5 min-w-0"
+                style={{ borderColor: 'var(--border-col)' }}
+                title="Lounge Sofa"
+              >
+                <VectorIconSvg icon="prop_sofa" size={13} className="pointer-events-none" />
+                <span className="truncate max-w-full">Sofa</span>
+              </button>
+              <button
+                type="button"
+                data-testid="inspector-dispatch-arcade"
+                onClick={() => workspaceActions.dispatchSelectedAgentTo('arcade')}
+                className="py-1.5 px-1 rounded-lg text-[10px] font-semibold border hover:opacity-85 transition flex flex-col items-center justify-center gap-0.5 min-w-0"
+                style={{ borderColor: 'var(--border-col)' }}
+                title="Play Arcade"
+              >
+                <VectorIconSvg icon="prop_arcade" size={13} className="pointer-events-none" />
+                <span className="truncate max-w-full">Arcade</span>
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-1.5">

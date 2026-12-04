@@ -26,6 +26,7 @@ import type {
   AgentId,
   AgentLoadout,
   AgentRuntimeState,
+  CommandPopoverKind,
   DossierRelayState,
   FloatingFx,
   MobileTabId,
@@ -73,17 +74,14 @@ const STAGE_OBSTACLE_SELECTORS = [
   '[data-testid="desktop-build-panel"]',
   '[data-testid="desktop-inspector-dock"]',
   '[data-testid="desktop-bottom-dock"]',
-  '[data-testid="command-mention-popover"]',
+  '[data-testid="command-agent-popover"]',
+  '[data-testid="command-presets-popover"]',
   '[data-testid="viewport-debug-pill"]',
   '[data-testid="arcade-fuzz-readout"]',
   '[data-testid="whiteboard-live-rag-badge"]',
   '[data-testid="output-outbox-station"]',
   '[data-testid="snap-sheet"]',
-  '[data-testid="quick-dispatch-bar"]',
-  '[data-testid="mobile-reset-camera"]',
-  '[data-testid="mobile-open-command-btn"]',
-  '[data-testid="mobile-zoom-in"]',
-  '[data-testid="mobile-zoom-out"]',
+  '[data-testid="mobile-stage-command-bar"]',
   '#isoSvg [data-agent-bubble]',
 ].join(', ');
 
@@ -115,7 +113,7 @@ export interface IsoCanvasProps {
   inspectorOpen?: boolean;
   squadDrawerOpen?: boolean;
   desktopHelpOpen?: boolean;
-  commandPopoverOpen?: boolean;
+  commandPopoverKind?: CommandPopoverKind;
   camX: number;
   camY: number;
   camZoom: number;
@@ -207,7 +205,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   inspectorOpen = true,
   squadDrawerOpen = false,
   desktopHelpOpen = false,
-  commandPopoverOpen = false,
+  commandPopoverKind = null,
   camX,
   camY,
   camZoom,
@@ -1090,6 +1088,22 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       });
     }
 
+    const bottomBarSelector =
+      viewportMode === 'mobile'
+        ? '[data-testid="mobile-stage-command-bar"]'
+        : '[data-testid="desktop-bottom-dock"]';
+    const bottomBarEl = rootContainer.querySelector(bottomBarSelector) as HTMLElement | null;
+    let bottomChromeReserve: number | undefined;
+    if (bottomBarEl) {
+      const barRect = bottomBarEl.getBoundingClientRect();
+      if (barRect.width > 0 && barRect.height > 0) {
+        const measuredReserve = Math.round(vpRect.bottom - barRect.top + 6);
+        if (measuredReserve > 0) {
+          bottomChromeReserve = measuredReserve;
+        }
+      }
+    }
+
     const clamped = clampApprovalCardPosition({
       anchorX,
       anchorY,
@@ -1103,6 +1117,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       sheetDetent,
       safeAreaLeft: safeLeft,
       safeAreaRight: safeRight,
+      bottomChromeReserve,
       obstacles,
       softObstacles,
     });
@@ -1134,7 +1149,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   }, [
     recomputeGateOverlayPosition,
     desktopHelpOpen,
-    commandPopoverOpen,
+    commandPopoverKind,
     T.id,
   ]);
 
@@ -1158,7 +1173,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       const rootEl = vpEl.closest('#root') ?? document.body;
       for (const chromeEl of Array.from(
         rootEl.querySelectorAll(
-          '.desktop-left-column, .desktop-right-column, .desktop-bottom-dock',
+          '.desktop-left-column, .desktop-right-column, .desktop-bottom-dock, [data-testid="mobile-stage-command-bar"], [data-testid="command-agent-popover"], [data-testid="command-presets-popover"]',
         ),
       )) {
         ro.observe(chromeEl);
@@ -1185,7 +1200,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       ro?.disconnect();
       mo?.disconnect();
     };
-  }, [pendingApprovalGate, recomputeGateOverlayPosition]);
+  }, [pendingApprovalGate, commandPopoverKind, recomputeGateOverlayPosition]);
 
   const activeGateBox = measuredGateBox ?? fallbackGateBox;
 

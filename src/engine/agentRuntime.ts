@@ -129,6 +129,7 @@ export interface ApprovalCardClampInput {
   safeAreaRight?: number;
   safeAreaBottom?: number;
   safeAreaLeft?: number;
+  bottomChromeReserve?: number;
   obstacles?: readonly StageObstacleBox[];
   softObstacles?: readonly StageObstacleBox[];
 }
@@ -186,13 +187,15 @@ export function clampApprovalCardPosition(input: ApprovalCardClampInput): {
     const outerH = stageH + 108;
     const mobileBottomReserve =
       detent === 'full'
-        ? Math.round(outerH * 0.72) + 8
+        ? Math.round(outerH * 0.72) + 8 + safeBottom
         : detent === 'half'
-          ? Math.round(outerH * 0.5) - 48
+          ? Math.round(outerH * 0.5) - 48 + safeBottom
           : detent === 'peek'
-            ? 118
-            : 96;
-    maxBottom = stageH - mobileBottomReserve - safeBottom;
+            ? 118 + safeBottom
+            : input.bottomChromeReserve !== undefined
+              ? Math.max(40, Math.round(input.bottomChromeReserve))
+              : 52 + safeBottom;
+    maxBottom = stageH - mobileBottomReserve;
   } else {
     minLeft = input.squadDrawerOpen ? Math.max(312, 308 + safeLeft) : 16 + safeLeft;
     const inspectorCardW = Math.min(348, Math.max(308, Math.round(stageW * 0.25)));
@@ -204,7 +207,11 @@ export function clampApprovalCardPosition(input: ApprovalCardClampInput): {
         : 16 + safeRight;
     maxRight = stageW - rightReserve;
     minTop = 64 + safeTop;
-    maxBottom = stageH - 112 - safeBottom;
+    const desktopBottomReserve =
+      input.bottomChromeReserve !== undefined
+        ? Math.max(48, Math.round(input.bottomChromeReserve))
+        : 66 + safeBottom;
+    maxBottom = stageH - desktopBottomReserve;
   }
 
   const maxLeft = Math.max(minLeft, maxRight - width);

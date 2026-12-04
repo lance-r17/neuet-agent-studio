@@ -262,15 +262,22 @@ describe('Isolated WorkspaceStore Factory & Deterministic Simulation', () => {
         qaVerified: true,
       });
 
-      // Mutual exclusion: opening squadDrawer or spliceMode closes commandPopoverOpen
-      hitlStore.actions.toggleCommandPopover(true);
+      // Mutual exclusion: opening squadDrawer or spliceMode closes commandPopoverKind/Open, and split popovers swap cleanly
+      hitlStore.actions.toggleCommandPopover(undefined, 'agent');
+      expect(hitlStore.getState().commandPopoverKind).toBe('agent');
+      expect(hitlStore.getState().commandPopoverOpen).toBe(true);
+      hitlStore.actions.toggleCommandPopover(undefined, 'presets');
+      expect(hitlStore.getState().commandPopoverKind).toBe('presets');
       expect(hitlStore.getState().commandPopoverOpen).toBe(true);
       hitlStore.actions.setSquadDrawerOpen(true);
+      expect(hitlStore.getState().commandPopoverKind).toBeNull();
       expect(hitlStore.getState().commandPopoverOpen).toBe(false);
 
-      hitlStore.actions.toggleCommandPopover(true);
+      hitlStore.actions.toggleCommandPopover(true, 'agent');
+      expect(hitlStore.getState().commandPopoverKind).toBe('agent');
       expect(hitlStore.getState().squadDrawerOpen).toBe(false);
       hitlStore.actions.toggleSpliceMode(true);
+      expect(hitlStore.getState().commandPopoverKind).toBeNull();
       expect(hitlStore.getState().commandPopoverOpen).toBe(false);
 
       // Review Draft switches desktopInspectorTab & mobileAgentSubTab to 'outputs'

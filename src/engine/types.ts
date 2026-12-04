@@ -397,6 +397,8 @@ export type AuditVerdict = 'PASS' | 'REVISE';
 
 export type WorkflowRunStatus = 'idle' | 'running' | 'awaiting_approval' | 'completed';
 
+export type CommandPopoverKind = 'agent' | 'presets' | null;
+
 export type FactoryReplayScenarioId = `factory_issue_${number}`;
 
 export type ScenarioPresetId =
