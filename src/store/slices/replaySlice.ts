@@ -9,6 +9,7 @@ import { getRoomsCenterUV, wPt } from '../../engine/isometric';
 import { computeFollowAgentCamera } from '../../engine/portraitFraming';
 import type {
   AgentId,
+  ArchivedOutputEntry,
   CameraPose,
   ChoreographyAct,
   MobileAgentSubTab,
@@ -247,6 +248,47 @@ export function createReplaySlice({
     enterGlide = null;
   }
 
+  function findThreadEntryForArchivedOutput(
+    state: WorkspaceState,
+    output: ArchivedOutputEntry,
+  ): ThreadEntry | null {
+    const targetRunId = output.sourceRunId;
+    if (!targetRunId) {
+      return null;
+    }
+    const runEntries =
+      targetRunId === state.activeRunId
+        ? state.threadEntries
+        : state.retainedThreadsByRun[targetRunId];
+    if (!runEntries || runEntries.length === 0) {
+      return null;
+    }
+
+    if (output.sourceThreadEntryId) {
+      const exactEntry = runEntries.find((e) => e.id === output.sourceThreadEntryId);
+      if (exactEntry) return exactEntry;
+    }
+    if (output.sourceEventId) {
+      const eventMatch = runEntries.find(
+        (e) => e.eventId === output.sourceEventId && e.runId === targetRunId,
+      );
+      if (eventMatch) return eventMatch;
+    }
+
+    const revEntries = [...runEntries].reverse();
+    const titleMatched = revEntries.find(
+      (e) =>
+        e.eventType === 'output.archived' &&
+        (e.title.includes(`#${output.number}`) || e.title === output.title),
+    );
+    return (
+      titleMatched ??
+      revEntries.find((e) => e.eventType === 'output.archived') ??
+      revEntries[0] ??
+      null
+    );
+  }
+
   const actions = {
     startThreadReplay(entryId: string) {
       const state = stateAccess.getState();
@@ -290,6 +332,7 @@ export function createReplaySlice({
         return;
       }
 
+      const sourceEntry = findThreadEntryForArchivedOutput(state, output);
       const labels = buildReplayRouteLabels(output.sealingActScript, {
         fromAgentId: output.authorId,
         outputNumber: output.number,
@@ -301,6 +344,7 @@ export function createReplaySlice({
         entryId: `output_seal:${output.id}`,
         snapshot: output.snapshotBeforeSeal,
         acts: output.sealingActScript,
+        sourceDurationMs: sourceEntry?.durationMs,
         actorLabel: labels.actorLabel,
         targetLabel: labels.targetLabel,
       });
@@ -552,18 +596,10 @@ export function createReplaySlice({
       }
 
       const targetRunId = output.sourceRunId;
-      const runEntries =
-        targetRunId === state.activeRunId
-          ? state.threadEntries
-          : state.retainedThreadsByRun[targetRunId];
-      if (!runEntries || runEntries.length === 0) {
+      const matchedEntry = findThreadEntryForArchivedOutput(state, output);
+      if (!matchedEntry) {
         return;
       }
-
-      const archivedMatch = [...runEntries]
-        .reverse()
-        .find((e) => e.eventType === 'output.archived');
-      const matchedId = archivedMatch?.id ?? runEntries[runEntries.length - 1]?.id ?? null;
 
       if (state.replaySession) {
         clearReplaySources();
@@ -575,7 +611,7 @@ export function createReplaySlice({
         replaySession: null,
         exitDisplayCamera: null,
         viewedThreadRunId: targetRunId,
-        highlightedThreadEntryId: matchedId,
+        highlightedThreadEntryId: matchedEntry.id,
         inspectorOpen: true,
         desktopInspectorTab: 'thread',
         mobileTab: 'agent',

@@ -2037,4 +2037,112 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await assertZeroCjkInRenderedDom(page, 'Desktop Issue #31 full pass');
     expect(errors).toEqual([]);
   });
+
+  test('Fix 3: prevents Active Now setInterval churn during live ?scenario=parallel and preserves elapsed across Thread tab switch', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.addInitScript(() => {
+      const origSet = window.setInterval.bind(window);
+      const origClear = window.clearInterval.bind(window);
+      let nextTrackId = 0;
+      const active1000 = new Map<number, boolean>();
+      const metrics = { created1000: 0, cleared1000: 0 };
+      const nativeToTrack = new Map<number, number>();
+
+      (window as unknown as Record<string, unknown>).__nasIntervalStats = () => ({
+        created1000: metrics.created1000,
+        cleared1000: metrics.cleared1000,
+        active1000: active1000.size,
+      });
+
+      window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+        const nativeId = origSet(handler, timeout, ...args);
+        if (timeout === 1000) {
+          const trackId = ++nextTrackId;
+          metrics.created1000 += 1;
+          active1000.set(trackId, true);
+          nativeToTrack.set(nativeId, trackId);
+        }
+        return nativeId;
+      }) as typeof window.setInterval;
+
+      window.clearInterval = ((id?: number) => {
+        if (typeof id === 'number') {
+          const trackId = nativeToTrack.get(id);
+          if (trackId !== undefined && active1000.has(trackId)) {
+            active1000.delete(trackId);
+            metrics.cleared1000 += 1;
+            nativeToTrack.delete(id);
+          }
+        }
+        origClear(id);
+      }) as typeof window.clearInterval;
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?scenario=parallel&panel=thread');
+
+    const elapsedLoc = page.getByTestId('active-now-elapsed-kai');
+    await expect(elapsedLoc).toBeVisible();
+
+    const parseElapsedSec = (text: string | null): number => {
+      const m = /^(\d{2}):(\d{2})$/.exec((text || '').trim());
+      if (!m) return -1;
+      return Number(m[1]) * 60 + Number(m[2]);
+    };
+
+    // Wait for at least 1 real 1s live tick without interval storm
+    await expect
+      .poll(async () => parseElapsedSec(await elapsedLoc.textContent()), { timeout: 3500 })
+      .toBeGreaterThanOrEqual(1);
+
+    const beforeSwitchStats = await page.evaluate(() =>
+      (
+        window as unknown as {
+          __nasIntervalStats: () => { created1000: number; cleared1000: number; active1000: number };
+        }
+      ).__nasIntervalStats(),
+    );
+    expect(beforeSwitchStats.created1000).toBe(1);
+    expect(beforeSwitchStats.active1000).toBe(1);
+
+    // Switch away to Inspector (unmounting Thread) -> active 1s interval cleans up immediately
+    await page.getByTestId('desktop-tab-inspector').click();
+    await expect(elapsedLoc).toHaveCount(0);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() =>
+            (
+              window as unknown as {
+                __nasIntervalStats: () => {
+                  created1000: number;
+                  cleared1000: number;
+                  active1000: number;
+                };
+              }
+            ).__nasIntervalStats().active1000,
+          ),
+        { timeout: 2000 },
+      )
+      .toBe(0);
+
+    // Switch back to Thread while Kai is still active -> elapsed preserves monotonic progress (never resets to 00:00)
+    await page.getByTestId('desktop-tab-thread').click();
+    await expect(elapsedLoc).toBeVisible();
+    expect(parseElapsedSec(await elapsedLoc.textContent())).toBeGreaterThanOrEqual(1);
+
+    const afterReturnStats = await page.evaluate(() =>
+      (
+        window as unknown as {
+          __nasIntervalStats: () => { created1000: number; cleared1000: number; active1000: number };
+        }
+      ).__nasIntervalStats(),
+    );
+    expect(afterReturnStats.created1000).toBeLessThanOrEqual(2);
+    expect(errors).toEqual([]);
+  });
 });

@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactElement, type ReactNode, useEffect, useState } from 'react';
 import { AGENT_ROSTER } from '../../engine/catalog';
 import { deriveThreadPresentation } from '../../engine/choreography';
 import type { VectorIconId } from '../../engine/icons';
@@ -333,6 +333,40 @@ interface ActiveNowParallelSectionProps {
   onFocusLiveEntry?: (entryId: string) => void;
 }
 
+/** Computes active-task elapsed time using real clock alignment or persistent store ingest anchor. */
+export function computeActiveParallelElapsedMs(
+  entry: ThreadEntry,
+  nowMs: number,
+  maxStartMs: number,
+  freeze: boolean,
+): number {
+  const startMs = Date.parse(entry.startedAt);
+  if (freeze) {
+    return Number.isFinite(startMs) ? Math.max(0, maxStartMs - startMs) : 0;
+  }
+  const wallDelta = Number.isFinite(startMs) ? nowMs - startMs : -1;
+  if (wallDelta >= 0 && wallDelta < 3_600_000) {
+    return wallDelta;
+  }
+  if (typeof entry.liveStartedAtMs === 'number' && Number.isFinite(entry.liveStartedAtMs)) {
+    return Math.max(0, nowMs - entry.liveStartedAtMs);
+  }
+  return Number.isFinite(startMs) ? Math.max(0, maxStartMs - startMs) : 0;
+}
+
+/** Attaches a single 1s interval while active parallel tasks exist and returns deterministic cleanup. */
+export function attachActiveNowInterval(
+  active: boolean,
+  onTick: () => void,
+  intervalMs = 1000,
+): () => void {
+  if (!active) {
+    return () => {};
+  }
+  const timer = setInterval(onTick, intervalMs);
+  return () => clearInterval(timer);
+}
+
 function ActiveNowParallelSection({
   theme,
   activeByAgent,
@@ -341,31 +375,12 @@ function ActiveNowParallelSection({
   onSelectAgent,
   onFocusLiveEntry,
 }: ActiveNowParallelSectionProps): ReactElement | null {
-  const firstSeenAtRef = useRef<Map<string, number>>(new Map());
+  const hasActiveAgents = !freeze && activeByAgent.length > 0;
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
 
   useEffect(() => {
-    const activeIds = new Set(activeByAgent.map((item) => item.entry.id));
-    for (const key of Array.from(firstSeenAtRef.current.keys())) {
-      if (!activeIds.has(key)) {
-        firstSeenAtRef.current.delete(key);
-      }
-    }
-    const now = Date.now();
-    for (const item of activeByAgent) {
-      if (!firstSeenAtRef.current.has(item.entry.id)) {
-        firstSeenAtRef.current.set(item.entry.id, now);
-      }
-    }
-    if (freeze || activeByAgent.length === 0) {
-      return undefined;
-    }
-    setNowTick(Date.now());
-    const timer = setInterval(() => {
-      setNowTick(Date.now());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [activeByAgent, freeze]);
+    return attachActiveNowInterval(hasActiveAgents, () => setNowTick(Date.now()), 1000);
+  }, [hasActiveAgents]);
 
   if (activeByAgent.length === 0) {
     return null;
@@ -381,23 +396,7 @@ function ActiveNowParallelSection({
     const roleId = entry.role ?? 'builder';
     const roleSpec = ROLES_SPEC[roleId];
     const mcpSpec = entry.mcp ? MCP_MODULES[entry.mcp] : null;
-    const startMs = Date.parse(entry.startedAt);
-
-    let elapsedMs = 2000;
-    if (freeze) {
-      elapsedMs = Number.isFinite(startMs)
-        ? Math.max(2000, maxStartMs - startMs + 2000)
-        : 2000;
-    } else {
-      const wallDelta = Number.isFinite(startMs) ? nowTick - startMs : -1;
-      if (wallDelta >= 0 && wallDelta < 3_600_000) {
-        elapsedMs = wallDelta;
-      } else {
-        const seenAt = firstSeenAtRef.current.get(entry.id) ?? nowTick;
-        const relativeOffset = Number.isFinite(startMs) ? Math.max(0, maxStartMs - startMs) : 0;
-        elapsedMs = relativeOffset + Math.max(0, nowTick - seenAt);
-      }
-    }
+    const elapsedMs = computeActiveParallelElapsedMs(entry, nowTick, maxStartMs, freeze);
 
     return {
       agentId,

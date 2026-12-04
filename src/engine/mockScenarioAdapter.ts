@@ -703,7 +703,7 @@ function buildParallelSprintSteps(
       },
     },
     {
-      delayMs: DEFAULT_STEP_MS,
+      delayMs: 900,
       event: {
         ts: makeIsoTs(0, 14),
         eventId: remiTaskId,
@@ -725,7 +725,7 @@ function buildParallelSprintSteps(
       },
     },
     {
-      delayMs: DEFAULT_STEP_MS,
+      delayMs: 900,
       event: {
         ts: makeIsoTs(0, 16),
         eventId: zoeTaskId,
@@ -747,7 +747,7 @@ function buildParallelSprintSteps(
       },
     },
     {
-      delayMs: DEFAULT_STEP_MS,
+      delayMs: 1800,
       event: {
         ts: makeIsoTs(0, 18),
         eventId: kaiTaskId,

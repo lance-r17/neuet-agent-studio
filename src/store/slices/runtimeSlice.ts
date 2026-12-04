@@ -150,11 +150,13 @@ type LiveActorBeat =
     }
   | {
       kind: 'outbox_seal';
+      runId: string;
       actorId: AgentId;
       act: ChoreographyAct;
       elapsedMs: number;
       durationMs: number;
       archiveIdentityKey: string;
+      archiveKeys: readonly string[];
       stagedOutput: ArchivedOutputEntry;
       outputNumber: number;
       toastText: string;
@@ -194,12 +196,17 @@ export function createRuntimeSlice({
     });
 
   let threadSeq = 1;
+  let archiveSeq = 0;
+  let highestReservedOutputNumber = 0;
   let instantChoreographySnap = false;
   let silentChoreography = false;
   const workflowCountedRelays = new Set<string>();
   const relayThreadEntryMap = new Map<string, string>();
   const liveActorQueues = new Map<AgentId, LiveActorBeat[]>();
+  const supersededOutboxSeals: Array<Extract<LiveActorBeat, { kind: 'outbox_seal' }>> = [];
+  const stagedArchiveKeys = new Set<string>();
   const committedArchiveKeys = new Set<string>();
+  const reservedOutputIds = new Set<string>();
   const approvedSealingContextByRun = new Map<
     string,
     { snapshotBefore: StageWorldSnapshot; acts: readonly ChoreographyAct[] }
@@ -211,11 +218,191 @@ export function createRuntimeSlice({
   } | null = null;
   let unsubscribeAdapter: (() => void) | null = null;
 
-  function hasPendingOutboxSealBeat(): boolean {
-    for (const beats of liveActorQueues.values()) {
-      if (beats.some((b) => b.kind === 'outbox_seal')) return true;
+  function collectArchiveDedupeKeys(
+    runId: string,
+    ev: Extract<RuntimeEvent, { event: 'output.archived' }>,
+  ): { dedupeKeys: string[]; primaryKey: string; allKeys: string[] } {
+    const dedupeKeys: string[] = [];
+    if (ev.eventId) {
+      dedupeKeys.push(`ev:${runId}:${ev.eventId}`);
     }
-    return false;
+    if (ev.outputId) {
+      dedupeKeys.push(`oid:${runId}:${ev.outputId}`);
+    }
+    if (!ev.eventId && !ev.outputId && typeof ev.outputNumber === 'number') {
+      dedupeKeys.push(`num:${runId}:${ev.outputNumber}`);
+    }
+    const primaryKey = dedupeKeys[0] ?? `seq:${runId}:${++archiveSeq}`;
+    const allKeys = dedupeKeys.length > 0 ? dedupeKeys : [primaryKey];
+    return { dedupeKeys, primaryKey, allKeys };
+  }
+
+  function isArchiveAlreadySeen(dedupeKeys: readonly string[]): boolean {
+    return dedupeKeys.some((key) => stagedArchiveKeys.has(key) || committedArchiveKeys.has(key));
+  }
+
+  function syncReservedOutputsFromState(state: WorkspaceState) {
+    highestReservedOutputNumber = Math.max(highestReservedOutputNumber, state.archivedOutputCount);
+    for (const item of state.archivedOutputs) {
+      if (item.number > highestReservedOutputNumber) {
+        highestReservedOutputNumber = item.number;
+      }
+      reservedOutputIds.add(item.id);
+    }
+  }
+
+  function reserveOutputIdentity(
+    state: WorkspaceState,
+    explicitNumber?: number,
+    explicitId?: string,
+  ): { outNum: number; outId: string } {
+    syncReservedOutputsFromState(state);
+    let outNum: number;
+    if (
+      typeof explicitNumber === 'number' &&
+      Number.isInteger(explicitNumber) &&
+      explicitNumber > highestReservedOutputNumber
+    ) {
+      outNum = explicitNumber;
+      highestReservedOutputNumber = explicitNumber;
+    } else {
+      highestReservedOutputNumber += 1;
+      outNum = highestReservedOutputNumber;
+    }
+
+    let outId: string;
+    if (explicitId && !reservedOutputIds.has(explicitId)) {
+      outId = explicitId;
+    } else {
+      outId = `output_${outNum}`;
+      while (reservedOutputIds.has(outId)) {
+        highestReservedOutputNumber += 1;
+        outNum = highestReservedOutputNumber;
+        outId = `output_${outNum}`;
+      }
+    }
+    reservedOutputIds.add(outId);
+    return { outNum, outId };
+  }
+
+  function hasPendingOutboxSealBeat(forRunId?: string): boolean {
+    for (const beats of liveActorQueues.values()) {
+      if (
+        beats.some(
+          (b) => b.kind === 'outbox_seal' && (forRunId === undefined || b.runId === forRunId),
+        )
+      ) {
+        return true;
+      }
+    }
+    return supersededOutboxSeals.some(
+      (b) => forRunId === undefined || b.runId === forRunId,
+    );
+  }
+
+  function clearNonSealingActorBeats(nextActiveRunId: string) {
+    for (const beats of liveActorQueues.values()) {
+      for (const b of beats) {
+        if (b.kind === 'outbox_seal' && b.runId !== nextActiveRunId) {
+          supersededOutboxSeals.push(b);
+        }
+      }
+    }
+    liveActorQueues.clear();
+  }
+
+  function buildArchivedOutputRecord(opts: {
+    state: WorkspaceState;
+    ev: Extract<RuntimeEvent, { event: 'output.archived' }>;
+    runId: string;
+    entryId: string;
+    author: AgentId;
+    snapshotBefore: StageWorldSnapshot;
+    compiledActs: readonly ChoreographyAct[];
+    outMeta: ReturnType<SpatialHooksForRuntime['resolveOutboxMeta']>;
+  }): {
+    record: ArchivedOutputEntry;
+    outNum: number;
+    outId: string;
+    destLabel: string;
+    sealAct: ChoreographyAct | undefined;
+  } {
+    const { state, ev, runId, entryId, author, snapshotBefore, compiledActs, outMeta } = opts;
+    const isDegraded = ev.degradedFallback ?? outMeta.degradedFallback;
+    const destLabel = ev.destinationLabel ?? outMeta.destinationLabel;
+    const { outNum, outId } = reserveOutputIdentity(state, ev.outputNumber, ev.outputId);
+    const outTitle = ev.outputTitle ?? ev.title ?? `Verified Output #${outNum}`;
+    const authorRole = ev.role ?? state.agentLoadouts[author]?.role ?? 'creator';
+
+    const approvedCtx = approvedSealingContextByRun.get(runId);
+    const composedSeal = composeApprovedSealingScript(
+      approvedCtx?.snapshotBefore,
+      approvedCtx?.acts,
+      snapshotBefore,
+      compiledActs,
+    );
+
+    const sealAct = compiledActs[0];
+    const allGroups = collectStationGroups(state.rooms);
+    const outboxGroup = outMeta.fallbackResolution.group;
+    const outboxRoomKey = outboxGroup ? `${outboxGroup.ru}_${outboxGroup.rv}` : undefined;
+    const outboxGroupKey = outboxGroup?.groupKey ?? undefined;
+
+    const authorAgBefore = snapshotBefore.agents[author];
+    const authorGroup =
+      (authorAgBefore?.groupKey
+        ? allGroups.find((g) => g.groupKey === authorAgBefore.groupKey)
+        : undefined) ??
+      resolveStationByCapability(
+        authorRole === 'orchestrator'
+          ? 'command'
+          : authorRole === 'strategist'
+            ? 'pitch_board'
+            : authorRole === 'auditor'
+              ? 'qa_review'
+              : 'workstation',
+        state.rooms,
+        allGroups,
+      ).group;
+    const authorStationLabel =
+      authorGroup?.subKey === 'cmd'
+        ? 'Command Desk'
+        : authorGroup?.subKey === 'board'
+          ? 'Pitch Whiteboard'
+          : authorGroup?.subKey === 'holo'
+            ? 'Holo Roundtable'
+            : authorGroup?.subKey === 'arcade'
+              ? 'Fuzz Rig'
+              : `${ROLES_SPEC[authorRole]?.name ?? 'Author'} Desk`;
+
+    const record: ArchivedOutputEntry = {
+      id: outId,
+      number: outNum,
+      title: outTitle,
+      summary: ev.summary ?? `Sealed OUTPUT #${outNum} at ${destLabel}.`,
+      markdownBody:
+        ev.markdownBody ??
+        `### OUTPUT #${outNum}: ${outTitle}\n- **Archive Station**: ${destLabel}`,
+      authorId: author,
+      role: authorRole,
+      qaVerified: ev.qaVerified ?? true,
+      archivedAt: ev.ts,
+      destinationLabel: destLabel,
+      degradedFallback: isDegraded,
+      pr: ev.pr,
+      fieldReportPath: ev.fieldReportPath ?? ev.fieldReport,
+      sourceRunId: runId,
+      sourceThreadEntryId: entryId,
+      sourceEventId: ev.eventId,
+      provenanceStationLabel: `${authorStationLabel} -> ${sealAct?.station.label ?? destLabel}`,
+      outboxRoomKey,
+      outboxGroupKey,
+      authorStationGroupKey: authorGroup?.groupKey,
+      snapshotBeforeSeal: composedSeal.snapshotBeforeSeal,
+      sealingActScript: composedSeal.sealingActScript,
+    };
+
+    return { record, outNum, outId, destLabel, sealAct };
   }
 
   function enqueueActorBeat(actorId: AgentId, beat: LiveActorBeat) {
@@ -260,6 +447,7 @@ export function createRuntimeSlice({
   }
 
   function sealManualOutputRelay(opts: {
+    state: WorkspaceState;
     authorId: AgentId;
     label: string;
     rooms: readonly RoomModuleInstance[];
@@ -268,18 +456,18 @@ export function createRuntimeSlice({
     prevOutputs: ArchivedOutputEntry[];
     prevThreadEntries: ThreadEntry[];
   }) {
+    const { outNum, outId } = reserveOutputIdentity(opts.state);
     const nextOutputCount = opts.prevOutputCount + 1;
     const outMeta = spatial.resolveOutboxMeta(opts.rooms);
     const authorRole = opts.loadouts[opts.authorId]?.role ?? 'creator';
-    const outId = `output_${nextOutputCount}`;
     const sealedTitle = `${AGENT_ROSTER[opts.authorId].name} Verified Output`;
     const newOutEntry: ArchivedOutputEntry = {
       id: outId,
-      number: nextOutputCount,
+      number: outNum,
       title: sealedTitle,
       summary: `Sealed ${opts.label} at ${outMeta.destinationLabel}.`,
       markdownBody: [
-        `### OUTPUT #${nextOutputCount}: ${sealedTitle}`,
+        `### OUTPUT #${outNum}: ${sealedTitle}`,
         `Prepared by **${AGENT_ROSTER[opts.authorId].name}** (*${ROLES_SPEC[authorRole].name}*) and sealed into the workspace archive.`,
         `- **Archive Station**: ${outMeta.destinationLabel}`,
       ].join('\n'),
@@ -300,7 +488,7 @@ export function createRuntimeSlice({
       ingestSeq: ++ingestSeq,
       runId: 'manual',
       eventType: 'output.archived',
-      title: `OUTPUT #${nextOutputCount} Sealed`,
+      title: `OUTPUT #${outNum} Sealed`,
       summary: `Archived ${sealedTitle} at ${outMeta.destinationLabel}.`,
       fromAgentId: opts.authorId,
       role: authorRole,
@@ -310,7 +498,7 @@ export function createRuntimeSlice({
       nextArchivedOutputs,
       nextSelectedOutputId: outId,
       nextThreadEntries: [...opts.prevThreadEntries, archThreadEntry],
-      toastText: `Sealed OUTPUT #${nextOutputCount} at ${outMeta.destinationLabel}`,
+      toastText: `Sealed OUTPUT #${outNum} at ${outMeta.destinationLabel}`,
     };
   }
 
@@ -364,25 +552,37 @@ export function createRuntimeSlice({
     const toAgentId = isValidAgentId(ev.to) ? ev.to : undefined;
     const primaryActor = ev.agentId ?? toAgentId ?? fromAgentId;
 
-    const isSameRunPairedEvent =
-      Boolean(ev.eventId) &&
-      state.threadEntries.some(
+    const isStaleOtherRun = Boolean(
+      activeRunId && ev.event !== 'run.started' && runId !== activeRunId,
+    );
+    const retainedForRun = state.retainedThreadsByRun[runId] ?? [];
+    const targetJournal =
+      ev.event === 'run.started'
+        ? state.threadEntries.some((item) => item.eventId === ev.eventId && item.runId === runId)
+          ? state.threadEntries
+          : retainedForRun
+        : isStaleOtherRun
+          ? retainedForRun
+          : state.threadEntries;
+
+    let matchedIdx = ev.eventId
+      ? targetJournal.findIndex((item) => item.eventId === ev.eventId && item.runId === runId)
+      : -1;
+    let matchedInRetainedOnly = false;
+    let matchedEntry = matchedIdx >= 0 ? targetJournal[matchedIdx] : null;
+    if (!matchedEntry && ev.eventId && !isStaleOtherRun && ev.event !== 'run.started') {
+      const retainedIdx = retainedForRun.findIndex(
         (item) => item.eventId === ev.eventId && item.runId === runId,
       );
-    const existingForRun =
-      ev.event === 'run.started' && !isSameRunPairedEvent
-        ? []
-        : state.threadEntries;
-    const matchedIdx =
-      ev.eventId
-        ? existingForRun.findIndex(
-            (item) => item.eventId === ev.eventId && item.runId === runId,
-          )
-        : -1;
-    const matchedEntry = matchedIdx >= 0 ? existingForRun[matchedIdx] : null;
+      if (retainedIdx >= 0) {
+        matchedEntry = retainedForRun[retainedIdx];
+        matchedIdx = retainedIdx;
+        matchedInRetainedOnly = true;
+      }
+    }
     const isStartLifecycle = ev.lifecycle === 'started';
 
-    // Strict idempotency for duplicate completions or duplicate active starts
+    // Strict idempotency across active journal AND retained per-run history
     if (matchedEntry) {
       if (matchedEntry.lifecycle === 'completed') {
         return;
@@ -392,9 +592,18 @@ export function createRuntimeSlice({
       }
     }
 
+    const archiveInfo =
+      ev.event === 'output.archived' ? collectArchiveDedupeKeys(runId, ev) : null;
+    if (archiveInfo && isArchiveAlreadySeen(archiveInfo.dedupeKeys)) {
+      return;
+    }
+
     const snapshotBefore = buildStageSnapshotFromState(state);
     const compiledActs = compileChoreography(ev, snapshotBefore);
     const effectiveLifecycle = isStartLifecycle ? 'started' : 'completed';
+    const liveStartedAtMs =
+      matchedEntry?.liveStartedAtMs ??
+      (effectiveLifecycle === 'started' ? Date.now() : undefined);
     const startedAt = matchedEntry
       ? matchedEntry.startedAt
       : ev.startedAt ?? ev.ts;
@@ -416,7 +625,7 @@ export function createRuntimeSlice({
           [activeRunId]: state.threadEntries,
         };
       }
-      liveActorQueues.clear();
+      clearNonSealingActorBeats(runId);
       relayThreadEntryMap.clear();
       entryId = `thread_${++threadSeq}`;
       const startEntry: ThreadEntry = {
@@ -425,6 +634,7 @@ export function createRuntimeSlice({
         ts: ev.ts,
         lifecycle: effectiveLifecycle,
         startedAt,
+        liveStartedAtMs,
         endedAt,
         durationMs,
         ingestSeq: ++ingestSeq,
@@ -453,6 +663,7 @@ export function createRuntimeSlice({
         ...matchedEntry,
         ts: endedAt ?? ev.ts,
         lifecycle: 'completed',
+        liveStartedAtMs,
         endedAt,
         durationMs,
         title: ev.title ?? matchedEntry.title,
@@ -470,12 +681,14 @@ export function createRuntimeSlice({
             ? matchedEntry.actScript
             : compiledActs,
       };
-      nextThread = existingForRun.map((item, idx) =>
+      const baseList = isStaleOtherRun || matchedInRetainedOnly ? retainedForRun : state.threadEntries;
+      const updatedRunList = baseList.map((item, idx) =>
         idx === matchedIdx ? updatedEntry : item,
       );
+      nextThread = isStaleOtherRun || matchedInRetainedOnly ? state.threadEntries : updatedRunList;
       nextRetained = {
         ...nextRetained,
-        [runId]: nextThread,
+        [runId]: updatedRunList,
       };
     } else {
       entryId = `thread_${++threadSeq}`;
@@ -485,6 +698,7 @@ export function createRuntimeSlice({
         ts: endedAt ?? ev.ts,
         lifecycle: effectiveLifecycle,
         startedAt,
+        liveStartedAtMs,
         endedAt,
         durationMs,
         ingestSeq: ++ingestSeq,
@@ -506,11 +720,53 @@ export function createRuntimeSlice({
         snapshotBefore,
         actScript: compiledActs,
       };
-      nextThread = [...state.threadEntries, newEntry];
-      nextRetained = {
-        ...nextRetained,
-        [runId]: nextThread,
-      };
+      if (isStaleOtherRun) {
+        nextThread = state.threadEntries;
+        nextRetained = {
+          ...nextRetained,
+          [runId]: [...retainedForRun, newEntry],
+        };
+      } else {
+        nextThread = [...state.threadEntries, newEntry];
+        nextRetained = {
+          ...nextRetained,
+          [runId]: nextThread,
+        };
+      }
+    }
+
+    if (isStaleOtherRun) {
+      if (ev.event === 'output.archived' && archiveInfo) {
+        const author = ev.agentId ?? fromAgentId ?? 'miro';
+        const outMeta = spatial.resolveOutboxMeta(state.rooms);
+        const { record: lateArchived, outId } = buildArchivedOutputRecord({
+          state,
+          ev,
+          runId,
+          entryId,
+          author,
+          snapshotBefore,
+          compiledActs,
+          outMeta,
+        });
+        for (const k of archiveInfo.allKeys) {
+          stagedArchiveKeys.delete(k);
+          committedArchiveKeys.add(k);
+        }
+        stateAccess.commit({
+          retainedThreadsByRun: nextRetained,
+          archivedOutputs: [
+            lateArchived,
+            ...state.archivedOutputs.filter((item) => item.id !== outId),
+          ],
+          archivedOutputCount: state.archivedOutputCount + 1,
+        });
+      } else {
+        stateAccess.commit({
+          retainedThreadsByRun: nextRetained,
+        });
+      }
+      return;
     }
 
     const nextActiveIds = [...state.activeAgentIds];
@@ -849,93 +1105,39 @@ export function createRuntimeSlice({
       }
 
       case 'output.archived': {
-        const archiveKey = `${runId}:${ev.eventId ?? ev.outputId ?? ev.outputNumber ?? ev.ts}`;
-        if (committedArchiveKeys.has(archiveKey)) {
-          nextStatus = 'completed';
-          nextGate = null;
-          gateUpdatedForReplay = { updated: true, gate: null };
-          break;
-        }
-
+        const keyBundle = archiveInfo ?? collectArchiveDedupeKeys(runId, ev);
         const author = ev.agentId ?? fromAgentId ?? 'miro';
         spatial.ensureAgentActiveMut(author, nextActiveIds, nextAgents);
         const outMeta = spatial.resolveOutboxMeta(state.rooms);
-        const isDegraded = ev.degradedFallback ?? outMeta.degradedFallback;
-        const destLabel = ev.destinationLabel ?? outMeta.destinationLabel;
         if (outMeta.degradedFallback) {
           nextFallback = outMeta.fallbackResolution;
         }
-
-        const outNum = ev.outputNumber ?? nextOutputCount + 1;
-        const outId = ev.outputId ?? `output_${outNum}`;
-        const outTitle = ev.outputTitle ?? ev.title ?? `Verified Output #${outNum}`;
-        const authorRole = ev.role ?? state.agentLoadouts[author]?.role ?? 'creator';
-
-        const approvedCtx = approvedSealingContextByRun.get(runId);
-        const composedSeal = composeApprovedSealingScript(
-          approvedCtx?.snapshotBefore,
-          approvedCtx?.acts,
+        const {
+          record: newArchived,
+          outNum,
+          outId,
+          destLabel,
+          sealAct,
+        } = buildArchivedOutputRecord({
+          state,
+          ev,
+          runId,
+          entryId,
+          author,
           snapshotBefore,
           compiledActs,
-        );
+          outMeta,
+        });
 
-        const sealAct = compiledActs[0];
-        const allGroups = collectStationGroups(state.rooms);
-        const outboxGroup = outMeta.fallbackResolution.group;
-        const outboxRoomKey = outboxGroup ? `${outboxGroup.ru}_${outboxGroup.rv}` : undefined;
-        const outboxGroupKey = outboxGroup?.groupKey ?? undefined;
-
-        const authorAgBefore = snapshotBefore.agents[author];
-        const authorGroup =
-          (authorAgBefore?.groupKey
-            ? allGroups.find((g) => g.groupKey === authorAgBefore.groupKey)
-            : undefined) ??
-          resolveStationByCapability(
-            authorRole === 'orchestrator'
-              ? 'command'
-              : authorRole === 'strategist'
-                ? 'pitch_board'
-                : authorRole === 'auditor'
-                  ? 'qa_review'
-                  : 'workstation',
-            state.rooms,
-            allGroups,
-          ).group;
-        const authorStationLabel =
-          authorGroup?.subKey === 'cmd'
-            ? 'Command Desk'
-            : authorGroup?.subKey === 'board'
-              ? 'Pitch Whiteboard'
-              : authorGroup?.subKey === 'holo'
-                ? 'Holo Roundtable'
-                : authorGroup?.subKey === 'arcade'
-                  ? 'Fuzz Rig'
-                  : `${ROLES_SPEC[authorRole]?.name ?? 'Author'} Desk`;
-
-        const newArchived: ArchivedOutputEntry = {
-          id: outId,
-          number: outNum,
-          title: outTitle,
-          summary: ev.summary ?? `Sealed OUTPUT #${outNum} at ${destLabel}.`,
-          markdownBody:
-            ev.markdownBody ??
-            `### OUTPUT #${outNum}: ${outTitle}\n- **Archive Station**: ${destLabel}`,
-          authorId: author,
-          role: authorRole,
-          qaVerified: ev.qaVerified ?? true,
-          archivedAt: ev.ts,
-          destinationLabel: destLabel,
-          degradedFallback: isDegraded,
-          pr: ev.pr,
-          fieldReportPath: ev.fieldReportPath ?? ev.fieldReport,
-          sourceRunId: runId,
-          provenanceStationLabel: `${authorStationLabel} -> ${sealAct?.station.label ?? destLabel}`,
-          outboxRoomKey,
-          outboxGroupKey,
-          authorStationGroupKey: authorGroup?.groupKey,
-          snapshotBeforeSeal: composedSeal.snapshotBeforeSeal,
-          sealingActScript: composedSeal.sealingActScript,
-        };
+        const archiveMatchesActiveGate =
+          nextGate !== null && nextGate.runId === runId && nextGate.agentId === author;
+        if (archiveMatchesActiveGate) {
+          nextGate = null;
+          gateUpdatedForReplay = { updated: true, gate: null };
+          nextPostureRings = nextPostureRings.filter(
+            (r) => !(r.agentId === author && r.tone === 'needs_you'),
+          );
+        }
 
         const canWalkToOutbox =
           !instantChoreographySnap &&
@@ -945,12 +1147,17 @@ export function createRuntimeSlice({
           sealAct.waypoints.length >= 2;
 
         if (canWalkToOutbox && sealAct) {
-          nextStatus = 'running';
-          nextGate = null;
-          gateUpdatedForReplay = { updated: true, gate: null };
+          for (const k of keyBundle.allKeys) {
+            stagedArchiveKeys.add(k);
+          }
+          if (!nextGate) {
+            nextStatus = 'running';
+          }
+          const authorHasQueue = (liveActorQueues.get(author)?.length ?? 0) > 0;
+          const authorAwaitingGate = nextGate?.agentId === author;
           const authorAg = nextAgents[author];
           const firstPt = sealAct.waypoints[0];
-          if (authorAg) {
+          if (authorAg && !authorHasQueue && !authorAwaitingGate) {
             authorAg.pose = 'walk';
             authorAg.walkPhase = 0;
             authorAg.chairSlot = null;
@@ -962,49 +1169,58 @@ export function createRuntimeSlice({
               authorAg.facing = facingFromDelta(firstPt.u - authorAg.u, firstPt.v - authorAg.v);
             }
           }
-          nextCarriedByAgent[author] = {
-            kind: 'output_case',
-            outputNumber: outNum,
-          };
+          if (!authorAwaitingGate) {
+            nextCarriedByAgent[author] = {
+              kind: 'output_case',
+              outputNumber: outNum,
+            };
+          }
           enqueueActorBeat(author, {
             kind: 'outbox_seal',
+            runId,
             actorId: author,
             act: sealAct,
             elapsedMs: 0,
             durationMs: 1200,
-            archiveIdentityKey: archiveKey,
+            archiveIdentityKey: keyBundle.primaryKey,
+            archiveKeys: keyBundle.allKeys,
             stagedOutput: newArchived,
             outputNumber: outNum,
             toastText: `Sealed OUTPUT #${outNum} at ${destLabel}`,
           });
           ensureAnimationLoop();
         } else {
-          committedArchiveKeys.add(archiveKey);
-          nextOutputCount = Math.max(nextOutputCount + 1, outNum);
+          for (const k of keyBundle.allKeys) {
+            stagedArchiveKeys.delete(k);
+            committedArchiveKeys.add(k);
+          }
+          nextOutputCount = nextOutputCount + 1;
           nextOutputs = [newArchived, ...nextOutputs.filter((item) => item.id !== outId)];
           nextSelectedOutId = outId;
-          nextStatus = 'completed';
-          nextGate = null;
-          gateUpdatedForReplay = { updated: true, gate: null };
+          if (!nextGate && !hasPendingOutboxSealBeat(runId)) {
+            nextStatus = 'completed';
+          }
           nextPropState = {
             ...nextPropState,
             boxesUnpacked: false,
             execApprovedSeal: true,
           };
-          delete nextCarriedByAgent[author];
-          const outUV = sealAct?.station.uv ?? {
-            u: nextAgents[author]?.u ?? 0,
-            v: nextAgents[author]?.v ?? 0,
-          };
-          nextPostureRings = [
-            ...nextPostureRings.filter((r) => r.agentId !== author),
-            {
-              agentId: author,
-              tone: 'approved_seal',
-              u: outUV.u,
-              v: outUV.v,
-            },
-          ];
+          if (nextGate?.agentId !== author) {
+            delete nextCarriedByAgent[author];
+            const outUV = sealAct?.station.uv ?? {
+              u: nextAgents[author]?.u ?? 0,
+              v: nextAgents[author]?.v ?? 0,
+            };
+            nextPostureRings = [
+              ...nextPostureRings.filter((r) => r.agentId !== author),
+              {
+                agentId: author,
+                tone: 'approved_seal',
+                u: outUV.u,
+                v: outUV.v,
+              },
+            ];
+          }
           if (!silentChoreography) {
             toastPayload = {
               icon: { kind: 'icon', icon: 'prop_boxes' },
@@ -1111,6 +1327,7 @@ export function createRuntimeSlice({
     } else if (landedRelay.kind === 'output') {
       if (!workflowCountedRelays.has(landedRelay.id)) {
         const sealed = sealManualOutputRelay({
+          state,
           authorId: landedRelay.fromAgentId,
           label: landedRelay.label,
           rooms: state.rooms,
@@ -1174,6 +1391,7 @@ export function createRuntimeSlice({
     } else if (relay.kind === 'output' && state.freeze) {
       workflowCountedRelays.add(relay.id);
       const sealed = sealManualOutputRelay({
+        state,
         authorId: relay.fromAgentId,
         label: relay.label,
         rooms: state.rooms,
@@ -1227,7 +1445,7 @@ export function createRuntimeSlice({
     fxToSpawn: Array<{ agentId: AgentId; payload: FloatingFxPayload }>;
     toasts: Array<{ icon: ToastIcon; text: string }>;
   } {
-    if (liveActorQueues.size === 0) {
+    if (liveActorQueues.size === 0 && supersededOutboxSeals.length === 0) {
       return { patch: {}, anyLiveActsActive: false, fxToSpawn: [], toasts: [] };
     }
 
@@ -1245,6 +1463,26 @@ export function createRuntimeSlice({
     let nextPostureRings = state.livePostureRings;
     const fxToSpawn: Array<{ agentId: AgentId; payload: FloatingFxPayload }> = [];
     const toasts: Array<{ icon: ToastIcon; text: string }> = [];
+
+    for (let i = supersededOutboxSeals.length - 1; i >= 0; i--) {
+      const sBeat = supersededOutboxSeals[i];
+      sBeat.elapsedMs = Math.min(sBeat.durationMs, sBeat.elapsedMs + dtMs);
+      if (sBeat.elapsedMs >= sBeat.durationMs) {
+        supersededOutboxSeals.splice(i, 1);
+        if (!committedArchiveKeys.has(sBeat.archiveIdentityKey)) {
+          for (const k of sBeat.archiveKeys) {
+            stagedArchiveKeys.delete(k);
+            committedArchiveKeys.add(k);
+          }
+          nextOutputCount = nextOutputCount + 1;
+          nextOutputs = [
+            sBeat.stagedOutput,
+            ...nextOutputs.filter((o) => o.id !== sBeat.stagedOutput.id),
+          ];
+          mutated = true;
+        }
+      }
+    }
 
     for (const [actorId, queue] of Array.from(liveActorQueues.entries())) {
       const beat = queue[0];
@@ -1358,67 +1596,85 @@ export function createRuntimeSlice({
         }
       } else if (beat.kind === 'outbox_seal') {
         const { act } = beat;
+        const isCurrentRunBeat = !activeRunId || beat.runId === activeRunId;
+        const actorAwaitingGate =
+          state.pendingApprovalGate?.agentId === actorId || actorAg?.status === 'NEEDS YOU';
         if (t < 1) {
-          const walkT = Math.min(1, t / 0.85);
-          if (actorAg && act.waypoints.length >= 2) {
-            const pt = interpolateRelayPoint(act.waypoints, walkT);
-            const nxt = interpolateRelayPoint(act.waypoints, Math.min(1, walkT + 0.05));
-            actorAg.u = pt.u;
-            actorAg.v = pt.v;
-            actorAg.walkOriginU = pt.u;
-            actorAg.walkOriginV = pt.v;
-            actorAg.pose = 'walk';
-            actorAg.facing = facingFromDelta(nxt.u - pt.u, nxt.v - pt.v);
-            actorAg.walkPhase = (actorAg.walkPhase || 0) + dtSec * 12;
-            actorAg.chairSlot = null;
-            actorAg.path = [];
-            actorAg.status = 'CARRYING OUTPUT';
+          if (isCurrentRunBeat && !actorAwaitingGate) {
+            const walkT = Math.min(1, t / 0.85);
+            if (actorAg && act.waypoints.length >= 2) {
+              const pt = interpolateRelayPoint(act.waypoints, walkT);
+              const nxt = interpolateRelayPoint(act.waypoints, Math.min(1, walkT + 0.05));
+              actorAg.u = pt.u;
+              actorAg.v = pt.v;
+              actorAg.walkOriginU = pt.u;
+              actorAg.walkOriginV = pt.v;
+              actorAg.pose = 'walk';
+              actorAg.facing = facingFromDelta(nxt.u - pt.u, nxt.v - pt.v);
+              actorAg.walkPhase = (actorAg.walkPhase || 0) + dtSec * 12;
+              actorAg.chairSlot = null;
+              actorAg.path = [];
+              actorAg.status = 'CARRYING OUTPUT';
+            }
+            nextCarried[actorId] = {
+              kind: 'output_case',
+              outputNumber: beat.outputNumber,
+            };
+            mutated = true;
           }
-          nextCarried[actorId] = {
-            kind: 'output_case',
-            outputNumber: beat.outputNumber,
-          };
-          mutated = true;
         } else {
-          if (actorAg) {
-            actorAg.u = act.endUV.u;
-            actorAg.v = act.endUV.v;
-            actorAg.walkOriginU = act.endWalkOriginUV?.u ?? act.endUV.u;
-            actorAg.walkOriginV = act.endWalkOriginUV?.v ?? act.endUV.v;
-            actorAg.pose = 'stand_tablet';
-            if (act.endFacing) actorAg.facing = act.endFacing;
-            actorAg.stationKey = act.endStationKey ?? null;
-            actorAg.groupKey = act.endGroupKey ?? null;
-            actorAg.chairSlot = null;
-            actorAg.path = [];
-            actorAg.status = 'SEALED OUTPUT';
-            actorAg.activity = act.endActivity ?? actorAg.activity;
-            actorAg.bubble = null;
+          queue.shift();
+          if (queue.length === 0) liveActorQueues.delete(actorId);
+          if (isCurrentRunBeat && !actorAwaitingGate) {
+            if (actorAg) {
+              actorAg.u = act.endUV.u;
+              actorAg.v = act.endUV.v;
+              actorAg.walkOriginU = act.endWalkOriginUV?.u ?? act.endUV.u;
+              actorAg.walkOriginV = act.endWalkOriginUV?.v ?? act.endUV.v;
+              actorAg.pose = 'stand_tablet';
+              if (act.endFacing) actorAg.facing = act.endFacing;
+              actorAg.stationKey = act.endStationKey ?? null;
+              actorAg.groupKey = act.endGroupKey ?? null;
+              actorAg.chairSlot = null;
+              actorAg.path = [];
+              actorAg.status = 'SEALED OUTPUT';
+              actorAg.activity = act.endActivity ?? actorAg.activity;
+              actorAg.bubble = null;
+            }
+            delete nextCarried[actorId];
           }
-          delete nextCarried[actorId];
           if (!committedArchiveKeys.has(beat.archiveIdentityKey)) {
-            committedArchiveKeys.add(beat.archiveIdentityKey);
-            nextOutputCount = Math.max(nextOutputCount + 1, beat.outputNumber);
+            for (const k of beat.archiveKeys) {
+              stagedArchiveKeys.delete(k);
+              committedArchiveKeys.add(k);
+            }
+            nextOutputCount = nextOutputCount + 1;
             nextOutputs = [
               beat.stagedOutput,
               ...nextOutputs.filter((o) => o.id !== beat.stagedOutput.id),
             ];
-            nextSelectedOutId = beat.stagedOutput.id;
-            nextStatus = 'completed';
-            nextPropState = {
-              ...nextPropState,
-              boxesUnpacked: false,
-              execApprovedSeal: true,
-            };
-            nextPostureRings = [
-              ...nextPostureRings.filter((r) => r.agentId !== actorId),
-              {
-                agentId: actorId,
-                tone: 'approved_seal',
-                u: act.station.uv.u,
-                v: act.station.uv.v,
-              },
-            ];
+            if (isCurrentRunBeat) {
+              nextSelectedOutId = beat.stagedOutput.id;
+              if (!state.pendingApprovalGate && !hasPendingOutboxSealBeat(activeRunId ?? undefined)) {
+                nextStatus = 'completed';
+              }
+              nextPropState = {
+                ...nextPropState,
+                boxesUnpacked: false,
+                execApprovedSeal: true,
+              };
+              if (!actorAwaitingGate) {
+                nextPostureRings = [
+                  ...nextPostureRings.filter((r) => r.agentId !== actorId),
+                  {
+                    agentId: actorId,
+                    tone: 'approved_seal',
+                    u: act.station.uv.u,
+                    v: act.station.uv.v,
+                  },
+                ];
+              }
+            }
             if (!silentChoreography) {
               toasts.push({
                 icon: { kind: 'icon', icon: 'prop_boxes' },
@@ -1426,14 +1682,12 @@ export function createRuntimeSlice({
               });
             }
           }
-          queue.shift();
-          if (queue.length === 0) liveActorQueues.delete(actorId);
           mutated = true;
         }
       }
     }
 
-    const anyLiveActsActive = liveActorQueues.size > 0;
+    const anyLiveActsActive = liveActorQueues.size > 0 || supersededOutboxSeals.length > 0;
     if (!mutated) {
       return { patch: {}, anyLiveActsActive, fxToSpawn, toasts };
     }
@@ -1465,7 +1719,12 @@ export function createRuntimeSlice({
       }
     }
     const fresh = stateAccess.getState();
-    if (!fresh.freeze && (fresh.workflowRunStatus === 'running' || liveActorQueues.size > 0)) {
+    if (
+      !fresh.freeze &&
+      (fresh.workflowRunStatus === 'running' ||
+        liveActorQueues.size > 0 ||
+        supersededOutboxSeals.length > 0)
+    ) {
       active = true;
     }
     return active;
@@ -1530,7 +1789,7 @@ export function createRuntimeSlice({
           scenarioId: 'factory_issue_4',
           activeAgentIds: fresh.activeAgentIds,
           agentLoadouts: fresh.agentLoadouts,
-          nextOutputNumber: fresh.archivedOutputCount + 1,
+          nextOutputNumber: Math.max(fresh.archivedOutputCount, highestReservedOutputNumber) + 1,
           degradedOutboxFallback: outMeta.degradedFallback,
         });
         flushAdapterSynchronously();
@@ -1541,7 +1800,7 @@ export function createRuntimeSlice({
           scenarioId: 'factory_issue_2',
           activeAgentIds: fresh.activeAgentIds,
           agentLoadouts: fresh.agentLoadouts,
-          nextOutputNumber: fresh.archivedOutputCount + 1,
+          nextOutputNumber: Math.max(fresh.archivedOutputCount, highestReservedOutputNumber) + 1,
           degradedOutboxFallback: outMeta.degradedFallback,
         });
         flushAdapterSynchronously();
@@ -1559,8 +1818,13 @@ export function createRuntimeSlice({
     }
     adapter.dispose();
     activeRunId = null;
+    archiveSeq = 0;
+    highestReservedOutputNumber = 0;
     liveActorQueues.clear();
+    supersededOutboxSeals.length = 0;
+    stagedArchiveKeys.clear();
     committedArchiveKeys.clear();
+    reservedOutputIds.clear();
     approvedSealingContextByRun.clear();
     workflowCountedRelays.clear();
     relayThreadEntryMap.clear();
@@ -1655,7 +1919,7 @@ export function createRuntimeSlice({
           target: targetMention,
           activeAgentIds: fresh.activeAgentIds,
           agentLoadouts: fresh.agentLoadouts,
-          nextOutputNumber: fresh.archivedOutputCount + 1,
+          nextOutputNumber: Math.max(fresh.archivedOutputCount, highestReservedOutputNumber) + 1,
           degradedOutboxFallback: outMeta.degradedFallback,
         });
       });
@@ -1682,7 +1946,7 @@ export function createRuntimeSlice({
           scenarioId,
           activeAgentIds: fresh.activeAgentIds,
           agentLoadouts: fresh.agentLoadouts,
-          nextOutputNumber: fresh.archivedOutputCount + 1,
+          nextOutputNumber: Math.max(fresh.archivedOutputCount, highestReservedOutputNumber) + 1,
           degradedOutboxFallback: outMeta.degradedFallback,
         });
       });
@@ -1735,7 +1999,7 @@ export function createRuntimeSlice({
           target: targetOutput.authorId,
           activeAgentIds: current.activeAgentIds,
           agentLoadouts: current.agentLoadouts,
-          nextOutputNumber: current.archivedOutputCount + 1,
+          nextOutputNumber: Math.max(current.archivedOutputCount, highestReservedOutputNumber) + 1,
           degradedOutboxFallback: outMeta.degradedFallback,
         });
       });

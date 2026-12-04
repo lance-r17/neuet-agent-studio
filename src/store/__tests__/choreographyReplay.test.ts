@@ -372,4 +372,411 @@ describe('Dual-Plane Spatial Choreography, Parallel Journal & Outputs Provenance
       rOut.dispose();
     }
   });
+
+  it('Fix 1 (60fps): preserves Run B Approval Gate, NEEDS YOU posture & pendingLiveGateAlert against late/duplicate Run A archives while replaying', () => {
+    let customEmit: ((ev: RuntimeEvent) => void) | null = null;
+    const adapter: AgentRuntimeAdapter = {
+      mode: 'mock',
+      subscribe: (fn) => {
+        customEmit = fn;
+        return () => {
+          customEmit = null;
+        };
+      },
+      startRun: () => 'run_custom',
+      resolveApprovalGate: () => {},
+      dispose: () => {},
+    };
+
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      initialPreset: 'mega',
+      adapter,
+    });
+
+    try {
+      // Sub-case A: Pre-seal Run A archive still in flight when Run B starts & raises hitl.requested
+      customEmit!({
+        ts: '2026-12-02T10:00:00Z',
+        eventId: 'run_a_start',
+        lifecycle: 'completed',
+        runId: 'run_a',
+        event: 'run.started',
+        from: 'ara',
+        agentId: 'ara',
+        role: 'orchestrator',
+        title: 'Run A Sprint',
+      });
+      customEmit!({
+        ts: '2026-12-02T10:00:10Z',
+        eventId: 'run_a_arch_ev',
+        lifecycle: 'completed',
+        runId: 'run_a',
+        event: 'output.archived',
+        from: 'miro',
+        to: 'archive',
+        agentId: 'miro',
+        role: 'creator',
+        station: 'outbox',
+        outputId: 'out_run_a',
+        outputNumber: 9,
+        outputTitle: 'Run A Output',
+        title: 'OUTPUT #9 · Run A',
+      });
+
+      // Run B starts before Run A's 1200ms Outbox walk completes, and raises hitl.requested on Miro
+      customEmit!({
+        ts: '2026-12-02T10:01:00Z',
+        eventId: 'run_b_start',
+        lifecycle: 'completed',
+        runId: 'run_b',
+        event: 'run.started',
+        from: 'ara',
+        agentId: 'ara',
+        role: 'orchestrator',
+        title: 'Run B Sprint',
+      });
+      customEmit!({
+        ts: '2026-12-02T10:01:10Z',
+        eventId: 'run_b_gate_ev',
+        lifecycle: 'completed',
+        runId: 'run_b',
+        event: 'hitl.requested',
+        from: 'miro',
+        to: 'owner',
+        agentId: 'miro',
+        role: 'creator',
+        station: 'workstation',
+        gateId: 'gate_b_1',
+        gateKind: 'pre_publish',
+        interactiveGate: true,
+        title: 'Run B Gate',
+      });
+
+      // Open replay on Run B's first settled card -> alert mirrors Run B gate
+      const runBStartCard = store.getState().threadEntries[0];
+      store.actions.startThreadReplay(runBStartCard.id);
+      expect(store.getState().replaySession?.pendingLiveGateAlert).toEqual({
+        runId: 'run_b',
+        gateId: 'gate_b_1',
+        label: 'Needs Approval',
+      });
+
+      const threadCountBeforeLate = store.getState().threadEntries.length;
+
+      // 1) Duplicate Run A archive arriving WHILE Run A's seal is still staged (< 1200ms)
+      customEmit!({
+        ts: '2026-12-02T10:01:12Z',
+        eventId: 'run_a_arch_ev',
+        lifecycle: 'completed',
+        runId: 'run_a',
+        event: 'output.archived',
+        from: 'miro',
+        to: 'archive',
+        agentId: 'miro',
+        role: 'creator',
+        station: 'outbox',
+        outputId: 'out_run_a',
+        outputNumber: 9,
+        outputTitle: 'Run A Output',
+      });
+
+      // Step 60fps across full 1200ms window until superseded Run A seal finishes in background
+      for (let i = 0; i < 80; i++) {
+        store.stepSimulation(1 / 60);
+        const s = store.getState();
+        expect(s.pendingApprovalGate?.gateId).toBe('gate_b_1');
+        expect(s.pendingApprovalGate?.runId).toBe('run_b');
+        expect(s.agents.miro.status).toBe('NEEDS YOU');
+        expect(s.agents.miro.bubble).toBeNull();
+        expect(s.replaySession?.pendingLiveGateAlert?.gateId).toBe('gate_b_1');
+        expect(s.threadEntries.length).toBe(threadCountBeforeLate);
+      }
+      expect(store.getState().archivedOutputCount).toBe(9);
+
+      // 2) Duplicate Run A archive arriving AFTER Run A sealed
+      customEmit!({
+        ts: '2026-12-02T10:01:20Z',
+        eventId: 'run_a_arch_ev',
+        lifecycle: 'completed',
+        runId: 'run_a',
+        event: 'output.archived',
+        from: 'miro',
+        to: 'archive',
+        agentId: 'miro',
+        role: 'creator',
+        station: 'outbox',
+        outputId: 'out_run_a',
+        outputNumber: 9,
+        outputTitle: 'Run A Output',
+      });
+
+      // 3) Late non-duplicate Run A archive arriving after Run B raised hitl.requested
+      customEmit!({
+        ts: '2026-12-02T10:01:22Z',
+        eventId: 'run_a_late_extra',
+        lifecycle: 'completed',
+        runId: 'run_a',
+        event: 'output.archived',
+        from: 'kai',
+        to: 'archive',
+        agentId: 'kai',
+        role: 'builder',
+        station: 'outbox',
+        outputId: 'out_run_a_extra',
+        outputTitle: 'Run A Addendum',
+      });
+
+      const finalState = store.getState();
+      expect(finalState.pendingApprovalGate?.runId).toBe('run_b');
+      expect(finalState.pendingApprovalGate?.gateId).toBe('gate_b_1');
+      expect(finalState.agents.miro.status).toBe('NEEDS YOU');
+      expect(finalState.agents.miro.bubble).toBeNull();
+      expect(finalState.replaySession?.pendingLiveGateAlert?.gateId).toBe('gate_b_1');
+      expect(finalState.threadEntries.length).toBe(threadCountBeforeLate);
+      expect(finalState.threadEntries.every((e) => e.runId === 'run_b')).toBe(true);
+      expect(finalState.archivedOutputCount).toBe(10);
+    } finally {
+      store.dispose();
+    }
+  });
+
+  it('Fix 2: reserves unique archive identities atomically for rapid (<1200ms) archives and dedupes retries pre-seal and post-seal', () => {
+    for (const freezeMode of [false, true]) {
+      let customEmit: ((ev: RuntimeEvent) => void) | null = null;
+      const adapter: AgentRuntimeAdapter = {
+        mode: 'mock',
+        subscribe: (fn) => {
+          customEmit = fn;
+          return () => {
+            customEmit = null;
+          };
+        },
+        startRun: () => 'run_rapid',
+        resolveApprovalGate: () => {},
+        dispose: () => {},
+      };
+
+      const store = createWorkspaceStore({
+        autoAnimate: !freezeMode,
+        initialPreset: 'mega',
+        harness: freezeMode ? { freeze: true } : undefined,
+        adapter,
+      });
+
+      try {
+        customEmit!({
+          ts: '2026-12-02T10:10:00Z',
+          eventId: 'rapid_start',
+          lifecycle: 'completed',
+          runId: 'run_rapid',
+          event: 'run.started',
+          from: 'ara',
+          agentId: 'ara',
+          role: 'orchestrator',
+          title: 'Rapid Archive Run',
+        });
+
+        // Two rapid distinct archives with omitted outputId/outputNumber/eventId
+        customEmit!({
+          ts: '2026-12-02T10:10:05Z',
+          runId: 'run_rapid',
+          event: 'output.archived',
+          from: 'miro',
+          to: 'archive',
+          agentId: 'miro',
+          role: 'creator',
+          station: 'outbox',
+          outputTitle: 'First Rapid Deliverable',
+        });
+        customEmit!({
+          ts: '2026-12-02T10:10:05Z',
+          runId: 'run_rapid',
+          event: 'output.archived',
+          from: 'kai',
+          to: 'archive',
+          agentId: 'kai',
+          role: 'builder',
+          station: 'outbox',
+          outputTitle: 'Second Rapid Deliverable',
+        });
+
+        // Explicit-ID archive + pre-seal retry before 1200ms completes
+        customEmit!({
+          ts: '2026-12-02T10:10:06Z',
+          eventId: 'exp_arch_ev',
+          runId: 'run_rapid',
+          event: 'output.archived',
+          from: 'zoe',
+          to: 'archive',
+          agentId: 'zoe',
+          role: 'creator',
+          station: 'outbox',
+          outputId: 'custom_out_zoe',
+          outputTitle: 'Third Explicit Deliverable',
+        });
+        // Retry matching staged explicit eventId/outputId (pre-seal in non-frozen mode, post-seal in frozen mode)
+        customEmit!({
+          ts: '2026-12-02T10:10:06Z',
+          eventId: 'exp_arch_ev',
+          runId: 'run_rapid',
+          event: 'output.archived',
+          from: 'zoe',
+          to: 'archive',
+          agentId: 'zoe',
+          role: 'creator',
+          station: 'outbox',
+          outputId: 'custom_out_zoe',
+          outputTitle: 'Third Explicit Deliverable Retry Pre-Seal',
+        });
+
+        if (!freezeMode) {
+          for (let i = 0; i < 90; i++) {
+            store.stepSimulation(1 / 60);
+          }
+          // Post-seal retry after custom_out_zoe has committed
+          customEmit!({
+            ts: '2026-12-02T10:10:09Z',
+            eventId: 'exp_arch_ev',
+            runId: 'run_rapid',
+            event: 'output.archived',
+            from: 'zoe',
+            to: 'archive',
+            agentId: 'zoe',
+            role: 'creator',
+            station: 'outbox',
+            outputId: 'custom_out_zoe',
+            outputTitle: 'Third Explicit Deliverable Retry Post-Seal',
+          });
+        }
+
+        const s = store.getState();
+        // Seed Output #8 + 3 distinct new archived outputs = 4 entries, count 8 -> 11
+        expect(s.archivedOutputCount).toBe(11);
+        expect(s.archivedOutputs.length).toBe(4);
+        const numbers = s.archivedOutputs.map((o) => o.number).sort((a, b) => a - b);
+        expect(numbers).toEqual([8, 9, 10, 11]);
+        const ids = new Set(s.archivedOutputs.map((o) => o.id));
+        expect(ids.size).toBe(4);
+      } finally {
+        store.dispose();
+      }
+    }
+  });
+
+  it('Fix 4: binds viewOutputRunInThread and startOutputSealingReplay to exact sourceThreadEntryId in multi-Output runs', () => {
+    let customEmit: ((ev: RuntimeEvent) => void) | null = null;
+    const adapter: AgentRuntimeAdapter = {
+      mode: 'mock',
+      subscribe: (fn) => {
+        customEmit = fn;
+        return () => {
+          customEmit = null;
+        };
+      },
+      startRun: () => 'run_multi_out',
+      resolveApprovalGate: () => {},
+      dispose: () => {},
+    };
+
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      initialPreset: 'mega',
+      harness: { freeze: true },
+      adapter,
+    });
+
+    try {
+      customEmit!({
+        ts: '2026-12-02T11:00:00Z',
+        eventId: 'multi_start',
+        lifecycle: 'completed',
+        runId: 'run_multi',
+        event: 'run.started',
+        from: 'ara',
+        agentId: 'ara',
+        role: 'orchestrator',
+        title: 'Multi Output Run',
+      });
+      customEmit!({
+        ts: '2026-12-02T11:01:00Z',
+        eventId: 'arch_ev_a',
+        lifecycle: 'completed',
+        startedAt: '2026-12-02T11:00:40Z',
+        endedAt: '2026-12-02T11:01:00Z',
+        durationMs: 20000,
+        runId: 'run_multi',
+        event: 'output.archived',
+        from: 'miro',
+        to: 'archive',
+        agentId: 'miro',
+        role: 'creator',
+        station: 'outbox',
+        outputId: 'out_a',
+        outputTitle: 'Output Alpha',
+        title: 'OUTPUT #9 · Alpha',
+      });
+      customEmit!({
+        ts: '2026-12-02T11:02:00Z',
+        eventId: 'arch_ev_b',
+        lifecycle: 'completed',
+        startedAt: '2026-12-02T11:01:45Z',
+        endedAt: '2026-12-02T11:02:00Z',
+        durationMs: 15000,
+        runId: 'run_multi',
+        event: 'output.archived',
+        from: 'kai',
+        to: 'archive',
+        agentId: 'kai',
+        role: 'builder',
+        station: 'outbox',
+        outputId: 'out_b',
+        outputTitle: 'Output Beta',
+        title: 'OUTPUT #10 · Beta',
+      });
+
+      const outA = store.getState().archivedOutputs.find((o) => o.id === 'out_a')!;
+      const outB = store.getState().archivedOutputs.find((o) => o.id === 'out_b')!;
+      expect(outA.sourceThreadEntryId).toBeTruthy();
+      expect(outB.sourceThreadEntryId).toBeTruthy();
+      expect(outA.sourceThreadEntryId).not.toBe(outB.sourceThreadEntryId);
+
+      // Seed Output #8 has no provenance -> safe no-op
+      expect(store.getState().archivedOutputs.find((o) => o.id === 'output_8')?.sourceThreadEntryId).toBeUndefined();
+      store.actions.viewOutputRunInThread('output_8');
+      expect(store.getState().highlightedThreadEntryId).toBeNull();
+
+      // Active run: Output A highlights Output A's card, Output B highlights Output B's card
+      store.actions.viewOutputRunInThread('out_a');
+      expect(store.getState().highlightedThreadEntryId).toBe(outA.sourceThreadEntryId);
+      store.actions.viewOutputRunInThread('out_b');
+      expect(store.getState().highlightedThreadEntryId).toBe(outB.sourceThreadEntryId);
+
+      // Start a later run moving run_multi into retainedThreadsByRun -> exact linkage still holds
+      customEmit!({
+        ts: '2026-12-02T11:05:00Z',
+        eventId: 'later_run_start',
+        lifecycle: 'completed',
+        runId: 'run_later',
+        event: 'run.started',
+        from: 'ara',
+        agentId: 'ara',
+        role: 'orchestrator',
+        title: 'Later Run',
+      });
+      store.actions.viewOutputRunInThread('out_a');
+      expect(store.getState().viewedThreadRunId).toBe('run_multi');
+      expect(store.getState().highlightedThreadEntryId).toBe(outA.sourceThreadEntryId);
+
+      store.actions.startOutputSealingReplay('out_a');
+      expect(store.getState().replaySession?.sourceDurationMs).toBe(20000);
+      store.actions.returnToLive();
+
+      store.actions.viewOutputRunInThread('out_b');
+      expect(store.getState().viewedThreadRunId).toBe('run_multi');
+      expect(store.getState().highlightedThreadEntryId).toBe(outB.sourceThreadEntryId);
+    } finally {
+      store.dispose();
+    }
+  });
 });

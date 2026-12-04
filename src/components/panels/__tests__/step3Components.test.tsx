@@ -35,6 +35,8 @@ import {
   CommandTargetSegment,
 } from '../CommandBarComposer';
 import {
+  attachActiveNowInterval,
+  computeActiveParallelElapsedMs,
   MobileAgentSubTabBar,
   type MobileAgentSubTabBarProps,
   OutputsPanelContent,
@@ -42,6 +44,7 @@ import {
   ThreadPanelContent,
   type ThreadPanelContentProps,
 } from '../WorkflowPanels';
+import { createWorkspaceStore } from '../../../store/createWorkspaceStore';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../..');
@@ -1013,5 +1016,93 @@ describe('Step 3 Phase 1 Source Hygiene (Zero Store, Zero innerHTML, Zero GLOSSA
     expect(cssSource).toContain('.workflow-thread');
     expect(cssSource).toContain('.workflow-outputs');
     expect(scanSourceForViewportViolations('src/index.css', cssSource)).toEqual([]);
+  });
+
+  it('Fix 3: gates Active Now interval on primitive boolean without ref churn and preserves monotonic elapsed across Thread remounts', () => {
+    vi.useFakeTimers();
+    const t0 = new Date('2026-12-04T09:42:00Z').getTime();
+    vi.setSystemTime(t0);
+
+    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
+    const clearIntervalSpy = vi.spyOn(globalThis, 'clearInterval');
+
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      harness: { freeze: true, scenario: 'parallel' },
+    });
+
+    try {
+      // Inactive & cleanup install zero intervals
+      const idleCleanup = attachActiveNowInterval(false, () => {}, 1000);
+      expect(setIntervalSpy).toHaveBeenCalledTimes(0);
+      idleCleanup();
+
+      // Active subscription installs 1 interval; cleanup removes it
+      let ticks = 0;
+      const activeCleanup = attachActiveNowInterval(true, () => {
+        ticks += 1;
+      }, 1000);
+      expect(setIntervalSpy).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(3000);
+      expect(ticks).toBe(3);
+      activeCleanup();
+      expect(clearIntervalSpy).toHaveBeenCalledTimes(1);
+
+      // Frozen mode displays deterministic relative offsets without 2000ms synthetic floor
+      vi.setSystemTime(t0);
+      const parallelEntries = store.getState().threadEntries;
+      const activeStartedEntries = parallelEntries.filter((e) => e.lifecycle === 'started');
+      expect(
+        activeStartedEntries.every(
+          (e) => typeof e.liveStartedAtMs === 'number' && Number.isFinite(e.liveStartedAtMs),
+        ),
+      ).toBe(true);
+      const maxStartMs = activeStartedEntries.reduce(
+        (m, e) => Math.max(m, Date.parse(e.startedAt)),
+        0,
+      );
+      expect(
+        activeStartedEntries.map((e) => computeActiveParallelElapsedMs(e, t0, maxStartMs, true)),
+      ).toEqual([4000, 2000, 0]);
+
+      // Live (non-frozen) mode uses store-owned liveStartedAtMs -> monotonic across remounts
+      const liveStoreEntries: ThreadEntry[] = activeStartedEntries.map((e) => ({
+        ...e,
+        liveStartedAtMs: t0,
+      }));
+      const propsMount1: ThreadPanelContentProps = {
+        runStatus: 'running',
+        entries: liveStoreEntries,
+        theme: 'daylight',
+        freeze: false,
+      };
+      const htmlAt0 = renderToStaticMarkup(<ThreadPanelContent {...propsMount1} />);
+      expect(htmlAt0).toContain('data-testid="active-now-elapsed-kai"');
+      expect(htmlAt0).toContain('>00:00<');
+
+      vi.setSystemTime(t0 + 2000);
+      const htmlAt2 = renderToStaticMarkup(<ThreadPanelContent {...propsMount1} />);
+      expect(htmlAt2).toContain('>00:02<');
+
+      // Simulated Thread panel unmount -> return after +3s preserves elapsed monotonically without reset
+      vi.setSystemTime(t0 + 5000);
+      const htmlRemountedAt5 = renderToStaticMarkup(
+        <ThreadPanelContent {...propsMount1} entries={[...liveStoreEntries]} />,
+      );
+      expect(htmlRemountedAt5).toContain('>00:05<');
+
+      // Source guard against returning to activeByAgent array dependency or component-local firstSeenAtRef
+      const panelSource = fs.readFileSync(
+        path.join(REPO_ROOT, 'src/components/panels/WorkflowPanels.tsx'),
+        'utf8',
+      );
+      expect(panelSource).not.toContain('firstSeenAtRef');
+      expect(panelSource).toContain('}, [hasActiveAgents]);');
+    } finally {
+      setIntervalSpy.mockRestore();
+      clearIntervalSpy.mockRestore();
+      vi.useRealTimers();
+      store.dispose();
+    }
   });
 });

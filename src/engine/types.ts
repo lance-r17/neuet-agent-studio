@@ -669,6 +669,7 @@ export interface ThreadEntry {
   eventId?: string;
   lifecycle: EventLifecycle;
   startedAt: string;
+  liveStartedAtMs?: number;
   endedAt?: string;
   durationMs?: number;
   ingestSeq?: number;
@@ -702,6 +703,8 @@ export interface ArchivedOutputEntry {
   pr?: number;
   fieldReportPath?: string;
   sourceRunId?: string;
+  sourceThreadEntryId?: string;
+  sourceEventId?: string;
   provenanceStationLabel?: string;
   outboxRoomKey?: string;
   outboxGroupKey?: string;
