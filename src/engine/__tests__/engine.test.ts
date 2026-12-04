@@ -202,13 +202,22 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
     expect(parseHarnessParams('?loop=')).toEqual({});
   });
 
-  it('parses ?scenario= and ?panel= Step 3 harness parameters while ignoring invalid values', () => {
-    for (const scenario of ['hitl', 'completed', 'factory4', 'factory2'] as const) {
+  it('parses ?scenario=, ?panel=, and ?replay= harness parameters cleanly while ignoring invalid values', () => {
+    for (const scenario of ['hitl', 'completed', 'factory4', 'factory2', 'parallel'] as const) {
       expect(parseHarnessParams(`?scenario=${scenario}`)).toEqual({ scenario });
     }
     for (const panel of ['inspector', 'thread', 'outputs', 'roster'] as const) {
       expect(parseHarnessParams(`?panel=${panel}`)).toEqual({ panel });
     }
+    expect(parseHarnessParams('?replay=1')).toEqual({ replay: 1 });
+    expect(parseHarnessParams('?replay=12')).toEqual({ replay: 12 });
+    expect(parseHarnessParams('?replay=output')).toEqual({ replay: 'output' });
+    expect(parseHarnessParams('?replay=0')).toEqual({});
+    expect(parseHarnessParams('?replay=-3')).toEqual({});
+    expect(parseHarnessParams('?replay=+2')).toEqual({});
+    expect(parseHarnessParams('?replay=1.5')).toEqual({});
+    expect(parseHarnessParams('?replay=9999999999999999999')).toEqual({});
+    expect(parseHarnessParams('?replay=invalid')).toEqual({});
     expect(parseHarnessParams('?scenario=hitl&panel=thread')).toEqual({
       scenario: 'hitl',
       panel: 'thread',
@@ -217,11 +226,11 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
     expect(parseHarnessParams('')).toEqual({});
   });
 
-  it('parses all 15 documented URL harness parameters cleanly and ignores invalid entries', () => {
-    const parsedAll15 = parseHarnessParams(
-      '?freeze=1&clock=09:42&theme=watercolor&preset=mega&agent=leo&splice=1&tab=agent&detent=full&labels=all&inspector=collapsed&slot=protocol&debugViewport=1&loop=all&scenario=factory4&panel=outputs',
+  it('parses all 16 documented URL harness parameters cleanly and ignores invalid entries', () => {
+    const parsedAll16 = parseHarnessParams(
+      '?freeze=1&clock=09:42&theme=watercolor&preset=mega&agent=leo&splice=1&tab=agent&detent=full&labels=all&inspector=collapsed&slot=protocol&debugViewport=1&loop=all&scenario=parallel&panel=outputs&replay=output',
     );
-    expect(Object.keys(parsedAll15).sort()).toEqual([
+    expect(Object.keys(parsedAll16).sort()).toEqual([
       'agent',
       'clock',
       'debugViewport',
@@ -232,13 +241,14 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
       'loop',
       'panel',
       'preset',
+      'replay',
       'scenario',
       'slot',
       'splice',
       'tab',
       'theme',
     ]);
-    expect(parsedAll15).toEqual({
+    expect(parsedAll16).toEqual({
       freeze: true,
       clock: '09:42',
       theme: 'watercolor',
@@ -252,8 +262,9 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
       slot: 'protocol',
       debugViewport: true,
       loop: 'all',
-      scenario: 'factory4',
+      scenario: 'parallel',
       panel: 'outputs',
+      replay: 'output',
     });
   });
 

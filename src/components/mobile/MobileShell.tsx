@@ -8,7 +8,11 @@ import {
   useViewportOrientation,
 } from '../../hooks/useViewportMode';
 import { useWorkspaceClock } from '../../hooks/useWorkspaceClock';
-import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
+import {
+  selectDisplayedStage,
+  useWorkspaceActions,
+  useWorkspaceSelector,
+} from '../../store/workspaceStore';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
 import { CommandBarComposer, CommandTargetSegment } from '../panels/CommandBarComposer';
 import { SquadPanelContent } from '../panels/LeftSidebar';
@@ -112,6 +116,13 @@ export const MobileShell: React.FC = () => {
   const followSelectedAgent = useWorkspaceSelector((s) => s.followSelectedAgent);
   const labelsMode = useWorkspaceSelector((s) => s.labelsMode);
   const pinnedClock = useWorkspaceSelector((s) => s.pinnedClock);
+  const displayedStage = useWorkspaceSelector(selectDisplayedStage);
+  const replaySession = useWorkspaceSelector((s) => s.replaySession);
+  const freeze = useWorkspaceSelector((s) => s.freeze);
+  const activeRunId = useWorkspaceSelector((s) => s.activeRunId);
+  const retainedThreadsByRun = useWorkspaceSelector((s) => s.retainedThreadsByRun);
+  const viewedThreadRunId = useWorkspaceSelector((s) => s.viewedThreadRunId);
+  const highlightedThreadEntryId = useWorkspaceSelector((s) => s.highlightedThreadEntryId);
   const actions = useWorkspaceActions();
   const handleToggleCommandPopover = useCallback(
     (kind: Exclude<CommandPopoverKind, null>, forceVal?: boolean) => {
@@ -398,8 +409,23 @@ export const MobileShell: React.FC = () => {
             theme={theme}
             factoryReplayActive={factoryReplayActive}
             activeRunTitle={activeRunTitle ?? undefined}
+            activeRunId={activeRunId}
+            retainedThreadsByRun={retainedThreadsByRun}
+            viewedThreadRunId={viewedThreadRunId}
+            highlightedThreadEntryId={highlightedThreadEntryId}
+            replaySession={replaySession}
+            freeze={freeze}
+            compact
             onRestoreStudioLoadouts={() => actions.restoreStudioLoadouts()}
             onSelectAgent={(agentId) => actions.selectAgent(agentId)}
+            onStartReplay={(entryId) => actions.startThreadReplay(entryId)}
+            onFocusLiveEntry={(entryId) => actions.focusLiveThreadEntry(entryId)}
+            onReturnToActiveRun={() => {
+              const latestActiveId = threadEntries[threadEntries.length - 1]?.id;
+              if (latestActiveId) {
+                actions.focusLiveThreadEntry(latestActiveId);
+              }
+            }}
             composerSlot={
               <CommandBarComposer
                 compact
@@ -415,8 +441,14 @@ export const MobileShell: React.FC = () => {
                 onPromptChange={(val) => actions.setCommandPrompt(val)}
                 onSelectMention={(target) => actions.setCommandMention(target)}
                 onTogglePopover={handleToggleCommandPopover}
-                onSelectScenario={(scenarioId) => actions.runScenarioPreset(scenarioId)}
-                onSubmitPrompt={() => actions.submitCommandPrompt()}
+                onSelectScenario={(scenarioId) => {
+                  if (replaySession) actions.returnToLive();
+                  actions.runScenarioPreset(scenarioId);
+                }}
+                onSubmitPrompt={() => {
+                  if (replaySession) actions.returnToLive();
+                  actions.submitCommandPrompt();
+                }}
               />
             }
           />
@@ -426,12 +458,23 @@ export const MobileShell: React.FC = () => {
             pendingApprovalGate={pendingApprovalGate}
             selectedOutputId={selectedOutputId}
             theme={theme}
+            activeRunId={activeRunId}
+            retainedThreadsByRun={retainedThreadsByRun}
             onSelectOutput={(id) => actions.selectArchivedOutput(id)}
-            onApprovePendingGate={() => actions.approvePendingGate()}
-            onRequestPendingRevisions={(feedback) => actions.requestApprovalRevisions(feedback)}
-            onRequestOutputRevisions={(outputId, feedback) =>
-              actions.requestOutputRevisions(outputId, feedback)
-            }
+            onApprovePendingGate={() => {
+              if (replaySession) actions.returnToLive();
+              actions.approvePendingGate();
+            }}
+            onRequestPendingRevisions={(feedback) => {
+              if (replaySession) actions.returnToLive();
+              actions.requestApprovalRevisions(feedback);
+            }}
+            onRequestOutputRevisions={(outputId, feedback) => {
+              if (replaySession) actions.returnToLive();
+              actions.requestOutputRevisions(outputId, feedback);
+            }}
+            onReplaySealing={(outputId) => actions.startOutputSealingReplay(outputId)}
+            onViewRunInThread={(outputId) => actions.viewOutputRunInThread(outputId)}
           />
         ) : (
           <InspectorPanelContent />
@@ -463,7 +506,7 @@ export const MobileShell: React.FC = () => {
         className="flex-1 relative flex flex-col overflow-hidden min-h-0 min-w-0 w-full"
         style={{ background: 'var(--bg-stage)' }}
       >
-        {spliceMode ? (
+        {spliceMode && !replaySession ? (
           <div
             id="editModeBanner"
             className="absolute left-2.5 right-2.5 top-2 z-20 flex items-center justify-between gap-2 px-3 py-1.5 rounded-full ui-card text-[11px] shadow-md"
@@ -525,6 +568,15 @@ export const MobileShell: React.FC = () => {
           }
           onApproveGate={actions.approvePendingGate}
           onRequestGateRevisions={actions.requestApprovalRevisions}
+          displayedStage={displayedStage}
+          replaySession={replaySession}
+          reducedMotion={freeze}
+          onReplaySeek={actions.seekReplay}
+          onReplaySpeedChange={actions.setReplaySpeed}
+          onReplayTogglePlayback={actions.toggleReplayPlayback}
+          onReplayRestart={actions.restartReplay}
+          onReplayReturnToLive={() => actions.returnToLive()}
+          onReplayJumpToLiveGate={() => actions.returnToLive({ jumpToGate: true })}
         />
 
         {sheetDetent === 'collapsed' ? (

@@ -109,6 +109,7 @@ Each stage transition appends one single-line LF-terminated JSON object matching
 - `role`: Lowercase `RoleId` (`orchestrator`, `strategist`, `creator`, `builder`, `auditor`).
 - `station`: Canonical `StationCapability` token (`command`, `workstation`, `pitch_board`, `roundtable`, `deep_focus`, `fuzz_rig`, `outbox`, `compaction_lounge`, `qa_review`). Legacy aliases (`cmd`, `holo`, `board`, `desk`) are permitted only in verified historical prefix rows.
 - `gate`: Canonical `spec_signoff`, `merge_signoff`, `pre_publish`, or `engine_fallback` (explicitly a recorded governance label for quota/engine escalations, not a fourth interactive `ApprovalGateKind`). Legacy labels (`spec_gate`, `auditor_quota_fallback`, `hardware_telemetry`) are disallowed on new rows.
+- `eventId` / `lifecycle` / `startedAt` / `endedAt` / `durationMs` *(optional, Additive Choreography Telemetry)*: Optional execution-lifecycle pair identifier (`eventId` non-empty string for pairing `started` and `completed` records in Thread/Choreography), `lifecycle` (`started` | `completed`), monotonic ISO UTC timestamps (`startedAt` <= `endedAt`), and non-negative finite `durationMs` (omitted safely in legacy traces).
 
 ```jsonl
 {"ts":"2026-12-03T04:15:00Z","issue":2,"event":"task.assigned","from":"ara","to":"miro","role":"strategist","station":"roundtable","summary":"Audit Issue #2 SVG kit scope and glossary invariants"}

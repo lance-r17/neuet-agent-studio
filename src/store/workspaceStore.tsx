@@ -10,6 +10,7 @@ import type { ThemeId } from '../engine/types';
 import { parseHarnessParams } from '../engine/urlHarness';
 import {
   createWorkspaceStore,
+  selectDisplayedStage,
   type WorkspaceActions,
   type WorkspaceState,
   type WorkspaceStore,
@@ -17,7 +18,7 @@ import {
 } from './createWorkspaceStore';
 
 export type { WorkspaceActions, WorkspaceState, WorkspaceStore, WorkspaceStoreOptions };
-export { createWorkspaceStore };
+export { createWorkspaceStore, selectDisplayedStage };
 
 const WorkspaceStoreContext = createContext<WorkspaceStore | null>(null);
 const NOOP_UNSUBSCRIBE = () => {};

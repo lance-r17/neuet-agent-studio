@@ -650,6 +650,9 @@ describe('ThreadPanelContent, OutputsPanelContent & MobileAgentSubTabBar', () =>
     {
       id: 'ev_1',
       ts: '2026-12-02T10:16:00Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-02T10:15:56Z',
+      endedAt: '2026-12-02T10:16:00Z',
       runId: 'run_4',
       eventType: 'run.started',
       title: 'Sprint #4 Replay Initialized',
@@ -660,6 +663,9 @@ describe('ThreadPanelContent, OutputsPanelContent & MobileAgentSubTabBar', () =>
     {
       id: 'ev_2',
       ts: '2026-12-02T10:16:30Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-02T10:16:00Z',
+      endedAt: '2026-12-02T10:16:30Z',
       runId: 'run_4',
       eventType: 'task.assigned',
       title: 'Spec Check Assigned',
@@ -671,6 +677,9 @@ describe('ThreadPanelContent, OutputsPanelContent & MobileAgentSubTabBar', () =>
     {
       id: 'ev_3',
       ts: '2026-12-02T10:49:10Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-02T10:49:00Z',
+      endedAt: '2026-12-02T10:49:10Z',
       runId: 'run_4',
       eventType: 'tool.invoked',
       title: 'Sandbox Verification Run',
@@ -682,6 +691,9 @@ describe('ThreadPanelContent, OutputsPanelContent & MobileAgentSubTabBar', () =>
     {
       id: 'ev_4',
       ts: '2026-12-02T11:31:06Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-02T11:30:54Z',
+      endedAt: '2026-12-02T11:31:06Z',
       runId: 'run_4',
       eventType: 'dossier.relayed',
       title: 'Implementation Dossier Relayed',
@@ -695,6 +707,9 @@ describe('ThreadPanelContent, OutputsPanelContent & MobileAgentSubTabBar', () =>
     {
       id: 'ev_5',
       ts: '2026-12-02T11:41:07Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-02T11:40:55Z',
+      endedAt: '2026-12-02T11:41:07Z',
       runId: 'run_4',
       eventType: 'qa.completed',
       title: 'Multimodal PNG Audit Verdict',
@@ -709,6 +724,9 @@ describe('ThreadPanelContent, OutputsPanelContent & MobileAgentSubTabBar', () =>
     {
       id: 'ev_6',
       ts: '2026-12-02T12:15:49Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-02T12:15:39Z',
+      endedAt: '2026-12-02T12:15:49Z',
       runId: 'run_4',
       eventType: 'qa.completed',
       title: 'Focused Re-Audit Verdict',
@@ -723,6 +741,9 @@ describe('ThreadPanelContent, OutputsPanelContent & MobileAgentSubTabBar', () =>
     {
       id: 'ev_7',
       ts: '2026-12-02T12:16:43Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-02T12:16:33Z',
+      endedAt: '2026-12-02T12:16:43Z',
       runId: 'run_4',
       eventType: 'hitl.requested',
       title: 'Gate 2 Merge & Live-Preview Sign-Off',
@@ -734,6 +755,9 @@ describe('ThreadPanelContent, OutputsPanelContent & MobileAgentSubTabBar', () =>
     {
       id: 'ev_8',
       ts: '2026-12-02T13:02:29Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-02T13:02:25Z',
+      endedAt: '2026-12-02T13:02:29Z',
       runId: 'run_4',
       eventType: 'hitl.resolved',
       title: 'Human Approved Gate 2',
@@ -745,6 +769,9 @@ describe('ThreadPanelContent, OutputsPanelContent & MobileAgentSubTabBar', () =>
     {
       id: 'ev_9',
       ts: '2026-12-02T13:03:20Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-02T13:03:08Z',
+      endedAt: '2026-12-02T13:03:20Z',
       runId: 'run_4',
       eventType: 'output.archived',
       title: 'OUTPUT #9 Sealed at Output Outbox',

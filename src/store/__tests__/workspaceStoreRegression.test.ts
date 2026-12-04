@@ -32,6 +32,7 @@ const EXPECTED_ACTION_KEYS = [
   'dispatchSelectedAgentTo',
   'equipMcpModule',
   'equipProtocol',
+  'focusLiveThreadEntry',
   'framePortraitStage',
   'handlePropClick',
   'openMobileCommandComposer',
@@ -43,9 +44,12 @@ const EXPECTED_ACTION_KEYS = [
   'requestOutputRevisions',
   'resetCamera',
   'resetTeamDefaultAgents',
+  'restartReplay',
   'restoreStudioLoadouts',
+  'returnToLive',
   'reviewPendingApprovalDraft',
   'runScenarioPreset',
+  'seekReplay',
   'selectAgent',
   'selectArchivedOutput',
   'selectMobileTab',
@@ -60,12 +64,15 @@ const EXPECTED_ACTION_KEYS = [
   'setLabelsMode',
   'setManageTeamModalOpen',
   'setMobileAgentSubTab',
+  'setReplaySpeed',
   'setRoleCodexModalOpen',
   'setSheetDetent',
   'setSquadDrawerOpen',
   'setStageViewportSize',
   'showToast',
   'spawnAgentFloatingFx',
+  'startOutputSealingReplay',
+  'startThreadReplay',
   'stepZoom',
   'submitCommandPrompt',
   'switchTheme',
@@ -75,16 +82,18 @@ const EXPECTED_ACTION_KEYS = [
   'toggleFollowSelectedAgent',
   'toggleHoloTableMode',
   'toggleInspectorOpen',
+  'toggleReplayPlayback',
   'toggleSlotDrawer',
   'toggleSpliceMode',
   'toggleSquadDrawer',
   'triggerDossierRelay',
   'triggerInspectedProp',
+  'viewOutputRunInThread',
   'zoomToCloseup',
 ] as const;
 
 describe('WorkspaceStore Regression Fixtures (C2 & C3 Pre-Slice Baseline)', () => {
-  it('preserves exact public store surface, 61 action names, FIFO subscription order, no-op identity, and snapshot immutability', () => {
+  it('preserves exact public store surface, 70 action names, FIFO subscription order, no-op identity, and snapshot immutability', () => {
     const store = createWorkspaceStore({ autoAnimate: false, initialPreset: 'quad' });
 
     try {

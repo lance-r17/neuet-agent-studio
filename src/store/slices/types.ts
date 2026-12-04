@@ -1,10 +1,12 @@
 import type { AgentRuntimeAdapter } from '../../engine/agentRuntime';
 import type { ToastIcon } from '../../engine/icons';
 import type {
+  AgentCarriedAttachment,
   AgentId,
   AgentLoadout,
   AgentRuntimeState,
   ArchivedOutputEntry,
+  CameraPose,
   CapabilityResolution,
   CommandPopoverKind,
   DesktopInspectorTab,
@@ -20,9 +22,13 @@ import type {
   PresetId,
   PropInteractionState,
   PropKey,
+  ReplaySessionState,
   RoleId,
   RoomModuleInstance,
+  RuntimeEvent,
   SheetDetent,
+  StageAuditProbeOverlay,
+  StagePostureRingState,
   StationGroup,
   StationSlot,
   TeamId,
@@ -93,6 +99,16 @@ export interface WorkspaceState {
   camX: number;
   camY: number;
   camZoom: number;
+
+  replaySession: ReplaySessionState | null;
+  activeRunId: string | null;
+  retainedThreadsByRun: Record<string, ThreadEntry[]>;
+  viewedThreadRunId: string | null;
+  highlightedThreadEntryId: string | null;
+  liveCarriedByAgent: Partial<Record<AgentId, AgentCarriedAttachment>>;
+  livePostureRings: StagePostureRingState[];
+  liveAuditProbes: StageAuditProbeOverlay[];
+  exitDisplayCamera: CameraPose | null;
 }
 
 export interface WorkspaceStoreOptions {
@@ -184,6 +200,15 @@ export interface SpatialHooksForRuntime {
     toUV: WorldUV;
     initialProgress: number;
   }) => DossierRelayState;
+}
+
+export interface ReplayHooksForRuntime {
+  onLiveEventAccepted: (event: RuntimeEvent) => void;
+  onLiveGateUpdated: (gate: PendingApprovalGate | null) => void;
+}
+
+export interface ReplayHooksForSpatial {
+  onLiveCameraManualMove: () => void;
 }
 
 export interface PreparedManualRelay {

@@ -210,13 +210,13 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       expect(newRes.errors.some((e) => e.file === 'docs/factory/traces/issue-99.jsonl' && e.line === 3 && e.field === 'prompt' && e.rule === 'glossary-avoid-leak')).toBe(true);
     });
 
-    // 4. Full 8-event canonical new trace (with canonical Station/Prop prose) PASSES
+    // 4. Full 8-event canonical new trace (with canonical Station/Prop prose & optional choreography telemetry) PASSES, while malformed telemetry fails strictly
     withTempDir('nas-trace-new-pass-', (tmp) => {
       copyFactoryFixtureRepo(tmp);
       const newTracePath = path.join(tmp, 'docs/factory/traces/issue-98.jsonl');
       const rows = [
-        { ts: '2026-12-03T06:00:00Z', issue: 98, event: 'run.started', from: 'owner', to: 'squad', role: 'orchestrator', station: 'command', summary: 'Started Software Factory cycle for Issue #98.' },
-        { ts: '2026-12-03T06:01:00Z', issue: 98, event: 'task.assigned', from: 'ara', to: 'kai', role: 'builder', station: 'workstation', mcp: 'mcp_sandbox', protocol: 'proto_pair', summary: 'Assigned Issue #98 implementation.' },
+        { ts: '2026-12-03T06:00:00Z', issue: 98, event: 'run.started', from: 'owner', to: 'squad', role: 'orchestrator', station: 'command', eventId: 'ev_98_1', lifecycle: 'completed', startedAt: '2026-12-03T05:59:56Z', endedAt: '2026-12-03T06:00:00Z', durationMs: 4000, summary: 'Started Software Factory cycle for Issue #98.' },
+        { ts: '2026-12-03T06:01:00Z', issue: 98, event: 'task.assigned', from: 'ara', to: 'kai', role: 'builder', station: 'workstation', mcp: 'mcp_sandbox', protocol: 'proto_pair', eventId: 'ev_98_2', lifecycle: 'started', startedAt: '2026-12-03T06:00:10Z', summary: 'Assigned Issue #98 implementation.' },
         { ts: '2026-12-03T06:02:00Z', issue: 98, event: 'tool.invoked', from: 'ara', to: 'ara', role: 'orchestrator', station: 'command', tool: 'sync_nas_roles', summary: 'Synchronized Role charters cleanly beside the Station and Prop.' },
         { ts: '2026-12-03T06:03:00Z', issue: 98, event: 'dossier.relayed', from: 'kai', to: 'ara', role: 'builder', station: 'workstation', dossierKind: 'implementation', pr: 99, summary: 'Relayed Implementation Dossier for Audit.' },
         { ts: '2026-12-03T06:04:00Z', issue: 98, event: 'hitl.requested', from: 'ara', to: 'owner', role: 'orchestrator', station: 'command', agentId: 'ara', gate: 'engine_fallback', gateKind: 'engine_fallback', pr: 99, summary: 'Requested owner fallback engine approval.' },
@@ -228,6 +228,29 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       const res = validateFactoryTraces(tmp);
       expect(res.errors).toEqual([]);
       expect(res.strictRows).toBe(realTraceResult.strictRows + 8);
+
+      const badTelemetryPath = path.join(tmp, 'docs/factory/traces/issue-97.jsonl');
+      const badRow = {
+        ts: '2026-12-03T06:00:00Z',
+        issue: 97,
+        event: 'task.assigned',
+        from: 'ara',
+        to: 'kai',
+        role: 'builder',
+        station: 'workstation',
+        eventId: '   ',
+        lifecycle: 'running',
+        startedAt: '2026-12-03T06:10:00Z',
+        endedAt: '2026-12-03T06:05:00Z',
+        durationMs: -50,
+        summary: 'Bad telemetry row.',
+      };
+      fs.writeFileSync(badTelemetryPath, `${JSON.stringify(badRow)}\n`, 'utf8');
+      const badRes = validateFactoryTraces(tmp);
+      expect(badRes.errors.some((e) => e.rule === 'trace-strict-event-id')).toBe(true);
+      expect(badRes.errors.some((e) => e.rule === 'trace-strict-lifecycle')).toBe(true);
+      expect(badRes.errors.some((e) => e.rule === 'trace-strict-duration-order')).toBe(true);
+      expect(badRes.errors.some((e) => e.rule === 'trace-strict-duration')).toBe(true);
     });
   });
 
