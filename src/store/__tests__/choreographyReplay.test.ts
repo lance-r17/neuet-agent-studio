@@ -779,4 +779,353 @@ describe('Dual-Plane Spatial Choreography, Parallel Journal & Outputs Provenance
       store.dispose();
     }
   });
+
+  it('Fix A (60fps + replay): preserves same-run same-author Gate B on late Archive A (omitted and explicit gateId)', () => {
+    for (const explicitGateMode of [false, true]) {
+      let customEmit: ((ev: RuntimeEvent) => void) | null = null;
+      const adapter: AgentRuntimeAdapter = {
+        mode: 'mock',
+        subscribe: (fn) => {
+          customEmit = fn;
+          return () => {
+            customEmit = null;
+          };
+        },
+        startRun: () => 'run_two_gates',
+        resolveApprovalGate: () => {},
+        dispose: () => {},
+      };
+
+      const store = createWorkspaceStore({
+        autoAnimate: false,
+        initialPreset: 'mega',
+        adapter,
+      });
+
+      try {
+        customEmit!({
+          ts: '2026-12-02T12:00:00Z',
+          eventId: 'two_gate_start',
+          lifecycle: 'completed',
+          runId: 'run_two_gates',
+          event: 'run.started',
+          from: 'ara',
+          agentId: 'ara',
+          role: 'orchestrator',
+          title: 'Two Gate Same-Run Workflow',
+        });
+
+        // Gate A for Miro -> human approves Gate A -> Gate B immediately opens for Miro
+        customEmit!({
+          ts: '2026-12-02T12:00:10Z',
+          eventId: 'gate_a_req',
+          lifecycle: 'completed',
+          runId: 'run_two_gates',
+          event: 'hitl.requested',
+          from: 'miro',
+          to: 'owner',
+          agentId: 'miro',
+          role: 'creator',
+          station: 'workstation',
+          gateId: 'gateA',
+          gateKind: 'spec_signoff',
+          interactiveGate: true,
+          title: 'Gate A Sign-Off',
+        });
+        customEmit!({
+          ts: '2026-12-02T12:00:20Z',
+          eventId: 'gate_a_res',
+          lifecycle: 'completed',
+          runId: 'run_two_gates',
+          event: 'hitl.resolved',
+          from: 'owner',
+          to: 'miro',
+          agentId: 'miro',
+          role: 'creator',
+          gateId: 'gateA',
+          decision: 'approved',
+        });
+        customEmit!({
+          ts: '2026-12-02T12:00:30Z',
+          eventId: 'gate_b_req',
+          lifecycle: 'completed',
+          runId: 'run_two_gates',
+          event: 'hitl.requested',
+          from: 'miro',
+          to: 'owner',
+          agentId: 'miro',
+          role: 'creator',
+          station: 'workstation',
+          gateId: 'gateB',
+          gateKind: 'pre_publish',
+          interactiveGate: true,
+          title: 'Gate B Sign-Off',
+        });
+
+        // Enter replay on settled run.started card while Gate B is live -> alert mirrors gateB
+        const startCard = store.getState().threadEntries[0];
+        store.actions.startThreadReplay(startCard.id);
+        expect(store.getState().replaySession?.pendingLiveGateAlert).toEqual({
+          runId: 'run_two_gates',
+          gateId: 'gateB',
+          label: 'Needs Approval',
+        });
+
+        // Late Archive A arrives while Gate B is active on Miro
+        const archiveAEvent = {
+          ts: '2026-12-02T12:00:40Z',
+          eventId: 'arch_a_late',
+          lifecycle: 'completed' as const,
+          runId: 'run_two_gates',
+          event: 'output.archived' as const,
+          from: 'miro',
+          to: 'archive',
+          agentId: 'miro' as const,
+          role: 'creator' as const,
+          station: 'outbox',
+          outputId: 'out_gate_a',
+          outputTitle: 'Gate A Deliverable',
+          ...(explicitGateMode ? { gateId: 'gateA' } : {}),
+        } as RuntimeEvent;
+        customEmit!(archiveAEvent);
+
+        // Step full 1200ms Outbox seal window at 60fps: Archive A must seal without disturbing Gate B
+        for (let i = 0; i < 80; i++) {
+          store.stepSimulation(1 / 60);
+          const s = store.getState();
+          expect(s.pendingApprovalGate?.gateId).toBe('gateB');
+          expect(s.workflowRunStatus).toBe('awaiting_approval');
+          expect(s.agents.miro.status).toBe('NEEDS YOU');
+          expect(s.agents.miro.bubble).toBeNull();
+          expect(s.liveCarriedByAgent.miro?.kind).toBe('dossier_review');
+          expect(
+            s.livePostureRings.some((r) => r.agentId === 'miro' && r.tone === 'needs_you'),
+          ).toBe(true);
+          expect(s.replaySession?.pendingLiveGateAlert?.gateId).toBe('gateB');
+        }
+
+        expect(store.getState().archivedOutputCount).toBe(9);
+        expect(store.getState().archivedOutputs.some((o) => o.id === 'out_gate_a')).toBe(true);
+
+        // Exit replay, approve Gate B, and seal Output B -> total 2 new distinct Outputs (count 10)
+        store.actions.returnToLive();
+        customEmit!({
+          ts: '2026-12-02T12:00:50Z',
+          eventId: 'gate_b_res',
+          lifecycle: 'completed',
+          runId: 'run_two_gates',
+          event: 'hitl.resolved',
+          from: 'owner',
+          to: 'miro',
+          agentId: 'miro',
+          role: 'creator',
+          gateId: 'gateB',
+          decision: 'approved',
+        });
+        customEmit!({
+          ts: '2026-12-02T12:01:00Z',
+          eventId: 'arch_b_ev',
+          lifecycle: 'completed',
+          runId: 'run_two_gates',
+          event: 'output.archived',
+          from: 'miro',
+          to: 'archive',
+          agentId: 'miro',
+          role: 'creator',
+          station: 'outbox',
+          outputId: 'out_gate_b',
+          outputTitle: 'Gate B Deliverable',
+        });
+        for (let i = 0; i < 80; i++) {
+          store.stepSimulation(1 / 60);
+        }
+
+        const finalState = store.getState();
+        expect(finalState.archivedOutputCount).toBe(10);
+        expect(finalState.archivedOutputs.some((o) => o.id === 'out_gate_a')).toBe(true);
+        expect(finalState.archivedOutputs.some((o) => o.id === 'out_gate_b')).toBe(true);
+        expect(finalState.pendingApprovalGate).toBeNull();
+        expect(finalState.workflowRunStatus).toBe('completed');
+      } finally {
+        store.dispose();
+      }
+    }
+  });
+
+  it('Fix B (60fps & freeze): commits in-flight outbox_seal synchronously when same-author hitl.requested preempts walk queue and dedupes retries', () => {
+    for (const freezeMode of [false, true]) {
+      let customEmit: ((ev: RuntimeEvent) => void) | null = null;
+      const adapter: AgentRuntimeAdapter = {
+        mode: 'mock',
+        subscribe: (fn) => {
+          customEmit = fn;
+          return () => {
+            customEmit = null;
+          };
+        },
+        startRun: () => 'run_preempt_seal',
+        resolveApprovalGate: () => {},
+        dispose: () => {},
+      };
+
+      const store = createWorkspaceStore({
+        autoAnimate: !freezeMode,
+        initialPreset: 'mega',
+        harness: freezeMode ? { freeze: true } : undefined,
+        adapter,
+      });
+
+      try {
+        customEmit!({
+          ts: '2026-12-02T12:10:00Z',
+          eventId: 'preempt_start',
+          lifecycle: 'completed',
+          runId: 'run_preempt',
+          event: 'run.started',
+          from: 'ara',
+          agentId: 'ara',
+          role: 'orchestrator',
+          title: 'Preempted Seal Run',
+        });
+        customEmit!({
+          ts: '2026-12-02T12:10:10Z',
+          eventId: 'preempt_gate_a_req',
+          lifecycle: 'completed',
+          runId: 'run_preempt',
+          event: 'hitl.requested',
+          from: 'miro',
+          to: 'owner',
+          agentId: 'miro',
+          role: 'creator',
+          station: 'workstation',
+          gateId: 'gateA',
+          interactiveGate: true,
+          title: 'Gate A',
+        });
+        customEmit!({
+          ts: '2026-12-02T12:10:15Z',
+          eventId: 'preempt_gate_a_res',
+          lifecycle: 'completed',
+          runId: 'run_preempt',
+          event: 'hitl.resolved',
+          from: 'owner',
+          to: 'miro',
+          agentId: 'miro',
+          role: 'creator',
+          gateId: 'gateA',
+          decision: 'approved',
+        });
+
+        // Start Archive A walk (1200ms in animated mode, synchronous in frozen mode)
+        customEmit!({
+          ts: '2026-12-02T12:10:20Z',
+          eventId: 'arch_a_ev',
+          lifecycle: 'completed',
+          runId: 'run_preempt',
+          event: 'output.archived',
+          from: 'miro',
+          to: 'archive',
+          agentId: 'miro',
+          role: 'creator',
+          station: 'outbox',
+          outputId: 'out_preempt_a',
+          outputTitle: 'Preempted Archive A',
+        });
+
+        if (!freezeMode) {
+          // Step ~400ms (24 frames at 60fps): walk still in flight, Output A unsealed
+          for (let i = 0; i < 24; i++) {
+            store.stepSimulation(1 / 60);
+          }
+          expect(store.getState().archivedOutputCount).toBe(8);
+        }
+
+        // Gate B arrives on Miro mid-walk -> must synchronously commit Output A before taking NEEDS YOU
+        customEmit!({
+          ts: '2026-12-02T12:10:22Z',
+          eventId: 'preempt_gate_b_req',
+          lifecycle: 'completed',
+          runId: 'run_preempt',
+          event: 'hitl.requested',
+          from: 'miro',
+          to: 'owner',
+          agentId: 'miro',
+          role: 'creator',
+          station: 'workstation',
+          gateId: 'gateB',
+          interactiveGate: true,
+          title: 'Gate B',
+        });
+
+        const midState = store.getState();
+        expect(midState.archivedOutputCount).toBe(9);
+        expect(midState.archivedOutputs.some((o) => o.id === 'out_preempt_a')).toBe(true);
+        expect(midState.pendingApprovalGate?.gateId).toBe('gateB');
+        expect(midState.workflowRunStatus).toBe('awaiting_approval');
+        expect(midState.agents.miro.status).toBe('NEEDS YOU');
+        expect(midState.agents.miro.bubble).toBeNull();
+        expect(midState.liveCarriedByAgent.miro?.kind).toBe('dossier_review');
+
+        // Duplicate Archive A retry after preemption must be ignored without double commit or clearing Gate B
+        customEmit!({
+          ts: '2026-12-02T12:10:23Z',
+          eventId: 'arch_a_ev',
+          lifecycle: 'completed',
+          runId: 'run_preempt',
+          event: 'output.archived',
+          from: 'miro',
+          to: 'archive',
+          agentId: 'miro',
+          role: 'creator',
+          station: 'outbox',
+          outputId: 'out_preempt_a',
+          outputTitle: 'Preempted Archive A Retry',
+        });
+        expect(store.getState().archivedOutputCount).toBe(9);
+        expect(store.getState().pendingApprovalGate?.gateId).toBe('gateB');
+
+        // Approve and seal Gate B -> Output B seals cleanly (total 2 new Outputs)
+        customEmit!({
+          ts: '2026-12-02T12:10:30Z',
+          eventId: 'preempt_gate_b_res',
+          lifecycle: 'completed',
+          runId: 'run_preempt',
+          event: 'hitl.resolved',
+          from: 'owner',
+          to: 'miro',
+          agentId: 'miro',
+          role: 'creator',
+          gateId: 'gateB',
+          decision: 'approved',
+        });
+        customEmit!({
+          ts: '2026-12-02T12:10:35Z',
+          eventId: 'arch_b_ev',
+          lifecycle: 'completed',
+          runId: 'run_preempt',
+          event: 'output.archived',
+          from: 'miro',
+          to: 'archive',
+          agentId: 'miro',
+          role: 'creator',
+          station: 'outbox',
+          outputId: 'out_preempt_b',
+          outputTitle: 'Output B After Preemption',
+        });
+        if (!freezeMode) {
+          for (let i = 0; i < 80; i++) {
+            store.stepSimulation(1 / 60);
+          }
+        }
+
+        const doneState = store.getState();
+        expect(doneState.archivedOutputCount).toBe(10);
+        expect(doneState.archivedOutputs.some((o) => o.id === 'out_preempt_a')).toBe(true);
+        expect(doneState.archivedOutputs.some((o) => o.id === 'out_preempt_b')).toBe(true);
+        expect(doneState.archivedOutputs.length).toBe(3); // Seed #8 + out_preempt_a + out_preempt_b
+      } finally {
+        store.dispose();
+      }
+    }
+  });
 });

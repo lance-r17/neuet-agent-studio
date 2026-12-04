@@ -211,6 +211,7 @@ export function createRuntimeSlice({
     string,
     { snapshotBefore: StageWorldSnapshot; acts: readonly ChoreographyAct[] }
   >();
+  const unarchivedApprovedGatesByRunAuthor = new Map<string, string[]>();
   let preReplaySnapshot: {
     loadouts: Record<AgentId, AgentLoadout>;
     activeAgentIds: AgentId[];
@@ -300,10 +301,17 @@ export function createRuntimeSlice({
     );
   }
 
-  function clearNonSealingActorBeats(nextActiveRunId: string) {
+  function markArchiveKeysCommitted(keys: readonly string[]) {
+    for (const key of keys) {
+      stagedArchiveKeys.delete(key);
+      committedArchiveKeys.add(key);
+    }
+  }
+
+  function clearNonSealingActorBeats() {
     for (const beats of liveActorQueues.values()) {
       for (const b of beats) {
-        if (b.kind === 'outbox_seal' && b.runId !== nextActiveRunId) {
+        if (b.kind === 'outbox_seal') {
           supersededOutboxSeals.push(b);
         }
       }
@@ -411,8 +419,15 @@ export function createRuntimeSlice({
     liveActorQueues.set(actorId, queue);
   }
 
-  function clearActorQueueForGate(actorId: AgentId) {
+  function takeActorOutboxSealsAndClearQueue(
+    actorId: AgentId,
+  ): Array<Extract<LiveActorBeat, { kind: 'outbox_seal' }>> {
+    const existing = liveActorQueues.get(actorId);
+    const outboxSeals = existing
+      ? existing.filter((b): b is Extract<LiveActorBeat, { kind: 'outbox_seal' }> => b.kind === 'outbox_seal')
+      : [];
     liveActorQueues.delete(actorId);
+    return outboxSeals;
   }
 
   function flushSupersededRelayEntries(entries: ThreadEntry[]): ThreadEntry[] {
@@ -625,7 +640,12 @@ export function createRuntimeSlice({
           [activeRunId]: state.threadEntries,
         };
       }
-      clearNonSealingActorBeats(runId);
+      clearNonSealingActorBeats();
+      for (const key of Array.from(unarchivedApprovedGatesByRunAuthor.keys())) {
+        if (key.startsWith(`${runId}::`)) {
+          unarchivedApprovedGatesByRunAuthor.delete(key);
+        }
+      }
       relayThreadEntryMap.clear();
       entryId = `thread_${++threadSeq}`;
       const startEntry: ThreadEntry = {
@@ -993,8 +1013,24 @@ export function createRuntimeSlice({
         const gateOwner = ev.agentId ?? fromAgentId ?? 'miro';
         const isInteractive = ev.interactiveGate !== false;
         if (isInteractive) {
-          // Gate arrival preempts any queued relay/return walk for gateOwner
-          clearActorQueueForGate(gateOwner);
+          // Gate arrival preempts queued walk acts; synchronously commit any in-flight Outbox seals first
+          const preemptedSeals = takeActorOutboxSealsAndClearQueue(gateOwner);
+          for (const sealBeat of preemptedSeals) {
+            if (!committedArchiveKeys.has(sealBeat.archiveIdentityKey)) {
+              markArchiveKeysCommitted(sealBeat.archiveKeys);
+              nextOutputCount = nextOutputCount + 1;
+              nextOutputs = [
+                sealBeat.stagedOutput,
+                ...nextOutputs.filter((o) => o.id !== sealBeat.stagedOutput.id),
+              ];
+              nextSelectedOutId = sealBeat.stagedOutput.id;
+              nextPropState = {
+                ...nextPropState,
+                boxesUnpacked: false,
+                execApprovedSeal: true,
+              };
+            }
+          }
         }
         const fb = spatial.routeWorkflowAgentMut(
           gateOwner,
@@ -1066,6 +1102,8 @@ export function createRuntimeSlice({
           nextGate !== null &&
           nextGate.runId === runId &&
           (!ev.gateId || nextGate.gateId === ev.gateId);
+        const resolvedActiveGateId =
+          gateMatchesActive && nextGate ? nextGate.gateId : undefined;
 
         if (gateMatchesActive) {
           nextGate = null;
@@ -1083,6 +1121,12 @@ export function createRuntimeSlice({
             snapshotBefore,
             acts: compiledActs,
           });
+          if (resolvedAgent && (gateMatchesActive || nextGate === null)) {
+            const runAuthorKey = `${runId}::${resolvedAgent}`;
+            const approvedQueue = unarchivedApprovedGatesByRunAuthor.get(runAuthorKey) ?? [];
+            approvedQueue.push(ev.gateId ?? resolvedActiveGateId ?? `${runId}_approved_gate`);
+            unarchivedApprovedGatesByRunAuthor.set(runAuthorKey, approvedQueue);
+          }
           if (resolvedAgent && nextAgents[resolvedAgent] && gateMatchesActive) {
             nextAgents[resolvedAgent].status = 'APPROVED';
             nextCarriedByAgent[resolvedAgent] = { kind: 'output_case' };
@@ -1129,8 +1173,39 @@ export function createRuntimeSlice({
           outMeta,
         });
 
-        const archiveMatchesActiveGate =
-          nextGate !== null && nextGate.runId === runId && nextGate.agentId === author;
+        const runAuthorKey = `${runId}::${author}`;
+        const priorApprovedQueue = unarchivedApprovedGatesByRunAuthor.get(runAuthorKey);
+        const explicitGateId =
+          'gateId' in ev &&
+          typeof (ev as { gateId?: unknown }).gateId === 'string' &&
+          (ev as { gateId: string }).gateId.trim().length > 0
+            ? (ev as { gateId: string }).gateId
+            : undefined;
+
+        let archiveMatchesActiveGate = false;
+        if (explicitGateId) {
+          archiveMatchesActiveGate =
+            nextGate !== null && nextGate.runId === runId && nextGate.gateId === explicitGateId;
+          if (priorApprovedQueue && priorApprovedQueue.length > 0) {
+            const idx = priorApprovedQueue.indexOf(explicitGateId);
+            if (idx >= 0) {
+              priorApprovedQueue.splice(idx, 1);
+              if (priorApprovedQueue.length === 0) {
+                unarchivedApprovedGatesByRunAuthor.delete(runAuthorKey);
+              }
+            }
+          }
+        } else if (priorApprovedQueue && priorApprovedQueue.length > 0) {
+          priorApprovedQueue.shift();
+          if (priorApprovedQueue.length === 0) {
+            unarchivedApprovedGatesByRunAuthor.delete(runAuthorKey);
+          }
+          archiveMatchesActiveGate = false;
+        } else {
+          archiveMatchesActiveGate =
+            nextGate !== null && nextGate.runId === runId && nextGate.agentId === author;
+        }
+
         if (archiveMatchesActiveGate) {
           nextGate = null;
           gateUpdatedForReplay = { updated: true, gate: null };
@@ -1153,29 +1228,8 @@ export function createRuntimeSlice({
           if (!nextGate) {
             nextStatus = 'running';
           }
-          const authorHasQueue = (liveActorQueues.get(author)?.length ?? 0) > 0;
           const authorAwaitingGate = nextGate?.agentId === author;
-          const authorAg = nextAgents[author];
-          const firstPt = sealAct.waypoints[0];
-          if (authorAg && !authorHasQueue && !authorAwaitingGate) {
-            authorAg.pose = 'walk';
-            authorAg.walkPhase = 0;
-            authorAg.chairSlot = null;
-            authorAg.path = [];
-            authorAg.targetStation = null;
-            authorAg.status = 'CARRYING OUTPUT';
-            authorAg.activity = `Carrying OUTPUT #${outNum} to ${sealAct.station.label}`;
-            if (firstPt) {
-              authorAg.facing = facingFromDelta(firstPt.u - authorAg.u, firstPt.v - authorAg.v);
-            }
-          }
-          if (!authorAwaitingGate) {
-            nextCarriedByAgent[author] = {
-              kind: 'output_case',
-              outputNumber: outNum,
-            };
-          }
-          enqueueActorBeat(author, {
+          const sealBeat: Extract<LiveActorBeat, { kind: 'outbox_seal' }> = {
             kind: 'outbox_seal',
             runId,
             actorId: author,
@@ -1187,13 +1241,34 @@ export function createRuntimeSlice({
             stagedOutput: newArchived,
             outputNumber: outNum,
             toastText: `Sealed OUTPUT #${outNum} at ${destLabel}`,
-          });
+          };
+          if (authorAwaitingGate) {
+            supersededOutboxSeals.push(sealBeat);
+          } else {
+            const authorHasQueue = (liveActorQueues.get(author)?.length ?? 0) > 0;
+            const authorAg = nextAgents[author];
+            const firstPt = sealAct.waypoints[0];
+            if (authorAg && !authorHasQueue) {
+              authorAg.pose = 'walk';
+              authorAg.walkPhase = 0;
+              authorAg.chairSlot = null;
+              authorAg.path = [];
+              authorAg.targetStation = null;
+              authorAg.status = 'CARRYING OUTPUT';
+              authorAg.activity = `Carrying OUTPUT #${outNum} to ${sealAct.station.label}`;
+              if (firstPt) {
+                authorAg.facing = facingFromDelta(firstPt.u - authorAg.u, firstPt.v - authorAg.v);
+              }
+            }
+            nextCarriedByAgent[author] = {
+              kind: 'output_case',
+              outputNumber: outNum,
+            };
+            enqueueActorBeat(author, sealBeat);
+          }
           ensureAnimationLoop();
         } else {
-          for (const k of keyBundle.allKeys) {
-            stagedArchiveKeys.delete(k);
-            committedArchiveKeys.add(k);
-          }
+          markArchiveKeysCommitted(keyBundle.allKeys);
           nextOutputCount = nextOutputCount + 1;
           nextOutputs = [newArchived, ...nextOutputs.filter((item) => item.id !== outId)];
           nextSelectedOutId = outId;
@@ -1470,15 +1545,18 @@ export function createRuntimeSlice({
       if (sBeat.elapsedMs >= sBeat.durationMs) {
         supersededOutboxSeals.splice(i, 1);
         if (!committedArchiveKeys.has(sBeat.archiveIdentityKey)) {
-          for (const k of sBeat.archiveKeys) {
-            stagedArchiveKeys.delete(k);
-            committedArchiveKeys.add(k);
-          }
+          markArchiveKeysCommitted(sBeat.archiveKeys);
           nextOutputCount = nextOutputCount + 1;
           nextOutputs = [
             sBeat.stagedOutput,
             ...nextOutputs.filter((o) => o.id !== sBeat.stagedOutput.id),
           ];
+          if (sBeat.runId === activeRunId && !state.pendingApprovalGate && !silentChoreography) {
+            toasts.push({
+              icon: { kind: 'icon', icon: 'prop_boxes' },
+              text: sBeat.toastText,
+            });
+          }
           mutated = true;
         }
       }
@@ -1644,10 +1722,7 @@ export function createRuntimeSlice({
             delete nextCarried[actorId];
           }
           if (!committedArchiveKeys.has(beat.archiveIdentityKey)) {
-            for (const k of beat.archiveKeys) {
-              stagedArchiveKeys.delete(k);
-              committedArchiveKeys.add(k);
-            }
+            markArchiveKeysCommitted(beat.archiveKeys);
             nextOutputCount = nextOutputCount + 1;
             nextOutputs = [
               beat.stagedOutput,
@@ -1826,6 +1901,7 @@ export function createRuntimeSlice({
     committedArchiveKeys.clear();
     reservedOutputIds.clear();
     approvedSealingContextByRun.clear();
+    unarchivedApprovedGatesByRunAuthor.clear();
     workflowCountedRelays.clear();
     relayThreadEntryMap.clear();
     preReplaySnapshot = null;
