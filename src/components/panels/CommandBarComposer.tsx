@@ -292,7 +292,7 @@ export function CommandBarComposer({
         onKeyDown={handleInputKeyDown}
         placeholder={
           compact
-            ? 'Dispatch workflow or replay...'
+            ? 'Prompt...'
             : 'Dispatch workflow or prompt...'
         }
         aria-label="Workflow command prompt"
