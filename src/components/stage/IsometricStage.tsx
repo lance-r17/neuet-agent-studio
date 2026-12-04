@@ -1,6 +1,10 @@
 import React, { useCallback, useLayoutEffect, useRef } from 'react';
 import { THEMES } from '../../engine/themes';
-import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
+import {
+  selectDisplayedStage,
+  useWorkspaceActions,
+  useWorkspaceSelector,
+} from '../../store/workspaceStore';
 import { IsoCanvas } from './IsoCanvas';
 
 export const IsometricStage: React.FC = () => {
@@ -30,6 +34,9 @@ export const IsometricStage: React.FC = () => {
   const sheetDetent = useWorkspaceSelector((s) => s.sheetDetent);
   const followSelectedAgent = useWorkspaceSelector((s) => s.followSelectedAgent);
   const labelsMode = useWorkspaceSelector((s) => s.labelsMode);
+  const displayedStage = useWorkspaceSelector(selectDisplayedStage);
+  const replaySession = useWorkspaceSelector((s) => s.replaySession);
+  const freeze = useWorkspaceSelector((s) => s.freeze);
   const actions = useWorkspaceActions();
 
   const stageElRef = useRef<HTMLDivElement | null>(null);
@@ -105,6 +112,15 @@ export const IsometricStage: React.FC = () => {
         onReviewApprovalDraft={() => actions.reviewPendingApprovalDraft()}
         onApproveGate={actions.approvePendingGate}
         onRequestGateRevisions={actions.requestApprovalRevisions}
+        displayedStage={displayedStage}
+        replaySession={replaySession}
+        reducedMotion={freeze}
+        onReplaySeek={actions.seekReplay}
+        onReplaySpeedChange={actions.setReplaySpeed}
+        onReplayTogglePlayback={actions.toggleReplayPlayback}
+        onReplayRestart={actions.restartReplay}
+        onReplayReturnToLive={() => actions.returnToLive()}
+        onReplayJumpToLiveGate={() => actions.returnToLive({ jumpToGate: true })}
       />
     </main>
   );

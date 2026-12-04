@@ -1,4 +1,8 @@
 import { PRESET_LAYOUTS, TEAMS } from '../engine/catalog';
+import {
+  HARNESS_FROZEN_REPLAY_PROGRESS,
+  resolveOutputProvenanceFocus,
+} from '../engine/choreography';
 import { assignAgentsToRooms } from '../engine/coordination';
 import type {
   AgentId,
@@ -10,11 +14,13 @@ import type {
   MobileAgentSubTab,
   MobileTabId,
   SheetDetent,
+  StageWorldSnapshot,
   TeamId,
   ThemeId,
 } from '../engine/types';
 import { applySpatialLoopPreset, type LabelsMode } from '../engine/urlHarness';
 import { createChromeSlice } from './slices/chromeSlice';
+import { createReplaySlice } from './slices/replaySlice';
 import { createRuntimeSlice, createSeededOutput8 } from './slices/runtimeSlice';
 import {
   createInitialLoadouts,
@@ -24,6 +30,39 @@ import {
 import type { StateAccess, WorkspaceState, WorkspaceStoreOptions } from './slices/types';
 
 export type { WorkspaceState, WorkspaceStoreOptions };
+
+const LIVE_STAGE_PROJECTION_CACHE = new WeakMap<WorkspaceState, StageWorldSnapshot>();
+
+export function selectDisplayedStage(state: WorkspaceState): StageWorldSnapshot {
+  if (state.replaySession) {
+    return state.replaySession.workingStage;
+  }
+  const cached = LIVE_STAGE_PROJECTION_CACHE.get(state);
+  if (cached) {
+    return cached;
+  }
+  const projection: StageWorldSnapshot = {
+    rooms: state.rooms,
+    activeAgentIds: state.activeAgentIds,
+    agentLoadouts: state.agentLoadouts,
+    agents: state.agents,
+    propState: state.propState,
+    archivedOutputCount: state.archivedOutputCount,
+    activeDossierRelay: state.activeDossierRelay,
+    carriedByAgent: state.liveCarriedByAgent,
+    postureRings: state.livePostureRings,
+    auditProbes: state.liveAuditProbes,
+    footstepTrails: [],
+    spotlight: null,
+    camera: state.exitDisplayCamera ?? {
+      camX: state.camX,
+      camY: state.camY,
+      camZoom: state.camZoom,
+    },
+  };
+  LIVE_STAGE_PROJECTION_CACHE.set(state, projection);
+  return projection;
+}
 
 function buildInitialState(
   options: WorkspaceStoreOptions,
@@ -156,6 +195,16 @@ function buildInitialState(
     camX: 0,
     camY: 18,
     camZoom: initialSplice ? Math.min(defaultZoom, 0.9) : defaultZoom,
+
+    replaySession: null,
+    activeRunId: null,
+    retainedThreadsByRun: {},
+    viewedThreadRunId: null,
+    highlightedThreadEntryId: null,
+    liveCarriedByAgent: {},
+    livePostureRings: [],
+    liveAuditProbes: [],
+    exitDisplayCamera: null,
   };
 }
 
@@ -252,9 +301,17 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     }
   }
 
+  const replay = createReplaySlice({
+    stateAccess,
+    ensureAnimationLoop,
+  });
+
   const chrome = createChromeSlice({
     autoAnimate,
     stateAccess,
+    replay: {
+      onLiveCameraManualMove: replay.onLiveCameraManualMove,
+    },
   });
 
   const spatial = createSpatialSlice({
@@ -277,6 +334,10 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     stateAccess,
     spatial,
     chrome,
+    replay: {
+      onLiveEventAccepted: replay.onLiveEventAccepted,
+      onLiveGateUpdated: replay.onLiveGateUpdated,
+    },
     ensureAnimationLoop,
   });
 
@@ -287,11 +348,17 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
 
     const adapterActive = runtime.advanceAdapter(clampedDt);
     const spatialStep = spatial.stepSpatialFrame(clampedDt, simClockMs);
+    const liveActsStep = runtime.stepLiveActs(clampedDt, spatialStep.nextAgents);
     const landing = spatialStep.landedRelay
       ? runtime.applyLandedRelay(spatialStep.landedRelay, spatialStep.nextAgents)
       : null;
+    const replayStep = replay.stepReplayFrame(clampedDt);
 
-    const anyActive = adapterActive || spatialStep.anySpatialActive;
+    const anyActive =
+      adapterActive ||
+      spatialStep.anySpatialActive ||
+      liveActsStep.anyLiveActsActive ||
+      replayStep.anyReplayActive;
     const cameraPatch = chrome.computeFollowCameraPatch(
       spatialStep.nextAgents,
       clampedDt,
@@ -303,9 +370,17 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       walkRipple: spatialStep.nextRipple,
       activeDossierRelay: spatialStep.nextRelay,
       ...(landing?.statePatch ?? {}),
+      ...liveActsStep.patch,
+      ...replayStep.patch,
       ...cameraPatch,
     });
 
+    for (const item of liveActsStep.fxToSpawn) {
+      chrome.spawnAgentFloatingFx(item.agentId, item.payload);
+    }
+    for (const t of liveActsStep.toasts) {
+      chrome.showToast(t.icon, t.text);
+    }
     if (landing?.completedDossierRecipient) {
       chrome.spawnAgentFloatingFx(landing.completedDossierRecipient, {
         icon: 'proto_handoff',
@@ -323,6 +398,22 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     ...chrome.actions,
     ...spatial.actions,
     ...runtime.actions,
+    ...replay.actions,
+
+    selectArchivedOutput(outputId: string) {
+      if (stateAccess.getState().replaySession) {
+        replay.actions.returnToLive();
+      }
+      chrome.actions.selectArchivedOutput(outputId);
+      const fresh = stateAccess.getState();
+      const targetOutput = fresh.archivedOutputs.find((o) => o.id === outputId);
+      if (targetOutput) {
+        const focus = resolveOutputProvenanceFocus(targetOutput, fresh.rooms);
+        if (focus.targetPoints.length > 0) {
+          chrome.focusLivePointsCamera(focus.targetPoints);
+        }
+      }
+    },
 
     selectSidebarTeam(teamId: TeamId) {
       const t = TEAMS.find((item) => item.id === teamId);
@@ -368,10 +459,38 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     },
   };
 
-  // Construct all three slices cleanly before wiring adapter subscription & deterministic startup
+  // Construct all slices cleanly before wiring adapter subscription & deterministic startup
   runtime.subscribeToAdapter();
   if (options.harness?.scenario) {
     runtime.initializeHarnessScenario(options.harness.scenario);
+  }
+  if (options.harness?.replay !== undefined) {
+    if (!options.harness.scenario) {
+      runtime.initializeHarnessScenario('completed');
+    }
+    const postScenarioState = stateAccess.getState();
+    if (options.harness.replay === 'output') {
+      const outputWithProvenance = postScenarioState.archivedOutputs.find(
+        (out) => Boolean(out.snapshotBeforeSeal && out.sealingActScript?.length),
+      );
+      if (outputWithProvenance) {
+        actions.startOutputSealingReplay(outputWithProvenance.id);
+      }
+    } else if (typeof options.harness.replay === 'number') {
+      const replayableEntries = postScenarioState.threadEntries.filter(
+        (entry) =>
+          entry.lifecycle === 'completed' &&
+          Boolean(entry.snapshotBefore) &&
+          Boolean(entry.actScript && entry.actScript.length > 0),
+      );
+      const targetEntry = replayableEntries[options.harness.replay - 1];
+      if (targetEntry) {
+        actions.startThreadReplay(targetEntry.id);
+      }
+    }
+    if (stateAccess.getState().replaySession && options.harness.freeze) {
+      replay.forceReplayFrozenProgress(HARNESS_FROZEN_REPLAY_PROGRESS);
+    }
   }
 
   function subscribe(listener: () => void) {
@@ -386,6 +505,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
   }
 
   function hasActiveSimulation(): boolean {
+    if (replay.hasActiveReplayWork()) return true;
     if (state.walkRipple) return true;
     if (state.workflowRunStatus === 'running' && !state.freeze) return true;
     if (state.activeDossierRelay && !state.freeze) return true;
@@ -398,6 +518,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    replay.disposeReplay();
     runtime.disposeRuntime();
     chrome.disposeTimers();
     if (animFrameId && typeof cancelAnimationFrame !== 'undefined') {

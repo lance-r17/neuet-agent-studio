@@ -2533,3 +2533,43 @@ body[data-freeze="true"] .desktop-bottom-dock {
   color: #ffffff;
 }
 
+/* Stage Replay Pill & Choreography Focus Hard Rule 11 Clearances (Container-Driven) */
+.desktop-shell #stageViewport {
+  --replay-left-reserve: calc(12px + var(--safe-area-left));
+  --replay-right-reserve: calc(148px + var(--safe-area-right));
+}
+
+.desktop-shell #stageViewport[data-inspector-open="true"] {
+  --replay-right-reserve: calc(clamp(308px, 25cqw, 348px) + 24px + var(--safe-area-right));
+}
+
+.desktop-shell #stageViewport[data-squad-open="true"] {
+  --replay-left-reserve: calc(312px + var(--safe-area-left));
+}
+
+.desktop-shell #stageViewport .stage-replay-pill {
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  left: calc(
+    var(--replay-left-reserve) +
+      (100% - var(--replay-left-reserve) - var(--replay-right-reserve)) / 2
+  );
+  max-width: min(
+    560px,
+    calc(100% - var(--replay-left-reserve) - var(--replay-right-reserve))
+  );
+}
+
+.mobile-shell #stageViewport .stage-replay-pill {
+  max-width: calc(100% - 16px - var(--safe-area-left) - var(--safe-area-right));
+}
+
+body[data-stage-replay="true"] .viewport-debug-pill[data-mode="mobile"] {
+  top: auto;
+  bottom: calc(var(--mobile-dock-h) + env(safe-area-inset-bottom, 0px) + 54px);
+}
+
+.workflow-thread__entry[data-highlighted="true"] {
+  border-color: var(--chrome-accent, var(--accent));
+  box-shadow: 0 0 0 2px var(--chrome-accent-soft, rgba(59, 118, 173, 0.2));
+}
+

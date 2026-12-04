@@ -404,9 +404,153 @@ export type FactoryReplayScenarioId = `factory_issue_${number}`;
 export type ScenarioPresetId =
   | 'launch_campaign'
   | 'full_stack_feature'
+  | 'parallel'
   | FactoryReplayScenarioId;
 
-export type HarnessScenarioParam = 'hitl' | 'completed' | 'factory4' | 'factory2';
+export type HarnessScenarioParam = 'hitl' | 'completed' | 'factory4' | 'factory2' | 'parallel';
+
+export type HarnessReplayParam = number | 'output';
+
+type EventLifecycle = 'started' | 'completed';
+
+export type ReplaySpeed = 2 | 3 | 4;
+
+export interface CameraPose {
+  camX: number;
+  camY: number;
+  camZoom: number;
+}
+
+type CarriedPropKind = 'dossier_relay' | 'dossier_review' | 'output_case';
+
+export interface AgentCarriedAttachment {
+  kind: CarriedPropKind;
+  outputNumber?: number;
+}
+
+export interface StagePostureRingState {
+  agentId: AgentId;
+  tone: 'needs_you' | 'approved_seal';
+  u: number;
+  v: number;
+}
+
+export interface StageAuditProbeOverlay {
+  auditorId: AgentId;
+  targetId: AgentId;
+  verdict: AuditVerdict;
+  fromUV: WorldUV;
+  toUV: WorldUV;
+}
+
+export interface StageFootstepTrail {
+  agentId: AgentId;
+  points: ReadonlyArray<{
+    u: number;
+    v: number;
+    angleDeg: number;
+    opacity: number;
+  }>;
+}
+
+export interface StageSpotlightState {
+  active: boolean;
+  participantAgentIds: readonly AgentId[];
+  targetRoomKeys: readonly string[];
+  targetStationKeys: readonly string[];
+}
+
+export interface StageWorldSnapshot {
+  rooms: RoomModuleInstance[];
+  activeAgentIds: AgentId[];
+  agentLoadouts: Record<AgentId, AgentLoadout>;
+  agents: Record<AgentId, AgentRuntimeState>;
+  propState: PropInteractionState;
+  archivedOutputCount: number;
+  activeDossierRelay: DossierRelayState | null;
+  carriedByAgent: Partial<Record<AgentId, AgentCarriedAttachment>>;
+  postureRings: StagePostureRingState[];
+  auditProbes: StageAuditProbeOverlay[];
+  footstepTrails: StageFootstepTrail[];
+  spotlight: StageSpotlightState | null;
+  camera: CameraPose;
+}
+
+type ChoreographyActKind =
+  | 'command_briefing'
+  | 'approach_walk'
+  | 'dossier_handoff'
+  | 'station_interact'
+  | 'qa_over_shoulder'
+  | 'gate_posture'
+  | 'gate_resolution'
+  | 'outbox_seal';
+
+export interface ChoreographyTargetStationRef {
+  groupKey: string | null;
+  slotKey: string | null;
+  roomKey: string | null;
+  subKey: string | null;
+  capability: StationCapability | null;
+  label: string;
+  uv: WorldUV;
+}
+
+export interface ChoreographyAct {
+  id: string;
+  kind: ChoreographyActKind;
+  eventType: RuntimeEventType;
+  actorId: AgentId;
+  targetAgentId?: AgentId;
+  participants: readonly AgentId[];
+  station: ChoreographyTargetStationRef;
+  waypoints: readonly WorldUV[];
+  returnWaypoints?: readonly WorldUV[];
+  offsetMs: number;
+  durationMs: number;
+  startPose?: AgentPose;
+  endPose: AgentPose;
+  endFacing?: Facing;
+  endUV: WorldUV;
+  endWalkOriginUV?: WorldUV;
+  endStationKey?: string | null;
+  endGroupKey?: string | null;
+  endChairSlot?: string | null;
+  endStatus?: string;
+  endActivity?: string;
+  endBubble?: BubbleKind;
+  carriedProp?: AgentCarriedAttachment | null;
+  propPatch?: Partial<PropInteractionState>;
+  verdict?: AuditVerdict;
+  postureRingTone?: 'needs_you' | 'approved_seal';
+  outputNumber?: number;
+  targetFacingOverride?: Facing;
+  targetStatusOverride?: string;
+  targetActivityOverride?: string;
+  targetBubbleOverride?: BubbleKind;
+  degradedInPlace?: boolean;
+}
+
+export interface PendingLiveGateAlert {
+  runId: string;
+  gateId: string;
+  label?: string;
+}
+
+export interface ReplaySessionState {
+  entryId: string;
+  speed: ReplaySpeed;
+  progress: number;
+  paused: boolean;
+  workingStage: StageWorldSnapshot;
+  liveCameraBookmark: CameraPose;
+  unseenLiveEvents: number;
+  pendingLiveGateAlert: PendingLiveGateAlert | null;
+  actorLabel: string;
+  targetLabel?: string;
+  sourceDurationMs: number | null;
+  sourceElapsedMs: number | null;
+}
 
 export type ApprovalGateKind = 'pre_publish' | 'spec_signoff' | 'merge_signoff';
 
@@ -422,8 +566,13 @@ export type RuntimeEventType =
   | 'hitl.resolved'
   | 'output.archived';
 
-interface RuntimeEventBase {
+export interface RuntimeEventBase {
   ts: string;
+  eventId?: string;
+  lifecycle?: EventLifecycle;
+  startedAt?: string;
+  endedAt?: string;
+  durationMs?: number;
   runId?: string;
   issue?: number;
   title?: string;
@@ -517,6 +666,13 @@ export interface ThreadEntry {
   id: string;
   ts: string;
   runId: string;
+  eventId?: string;
+  lifecycle: EventLifecycle;
+  startedAt: string;
+  liveStartedAtMs?: number;
+  endedAt?: string;
+  durationMs?: number;
+  ingestSeq?: number;
   eventType: RuntimeEventType;
   title: string;
   summary: string;
@@ -528,6 +684,8 @@ export interface ThreadEntry {
   auditEngine?: string;
   pr?: number;
   delivered?: boolean;
+  snapshotBefore?: StageWorldSnapshot;
+  actScript?: readonly ChoreographyAct[];
 }
 
 export interface ArchivedOutputEntry {
@@ -544,6 +702,15 @@ export interface ArchivedOutputEntry {
   degradedFallback?: boolean;
   pr?: number;
   fieldReportPath?: string;
+  sourceRunId?: string;
+  sourceThreadEntryId?: string;
+  sourceEventId?: string;
+  provenanceStationLabel?: string;
+  outboxRoomKey?: string;
+  outboxGroupKey?: string;
+  authorStationGroupKey?: string;
+  snapshotBeforeSeal?: StageWorldSnapshot;
+  sealingActScript?: readonly ChoreographyAct[];
 }
 
 export interface ScenarioOptionItem {

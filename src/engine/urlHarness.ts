@@ -11,6 +11,7 @@ import type {
   DossierRelayState,
   EditableLoadoutSlotId,
   HarnessInspectorParam,
+  HarnessReplayParam,
   HarnessScenarioParam,
   MobileTabId,
   RoomModuleInstance,
@@ -47,6 +48,7 @@ export interface HarnessParams {
   loop?: SpatialLoopPreset;
   scenario?: HarnessScenarioParam;
   panel?: DesktopInspectorTab;
+  replay?: HarnessReplayParam;
 }
 
 const VALID_THEMES: ReadonlySet<ThemeId> = new Set(['daylight', 'cyber', 'watercolor']);
@@ -70,6 +72,7 @@ const VALID_SCENARIOS: ReadonlySet<HarnessScenarioParam> = new Set([
   'completed',
   'factory4',
   'factory2',
+  'parallel',
 ]);
 const VALID_PANELS: ReadonlySet<DesktopInspectorTab> = new Set([
   'inspector',
@@ -85,10 +88,21 @@ function parseBooleanFlag(raw: string | null): boolean | undefined {
   return undefined;
 }
 
+const POSITIVE_INT_RE = /^[1-9]\d*$/;
+
+function parseReplayParam(raw: string | null): HarnessReplayParam | undefined {
+  if (!raw) return undefined;
+  if (raw === 'output') return 'output';
+  if (!POSITIVE_INT_RE.test(raw)) return undefined;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) return undefined;
+  return parsed;
+}
+
 /**
- * Pure parser for the 15 deterministic URL harness query parameters:
+ * Pure parser for the 16 deterministic URL harness query parameters:
  * `freeze`, `clock`, `theme`, `preset`, `agent`, `splice`, `tab`, `detent`, `labels`, `inspector`,
- * `slot`, `debugViewport`, `loop`, `scenario`, and `panel`.
+ * `slot`, `debugViewport`, `loop`, `scenario`, `panel`, and `replay`.
  *
  * Invalid or unrecognized parameter values are ignored cleanly without throwing.
  */
@@ -179,6 +193,11 @@ export function parseHarnessParams(search: string): HarnessParams {
   const rawPanel = params.get('panel')?.trim() as DesktopInspectorTab | undefined;
   if (rawPanel && VALID_PANELS.has(rawPanel)) {
     result.panel = rawPanel;
+  }
+
+  const replay = parseReplayParam(params.get('replay'));
+  if (replay !== undefined) {
+    result.replay = replay;
   }
 
   return result;

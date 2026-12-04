@@ -34,8 +34,11 @@ import type {
   PickerTarget,
   PropInteractionState,
   PropKey,
+  ReplaySessionState,
+  ReplaySpeed,
   RoomModuleInstance,
   SheetDetent,
+  StageWorldSnapshot,
   ThemePalette,
 } from '../../engine/types';
 import type { LabelsMode } from '../../engine/urlHarness';
@@ -49,6 +52,11 @@ import {
   getAgentDepth,
 } from '../sprites/AgentSprite';
 import {
+  DiagnosticAuditProbe,
+  ReplayFootstepChevrons,
+  StagePosturePulseRing,
+} from './ChoreographyGlyphs';
+import {
   ArcadeFuzzReadoutBadge,
   AuditorScanOverlay,
   BridgeLockStageBadge,
@@ -58,6 +66,11 @@ import {
   WhiteboardLiveRagBadge,
 } from './SpatialLoopOverlays';
 import {
+  STAGE_REPLAY_DIMMED_OPACITY,
+  StageMemoryLens,
+  StageReplayPill,
+} from './StageReplayChrome';
+import {
   computeMidpointPinchCamera,
   TAP_MAX_TRAVEL_PX,
 } from './stageGestures';
@@ -65,6 +78,40 @@ import { ApprovalGateOverlayCard } from './ApprovalGateOverlayCard';
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+const SUBKEY_FURNITURE_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  cmd: ['_cmd_desk', '_cmd_chair', '_cmd'],
+  col1: ['_col1'],
+  col2: ['_col2'],
+  board: ['_board', '_whiteboard'],
+  holo: ['_holo'],
+  lounge_sofa: ['_sofa', '_lounge_sofa'],
+  coffee: ['_coffee'],
+  arcade: ['_arcade'],
+  outbox: ['_boxes', '_outbox'],
+  exec: ['_exec_desk', '_exec_chair', '_exec'],
+  focus_chair: ['_chair', '_focus_chair'],
+};
+
+function isFurnitureSpotlightMatch(
+  itemKey: string,
+  roomKey: string,
+  targetStationKeys: ReadonlySet<string>,
+): boolean {
+  for (const key of targetStationKeys) {
+    if (itemKey === key || itemKey.startsWith(`${key}_`)) {
+      return true;
+    }
+    if (key.startsWith(`${roomKey}_`)) {
+      const sub = key.slice(roomKey.length + 1);
+      const aliases = SUBKEY_FURNITURE_ALIASES[sub];
+      if (aliases && aliases.some((suffix) => itemKey.includes(`${roomKey}${suffix}`))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 const STAGE_OBSTACLE_SELECTORS = [
   '[data-testid="desktop-studio-island"]',
@@ -82,6 +129,7 @@ const STAGE_OBSTACLE_SELECTORS = [
   '[data-testid="output-outbox-station"]',
   '[data-testid="snap-sheet"]',
   '[data-testid="mobile-stage-command-bar"]',
+  '[data-testid="stage-replay-pill"]',
   '#isoSvg [data-agent-bubble]',
 ].join(', ');
 
@@ -149,6 +197,15 @@ export interface IsoCanvasProps {
   onReviewApprovalDraft?: () => void;
   onApproveGate?: () => void;
   onRequestGateRevisions?: (feedback: string) => void;
+  displayedStage?: StageWorldSnapshot;
+  replaySession?: ReplaySessionState | null;
+  reducedMotion?: boolean;
+  onReplaySeek?: (progress: number) => void;
+  onReplaySpeedChange?: (speed: ReplaySpeed) => void;
+  onReplayTogglePlayback?: () => void;
+  onReplayRestart?: () => void;
+  onReplayReturnToLive?: () => void;
+  onReplayJumpToLiveGate?: () => void;
 }
 
 interface ActivePointerRecord {
@@ -226,8 +283,45 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   onReviewApprovalDraft,
   onApproveGate,
   onRequestGateRevisions,
+  displayedStage,
+  replaySession = null,
+  reducedMotion = false,
+  onReplaySeek,
+  onReplaySpeedChange,
+  onReplayTogglePlayback,
+  onReplayRestart,
+  onReplayReturnToLive,
+  onReplayJumpToLiveGate,
 }) => {
-  const center = useMemo(() => getRoomsCenterUV(rooms), [rooms]);
+  const effectiveRooms = displayedStage?.rooms ?? rooms;
+  const effectiveActiveAgentIds = displayedStage?.activeAgentIds ?? activeAgentIds;
+  const effectiveLoadouts = displayedStage?.agentLoadouts ?? agentLoadouts;
+  const effectiveAgents = displayedStage?.agents ?? agents;
+  const effectivePropState = displayedStage?.propState ?? propState;
+  const effectiveArchivedCount = displayedStage?.archivedOutputCount ?? archivedOutputCount;
+  const effectiveRelay = displayedStage ? displayedStage.activeDossierRelay : activeDossierRelay;
+  const effectiveCamX = displayedStage?.camera.camX ?? camX;
+  const effectiveCamY = displayedStage?.camera.camY ?? camY;
+  const effectiveCamZoom = displayedStage?.camera.camZoom ?? camZoom;
+  const isReplaying = Boolean(replaySession);
+  const effectiveSpliceMode = isReplaying ? false : spliceMode;
+  const effectivePickerTarget = isReplaying ? null : pickerTarget;
+  const spotlight = displayedStage?.spotlight ?? null;
+  const isSpotlightActive = Boolean(spotlight?.active);
+  const participantSet = useMemo(
+    () => new Set<AgentId>(spotlight?.participantAgentIds ?? []),
+    [spotlight?.participantAgentIds],
+  );
+  const targetRoomSet = useMemo(
+    () => new Set<string>(spotlight?.targetRoomKeys ?? []),
+    [spotlight?.targetRoomKeys],
+  );
+  const targetStationSet = useMemo(
+    () => new Set<string>(spotlight?.targetStationKeys ?? []),
+    [spotlight?.targetStationKeys],
+  );
+
+  const center = useMemo(() => getRoomsCenterUV(effectiveRooms), [effectiveRooms]);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -243,8 +337,16 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     panOrigin: null,
     pinchOrigin: null,
   });
-  const latestCamRef = useRef({ camX, camY, camZoom });
-  latestCamRef.current = { camX, camY, camZoom };
+  const latestCamRef = useRef({
+    camX: effectiveCamX,
+    camY: effectiveCamY,
+    camZoom: effectiveCamZoom,
+  });
+  latestCamRef.current = {
+    camX: effectiveCamX,
+    camY: effectiveCamY,
+    camZoom: effectiveCamZoom,
+  };
 
   const lastPointerTypeRef = useRef<string>('mouse');
   const suppressNextClickRef = useRef<boolean>(false);
@@ -345,11 +447,12 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     if (!vp) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      if (isReplaying) return;
       onStepZoom(e.deltaY < 0 ? 0.08 : -0.08);
     };
     vp.addEventListener('wheel', onWheel, { passive: false });
     return () => vp.removeEventListener('wheel', onWheel);
-  }, [onStepZoom]);
+  }, [isReplaying, onStepZoom]);
 
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {
@@ -392,7 +495,9 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
           curMidSvgY: curMid.y,
         });
         suppressNextClickRef.current = true;
-        onSetCamera(next.camX, next.camY, next.zoom);
+        if (!isReplaying) {
+          onSetCamera(next.camX, next.camY, next.zoom);
+        }
         return;
       }
 
@@ -403,14 +508,16 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         );
         if (travel > TAP_MAX_TRAVEL_PX) {
           suppressNextClickRef.current = true;
-          const { scalePxPerSvg } = clientToSvgViewBox(e.clientX, e.clientY);
-          const safeScale = scalePxPerSvg > 0 ? scalePxPerSvg : 1;
-          const dxSvg = (e.clientX - meta.panOrigin.startX) / safeScale;
-          const dySvg = (e.clientY - meta.panOrigin.startY) / safeScale;
-          onSetCamera(
-            +(meta.panOrigin.startCamX + dxSvg).toFixed(2),
-            +(meta.panOrigin.startCamY + dySvg).toFixed(2),
-          );
+          if (!isReplaying) {
+            const { scalePxPerSvg } = clientToSvgViewBox(e.clientX, e.clientY);
+            const safeScale = scalePxPerSvg > 0 ? scalePxPerSvg : 1;
+            const dxSvg = (e.clientX - meta.panOrigin.startX) / safeScale;
+            const dySvg = (e.clientY - meta.panOrigin.startY) / safeScale;
+            onSetCamera(
+              +(meta.panOrigin.startCamX + dxSvg).toFixed(2),
+              +(meta.panOrigin.startCamY + dySvg).toFixed(2),
+            );
+          }
         }
       }
     };
@@ -428,12 +535,12 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         if (isTap && viewportRef.current?.contains(e.target as Node)) {
           const targetEl = e.target instanceof Element ? e.target : null;
           if (!isInteractiveStageEntity(targetEl)) {
-            if (!spliceMode && !pickerTarget && selectedAgentId) {
+            if (!isReplaying && !effectiveSpliceMode && !effectivePickerTarget && selectedAgentId) {
               const clickUV = clientEventToWorldUV(e.clientX, e.clientY);
               if (clickUV) {
                 const ru = Math.floor(clickUV.u / ROOM_S);
                 const rv = Math.floor(clickUV.v / ROOM_S);
-                if (hasRoom(rooms, ru, rv)) {
+                if (hasRoom(effectiveRooms, ru, rv)) {
                   onFloorClick(clickUV.u, clickUV.v);
                 }
               }
@@ -478,12 +585,13 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     clientEventToWorldUV,
     clientToSvgViewBox,
     computeStageTooltipPos,
+    effectivePickerTarget,
+    effectiveRooms,
+    effectiveSpliceMode,
+    isReplaying,
     onFloorClick,
     onSetCamera,
-    pickerTarget,
-    rooms,
     selectedAgentId,
-    spliceMode,
   ]);
 
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -515,8 +623,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       meta.panOrigin = {
         startX: e.clientX,
         startY: e.clientY,
-        startCamX: camX,
-        startCamY: camY,
+        startCamX: effectiveCamX,
+        startCamY: effectiveCamY,
       };
     } else if (pointers.size === 2) {
       const [p1, p2] = Array.from(pointers.values());
@@ -529,9 +637,9 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         startDist,
         startMidSvgX: startMid.x,
         startMidSvgY: startMid.y,
-        startCamX: camX,
-        startCamY: camY,
-        startZoom: camZoom,
+        startCamX: effectiveCamX,
+        startCamY: effectiveCamY,
+        startZoom: effectiveCamZoom,
       };
       suppressNextClickRef.current = true;
     }
@@ -567,6 +675,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       subKey?: string,
     ) => {
       ev.stopPropagation();
+      if (isReplaying) return;
       const clickUV = clientEventToWorldUV(ev.clientX, ev.clientY);
       onPropClick(propKey, {
         ru,
@@ -576,42 +685,46 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         clickV: clickUV?.v,
       });
     },
-    [clientEventToWorldUV, onPropClick],
+    [clientEventToWorldUV, isReplaying, onPropClick],
   );
 
   const handleSelectAgentInternal = useCallback(
     (id: AgentId, ev: React.MouseEvent) => {
       ev.stopPropagation();
+      if (isReplaying) return;
       onSelectAgent(id);
     },
-    [onSelectAgent],
+    [isReplaying, onSelectAgent],
   );
 
   const sortedRooms = useMemo(
-    () => [...rooms].sort((a, b) => a.ru + a.rv - (b.ru + b.rv)),
-    [rooms],
+    () => [...effectiveRooms].sort((a, b) => a.ru + a.rv - (b.ru + b.rv)),
+    [effectiveRooms],
   );
 
   const seatedByChairSlot = useMemo(() => {
     const map = new Map<string, AgentRuntimeState>();
-    for (const id of activeAgentIds) {
-      const ag = agents[id];
+    for (const id of effectiveActiveAgentIds) {
+      const ag = effectiveAgents[id];
       if (ag && (!ag.path || ag.path.length === 0) && ag.chairSlot) {
         map.set(ag.chairSlot, ag);
       }
     }
     return map;
-  }, [activeAgentIds, agents]);
+  }, [effectiveActiveAgentIds, effectiveAgents]);
 
   const wallAndFurnitureQueue = useMemo(() => {
     const queue: DepthItem[] = [];
 
     for (const room of sortedRooms) {
       const { ru, rv } = room;
+      const roomKey = `${ru}_${rv}`;
+      const isRoomDimmed = isSpotlightActive && !targetRoomSet.has(roomKey);
+      const roomWallOpacity = isRoomDimmed ? STAGE_REPLAY_DIMMED_OPACITY : undefined;
       const u0 = ru * ROOM_S;
       const v0 = rv * ROOM_S;
 
-      if (!hasRoom(rooms, ru, rv - 1)) {
+      if (!hasRoom(effectiveRooms, ru, rv - 1)) {
         const segLen = ROOM_S / 4;
         for (let k = 0; k < 4; k++) {
           const ua = u0 + k * segLen;
@@ -646,7 +759,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             key: `wall_nw_${ru}_${rv}_${k}`,
             depth: (ua + ub) * 0.5 + v0 - 0.15,
             node: (
-              <g>
+              <g opacity={roomWallOpacity}>
                 <polygon
                   points={pStr(inPts)}
                   fill={T.wallNW}
@@ -695,7 +808,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         }
       }
 
-      if (!hasRoom(rooms, ru - 1, rv)) {
+      if (!hasRoom(effectiveRooms, ru - 1, rv)) {
         const segLen = ROOM_S / 4;
         for (let k = 0; k < 4; k++) {
           const va = v0 + k * segLen;
@@ -731,7 +844,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             key: `wall_ne_${ru}_${rv}_${k}`,
             depth: u0 + (va + vb) * 0.5 - 0.15,
             node: (
-              <g>
+              <g opacity={roomWallOpacity}>
                 <polygon
                   points={pStr(inPts)}
                   fill={T.wallNE}
@@ -780,56 +893,81 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         }
       }
 
-      queue.push(
-        ...buildRoomFurnitureEntries(
-          room,
-          rooms,
-          T,
-          center,
-          propState,
-          seatedByChairSlot,
-          agentLoadouts,
-          false,
-          handlePropClickInternal,
-          handleHoverTip,
-          handleHideTip,
-          {
-            activeAgentIds,
-            agents,
-            archivedOutputCount,
-            activeDossierRelay,
-          },
-        ),
+      const furnitureEntries = buildRoomFurnitureEntries(
+        room,
+        effectiveRooms,
+        T,
+        center,
+        effectivePropState,
+        seatedByChairSlot,
+        effectiveLoadouts,
+        false,
+        handlePropClickInternal,
+        handleHoverTip,
+        handleHideTip,
+        {
+          activeAgentIds: effectiveActiveAgentIds,
+          agents: effectiveAgents,
+          archivedOutputCount: effectiveArchivedCount,
+          activeDossierRelay: effectiveRelay,
+        },
       );
+      if (isSpotlightActive) {
+        for (const item of furnitureEntries) {
+          const matchedStation = isFurnitureSpotlightMatch(
+            item.key,
+            roomKey,
+            targetStationSet,
+          );
+          queue.push({
+            key: item.key,
+            depth: item.depth,
+            node: (
+              <g
+                data-spotlight-dimmed={matchedStation ? 'false' : 'true'}
+                opacity={matchedStation ? 1 : STAGE_REPLAY_DIMMED_OPACITY}
+              >
+                {item.node}
+              </g>
+            ),
+          });
+        }
+      } else {
+        queue.push(...furnitureEntries);
+      }
     }
 
     return queue;
   }, [
     T,
-    activeAgentIds,
-    activeDossierRelay,
-    agentLoadouts,
-    agents,
-    archivedOutputCount,
     center,
+    effectiveActiveAgentIds,
+    effectiveAgents,
+    effectiveArchivedCount,
+    effectiveLoadouts,
+    effectivePropState,
+    effectiveRelay,
+    effectiveRooms,
     handleHideTip,
     handleHoverTip,
     handlePropClickInternal,
-    propState,
-    rooms,
+    isSpotlightActive,
     seatedByChairSlot,
     sortedRooms,
+    targetRoomSet,
+    targetStationSet,
   ]);
 
   const showAllLabels = labelsMode === 'all';
 
   const depthSortedAll = useMemo(() => {
     const combined: DepthItem[] = [...wallAndFurnitureQueue];
-    for (const id of activeAgentIds) {
-      const ag = agents[id];
+    for (const id of effectiveActiveAgentIds) {
+      const ag = effectiveAgents[id];
       if (!ag) continue;
       const isSelected = selectedAgentId === id;
-      const ld = agentLoadouts[id];
+      const ld = effectiveLoadouts[id];
+      const isParticipant = !isSpotlightActive || participantSet.has(id);
       combined.push({
         key: `agent_${id}`,
         depth: getAgentDepth(ag),
@@ -838,15 +976,22 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             ag={ag}
             loadout={ld}
             T={T}
+            theme={T.id}
             center={center}
             isSelected={isSelected}
             onSelect={handleSelectAgentInternal}
             onHoverTip={handleHoverTip}
             onHideTip={handleHideTip}
-            showSelectionRing={isSelected}
+            showSelectionRing={isSelected && !isReplaying}
             showFloorDot={!isSelected && !showAllLabels}
             floorDotColor={ROLES_SPEC[ld.role].color}
-            suppressBubble={pendingApprovalGate?.agentId === id}
+            suppressBubble={
+              (!isReplaying && pendingApprovalGate?.agentId === id) ||
+              ag.status === 'NEEDS YOU'
+            }
+            carriedAttachment={displayedStage?.carriedByAgent[id] ?? null}
+            opacity={isParticipant ? undefined : STAGE_REPLAY_DIMMED_OPACITY}
+            replayDimmed={!isParticipant}
           />
         ),
       });
@@ -855,13 +1000,17 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     return combined;
   }, [
     T,
-    activeAgentIds,
-    agentLoadouts,
-    agents,
     center,
+    displayedStage?.carriedByAgent,
+    effectiveActiveAgentIds,
+    effectiveAgents,
+    effectiveLoadouts,
     handleHideTip,
     handleHoverTip,
     handleSelectAgentInternal,
+    isReplaying,
+    isSpotlightActive,
+    participantSet,
     pendingApprovalGate?.agentId,
     selectedAgentId,
     showAllLabels,
@@ -869,38 +1018,63 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   ]);
 
   const snapCandidates = useMemo(
-    () => (spliceMode ? computeSnapCandidates(rooms) : []),
-    [rooms, spliceMode],
+    () => (effectiveSpliceMode ? computeSnapCandidates(effectiveRooms) : []),
+    [effectiveRooms, effectiveSpliceMode],
   );
 
-  const stationGroups = useMemo(() => collectStationGroups(rooms), [rooms]);
+  const stationGroups = useMemo(
+    () => collectStationGroups(effectiveRooms),
+    [effectiveRooms],
+  );
 
   const executionFields = useMemo(
-    () => deriveRoomExecutionFields(rooms, activeAgentIds, agents, agentLoadouts),
-    [rooms, activeAgentIds, agents, agentLoadouts],
+    () =>
+      deriveRoomExecutionFields(
+        effectiveRooms,
+        effectiveActiveAgentIds,
+        effectiveAgents,
+        effectiveLoadouts,
+      ),
+    [effectiveActiveAgentIds, effectiveAgents, effectiveLoadouts, effectiveRooms],
   );
 
   const auditorScanBeams = useMemo(
-    () => deriveAuditorScanBeams(rooms, stationGroups, activeAgentIds, agents, agentLoadouts),
-    [rooms, stationGroups, activeAgentIds, agents, agentLoadouts],
+    () =>
+      isReplaying
+        ? []
+        : deriveAuditorScanBeams(
+            effectiveRooms,
+            stationGroups,
+            effectiveActiveAgentIds,
+            effectiveAgents,
+            effectiveLoadouts,
+          ),
+    [
+      effectiveActiveAgentIds,
+      effectiveAgents,
+      effectiveLoadouts,
+      effectiveRooms,
+      isReplaying,
+      stationGroups,
+    ],
   );
 
   const relayTrailPoints = useMemo(
     () =>
-      activeDossierRelay
-        ? activeDossierRelay.waypoints.map((wp) => wPt(wp.u, wp.v, 1.5, center))
+      effectiveRelay
+        ? effectiveRelay.waypoints.map((wp) => wPt(wp.u, wp.v, 1.5, center))
         : [],
-    [activeDossierRelay, center],
+    [center, effectiveRelay],
   );
 
   const relayTokenPoint = useMemo(() => {
-    if (!activeDossierRelay) return null;
+    if (!effectiveRelay) return null;
     const uv = interpolateRelayPoint(
-      activeDossierRelay.waypoints,
-      activeDossierRelay.progress,
+      effectiveRelay.waypoints,
+      effectiveRelay.progress,
     );
     return wPt(uv.u, uv.v, 28, center);
-  }, [activeDossierRelay, center]);
+  }, [center, effectiveRelay]);
 
   const foregroundStageBadges = useMemo(() => {
     const badges: React.ReactNode[] = [];
@@ -908,11 +1082,14 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     for (const room of sortedRooms) {
       if (room.kind !== 'pitch') continue;
       const { ru, rv } = room;
+      const roomKey = `${ru}_${rv}`;
+      const badgeDimmed = isSpotlightActive && !targetRoomSet.has(roomKey);
+      const wrapOpacity = badgeDimmed ? STAGE_REPLAY_DIMMED_OPACITY : undefined;
       const boardGroupKey = `${ru}_${rv}_board_grp`;
       const holoGroupKey = `${ru}_${rv}_holo_grp`;
-      const liveRagActive = activeAgentIds.some((id) => {
-        const ag = agents[id];
-        const ld = agentLoadouts[id];
+      const liveRagActive = effectiveActiveAgentIds.some((id) => {
+        const ag = effectiveAgents[id];
+        const ld = effectiveLoadouts[id];
         return Boolean(
           ag &&
             (!ag.path || ag.path.length === 0) &&
@@ -927,61 +1104,70 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       const wv0 = rv * ROOM_S + 0.68;
       const anchor = wPt(wu0 + 1.8, wv0, T.id === 'cyber' ? 88 : 74, center);
       badges.push(
-        <WhiteboardLiveRagBadge
-          key={`live_rag_${ru}_${rv}`}
-          active={true}
-          T={T}
-          x={anchor.x}
-          y={anchor.y}
-        />,
+        <g key={`live_rag_${ru}_${rv}`} opacity={wrapOpacity}>
+          <WhiteboardLiveRagBadge
+            active={true}
+            T={T}
+            x={anchor.x}
+            y={anchor.y}
+          />
+        </g>,
       );
     }
 
     for (const field of executionFields) {
       if (field.kind !== 'redteam_fuzz') continue;
+      const badgeDimmed = isSpotlightActive && !targetRoomSet.has(field.roomKey);
+      const wrapOpacity = badgeDimmed ? STAGE_REPLAY_DIMMED_OPACITY : undefined;
       const u0 = field.ru * ROOM_S;
       const v0 = field.rv * ROOM_S;
       const anchor = wPt(u0 + 1.25, v0 + 2.65, 92, center);
       badges.push(
-        <ArcadeFuzzReadoutBadge
-          key={`fuzz_readout_${field.roomKey}`}
-          x={anchor.x}
-          y={anchor.y}
-          T={T}
-          active={field.active || propState.arcadeScreen === 2}
-          label="FUZZ RIG · 99.6% SAFE"
-        />,
+        <g key={`fuzz_readout_${field.roomKey}`} opacity={wrapOpacity}>
+          <ArcadeFuzzReadoutBadge
+            x={anchor.x}
+            y={anchor.y}
+            T={T}
+            active={field.active || effectivePropState.arcadeScreen === 2}
+            label="FUZZ RIG · 99.6% SAFE"
+          />
+        </g>,
       );
     }
 
     return badges;
   }, [
     T,
-    activeAgentIds,
-    agentLoadouts,
-    agents,
     center,
+    effectiveActiveAgentIds,
+    effectiveAgents,
+    effectiveLoadouts,
+    effectivePropState.arcadeScreen,
     executionFields,
-    propState.arcadeScreen,
+    isSpotlightActive,
     sortedRooms,
+    targetRoomSet,
   ]);
 
   const isAgentMoving = useMemo(
-    () => activeAgentIds.some((id) => Boolean(agents[id]?.path?.length)),
-    [activeAgentIds, agents],
+    () => effectiveActiveAgentIds.some((id) => Boolean(effectiveAgents[id]?.path?.length)),
+    [effectiveActiveAgentIds, effectiveAgents],
   );
 
   const overlayLayerRef = useRef<HTMLDivElement | null>(null);
-  const gateAgent = pendingApprovalGate ? agents[pendingApprovalGate.agentId] : undefined;
+  const gateAgent =
+    !isReplaying && pendingApprovalGate
+      ? effectiveAgents[pendingApprovalGate.agentId]
+      : undefined;
 
   const fallbackGateBox = useMemo(() => {
-    if (!pendingApprovalGate || !gateAgent) return null;
+    if (isReplaying || !pendingApprovalGate || !gateAgent) return null;
     const anchorSvg = wPt(gateAgent.u, gateAgent.v, (gateAgent.z || 0) + 68, center);
     const stageW = viewportMode === 'mobile' ? 390 : 1440;
     const stageH = viewportMode === 'mobile' ? 736 : 900;
     const scale = Math.min(stageW / 1520, stageH / 760);
-    const vbX = camX + anchorSvg.x * camZoom;
-    const vbY = camY + anchorSvg.y * camZoom;
+    const vbX = effectiveCamX + anchorSvg.x * effectiveCamZoom;
+    const vbY = effectiveCamY + anchorSvg.y * effectiveCamZoom;
     const anchorX = stageW * 0.5 + vbX * scale;
     const anchorY = stageH * 0.5 + (vbY - 80) * scale;
 
@@ -992,20 +1178,21 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       stageHeight: stageH,
       viewportMode,
       inspectorOpen,
-      spliceMode,
+      spliceMode: effectiveSpliceMode,
       squadDrawerOpen,
       sheetDetent,
     });
   }, [
-    camX,
-    camY,
-    camZoom,
     center,
+    effectiveCamX,
+    effectiveCamY,
+    effectiveCamZoom,
+    effectiveSpliceMode,
     gateAgent,
     inspectorOpen,
+    isReplaying,
     pendingApprovalGate,
     sheetDetent,
-    spliceMode,
     squadDrawerOpen,
     viewportMode,
   ]);
@@ -1017,7 +1204,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   } | null>(null);
 
   const recomputeGateOverlayPosition = useCallback(() => {
-    if (!pendingApprovalGate || !gateAgent) {
+    if (isReplaying || !pendingApprovalGate || !gateAgent) {
       setMeasuredGateBox((prev) => (prev !== null ? null : prev));
       return;
     }
@@ -1044,8 +1231,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       anchorY = screenPt.y - vpRect.top;
     } else {
       const scale = Math.min(stageW / 1520, stageH / 760);
-      const vbX = camX + anchorSvg.x * camZoom;
-      const vbY = camY + anchorSvg.y * camZoom;
+      const vbX = effectiveCamX + anchorSvg.x * effectiveCamZoom;
+      const vbY = effectiveCamY + anchorSvg.y * effectiveCamZoom;
       anchorX = stageW * 0.5 + vbX * scale;
       anchorY = stageH * 0.5 + (vbY - 80) * scale;
     }
@@ -1112,7 +1299,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       viewportMode,
       cardHeight,
       inspectorOpen,
-      spliceMode,
+      spliceMode: effectiveSpliceMode,
       squadDrawerOpen,
       sheetDetent,
       safeAreaLeft: safeLeft,
@@ -1131,15 +1318,16 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         : clamped,
     );
   }, [
-    camX,
-    camY,
-    camZoom,
     center,
+    effectiveCamX,
+    effectiveCamY,
+    effectiveCamZoom,
+    effectiveSpliceMode,
     gateAgent,
     inspectorOpen,
+    isReplaying,
     pendingApprovalGate,
     sheetDetent,
-    spliceMode,
     squadDrawerOpen,
     viewportMode,
   ]);
@@ -1173,7 +1361,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       const rootEl = vpEl.closest('#root') ?? document.body;
       for (const chromeEl of Array.from(
         rootEl.querySelectorAll(
-          '.desktop-left-column, .desktop-right-column, .desktop-bottom-dock, [data-testid="mobile-stage-command-bar"], [data-testid="command-agent-popover"], [data-testid="command-presets-popover"]',
+          '.desktop-left-column, .desktop-right-column, .desktop-bottom-dock, [data-testid="mobile-stage-command-bar"], [data-testid="command-agent-popover"], [data-testid="command-presets-popover"], [data-testid="stage-replay-pill"]',
         ),
       )) {
         ro.observe(chromeEl);
@@ -1200,7 +1388,14 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       ro?.disconnect();
       mo?.disconnect();
     };
-  }, [pendingApprovalGate, commandPopoverKind, recomputeGateOverlayPosition]);
+  }, [
+    pendingApprovalGate,
+    commandPopoverKind,
+    isReplaying,
+    T.id,
+    sheetDetent,
+    recomputeGateOverlayPosition,
+  ]);
 
   const activeGateBox = measuredGateBox ?? fallbackGateBox;
 
@@ -1214,6 +1409,9 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       data-selected-agent={selectedAgentId}
       data-follow-agent={followSelectedAgent ? 'true' : 'false'}
       data-agent-moving={isAgentMoving ? 'true' : 'false'}
+      data-stage-replay={isReplaying ? 'true' : 'false'}
+      data-inspector-open={inspectorOpen ? 'true' : 'false'}
+      data-squad-open={squadDrawerOpen ? 'true' : 'false'}
       onPointerDown={handleViewportPointerDown}
       onClickCapture={handleViewportClickCapture}
       style={{ touchAction: 'none' }}
@@ -1253,7 +1451,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             </feMerge>
           </filter>
           <radialGradient id="lampAura" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor={T.lampShade} stopOpacity={propState.lampOn ? 0.62 : 0} />
+            <stop offset="0%" stopColor={T.lampShade} stopOpacity={effectivePropState.lampOn ? 0.62 : 0} />
             <stop offset="100%" stopColor={T.lampShade} stopOpacity={0} />
           </radialGradient>
           <linearGradient id="holoGrad" x1="0" y1="0" x2="0" y2="1">
@@ -1265,11 +1463,13 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         <g
           id="cameraGroup"
           ref={camGroupRef}
-          transform={`translate(${camX}, ${camY}) scale(${camZoom})`}
+          transform={`translate(${effectiveCamX}, ${effectiveCamY}) scale(${effectiveCamZoom})`}
         >
           {/* Floor Shadows */}
           <g id="floorShadowLayer">
             {sortedRooms.map(({ ru, rv }) => {
+              const roomKey = `${ru}_${rv}`;
+              const roomDim = isSpotlightActive && !targetRoomSet.has(roomKey);
               const u0 = ru * ROOM_S;
               const v0 = rv * ROOM_S;
               const pts = [
@@ -1284,7 +1484,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                   points={pStr(pts)}
                   fill="#000"
                   filter="url(#floorDrop)"
-                  opacity={0.48}
+                  opacity={roomDim ? +(0.48 * STAGE_REPLAY_DIMMED_OPACITY).toFixed(2) : 0.48}
                 />
               );
             })}
@@ -1293,6 +1493,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
           {/* Floor Slabs, Grids, Thresholds & Outer Skirts */}
           <g id="floorSlabLayer">
             {sortedRooms.map(({ ru, rv }) => {
+              const roomKey = `${ru}_${rv}`;
+              const roomDim = isSpotlightActive && !targetRoomSet.has(roomKey);
               const u0 = ru * ROOM_S;
               const v0 = rv * ROOM_S;
               const f00 = wPt(u0, v0, 0, center);
@@ -1301,10 +1503,10 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
               const f10 = wPt(u0 + ROOM_S, v0, 0, center);
               const tileFill = (ru + rv) % 2 === 0 ? T.floorMain : T.floorAlt;
               const isPickerSelected =
-                pickerTarget &&
-                pickerTarget.mode === 'replace' &&
-                pickerTarget.ru === ru &&
-                pickerTarget.rv === rv;
+                effectivePickerTarget &&
+                effectivePickerTarget.mode === 'replace' &&
+                effectivePickerTarget.ru === ru &&
+                effectivePickerTarget.rv === rv;
 
               const b10_se = wPt(u0 + ROOM_S, v0, -SLAB_H, center);
               const b11_se = wPt(u0 + ROOM_S, v0 + ROOM_S, -SLAB_H, center);
@@ -1315,6 +1517,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                   key={`slab_${ru}_${rv}`}
                   data-testid={`stage-room-${ru}-${rv}`}
                   data-room={`${ru},${rv}`}
+                  data-spotlight-dimmed={roomDim ? 'true' : 'false'}
+                  opacity={roomDim ? STAGE_REPLAY_DIMMED_OPACITY : undefined}
                 >
                   <polygon
                     points={pStr([f00, f01, f11, f10])}
@@ -1349,7 +1553,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                       </React.Fragment>
                     );
                   })}
-                  {hasRoom(rooms, ru + 1, rv) ? (
+                  {hasRoom(effectiveRooms, ru + 1, rv) ? (
                     <line
                       x1={wPt(u0 + ROOM_S, v0 + 0.45, 0.2, center).x}
                       y1={wPt(u0 + ROOM_S, v0 + 0.45, 0.2, center).y}
@@ -1361,7 +1565,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                       opacity={0.55}
                     />
                   ) : null}
-                  {hasRoom(rooms, ru, rv + 1) ? (
+                  {hasRoom(effectiveRooms, ru, rv + 1) ? (
                     <line
                       x1={wPt(u0 + 0.45, v0 + ROOM_S, 0.2, center).x}
                       y1={wPt(u0 + 0.45, v0 + ROOM_S, 0.2, center).y}
@@ -1373,7 +1577,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                       opacity={0.55}
                     />
                   ) : null}
-                  {!hasRoom(rooms, ru + 1, rv) ? (
+                  {!hasRoom(effectiveRooms, ru + 1, rv) ? (
                     <polygon
                       points={pStr([f10, f11, b11_se, b10_se])}
                       fill={T.wallOuter}
@@ -1382,7 +1586,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                       strokeLinejoin="round"
                     />
                   ) : null}
-                  {!hasRoom(rooms, ru, rv + 1) ? (
+                  {!hasRoom(effectiveRooms, ru, rv + 1) ? (
                     <polygon
                       points={pStr([f11, f01, b01_sw, b11_se])}
                       fill={T.wallNE}
@@ -1399,10 +1603,11 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
           {/* Room Execution Fields (Focus Suite, Arcade & Supply, Coffee Lounge) */}
           <g id="executionFieldLayer">
             {executionFields.map((field) => {
-              const roomInstance = rooms.find(
+              const roomInstance = effectiveRooms.find(
                 (r) => r.ru === field.ru && r.rv === field.rv,
               );
               const roomKind = roomInstance?.kind ?? 'focus';
+              const fieldDim = isSpotlightActive && !targetRoomSet.has(field.roomKey);
               const u0 = field.ru * ROOM_S;
               const v0 = field.rv * ROOM_S;
               const pad = 0.36;
@@ -1413,13 +1618,60 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                 wPt(u0 + ROOM_S - pad, v0 + pad, 0.3, center),
               ];
               return (
-                <RoomExecutionFieldOverlay
+                <g
                   key={field.roomKey}
-                  field={field}
-                  roomKind={roomKind}
-                  corners={corners}
+                  opacity={fieldDim ? STAGE_REPLAY_DIMMED_OPACITY : undefined}
+                >
+                  <RoomExecutionFieldOverlay
+                    field={field}
+                    roomKind={roomKind}
+                    corners={corners}
+                    T={T}
+                    fuzzReadout=""
+                  />
+                </g>
+              );
+            })}
+          </g>
+
+          {/* Historical Replay Footstep Chevrons (Floor-level) */}
+          <g id="replayFootstepLayer">
+            {isReplaying &&
+              (displayedStage?.footstepTrails ?? []).map((trail) => {
+                const steps = trail.points.map((step) => {
+                  const pt = wPt(step.u, step.v, 0.6, center);
+                  return {
+                    x: pt.x,
+                    y: pt.y,
+                    angleDeg: step.angleDeg,
+                    opacity: step.opacity,
+                  };
+                });
+                return (
+                  <ReplayFootstepChevrons
+                    key={`steps_${trail.agentId}`}
+                    theme={T.id}
+                    T={T}
+                    steps={steps}
+                    visible
+                  />
+                );
+              })}
+          </g>
+
+          {/* Choreography Posture Pulse Rings */}
+          <g id="choreoPostureRingLayer">
+            {(displayedStage?.postureRings ?? []).map((ring) => {
+              const pt = wPt(ring.u, ring.v, 0.5, center);
+              return (
+                <StagePosturePulseRing
+                  key={`ring_${ring.agentId}_${ring.tone}`}
+                  theme={T.id}
                   T={T}
-                  fuzzReadout=""
+                  tone={ring.tone}
+                  x={pt.x}
+                  y={pt.y}
+                  reducedMotion={reducedMotion}
                 />
               );
             })}
@@ -1427,9 +1679,9 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
 
           {/* Cross-Room Dossier Relay Floor Trail (z = 1.5) */}
           <g id="dossierRelayFloorLayer">
-            {activeDossierRelay ? (
+            {effectiveRelay ? (
               <DossierRelayFloorTrail
-                relay={activeDossierRelay}
+                relay={effectiveRelay}
                 points={relayTrailPoints}
                 T={T}
               />
@@ -1438,7 +1690,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
 
           {/* Walk Target Ripple */}
           <g id="walkTargetLayer">
-            {walkRipple ? (
+            {!isReplaying && walkRipple ? (
               <g
                 transform={`translate(${wPt(walkRipple.u, walkRipple.v, 0.4, center).x}, ${wPt(walkRipple.u, walkRipple.v, 0.4, center).y})`}
               >
@@ -1471,10 +1723,10 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
               ];
               const mid = wPt(u0 + ROOM_S * 0.5, v0 + ROOM_S * 0.5, 4, center);
               const isActiveTarget =
-                pickerTarget &&
-                pickerTarget.mode === 'add' &&
-                pickerTarget.ru === ru &&
-                pickerTarget.rv === rv;
+                effectivePickerTarget &&
+                effectivePickerTarget.mode === 'add' &&
+                effectivePickerTarget.ru === ru &&
+                effectivePickerTarget.rv === rv;
 
               return (
                 <g
@@ -1542,11 +1794,32 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             ))}
           </g>
 
+          {/* Choreography Diagnostic Audit Probes */}
+          <g id="choreoAuditProbeLayer">
+            {(displayedStage?.auditProbes ?? []).map((probe) => {
+              const fromPt = wPt(probe.fromUV.u, probe.fromUV.v, 36, center);
+              const toPt = wPt(probe.toUV.u, probe.toUV.v, 22, center);
+              return (
+                <DiagnosticAuditProbe
+                  key={`probe_${probe.auditorId}_${probe.targetId}`}
+                  theme={T.id}
+                  T={T}
+                  verdict={probe.verdict}
+                  x={fromPt.x}
+                  y={fromPt.y}
+                  targetDx={toPt.x - fromPt.x}
+                  targetDy={toPt.y - fromPt.y}
+                  reducedMotion={reducedMotion}
+                />
+              );
+            })}
+          </g>
+
           {/* Floating Cross-Room Dossier Relay Token Badge (z = 28) */}
           <g id="dossierRelayTokenLayer">
-            {activeDossierRelay && relayTokenPoint ? (
+            {effectiveRelay && relayTokenPoint ? (
               <DossierRelayTokenBadge
-                relay={activeDossierRelay}
+                relay={effectiveRelay}
                 x={relayTokenPoint.x}
                 y={relayTokenPoint.y}
                 T={T}
@@ -1559,37 +1832,42 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
 
           {/* Agent Name Pills / Unselected Hit Targets */}
           <g id="agentLabelLayer">
-            {activeAgentIds.map((id) => {
-              const ag = agents[id];
+            {effectiveActiveAgentIds.map((id) => {
+              const ag = effectiveAgents[id];
               if (!ag) return null;
+              const pillDim = isSpotlightActive && !participantSet.has(id);
               return (
-                <AgentNamePill
+                <g
                   key={`lbl_${id}`}
-                  ag={ag}
-                  loadout={agentLoadouts[id]}
-                  T={T}
-                  center={center}
-                  isSelected={selectedAgentId === id}
-                  selectedOnly={!showAllLabels}
-                  onSelect={handleSelectAgentInternal}
-                />
+                  opacity={pillDim ? STAGE_REPLAY_DIMMED_OPACITY : undefined}
+                >
+                  <AgentNamePill
+                    ag={ag}
+                    loadout={effectiveLoadouts[id]}
+                    T={T}
+                    center={center}
+                    isSelected={selectedAgentId === id}
+                    selectedOnly={!showAllLabels}
+                    onSelect={handleSelectAgentInternal}
+                  />
+                </g>
               );
             })}
           </g>
 
           {/* Space Edit Mode Swap & Remove Room Badges */}
           <g id="roomBadgeLayer">
-            {spliceMode
+            {effectiveSpliceMode
               ? sortedRooms.map(({ ru, rv, kind }) => {
                   const mod = MODULE_CATALOG[kind];
-                  const isBridgeLocked = !isFloorplanConnectedAfterRemoval(rooms, ru, rv);
+                  const isBridgeLocked = !isFloorplanConnectedAfterRemoval(effectiveRooms, ru, rv);
                   const bp = wPt(
                     ru * ROOM_S + ROOM_S * 0.72,
                     rv * ROOM_S + ROOM_S * 0.72,
                     6,
                     center,
                   );
-                  const pillW = rooms.length > 1 ? 140 : 148;
+                  const pillW = effectiveRooms.length > 1 ? 140 : 148;
                   const pillX = bp.x - 80;
                   const delCx = pillX + pillW + 14;
                   return (
@@ -1641,7 +1919,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
                           {mod.name}
                         </text>
                       </g>
-                      {rooms.length > 1 ? (
+                      {effectiveRooms.length > 1 ? (
                         <g
                           data-testid={`stage-remove-${ru}-${rv}`}
                           data-bridge-locked={isBridgeLocked ? 'true' : 'false'}
@@ -1745,7 +2023,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         ref={overlayLayerRef}
         className="pointer-events-none absolute inset-0 z-[24] overflow-hidden"
       >
-        {pendingApprovalGate && gateAgent && activeGateBox ? (
+        {!isReplaying && pendingApprovalGate && gateAgent && activeGateBox ? (
           <ApprovalGateOverlayCard
             gate={pendingApprovalGate}
             agentName={AGENT_ROSTER[pendingApprovalGate.agentId].name}
@@ -1760,8 +2038,43 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         ) : null}
       </div>
 
+      {/* Stage Memory Lens (Non-blocking inner vignette during historical replay) */}
+      <StageMemoryLens
+        theme={T.id}
+        active={isReplaying}
+        reducedMotion={reducedMotion}
+      />
+
+      {/* Top-Center Stage Replay Pill + Live Interrupt Alert */}
+      {replaySession ? (
+        <StageReplayPill
+          theme={T.id}
+          actorLabel={replaySession.actorLabel}
+          targetLabel={replaySession.targetLabel}
+          speed={replaySession.speed}
+          progress={replaySession.progress}
+          paused={replaySession.paused}
+          sourceElapsedMs={
+            replaySession.sourceDurationMs !== null
+              ? Math.round(replaySession.progress * replaySession.sourceDurationMs)
+              : null
+          }
+          sourceDurationMs={replaySession.sourceDurationMs}
+          unseenLiveEvents={replaySession.unseenLiveEvents}
+          pendingLiveGateAlert={replaySession.pendingLiveGateAlert}
+          reducedMotion={reducedMotion}
+          compact={viewportMode === 'mobile'}
+          onSeek={(p) => onReplaySeek?.(p)}
+          onSpeedChange={(s) => onReplaySpeedChange?.(s)}
+          onTogglePlayback={() => onReplayTogglePlayback?.()}
+          onRestart={() => onReplayRestart?.()}
+          onReturnToLive={() => onReplayReturnToLive?.()}
+          onJumpToLiveGate={() => onReplayJumpToLiveGate?.()}
+        />
+      ) : null}
+
       {/* Hover Prop Tooltip (desktop mouse only) */}
-      {tooltip && !pickerTarget ? (
+      {tooltip && !effectivePickerTarget ? (
         <div
           id="propTooltip"
           ref={tooltipRef}

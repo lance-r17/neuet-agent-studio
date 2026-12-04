@@ -12,15 +12,18 @@ import {
   type SofaFacing,
 } from '../../engine/seatGeometry';
 import type {
+  AgentCarriedAttachment,
   AgentId,
   AgentLoadout,
   AgentRuntimeState,
   BubbleKind,
   CenterUV,
   CharacterOutfitPalette,
+  ThemeId,
   ThemePalette,
 } from '../../engine/types';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
+import { CarriedDossierFolio, CarriedOutputCase } from '../stage/ChoreographyGlyphs';
 import { CharacterHead, HairBehindBody } from './CharacterHead';
 import {
   McpWornLayer,
@@ -41,6 +44,10 @@ export interface AgentSpriteProps {
   showFloorDot?: boolean;
   floorDotColor?: string;
   suppressBubble?: boolean;
+  theme?: ThemeId;
+  carriedAttachment?: AgentCarriedAttachment | null;
+  opacity?: number;
+  replayDimmed?: boolean;
 }
 
 export interface AgentHitTargetProps {
@@ -473,8 +480,13 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
   showFloorDot = false,
   floorDotColor,
   suppressBubble = false,
+  theme,
+  carriedAttachment = null,
+  opacity,
+  replayDimmed = false,
 }) => {
   const effectiveBubble = suppressBubble ? null : ag.bubble;
+  const resolvedTheme = theme ?? T.id;
   const charId = ag.id;
   const { style: C, skin, skinShade: skinS, armCol, armColS } = resolveCharacterAppearance(
     T,
@@ -522,6 +534,32 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
       />
     ) : null;
 
+  const renderCarriedProp = (gx: number, gy: number) => {
+    if (!carriedAttachment) return null;
+    if (carriedAttachment.kind === 'output_case') {
+      return (
+        <CarriedOutputCase
+          theme={resolvedTheme}
+          T={T}
+          outputNumber={carriedAttachment.outputNumber}
+          x={gx}
+          y={gy}
+          scale={0.94}
+        />
+      );
+    }
+    return (
+      <CarriedDossierFolio
+        theme={resolvedTheme}
+        T={T}
+        variant={carriedAttachment.kind === 'dossier_review' ? 'review' : 'relay'}
+        x={gx}
+        y={gy}
+        scale={0.94}
+      />
+    );
+  };
+
   if (pose === 'sit_desk') {
     const deskFacing: DeskFacing = facing === 'NW' ? 'NW' : 'NE';
     const deskFlip = deskFacing === 'NW' ? -1 : 1;
@@ -534,6 +572,9 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
         data-agent={charId}
         data-pose="sit_desk"
         data-facing={deskFacing}
+        data-spotlight-dimmed={replayDimmed ? 'true' : 'false'}
+        data-replay-dimmed={replayDimmed ? 'true' : undefined}
+        opacity={opacity}
         onClick={(ev) => onSelect(charId, ev)}
         onMouseEnter={(ev) => onHoverTip(hoverSummary, ev)}
         onMouseLeave={onHideTip}
@@ -677,6 +718,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
               />
             ) : null}
           </g>
+          {renderCarriedProp(11, -40)}
           <AgentBubble bubble={effectiveBubble} agentId={charId} bx={20} by={-76} T={T} />
         </g>
       </g>
@@ -703,6 +745,9 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
         data-agent={charId}
         data-pose="sit_sofa"
         data-facing={sofaFacing}
+        data-spotlight-dimmed={replayDimmed ? 'true' : 'false'}
+        data-replay-dimmed={replayDimmed ? 'true' : undefined}
+        opacity={opacity}
         onClick={(ev) => onSelect(charId, ev)}
         onMouseEnter={(ev) => onHoverTip(hoverSummary, ev)}
         onMouseLeave={onHideTip}
@@ -873,6 +918,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
               </g>
             </g>
           </g>
+          {renderCarriedProp(12, -38)}
           <AgentBubble
             bubble={effectiveBubble}
             agentId={charId}
@@ -1236,6 +1282,9 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
     <g
       className="iso-agent"
       data-agent={charId}
+      data-spotlight-dimmed={replayDimmed ? 'true' : 'false'}
+      data-replay-dimmed={replayDimmed ? 'true' : undefined}
+      opacity={opacity}
       onClick={(ev) => onSelect(charId, ev)}
       onMouseEnter={(ev) => onHoverTip(hoverSummary, ev)}
       onMouseLeave={onHideTip}
@@ -1245,6 +1294,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
         <ellipse cx={0} cy={2} rx={15} ry={6.5} fill="rgba(15,23,42,0.16)" />
         {floorDot(0, 6.5)}
         <g className={isWalking ? '' : 'anim-agent-bob'}>{charGraphic}</g>
+        {renderCarriedProp(flipX * 14, -34)}
         <AgentBubble bubble={effectiveBubble} agentId={charId} bx={22} by={-84} T={T} />
       </g>
     </g>

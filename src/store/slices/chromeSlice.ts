@@ -24,16 +24,18 @@ import type {
   RoomModuleInstance,
   SheetDetent,
   ThemeId,
+  WorldUV,
 } from '../../engine/types';
 import type { LabelsMode } from '../../engine/urlHarness';
-import type { StateAccess, WorkspaceState } from './types';
+import type { ReplayHooksForSpatial, StateAccess, WorkspaceState } from './types';
 
 export interface ChromeSliceDeps {
   autoAnimate: boolean;
   stateAccess: StateAccess;
+  replay?: ReplayHooksForSpatial;
 }
 
-export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps) {
+export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSliceDeps) {
   let fxIdSeq = 1;
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   const fxTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -116,11 +118,58 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
   }
 
   function getRoomResetCameraPatch(roomCount: number) {
+    replay?.onLiveCameraManualMove();
     return {
       camX: 0,
       camY: 18,
       camZoom: roomCount >= 5 ? 0.88 : 1.02,
+      exitDisplayCamera: null,
     };
+  }
+
+  function focusLivePointsCamera(points: readonly WorldUV[]) {
+    if (points.length === 0) return;
+    const state = stateAccess.getState();
+    const center = getRoomsCenterUV(state.rooms);
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const uv of points) {
+      const top = wPt(uv.u, uv.v, 68, center);
+      const bot = wPt(uv.u, uv.v, -8, center);
+      for (const pt of [top, bot]) {
+        if (pt.x < minX) minX = pt.x;
+        if (pt.x > maxX) maxX = pt.x;
+        if (pt.y < minY) minY = pt.y;
+        if (pt.y > maxY) maxY = pt.y;
+      }
+    }
+    const frame = computePortraitCamera(
+      {
+        minX: minX - 115,
+        maxX: maxX + 115,
+        minY: minY - 75,
+        maxY: maxY + 75,
+      },
+      state.stageViewportSize.width,
+      state.stageViewportSize.height,
+      {
+        topInsetPx: state.stageViewportSize.width < 768 ? 64 : 76,
+        bottomInsetPx: 70,
+        horizontalPaddingPx: state.stageViewportSize.width < 768 ? 24 : 96,
+        verticalPaddingPx: 24,
+        minZoom: 0.72,
+        maxZoom: 1.44,
+      },
+    );
+    replay?.onLiveCameraManualMove();
+    stateAccess.commit({
+      camX: frame.panX,
+      camY: frame.panY,
+      camZoom: frame.zoom,
+      exitDisplayCamera: null,
+    });
   }
 
   function computeFollowCameraPatch(
@@ -309,10 +358,12 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
               state.stageViewportSize.height,
               { topInsetPx: 8, bottomInsetPx: 52 },
             );
+            replay?.onLiveCameraManualMove();
             stateAccess.commit({
               camX: frame.panX,
               camY: frame.panY,
               camZoom: frame.zoom,
+              exitDisplayCamera: null,
             });
             showToast(
               { kind: 'portrait', agentId: state.selectedAgentId },
@@ -410,6 +461,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
         camX: panX,
         camY: panY,
         camZoom: zoom,
+        exitDisplayCamera: null,
       });
     },
 
@@ -428,11 +480,13 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
             state.stageViewportSize.height,
             { topInsetPx: 8, bottomInsetPx: 52 },
           );
+          replay?.onLiveCameraManualMove();
           stateAccess.commit({
             followSelectedAgent: true,
             camX: frame.panX,
             camY: frame.panY,
             camZoom: frame.zoom,
+            exitDisplayCamera: null,
           });
           return;
         }
@@ -488,11 +542,13 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
         bottomInsetPx: sheetHeightPx > 0 ? 8 : 52,
         sheetHeightPx,
       });
+      replay?.onLiveCameraManualMove();
       stateAccess.commit({
         stageViewportSize: { width: sw, height: sh },
         camX: frame.panX,
         camY: frame.panY,
         camZoom: frame.zoom,
+        exitDisplayCamera: null,
       });
     },
 
@@ -502,10 +558,12 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
         camZoom !== undefined
           ? Math.max(PORTRAIT_MIN_ZOOM, Math.min(PORTRAIT_MAX_ZOOM, +camZoom.toFixed(2)))
           : state.camZoom;
+      replay?.onLiveCameraManualMove();
       stateAccess.commit({
         camX,
         camY,
         camZoom: resolvedZoom,
+        exitDisplayCamera: null,
       });
     },
 
@@ -515,11 +573,13 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
         PORTRAIT_MIN_ZOOM,
         Math.min(PORTRAIT_MAX_ZOOM, +(state.camZoom + delta).toFixed(2)),
       );
-      stateAccess.commit({ camZoom: nextZoom });
+      replay?.onLiveCameraManualMove();
+      stateAccess.commit({ camZoom: nextZoom, exitDisplayCamera: null });
     },
 
     zoomToCloseup() {
-      stateAccess.commit({ camZoom: 1.4, camX: 0, camY: 24 });
+      replay?.onLiveCameraManualMove();
+      stateAccess.commit({ camZoom: 1.4, camX: 0, camY: 24, exitDisplayCamera: null });
       showToast(
         { kind: 'icon', icon: 'ui_zoom' },
         'Zoomed to 140% — inspect spacious walkways & Ligne Claire linework',
@@ -731,6 +791,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
     openThreadAfterSubmit,
     getRoomResetCameraPatch,
     computeFollowCameraPatch,
+    focusLivePointsCamera,
     disposeTimers,
   };
 }

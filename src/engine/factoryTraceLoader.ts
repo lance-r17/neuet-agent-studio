@@ -10,6 +10,7 @@ import type {
   ProtocolId,
   RoleId,
   RuntimeEvent,
+  RuntimeEventBase,
   RuntimeEventType,
   ScenarioOptionItem,
 } from './types';
@@ -54,6 +55,11 @@ const UNICODE_ARROW_OR_SYMBOL_RE = /[\u2190\u2192\u21BB\u2212\u23F0\u25CB\u25CF\
 
 interface RawTraceLine {
   ts?: string;
+  eventId?: string;
+  lifecycle?: string;
+  startedAt?: string;
+  endedAt?: string;
+  durationMs?: number;
   issue?: number;
   event?: string;
   from?: string;
@@ -466,10 +472,29 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
     const station = normalizeStationCapability(raw.station, role, eventType, isHostCommand);
     const cleanedSummary = raw.summary ? sanitizeTraceText(raw.summary) : '';
     const ts = raw.ts ?? firstTs;
+    const timingFields: Partial<
+      Pick<RuntimeEventBase, 'eventId' | 'lifecycle' | 'startedAt' | 'endedAt' | 'durationMs'>
+    > = {};
+    if (typeof raw.eventId === 'string' && raw.eventId.trim().length > 0) {
+      timingFields.eventId = sanitizeTraceText(raw.eventId).trim();
+    }
+    if (raw.lifecycle === 'started' || raw.lifecycle === 'completed') {
+      timingFields.lifecycle = raw.lifecycle;
+    }
+    if (typeof raw.startedAt === 'string' && !Number.isNaN(Date.parse(raw.startedAt))) {
+      timingFields.startedAt = raw.startedAt;
+    }
+    if (typeof raw.endedAt === 'string' && !Number.isNaN(Date.parse(raw.endedAt))) {
+      timingFields.endedAt = raw.endedAt;
+    }
+    if (typeof raw.durationMs === 'number' && Number.isFinite(raw.durationMs) && raw.durationMs >= 0) {
+      timingFields.durationMs = raw.durationMs;
+    }
 
     switch (eventType) {
       case 'run.started': {
         events.push({
+          ...timingFields,
           ts,
           runId,
           issue: issueNumber,
@@ -504,6 +529,7 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
                     ? 'mcp_comms'
                     : undefined);
         events.push({
+          ...timingFields,
           ts,
           runId,
           issue: issueNumber,
@@ -527,6 +553,7 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
       case 'tool.invoked': {
         const resolvedTo = isHostCommand ? undefined : normTo.actor;
         events.push({
+          ...timingFields,
           ts,
           runId,
           issue: issueNumber,
@@ -549,6 +576,7 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
 
       case 'dossier.relayed': {
         events.push({
+          ...timingFields,
           ts,
           runId,
           issue: issueNumber,
@@ -578,6 +606,7 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
             ? 'Fallback Auditor'
             : 'pi';
         events.push({
+          ...timingFields,
           ts,
           runId,
           issue: issueNumber,
@@ -606,6 +635,7 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
         const gateKind = normalizeGateKind(raw.gate);
         const gateTitle = deriveEventTitle(eventType, normFrom.actor, normTo.actor, raw);
         events.push({
+          ...timingFields,
           ts,
           runId,
           issue: issueNumber,
@@ -637,6 +667,7 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
       case 'hitl.resolved': {
         const gateKind = normalizeGateKind(raw.gate);
         events.push({
+          ...timingFields,
           ts,
           runId,
           issue: issueNumber,
@@ -667,6 +698,7 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
           cleanedSummary ||
           `Sealed verified Output${raw.pr ? ` for PR #${raw.pr}` : ''} into Output Outbox${raw.fieldReport ? ' with post-merge Field Report' : ''}.`;
         events.push({
+          ...timingFields,
           ts,
           runId,
           issue: issueNumber,

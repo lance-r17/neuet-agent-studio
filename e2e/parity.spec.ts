@@ -77,6 +77,7 @@ const DESKTOP_FLOATING_SURFACE_TEST_IDS = [
   'command-agent-popover',
   'command-presets-popover',
   'approval-gate-card',
+  'stage-replay-pill',
   'viewport-debug-pill',
 ] as const;
 
@@ -94,6 +95,44 @@ function rectsOverlap(a: SurfaceRect, b: SurfaceRect): boolean {
     a.x + a.width > b.x &&
     a.y < b.y + b.height &&
     a.y + a.height > b.y
+  );
+}
+
+async function assertStageMemoryLensContainment(page: Page, contextLabel: string) {
+  const lens = page.getByTestId('stage-memory-lens');
+  const pill = page.getByTestId('stage-replay-pill');
+  const stageVp = page.locator('#stageViewport');
+
+  await expect(lens, `stage-memory-lens visible (${contextLabel})`).toBeVisible();
+  await expect(pill, `stage-replay-pill visible (${contextLabel})`).toBeVisible();
+
+  const pointerEvents = await lens.evaluate((el) => getComputedStyle(el).pointerEvents);
+  expect(pointerEvents, `stage-memory-lens pointer-events (${contextLabel})`).toBe('none');
+
+  const vpBox = await stageVp.boundingBox();
+  const lensBox = await lens.boundingBox();
+  const pillBox = await pill.boundingBox();
+  expect(vpBox, `#stageViewport box (${contextLabel})`).not.toBeNull();
+  expect(lensBox, `stage-memory-lens box (${contextLabel})`).not.toBeNull();
+  expect(pillBox, `stage-replay-pill box (${contextLabel})`).not.toBeNull();
+
+  // Memory Lens intentionally overlays #stageViewport (inset 2px) and strictly contains stage-replay-pill
+  expect(lensBox!.x, `lens left near stageViewport (${contextLabel})`).toBeGreaterThanOrEqual(vpBox!.x - 2);
+  expect(lensBox!.y, `lens top near stageViewport (${contextLabel})`).toBeGreaterThanOrEqual(vpBox!.y - 2);
+  expect(lensBox!.x + lensBox!.width, `lens right inside stageViewport (${contextLabel})`).toBeLessThanOrEqual(
+    vpBox!.x + vpBox!.width + 2,
+  );
+  expect(lensBox!.y + lensBox!.height, `lens bottom inside stageViewport (${contextLabel})`).toBeLessThanOrEqual(
+    vpBox!.y + vpBox!.height + 2,
+  );
+
+  expect(pillBox!.x, `pill left inside lens (${contextLabel})`).toBeGreaterThanOrEqual(lensBox!.x - 1);
+  expect(pillBox!.y, `pill top inside lens (${contextLabel})`).toBeGreaterThanOrEqual(lensBox!.y - 1);
+  expect(pillBox!.x + pillBox!.width, `pill right inside lens (${contextLabel})`).toBeLessThanOrEqual(
+    lensBox!.x + lensBox!.width + 1,
+  );
+  expect(pillBox!.y + pillBox!.height, `pill bottom inside lens (${contextLabel})`).toBeLessThanOrEqual(
+    lensBox!.y + lensBox!.height + 1,
   );
 }
 
@@ -1810,5 +1849,300 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect
       .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')))
       .toBe('749px');
+  });
+
+  test('verifies Parallel Thread concurrency, Spatial Choreography Replay (Remi -> Miro), 42%/100% spotlight, interrupt Jump, and Outputs Provenance on Desktop (1440x900 & 1024x664 + 59px inset)', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. Parallel Concurrency & Pinned Ordering (?scenario=parallel&panel=thread&freeze=1)
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&scenario=parallel&panel=thread');
+
+    const activeDeck = page.getByTestId('thread-active-now-deck');
+    await expect(activeDeck).toBeVisible();
+    await expect(activeDeck).toContainText('ACTIVE NOW · 3 PARALLEL AGENTS · 1x LIVE');
+
+    const historySection = page.getByLabel('Workflow history');
+    await expect(historySection).toBeVisible();
+    const deckBox = await activeDeck.boundingBox();
+    const historyBox = await historySection.boundingBox();
+    expect(deckBox).not.toBeNull();
+    expect(historyBox).not.toBeNull();
+    expect(deckBox!.y + deckBox!.height).toBeLessThanOrEqual(historyBox!.y + 2);
+
+    for (const agentId of ['kai', 'zoe', 'remi'] as const) {
+      await expect(page.getByTestId(`active-now-row-${agentId}`)).toBeVisible();
+      await expect(page.getByTestId(`active-now-elapsed-${agentId}`)).toBeVisible();
+      await expect(page.getByTestId(`active-now-progress-${agentId}`)).toBeVisible();
+    }
+
+    // Clicking an active row focuses the real Agent in Live without starting replay
+    await page.getByTestId('active-now-row-zoe').click();
+    await expect(page.getByTestId('command-target-selected')).toContainText('@Zoe');
+    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 ?scenario=parallel&panel=thread');
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, '1440x900 parallel thread');
+
+    // 2. Remi -> Miro Spatial Choreography Replay (?replay=4&freeze=1&panel=thread)
+    await page.goto('./?freeze=1&clock=09:42&replay=4&panel=thread');
+
+    const pill = page.getByTestId('stage-replay-pill');
+    await expect(pill).toBeVisible();
+    await expect(page.getByTestId('stage-replay-badge')).toContainText('3x');
+    await expect(page.getByTestId('stage-replay-route')).toContainText('Remi');
+    await expect(page.getByTestId('stage-replay-route')).toContainText('Miro');
+    await expect(pill).toHaveAttribute('data-replay-speed', '3');
+    await assertStageMemoryLensContainment(page, '1440x900 ?replay=4');
+
+    // Physical carried dossier + footstep chevrons + 42%/100% spotlight contrast
+    await expect(page.getByTestId('glyph-carried-dossier')).toBeVisible();
+    await expect(page.getByTestId('glyph-replay-chevrons')).toBeVisible();
+
+    const spotlightContrast = await page.evaluate(() => {
+      const dimmedFloor = document.querySelector(
+        '#floorSlabLayer [data-spotlight-dimmed="true"]',
+      ) as HTMLElement | null;
+      const focusedFloor = document.querySelector(
+        '#floorSlabLayer [data-spotlight-dimmed="false"]',
+      ) as HTMLElement | null;
+      const dimmedAgent = document.querySelector(
+        '#depthSortedLayer .iso-agent[data-spotlight-dimmed="true"]',
+      ) as HTMLElement | null;
+      const focusedAgent = document.querySelector(
+        '#depthSortedLayer .iso-agent[data-spotlight-dimmed="false"]',
+      ) as HTMLElement | null;
+      return {
+        dimmedFloorOpacity: dimmedFloor ? getComputedStyle(dimmedFloor).opacity : null,
+        focusedFloorOpacity: focusedFloor ? getComputedStyle(focusedFloor).opacity : null,
+        dimmedAgentOpacity: dimmedAgent ? getComputedStyle(dimmedAgent).opacity : null,
+        focusedAgentOpacity: focusedAgent ? getComputedStyle(focusedAgent).opacity : null,
+      };
+    });
+    expect(Number(spotlightContrast.dimmedFloorOpacity)).toBeCloseTo(0.42, 2);
+    expect(Number(spotlightContrast.focusedFloorOpacity)).toBe(1);
+    expect(Number(spotlightContrast.dimmedAgentOpacity)).toBeCloseTo(0.42, 2);
+    expect(Number(spotlightContrast.focusedAgentOpacity)).toBe(1);
+
+    // Speed toggles (2x / 4x / 3x), scrubber seek to end hold (Play Again), restart, and Escape exit
+    await page.getByTestId('stage-replay-speed-2').click();
+    await expect(pill).toHaveAttribute('data-replay-speed', '2');
+    await expect(page.getByTestId('stage-replay-badge')).toContainText('2x');
+    await page.getByTestId('stage-replay-speed-4').click();
+    await expect(pill).toHaveAttribute('data-replay-speed', '4');
+    await expect(page.getByTestId('stage-replay-badge')).toContainText('4x');
+    await page.getByTestId('stage-replay-speed-3').click();
+    await expect(pill).toHaveAttribute('data-replay-speed', '3');
+
+    await page.getByTestId('stage-replay-scrubber').fill('1');
+    await expect(pill).toHaveAttribute('data-replay-complete', 'true');
+    await expect(pill).toHaveAttribute('data-replay-paused', 'true');
+    await expect(page.getByTestId('stage-replay-restart')).toBeVisible();
+
+    await page.getByTestId('stage-replay-restart').click();
+    await expect(pill).toHaveAttribute('data-replay-complete', 'false');
+
+    // Non-overlap across 1440x900 and 1024x664 (+ 59px horizontal safe-area insets + Squad open)
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 ?replay=4 inspectorOpen');
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await page.addStyleTag({
+      content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
+    });
+    await assertStageMemoryLensContainment(page, '1024x664 + 59px insets ?replay=4');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 + 59px insets ?replay=4 inspectorOpen');
+
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(
+      page,
+      '1024x664 + 59px insets ?replay=4 squadOpen + inspectorOpen',
+    );
+
+    // First Escape exits Replay ONLY while keeping Inspector open
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
+    await expect(page.getByTestId('stage-memory-lens')).toHaveCount(0);
+    await expect(page.getByTestId('desktop-inspector-collapse')).toBeVisible();
+
+    // 3. Interrupt Banner during Replay + Jump to Live (?scenario=hitl&replay=1)
+    for (const vp of [
+      { width: 1440, height: 900, inset: false },
+      { width: 1024, height: 664, inset: true },
+    ]) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto('./?freeze=1&clock=09:42&scenario=hitl&replay=1');
+      if (vp.inset) {
+        await page.addStyleTag({
+          content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
+        });
+      }
+      await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
+      await expect(page.getByTestId('stage-replay-jump-gate')).toBeVisible();
+      await expect(page.getByTestId('stage-replay-jump-gate')).toContainText('Needs Approval');
+      await expect(page.getByTestId('approval-gate-card')).toHaveCount(0);
+      await assertStageMemoryLensContainment(page, `${vp.width}x${vp.height} ?scenario=hitl&replay=1`);
+      await assertZeroDesktopSurfaceOverlap(
+        page,
+        `${vp.width}x${vp.height}${vp.inset ? ' + 59px insets' : ''} ?scenario=hitl&replay=1`,
+      );
+    }
+
+    // Jump to Live navigates to pending gate WITHOUT auto-approving it
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByTestId('stage-replay-jump-gate').click();
+    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
+    await expect(page.getByTestId('approval-gate-card')).toBeVisible();
+
+    // 4. Approve pending gate -> single Output #9 + Provenance Strip + Seed Output #8 Exclusion + View Run in Thread across new run
+    await page.getByTestId('desktop-tab-outputs').click();
+    await expect(page.getByTestId('output-entry-8')).toBeVisible();
+    await expect(page.getByTestId('output-provenance-strip-8')).toHaveCount(0);
+    await expect(page.getByTestId('output-replay-sealing-8')).toHaveCount(0);
+    await expect(page.getByTestId('output-view-run-8')).toHaveCount(0);
+
+    await page.getByTestId('outputs-approve-btn').click();
+    const out9 = page.getByTestId('output-entry-9');
+    await expect(out9).toBeVisible();
+    await expect(page.getByTestId('output-provenance-strip-9')).toBeVisible();
+    await expect(page.getByTestId('output-provenance-station-9')).toBeVisible();
+    await expect(page.getByTestId('output-replay-sealing-9')).toBeVisible();
+    await expect(page.getByTestId('output-view-run-9')).toBeVisible();
+
+    // Replay Sealing mounts Stage Replay Pill + Carried Output Case without duplicating outputs
+    await page.getByTestId('output-replay-sealing-9').click();
+    await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
+    await expect(page.getByTestId('glyph-carried-output')).toBeVisible();
+    await expect(page.locator('[data-testid^="output-entry-"]')).toHaveCount(2);
+    await expect(page.getByTestId('output-entry-9')).toBeVisible();
+    await expect(page.getByTestId('output-entry-10')).toHaveCount(0);
+    await expect(page.getByTestId('desktop-tab-outputs')).toContainText('2');
+    await page.getByTestId('stage-replay-return-live').click();
+    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
+
+    // Start another run, then click View Run in Thread on Output #9 -> restores original run's retained cards
+    await page.getByTestId('command-presets-btn').click();
+    await page.getByTestId('scenario-option-full_stack_feature').click();
+    await page.getByTestId('desktop-tab-outputs').click();
+    await page.getByTestId('output-view-run-9').click();
+
+    await expect(page.getByTestId('workflow-thread-panel')).toBeVisible();
+    await expect(page.getByTestId('thread-return-active-run-btn')).toBeVisible();
+    await expect(
+      page.locator('[data-testid^="thread-entry-"][data-highlighted="true"]').first(),
+    ).toBeVisible();
+
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #31 full pass');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #31 full pass');
+    expect(errors).toEqual([]);
+  });
+
+  test('Fix 3: prevents Active Now setInterval churn during live ?scenario=parallel and preserves elapsed across Thread tab switch', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.addInitScript(() => {
+      const origSet = window.setInterval.bind(window);
+      const origClear = window.clearInterval.bind(window);
+      let nextTrackId = 0;
+      const active1000 = new Map<number, boolean>();
+      const metrics = { created1000: 0, cleared1000: 0 };
+      const nativeToTrack = new Map<number, number>();
+
+      (window as unknown as Record<string, unknown>).__nasIntervalStats = () => ({
+        created1000: metrics.created1000,
+        cleared1000: metrics.cleared1000,
+        active1000: active1000.size,
+      });
+
+      window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+        const nativeId = origSet(handler, timeout, ...args);
+        if (timeout === 1000) {
+          const trackId = ++nextTrackId;
+          metrics.created1000 += 1;
+          active1000.set(trackId, true);
+          nativeToTrack.set(nativeId, trackId);
+        }
+        return nativeId;
+      }) as typeof window.setInterval;
+
+      window.clearInterval = ((id?: number) => {
+        if (typeof id === 'number') {
+          const trackId = nativeToTrack.get(id);
+          if (trackId !== undefined && active1000.has(trackId)) {
+            active1000.delete(trackId);
+            metrics.cleared1000 += 1;
+            nativeToTrack.delete(id);
+          }
+        }
+        origClear(id);
+      }) as typeof window.clearInterval;
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?scenario=parallel&panel=thread');
+
+    const elapsedLoc = page.getByTestId('active-now-elapsed-kai');
+    await expect(elapsedLoc).toBeVisible();
+
+    const parseElapsedSec = (text: string | null): number => {
+      const m = /^(\d{2}):(\d{2})$/.exec((text || '').trim());
+      if (!m) return -1;
+      return Number(m[1]) * 60 + Number(m[2]);
+    };
+
+    // Wait for at least 1 real 1s live tick without interval storm
+    await expect
+      .poll(async () => parseElapsedSec(await elapsedLoc.textContent()), { timeout: 3500 })
+      .toBeGreaterThanOrEqual(1);
+
+    const beforeSwitchStats = await page.evaluate(() =>
+      (
+        window as unknown as {
+          __nasIntervalStats: () => { created1000: number; cleared1000: number; active1000: number };
+        }
+      ).__nasIntervalStats(),
+    );
+    expect(beforeSwitchStats.created1000).toBe(1);
+    expect(beforeSwitchStats.active1000).toBe(1);
+
+    // Switch away to Inspector (unmounting Thread) -> active 1s interval cleans up immediately
+    await page.getByTestId('desktop-tab-inspector').click();
+    await expect(elapsedLoc).toHaveCount(0);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() =>
+            (
+              window as unknown as {
+                __nasIntervalStats: () => {
+                  created1000: number;
+                  cleared1000: number;
+                  active1000: number;
+                };
+              }
+            ).__nasIntervalStats().active1000,
+          ),
+        { timeout: 2000 },
+      )
+      .toBe(0);
+
+    // Switch back to Thread while Kai is still active -> elapsed preserves monotonic progress (never resets to 00:00)
+    await page.getByTestId('desktop-tab-thread').click();
+    await expect(elapsedLoc).toBeVisible();
+    expect(parseElapsedSec(await elapsedLoc.textContent())).toBeGreaterThanOrEqual(1);
+
+    const afterReturnStats = await page.evaluate(() =>
+      (
+        window as unknown as {
+          __nasIntervalStats: () => { created1000: number; cleared1000: number; active1000: number };
+        }
+      ).__nasIntervalStats(),
+    );
+    expect(afterReturnStats.created1000).toBeLessThanOrEqual(2);
+    expect(errors).toEqual([]);
   });
 });

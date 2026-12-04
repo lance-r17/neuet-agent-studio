@@ -143,6 +143,11 @@ const STRICT_BASE_KEYS = new Set([
   'branch',
   'commit',
   'revision',
+  'eventId',
+  'lifecycle',
+  'startedAt',
+  'endedAt',
+  'durationMs',
 ]);
 
 const STRICT_EVENT_EXTRA_KEYS = {
@@ -853,6 +858,94 @@ function validateStrictCanonicalTraceRow(relPath, lineNumber, rawObj, expectedIs
         ),
       );
     }
+  }
+
+  if (
+    rawObj.eventId !== undefined &&
+    (typeof rawObj.eventId !== 'string' || !rawObj.eventId.trim())
+  ) {
+    errors.push(
+      makeIssue(
+        relPath,
+        lineNumber,
+        'eventId',
+        'trace-strict-event-id',
+        `Field "eventId" must be a non-empty string, got ${String(rawObj.eventId)}.`,
+      ),
+    );
+  }
+
+  if (
+    rawObj.lifecycle !== undefined &&
+    rawObj.lifecycle !== 'started' &&
+    rawObj.lifecycle !== 'completed'
+  ) {
+    errors.push(
+      makeIssue(
+        relPath,
+        lineNumber,
+        'lifecycle',
+        'trace-strict-lifecycle',
+        `Field "lifecycle" must be "started" or "completed", got ${String(rawObj.lifecycle)}.`,
+      ),
+    );
+  }
+
+  if (rawObj.startedAt !== undefined && !isValidIsoUtcTimestamp(rawObj.startedAt)) {
+    errors.push(
+      makeIssue(
+        relPath,
+        lineNumber,
+        'startedAt',
+        'trace-strict-started-at',
+        `Invalid strict ISO UTC startedAt: ${String(rawObj.startedAt)}`,
+      ),
+    );
+  }
+
+  if (rawObj.endedAt !== undefined && !isValidIsoUtcTimestamp(rawObj.endedAt)) {
+    errors.push(
+      makeIssue(
+        relPath,
+        lineNumber,
+        'endedAt',
+        'trace-strict-ended-at',
+        `Invalid strict ISO UTC endedAt: ${String(rawObj.endedAt)}`,
+      ),
+    );
+  }
+
+  if (
+    isValidIsoUtcTimestamp(rawObj.startedAt) &&
+    isValidIsoUtcTimestamp(rawObj.endedAt) &&
+    Date.parse(rawObj.endedAt) < Date.parse(rawObj.startedAt)
+  ) {
+    errors.push(
+      makeIssue(
+        relPath,
+        lineNumber,
+        'endedAt',
+        'trace-strict-duration-order',
+        `endedAt (${rawObj.endedAt}) must not precede startedAt (${rawObj.startedAt}).`,
+      ),
+    );
+  }
+
+  if (
+    rawObj.durationMs !== undefined &&
+    (typeof rawObj.durationMs !== 'number' ||
+      !Number.isFinite(rawObj.durationMs) ||
+      rawObj.durationMs < 0)
+  ) {
+    errors.push(
+      makeIssue(
+        relPath,
+        lineNumber,
+        'durationMs',
+        'trace-strict-duration',
+        `Field "durationMs" must be a non-negative finite number, got ${String(rawObj.durationMs)}.`,
+      ),
+    );
   }
 
   for (const { field, text } of collectStrictTraceStringsAndKeys(rawObj)) {

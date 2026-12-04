@@ -101,7 +101,10 @@ export function isKnownFactoryReplayId(id: string): id is FactoryReplayScenarioI
 
 export function isKnownScenarioPresetId(id: string): id is ScenarioPresetId {
   return (
-    id === 'launch_campaign' || id === 'full_stack_feature' || isKnownFactoryReplayId(id)
+    id === 'launch_campaign' ||
+    id === 'full_stack_feature' ||
+    id === 'parallel' ||
+    isKnownFactoryReplayId(id)
   );
 }
 

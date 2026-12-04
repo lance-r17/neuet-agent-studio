@@ -1,5 +1,6 @@
-import { type FormEvent, type ReactElement, type ReactNode, useState } from 'react';
+import { type FormEvent, type ReactElement, type ReactNode, useEffect, useState } from 'react';
 import { AGENT_ROSTER } from '../../engine/catalog';
+import { deriveThreadPresentation } from '../../engine/choreography';
 import type { VectorIconId } from '../../engine/icons';
 import { MCP_MODULES, ROLES_SPEC } from '../../engine/roles';
 import type {
@@ -9,6 +10,7 @@ import type {
   AuditVerdict,
   MobileAgentSubTab,
   PendingApprovalGate,
+  ReplaySessionState,
   RuntimeEventType,
   ThemeId,
   ThreadEntry,
@@ -16,6 +18,13 @@ import type {
 } from '../../engine/types';
 import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
+import {
+  ActiveNowParallelDeck,
+  type ActiveParallelAgentItem,
+  OutputProvenanceStrip,
+  SettledEventDurationPill,
+  ThreadCardReplayControls,
+} from './WorkflowChoreographyViews';
 
 const RUN_STATUS_LABEL: Record<WorkflowRunStatus, string> = {
   idle: 'Standby',
@@ -85,6 +94,13 @@ function formatTimestampLabel(ts: string): string {
 function formatFieldReportBadge(fieldReportPath: string): string {
   const numMatch = /(\d{4})-/.exec(fieldReportPath);
   return numMatch ? `Field Report #${numMatch[1]}` : 'Field Report';
+}
+
+function formatElapsedMmSs(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 function renderInlineMarkdown(text: string): ReactNode[] {
@@ -296,6 +312,121 @@ export interface ThreadPanelContentProps {
   onSelectAgent?: (agentId: AgentId) => void;
   composerSlot?: ReactNode;
   activeRunTitle?: string;
+  activeRunId?: string | null;
+  retainedThreadsByRun?: Readonly<Record<string, ThreadEntry[]>>;
+  viewedThreadRunId?: string | null;
+  highlightedThreadEntryId?: string | null;
+  replaySession?: ReplaySessionState | null;
+  freeze?: boolean;
+  compact?: boolean;
+  onStartReplay?: (entryId: string) => void;
+  onFocusLiveEntry?: (entryId: string) => void;
+  onReturnToActiveRun?: () => void;
+}
+
+interface ActiveNowParallelSectionProps {
+  theme: ThemeId;
+  activeByAgent: ReadonlyArray<{ agentId: AgentId; entry: ThreadEntry }>;
+  compact: boolean;
+  freeze: boolean;
+  onSelectAgent?: (agentId: AgentId) => void;
+  onFocusLiveEntry?: (entryId: string) => void;
+}
+
+/** Computes active-task elapsed time using real clock alignment or persistent store ingest anchor. */
+export function computeActiveParallelElapsedMs(
+  entry: ThreadEntry,
+  nowMs: number,
+  maxStartMs: number,
+  freeze: boolean,
+): number {
+  const startMs = Date.parse(entry.startedAt);
+  if (freeze) {
+    return Number.isFinite(startMs) ? Math.max(0, maxStartMs - startMs) : 0;
+  }
+  const wallDelta = Number.isFinite(startMs) ? nowMs - startMs : -1;
+  if (wallDelta >= 0 && wallDelta < 3_600_000) {
+    return wallDelta;
+  }
+  if (typeof entry.liveStartedAtMs === 'number' && Number.isFinite(entry.liveStartedAtMs)) {
+    return Math.max(0, nowMs - entry.liveStartedAtMs);
+  }
+  return Number.isFinite(startMs) ? Math.max(0, maxStartMs - startMs) : 0;
+}
+
+/** Attaches a single 1s interval while active parallel tasks exist and returns deterministic cleanup. */
+export function attachActiveNowInterval(
+  active: boolean,
+  onTick: () => void,
+  intervalMs = 1000,
+): () => void {
+  if (!active) {
+    return () => {};
+  }
+  const timer = setInterval(onTick, intervalMs);
+  return () => clearInterval(timer);
+}
+
+function ActiveNowParallelSection({
+  theme,
+  activeByAgent,
+  compact,
+  freeze,
+  onSelectAgent,
+  onFocusLiveEntry,
+}: ActiveNowParallelSectionProps): ReactElement | null {
+  const hasActiveAgents = !freeze && activeByAgent.length > 0;
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    return attachActiveNowInterval(hasActiveAgents, () => setNowTick(Date.now()), 1000);
+  }, [hasActiveAgents]);
+
+  if (activeByAgent.length === 0) {
+    return null;
+  }
+
+  const maxStartMs = activeByAgent.reduce((maxVal, item) => {
+    const parsed = Date.parse(item.entry.startedAt);
+    return Number.isFinite(parsed) && parsed > maxVal ? parsed : maxVal;
+  }, 0);
+
+  const items: ActiveParallelAgentItem[] = activeByAgent.map(({ agentId, entry }) => {
+    const meta = AGENT_ROSTER[agentId] ?? AGENT_ROSTER.ara;
+    const roleId = entry.role ?? 'builder';
+    const roleSpec = ROLES_SPEC[roleId];
+    const mcpSpec = entry.mcp ? MCP_MODULES[entry.mcp] : null;
+    const elapsedMs = computeActiveParallelElapsedMs(entry, nowTick, maxStartMs, freeze);
+
+    return {
+      agentId,
+      agentName: meta.name,
+      roleId,
+      roleLabel: roleSpec.name,
+      mcpId: entry.mcp,
+      mcpLabel: mcpSpec?.name,
+      taskSummary: entry.title || entry.summary,
+      elapsedLabel: formatElapsedMmSs(elapsedMs),
+      progress: null,
+    };
+  });
+
+  return (
+    <ActiveNowParallelDeck
+      theme={theme}
+      items={items}
+      compact={compact}
+      reducedMotion={freeze}
+      onFocusAgent={(agentId) => {
+        const match = activeByAgent.find((item) => item.agentId === agentId);
+        if (match && onFocusLiveEntry) {
+          onFocusLiveEntry(match.entry.id);
+          return;
+        }
+        onSelectAgent?.(agentId);
+      }}
+    />
+  );
 }
 
 export function ThreadPanelContent({
@@ -307,9 +438,30 @@ export function ThreadPanelContent({
   onSelectAgent,
   composerSlot,
   activeRunTitle,
+  activeRunId = null,
+  retainedThreadsByRun,
+  viewedThreadRunId = null,
+  highlightedThreadEntryId = null,
+  replaySession = null,
+  freeze = false,
+  compact = false,
+  onStartReplay,
+  onFocusLiveEntry,
+  onReturnToActiveRun,
 }: ThreadPanelContentProps): ReactElement {
   const statusLabel = RUN_STATUS_LABEL[runStatus];
   const statusIcon = RUN_STATUS_ICON[runStatus];
+  const isViewingRetainedRun = Boolean(
+    viewedThreadRunId &&
+      activeRunId &&
+      viewedThreadRunId !== activeRunId &&
+      retainedThreadsByRun?.[viewedThreadRunId],
+  );
+  const displayedEntries = isViewingRetainedRun && viewedThreadRunId
+    ? retainedThreadsByRun![viewedThreadRunId]
+    : entries;
+
+  const { activeByAgent, historyEntries } = deriveThreadPresentation(displayedEntries);
 
   return (
     <div
@@ -336,11 +488,21 @@ export function ThreadPanelContent({
             <span>{statusLabel}</span>
           </span>
           <span className="text-[11px] font-bold truncate">
-            {activeRunTitle ?? 'Workflow Event Stream'}
+            {isViewingRetainedRun ? 'Retained Run' : (activeRunTitle ?? 'Workflow Event Stream')}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {isViewingRetainedRun && onReturnToActiveRun ? (
+            <button
+              type="button"
+              data-testid="thread-return-active-run-btn"
+              onClick={onReturnToActiveRun}
+              className="workflow-thread__restore-btn"
+            >
+              <span>Active Run</span>
+            </button>
+          ) : null}
           {factoryReplayActive ? (
             <button
               type="button"
@@ -361,12 +523,23 @@ export function ThreadPanelContent({
             className="text-[9.5px] font-mono font-semibold"
             style={{ color: 'var(--text-sub)' }}
           >
-            {`${entries.length} ${entries.length === 1 ? 'Event' : 'Events'}`}
+            {`${displayedEntries.length} ${displayedEntries.length === 1 ? 'Event' : 'Events'}`}
           </span>
         </div>
       </div>
 
-      {entries.length === 0 ? (
+      {activeByAgent.length > 0 ? (
+        <ActiveNowParallelSection
+          theme={theme}
+          activeByAgent={activeByAgent}
+          compact={compact}
+          freeze={freeze}
+          onSelectAgent={onSelectAgent}
+          onFocusLiveEntry={onFocusLiveEntry}
+        />
+      ) : null}
+
+      {displayedEntries.length === 0 ? (
         <div
           data-testid="workflow-thread-empty"
           className="ui-card p-4 text-center flex flex-col items-center gap-2"
@@ -384,13 +557,21 @@ export function ThreadPanelContent({
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-2">
-          {entries.map((entry) => {
+        <section aria-label="Workflow history" className="flex flex-col gap-2">
+          {historyEntries.map((entry) => {
             const tone = resolveThreadEntryTone(entry);
             const eventLabel = EVENT_TYPE_LABEL[entry.eventType];
             const eventIcon = EVENT_TYPE_ICON[entry.eventType];
             const roleSpec = entry.role ? ROLES_SPEC[entry.role] : null;
             const mcpSpec = entry.mcp ? MCP_MODULES[entry.mcp] : null;
+            const canReplay = Boolean(
+              entry.lifecycle === 'completed' &&
+                entry.snapshotBefore &&
+                entry.actScript &&
+                entry.actScript.length > 0,
+            );
+            const isReplayingEntry = replaySession?.entryId === entry.id;
+            const isHighlighted = highlightedThreadEntryId === entry.id;
 
             return (
               <article
@@ -398,6 +579,7 @@ export function ThreadPanelContent({
                 data-testid={`thread-entry-${entry.id}`}
                 data-event-type={entry.eventType}
                 data-tone={tone}
+                data-highlighted={isHighlighted ? 'true' : undefined}
                 className="workflow-thread__entry"
               >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -457,11 +639,17 @@ export function ThreadPanelContent({
                     ) : null}
                   </span>
 
-                  <span
-                    className="text-[9.5px] font-mono shrink-0"
-                    style={{ color: 'var(--text-sub)' }}
-                  >
-                    {formatTimestampLabel(entry.ts)}
+                  <span className="inline-flex items-center gap-1.5 shrink-0">
+                    <SettledEventDurationPill
+                      durationMs={entry.durationMs}
+                      theme={theme}
+                    />
+                    <span
+                      className="text-[9.5px] font-mono"
+                      style={{ color: 'var(--text-sub)' }}
+                    >
+                      {formatTimestampLabel(entry.ts)}
+                    </span>
                   </span>
                 </div>
 
@@ -585,10 +773,22 @@ export function ThreadPanelContent({
                 <p className="m-0 text-[10.5px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
                   {entry.summary}
                 </p>
+
+                {onStartReplay ? (
+                  <ThreadCardReplayControls
+                    entryId={entry.id}
+                    theme={theme}
+                    canReplay={canReplay}
+                    isReplaying={isReplayingEntry}
+                    replayProgress={isReplayingEntry ? replaySession?.progress : undefined}
+                    reducedMotion={freeze}
+                    onStartReplay={onStartReplay}
+                  />
+                ) : null}
               </article>
             );
           })}
-        </div>
+        </section>
       )}
     </div>
   );
@@ -599,10 +799,14 @@ export interface OutputsPanelContentProps {
   pendingApprovalGate: PendingApprovalGate | null;
   selectedOutputId?: string | null;
   theme: ThemeId;
+  activeRunId?: string | null;
+  retainedThreadsByRun?: Readonly<Record<string, ThreadEntry[]>>;
   onSelectOutput?: (id: string) => void;
   onApprovePendingGate?: () => void;
   onRequestPendingRevisions?: (feedback: string) => void;
   onRequestOutputRevisions?: (outputId: string, feedback: string) => void;
+  onReplaySealing?: (outputId: string) => void;
+  onViewRunInThread?: (outputId: string) => void;
 }
 
 export function OutputsPanelContent({
@@ -610,10 +814,14 @@ export function OutputsPanelContent({
   pendingApprovalGate,
   selectedOutputId,
   theme,
+  activeRunId = null,
+  retainedThreadsByRun,
   onSelectOutput,
   onApprovePendingGate,
   onRequestPendingRevisions,
   onRequestOutputRevisions,
+  onReplaySealing,
+  onViewRunInThread,
 }: OutputsPanelContentProps): ReactElement {
   const [pendingFeedback, setPendingFeedback] = useState<string>('');
   const [localSelectedId, setLocalSelectedId] = useState<string | null>(null);
@@ -771,6 +979,21 @@ export function OutputsPanelContent({
         const isSelected = activeOutputId === entry.id;
         const authorMeta = AGENT_ROSTER[entry.authorId];
         const roleSpec = ROLES_SPEC[entry.role];
+        const canReplaySealing = Boolean(
+          onReplaySealing &&
+            entry.snapshotBeforeSeal &&
+            entry.sealingActScript &&
+            entry.sealingActScript.length > 0,
+        );
+        const hasSourceRun = Boolean(
+          onViewRunInThread &&
+            entry.sourceRunId &&
+            (entry.sourceRunId === activeRunId ||
+              (retainedThreadsByRun?.[entry.sourceRunId]?.length ?? 0) > 0),
+        );
+        const hasProvenanceMeta = Boolean(
+          canReplaySealing || hasSourceRun || entry.provenanceStationLabel,
+        );
 
         return (
           <article
@@ -903,6 +1126,26 @@ export function OutputsPanelContent({
                 </span>
               </div>
             </button>
+
+            {hasProvenanceMeta ? (
+              <OutputProvenanceStrip
+                outputNumber={entry.number}
+                theme={theme}
+                canReplaySealing={canReplaySealing}
+                canViewRun={hasSourceRun}
+                provenanceStationLabel={entry.provenanceStationLabel}
+                onReplaySealing={
+                  canReplaySealing && onReplaySealing
+                    ? () => onReplaySealing(entry.id)
+                    : undefined
+                }
+                onViewRunInThread={
+                  hasSourceRun && onViewRunInThread
+                    ? () => onViewRunInThread(entry.id)
+                    : undefined
+                }
+              />
+            ) : null}
 
             {isSelected ? (
               <div
