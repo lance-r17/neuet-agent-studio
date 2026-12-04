@@ -1,0 +1,269 @@
+import type { ChangeEvent, ReactElement } from 'react';
+import type { ThemeId } from '../../engine/types';
+import { VectorIconSvg } from '../icons/VectorIconSvg';
+import '../choreography.css';
+
+export const STAGE_REPLAY_DIMMED_OPACITY = 0.42;
+
+export interface PendingLiveGateNotice {
+  runId: string;
+  gateId: string;
+  label?: string;
+}
+
+export interface StageReplayPillProps {
+  theme: ThemeId;
+  actorLabel: string;
+  targetLabel?: string;
+  speed: 2 | 3 | 4;
+  progress: number;
+  paused: boolean;
+  sourceElapsedMs?: number | null;
+  sourceDurationMs?: number | null;
+  unseenLiveEvents?: number;
+  pendingLiveGateAlert?: PendingLiveGateNotice | null;
+  reducedMotion?: boolean;
+  compact?: boolean;
+  onSeek: (progress: number) => void;
+  onSpeedChange: (speed: 2 | 3 | 4) => void;
+  onTogglePlayback: () => void;
+  onRestart: () => void;
+  onReturnToLive: () => void;
+  onJumpToLiveGate?: () => void;
+}
+
+export interface StageMemoryLensProps {
+  theme: ThemeId;
+  reducedMotion?: boolean;
+  active?: boolean;
+}
+
+const REPLAY_SPEED_OPTIONS: readonly (2 | 3 | 4)[] = [2, 3, 4];
+
+function clampUnitProgress(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(1, Math.max(0, value));
+}
+
+function formatSourceSeconds(ms: number): string {
+  const safeMs = Math.max(0, ms);
+  if (safeMs < 60_000) {
+    const secs = safeMs / 1000;
+    const fixed = secs.toFixed(1);
+    return secs < 10 ? `0${fixed}s` : `${fixed}s`;
+  }
+  const totalSeconds = Math.floor(safeMs / 1000);
+  const mins = Math.floor(totalSeconds / 60);
+  const remSecs = totalSeconds % 60;
+  return `${mins}m ${String(remSecs).padStart(2, '0')}s`;
+}
+
+export function StageReplayPill({
+  theme,
+  actorLabel,
+  targetLabel,
+  speed,
+  progress,
+  paused,
+  sourceElapsedMs,
+  sourceDurationMs,
+  unseenLiveEvents = 0,
+  pendingLiveGateAlert,
+  reducedMotion = false,
+  compact = false,
+  onSeek,
+  onSpeedChange,
+  onTogglePlayback,
+  onRestart,
+  onReturnToLive,
+  onJumpToLiveGate,
+}: StageReplayPillProps): ReactElement {
+  const clampedProgress = clampUnitProgress(progress);
+  const isComplete = clampedProgress >= 1;
+
+  const hasValidSourceDuration =
+    typeof sourceDurationMs === 'number' &&
+    Number.isFinite(sourceDurationMs) &&
+    sourceDurationMs > 0;
+  const hasValidSourceElapsed =
+    typeof sourceElapsedMs === 'number' &&
+    Number.isFinite(sourceElapsedMs) &&
+    sourceElapsedMs >= 0;
+  const showSourceElapsed = hasValidSourceDuration && hasValidSourceElapsed;
+
+  const safeUnseenEvents =
+    typeof unseenLiveEvents === 'number' &&
+    Number.isFinite(unseenLiveEvents) &&
+    unseenLiveEvents > 0
+      ? Math.floor(unseenLiveEvents)
+      : 0;
+
+  const handleScrubberChange = (ev: ChangeEvent<HTMLInputElement>) => {
+    const parsed = Number.parseFloat(ev.target.value);
+    onSeek(clampUnitProgress(parsed));
+  };
+
+  const gateNoticeText = pendingLiveGateAlert
+    ? `! ${pendingLiveGateAlert.label?.trim() || 'Needs Approval'} · Jump to Live`
+    : null;
+
+  return (
+    <section
+      data-testid="stage-replay-pill"
+      data-theme={theme}
+      data-reduced-motion={reducedMotion ? 'true' : 'false'}
+      data-compact={compact ? 'true' : 'false'}
+      data-replay-speed={String(speed)}
+      data-replay-paused={paused ? 'true' : 'false'}
+      data-replay-complete={isComplete ? 'true' : 'false'}
+      aria-label="Stage replay controls"
+      className="stage-replay-pill"
+      onPointerDown={(ev) => ev.stopPropagation()}
+      onClick={(ev) => ev.stopPropagation()}
+    >
+      <div className="stage-replay-pill__capsule">
+        <div className="stage-replay-pill__top-row">
+          <div className="stage-replay-pill__identity">
+            <span data-testid="stage-replay-badge" className="stage-replay-pill__badge">
+              {`>> REPLAY ${speed}x`}
+            </span>
+
+            <span data-testid="stage-replay-route" className="stage-replay-pill__route">
+              <span className="stage-replay-pill__actor">{actorLabel}</span>
+              {targetLabel ? (
+                <>
+                  <VectorIconSvg
+                    icon="ui_arrow_right"
+                    size={12}
+                    theme={theme}
+                    className="pointer-events-none"
+                  />
+                  <span className="stage-replay-pill__target">{targetLabel}</span>
+                </>
+              ) : null}
+            </span>
+          </div>
+
+          <div className="stage-replay-pill__telemetry">
+            {showSourceElapsed ? (
+              <span data-testid="stage-replay-elapsed" className="stage-replay-pill__elapsed">
+                {`${formatSourceSeconds(Math.min(sourceElapsedMs, sourceDurationMs))} / ${formatSourceSeconds(sourceDurationMs)}`}
+              </span>
+            ) : null}
+
+            {safeUnseenEvents > 0 ? (
+              <span data-testid="stage-replay-live-count" className="stage-replay-pill__live-count">
+                <span className="stage-replay-pill__live-dot" aria-hidden="true" />
+                <span>
+                  {`+${safeUnseenEvents} ${safeUnseenEvents === 1 ? 'live update' : 'live updates'}`}
+                </span>
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="stage-replay-pill__controls-row">
+          <button
+            type="button"
+            data-testid="stage-replay-toggle"
+            aria-label={paused ? 'Play replay' : 'Pause replay'}
+            aria-pressed={paused}
+            onClick={onTogglePlayback}
+            className="stage-replay-pill__btn stage-replay-pill__btn--accent"
+          >
+            <span>{paused ? 'Play' : 'Pause'}</span>
+          </button>
+
+          {isComplete ? (
+            <button
+              type="button"
+              data-testid="stage-replay-restart"
+              onClick={onRestart}
+              className="stage-replay-pill__btn"
+            >
+              <span>Play Again</span>
+            </button>
+          ) : null}
+
+          <div className="stage-replay-pill__scrubber-wrap">
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={clampedProgress}
+              aria-label="Replay timeline progress"
+              data-testid="stage-replay-scrubber"
+              onChange={handleScrubberChange}
+              className="stage-replay-pill__scrubber"
+            />
+          </div>
+
+          <div className="stage-replay-pill__speeds" role="group" aria-label="Replay speed">
+            {REPLAY_SPEED_OPTIONS.map((optionSpeed) => (
+              <button
+                key={optionSpeed}
+                type="button"
+                data-testid={`stage-replay-speed-${optionSpeed}`}
+                data-active={speed === optionSpeed ? 'true' : 'false'}
+                aria-pressed={speed === optionSpeed}
+                onClick={() => onSpeedChange(optionSpeed)}
+                className="stage-replay-pill__speed-btn"
+              >
+                {`${optionSpeed}x`}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            data-testid="stage-replay-return-live"
+            onClick={onReturnToLive}
+            className="stage-replay-pill__return-btn"
+          >
+            <span>Return to Live</span>
+          </button>
+        </div>
+      </div>
+
+      {pendingLiveGateAlert && gateNoticeText ? (
+        <button
+          type="button"
+          data-testid="stage-replay-jump-gate"
+          data-run-id={pendingLiveGateAlert.runId}
+          data-gate-id={pendingLiveGateAlert.gateId}
+          onClick={onJumpToLiveGate ?? onReturnToLive}
+          className="stage-replay-interrupt"
+        >
+          <VectorIconSvg
+            icon="ui_alert"
+            size={12}
+            theme={theme}
+            className="pointer-events-none"
+          />
+          <span>{gateNoticeText}</span>
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
+export function StageMemoryLens({
+  theme,
+  reducedMotion = false,
+  active = true,
+}: StageMemoryLensProps): ReactElement | null {
+  if (!active) {
+    return null;
+  }
+
+  return (
+    <div
+      data-testid="stage-memory-lens"
+      data-theme={theme}
+      data-reduced-motion={reducedMotion ? 'true' : 'false'}
+      aria-hidden="true"
+      className="stage-memory-lens"
+    />
+  );
+}
