@@ -2547,19 +2547,21 @@ body[data-freeze="true"] .desktop-bottom-dock {
   --replay-left-reserve: calc(312px + var(--safe-area-left));
 }
 
-.desktop-shell #stageViewport .stage-replay-pill {
+.desktop-shell #stageViewport .stage-replay-pill,
+.desktop-shell #stageViewport .background-gate-chip {
   top: calc(64px + env(safe-area-inset-top, 0px));
   left: calc(
     var(--replay-left-reserve) +
       (100% - var(--replay-left-reserve) - var(--replay-right-reserve)) / 2
   );
   max-width: min(
-    560px,
+    620px,
     calc(100% - var(--replay-left-reserve) - var(--replay-right-reserve))
   );
 }
 
-.mobile-shell #stageViewport .stage-replay-pill {
+.mobile-shell #stageViewport .stage-replay-pill,
+.mobile-shell #stageViewport .background-gate-chip {
   max-width: calc(100% - 16px - var(--safe-area-left) - var(--safe-area-right));
 }
 

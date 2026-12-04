@@ -1,0 +1,568 @@
+import { AGENT_ORDER, PRESET_LAYOUTS, TEAMS } from '../../engine/catalog';
+import {
+  compileRecordedFactoryThread,
+  deriveThreadParticipantCast,
+  evaluateChoreographyAtProgress,
+  getChronologicalReplayableEntries,
+  projectCastFilteredSnapshot,
+} from '../../engine/choreography';
+import { assignAgentsToRooms } from '../../engine/coordination';
+import {
+  NAS_FACTORY_THREAD_IDS,
+  NAS_FACTORY_THREAD_SEEDS,
+} from '../../engine/fixtures/nasFactoryThreads';
+import type {
+  AgentId,
+  AgentLoadout,
+  ArchivedOutputEntry,
+  StageWorldSnapshot,
+  StudioThread,
+  TeamId,
+  ThreadEntry,
+} from '../../engine/types';
+import type { ChromeHooks, SpatialHooksForRuntime, StateAccess, WorkspaceState } from './types';
+
+let compiledFactoryCache: Record<string, StudioThread> | null = null;
+
+function getCompiledFactoryThreads(): Record<string, StudioThread> {
+  if (!compiledFactoryCache) {
+    const map: Record<string, StudioThread> = {};
+    for (const seed of NAS_FACTORY_THREAD_SEEDS) {
+      map[seed.threadId] = compileRecordedFactoryThread(seed);
+    }
+    compiledFactoryCache = map;
+  }
+  return compiledFactoryCache;
+}
+
+function hasActiveLiveMovement(state: WorkspaceState): boolean {
+  if (state.workflowRunStatus === 'completed') return false;
+  return (
+    state.activeDossierRelay !== null ||
+    Object.values(state.agents).some((agent) => agent.path.length > 0)
+  );
+}
+
+export function createInitialThreadEnvelopeState(initialTeamId: TeamId): Pick<
+  WorkspaceState,
+  | 'threadsById'
+  | 'threadIdsBySquad'
+  | 'displayedSquadId'
+  | 'displayedThreadId'
+  | 'activeLiveThreadId'
+  | 'lastViewedThreadBySquad'
+  | 'pendingSquadSwitchId'
+  | 'displayedSelectedAgentId'
+  | 'displayedCamera'
+  | 'lastReplayFocusEntryId'
+> {
+  const factoryMap = getCompiledFactoryThreads();
+  const threadsById: Record<string, StudioThread> = {};
+  for (const id of NAS_FACTORY_THREAD_IDS) {
+    threadsById[id] = factoryMap[id];
+  }
+
+  return {
+    threadsById,
+    threadIdsBySquad: {
+      mkt: [],
+      lead: [],
+      dev: [],
+      design: [],
+      ops: [],
+      factory: [...NAS_FACTORY_THREAD_IDS],
+    },
+    displayedSquadId: initialTeamId,
+    displayedThreadId: initialTeamId === 'factory' ? 'factory-14' : null,
+    activeLiveThreadId: null,
+    lastViewedThreadBySquad: {
+      factory: 'factory-14',
+    },
+    pendingSquadSwitchId: null,
+    displayedSelectedAgentId: null,
+    displayedCamera: null,
+    lastReplayFocusEntryId: null,
+  };
+}
+
+const DISPLAYED_THREAD_CACHE = new WeakMap<WorkspaceState, StudioThread | null>();
+const THREADS_FOR_SQUAD_CACHE = new WeakMap<WorkspaceState, StudioThread[]>();
+const BOUND_STAGE_CACHE = new WeakMap<WorkspaceState, StageWorldSnapshot | null>();
+const DISPLAYED_ACTIVE_CAST_CACHE = new WeakMap<WorkspaceState, AgentId[]>();
+const DISPLAYED_LOADOUTS_CACHE = new WeakMap<WorkspaceState, Record<AgentId, AgentLoadout>>();
+const DISPLAYED_ENTRIES_CACHE = new WeakMap<WorkspaceState, ThreadEntry[]>();
+const DISPLAYED_OUTPUTS_CACHE = new WeakMap<WorkspaceState, ArchivedOutputEntry[]>();
+
+export function selectDisplayedThread(state: WorkspaceState): StudioThread | null {
+  if (DISPLAYED_THREAD_CACHE.has(state)) {
+    return DISPLAYED_THREAD_CACHE.get(state) ?? null;
+  }
+  const thread = state.displayedThreadId
+    ? (state.threadsById[state.displayedThreadId] ?? null)
+    : null;
+  DISPLAYED_THREAD_CACHE.set(state, thread);
+  return thread;
+}
+
+export function selectThreadsForDisplayedSquad(state: WorkspaceState): StudioThread[] {
+  const cached = THREADS_FOR_SQUAD_CACHE.get(state);
+  if (cached) return cached;
+  const ids = state.threadIdsBySquad[state.displayedSquadId] ?? [];
+  const list: StudioThread[] = [];
+  for (const id of ids) {
+    const t = state.threadsById[id];
+    if (t) list.push(t);
+  }
+  THREADS_FOR_SQUAD_CACHE.set(state, list);
+  return list;
+}
+
+export function selectIsViewingBoundContext(state: WorkspaceState): boolean {
+  if (state.displayedSquadId !== state.teamId) return true;
+  const thread = selectDisplayedThread(state);
+  if (!thread) return false;
+  if (thread.origin === 'recorded') return true;
+  if (thread.threadId !== state.activeLiveThreadId) return true;
+  return false;
+}
+
+export function selectIsDisplayedViewLocked(state: WorkspaceState): boolean {
+  return Boolean(state.replaySession) || selectIsViewingBoundContext(state);
+}
+
+export function selectDisplayedThreadEntries(state: WorkspaceState): ThreadEntry[] {
+  const cached = DISPLAYED_ENTRIES_CACHE.get(state);
+  if (cached) return cached;
+  const thread = selectDisplayedThread(state);
+  let entries: ThreadEntry[];
+  if (
+    thread &&
+    (thread.origin === 'recorded' ||
+      state.displayedSquadId !== state.teamId ||
+      thread.threadId !== state.activeLiveThreadId)
+  ) {
+    entries = thread.entries;
+  } else if (
+    state.viewedThreadRunId &&
+    state.viewedThreadRunId !== state.activeRunId &&
+    state.retainedThreadsByRun[state.viewedThreadRunId]
+  ) {
+    entries = state.retainedThreadsByRun[state.viewedThreadRunId];
+  } else {
+    entries = state.threadEntries;
+  }
+  DISPLAYED_ENTRIES_CACHE.set(state, entries);
+  return entries;
+}
+
+export function selectDisplayedArchivedOutputs(state: WorkspaceState): ArchivedOutputEntry[] {
+  const cached = DISPLAYED_OUTPUTS_CACHE.get(state);
+  if (cached) return cached;
+  const thread = selectDisplayedThread(state);
+  const outputs =
+    thread &&
+    (thread.origin === 'recorded' ||
+      state.displayedSquadId !== state.teamId ||
+      thread.threadId !== state.activeLiveThreadId)
+      ? thread.archivedOutputs
+      : state.archivedOutputs;
+  DISPLAYED_OUTPUTS_CACHE.set(state, outputs);
+  return outputs;
+}
+
+export function selectDisplayedActiveAgentIds(state: WorkspaceState): AgentId[] {
+  const cached = DISPLAYED_ACTIVE_CAST_CACHE.get(state);
+  if (cached) return cached;
+  let result: AgentId[];
+  if (state.replaySession) {
+    result = state.replaySession.workingStage.activeAgentIds;
+  } else if (selectIsViewingBoundContext(state)) {
+    const thread = selectDisplayedThread(state);
+    if (thread && thread.participantAgentIds.length > 0) {
+      result = thread.participantAgentIds;
+    } else if (thread && thread.entries.length > 0) {
+      result = deriveThreadParticipantCast(thread.entries);
+    } else {
+      const team = TEAMS.find((item) => item.id === state.displayedSquadId);
+      result = team ? [...team.squad] : state.activeAgentIds;
+    }
+  } else {
+    result = state.activeAgentIds;
+  }
+  DISPLAYED_ACTIVE_CAST_CACHE.set(state, result);
+  return result;
+}
+
+export function selectDisplayedSelectedAgentId(state: WorkspaceState): AgentId {
+  const cast = selectDisplayedActiveAgentIds(state);
+  if (state.replaySession || selectIsViewingBoundContext(state)) {
+    if (state.displayedSelectedAgentId && cast.includes(state.displayedSelectedAgentId)) {
+      return state.displayedSelectedAgentId;
+    }
+    return cast[0] ?? state.selectedAgentId;
+  }
+  return state.selectedAgentId;
+}
+
+export function selectDisplayedLoadouts(
+  state: WorkspaceState,
+): Record<AgentId, AgentLoadout> {
+  const cached = DISPLAYED_LOADOUTS_CACHE.get(state);
+  if (cached) return cached;
+  if (state.replaySession) {
+    const merged = {
+      ...state.agentLoadouts,
+      ...state.replaySession.workingStage.agentLoadouts,
+    };
+    DISPLAYED_LOADOUTS_CACHE.set(state, merged);
+    return merged;
+  }
+  const thread = selectDisplayedThread(state);
+  if (thread && selectIsViewingBoundContext(state)) {
+    const merged = {
+      ...state.agentLoadouts,
+      ...thread.participantLoadouts,
+    } as Record<AgentId, AgentLoadout>;
+    DISPLAYED_LOADOUTS_CACHE.set(state, merged);
+    return merged;
+  }
+  DISPLAYED_LOADOUTS_CACHE.set(state, state.agentLoadouts);
+  return state.agentLoadouts;
+}
+
+export function selectHasBackgroundGate(state: WorkspaceState): boolean {
+  if (!state.pendingApprovalGate) return false;
+  if (state.replaySession) return true;
+  if (state.displayedSquadId !== state.teamId) return true;
+  if (
+    state.displayedThreadId !== null &&
+    state.activeLiveThreadId !== null &&
+    state.displayedThreadId !== state.activeLiveThreadId
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function selectBoundStageProjection(state: WorkspaceState): StageWorldSnapshot | null {
+  if (BOUND_STAGE_CACHE.has(state)) {
+    return BOUND_STAGE_CACHE.get(state) ?? null;
+  }
+  if (!selectIsViewingBoundContext(state)) {
+    BOUND_STAGE_CACHE.set(state, null);
+    return null;
+  }
+  const thread = selectDisplayedThread(state);
+  if (thread) {
+    const replayable = getChronologicalReplayableEntries(thread.entries);
+    const lastEntry = replayable[replayable.length - 1];
+    const castIds =
+      thread.participantAgentIds.length > 0
+        ? thread.participantAgentIds
+        : deriveThreadParticipantCast(thread.entries);
+    let baseSnapshot: StageWorldSnapshot;
+    if (lastEntry?.snapshotBefore && lastEntry.actScript) {
+      baseSnapshot = evaluateChoreographyAtProgress(
+        lastEntry.snapshotBefore,
+        lastEntry.actScript,
+        1,
+        { isReplay: false },
+      ).workingStage;
+    } else if (thread.initialSnapshot) {
+      baseSnapshot = thread.initialSnapshot;
+    } else {
+      const rooms = thread.lockedRooms.map((r) => ({ ...r }));
+      const squad = castIds.length > 0 ? castIds : AGENT_ORDER.slice(0, 4);
+      const agents = assignAgentsToRooms(rooms, squad, {}, false, { current: 0 });
+      baseSnapshot = {
+        rooms,
+        activeAgentIds: squad,
+        agentLoadouts: { ...state.agentLoadouts, ...thread.participantLoadouts } as Record<
+          AgentId,
+          AgentLoadout
+        >,
+        agents,
+        propState: { ...state.propState },
+        archivedOutputCount: thread.archivedOutputs.length,
+        activeDossierRelay: null,
+        carriedByAgent: {},
+        postureRings: [],
+        auditProbes: [],
+        footstepTrails: [],
+        spotlight: null,
+        camera: state.displayedCamera ?? { camX: 0, camY: 18, camZoom: 0.88 },
+      };
+    }
+    const projected = projectCastFilteredSnapshot(
+      state.displayedCamera
+        ? { ...baseSnapshot, camera: state.displayedCamera }
+        : baseSnapshot,
+      castIds.length > 0 ? castIds : baseSnapshot.activeAgentIds,
+    );
+    BOUND_STAGE_CACHE.set(state, projected);
+    return projected;
+  }
+
+  // Empty/idle other Squad preview (view-only, e.g. user switched to 'ops' while 'mkt' Gate runs in background)
+  const team = TEAMS.find((item) => item.id === state.displayedSquadId) ?? TEAMS[0];
+  const rooms = PRESET_LAYOUTS[team.preset].map((r) => ({ ...r }));
+  const squad = [...team.squad];
+  const agents = assignAgentsToRooms(rooms, squad, {}, false, { current: 0 });
+  const projected: StageWorldSnapshot = {
+    rooms,
+    activeAgentIds: squad,
+    agentLoadouts: state.agentLoadouts,
+    agents,
+    propState: { ...state.propState },
+    archivedOutputCount: 0,
+    activeDossierRelay: null,
+    carriedByAgent: {},
+    postureRings: [],
+    auditProbes: [],
+    footstepTrails: [],
+    spotlight: null,
+    camera: state.displayedCamera ?? {
+      camX: 0,
+      camY: 18,
+      camZoom: rooms.length >= 5 ? 0.88 : 1.02,
+    },
+  };
+  BOUND_STAGE_CACHE.set(state, projected);
+  return projected;
+}
+
+export function createThreadSlice({
+  stateAccess,
+  spatial,
+  chrome,
+  consumePreReplayLoadouts,
+  exitReplayForSwitch,
+}: {
+  stateAccess: StateAccess;
+  spatial: Pick<SpatialHooksForRuntime, 'assignAgentsForLayout'>;
+  chrome: Pick<ChromeHooks, 'showToast' | 'getRoomResetCameraPatch'>;
+  consumePreReplayLoadouts: () => Record<AgentId, AgentLoadout>;
+  exitReplayForSwitch: () => void;
+}) {
+  function applyViewOnlySwitch(targetSquadId: TeamId) {
+    const state = stateAccess.getState();
+    if (state.replaySession) {
+      exitReplayForSwitch();
+    }
+    const fresh = stateAccess.getState();
+    const fallbackFactoryId = fresh.threadIdsBySquad.factory?.[0] ?? 'factory-14';
+    const nextThreadId =
+      targetSquadId === fresh.teamId
+        ? fresh.activeLiveThreadId ?? fresh.lastViewedThreadBySquad[targetSquadId] ?? null
+        : targetSquadId === 'factory'
+          ? fresh.lastViewedThreadBySquad.factory ?? fallbackFactoryId
+          : fresh.lastViewedThreadBySquad[targetSquadId] ??
+            fresh.threadIdsBySquad[targetSquadId]?.[0] ??
+            null;
+    const targetThread = nextThreadId ? fresh.threadsById[nextThreadId] ?? null : null;
+    const team = TEAMS.find((item) => item.id === targetSquadId);
+    const defaultAgent =
+      targetThread?.participantAgentIds[0] ?? team?.squad[0] ?? fresh.selectedAgentId;
+    const nextCamera =
+      targetSquadId === fresh.teamId && nextThreadId === fresh.activeLiveThreadId
+        ? null
+        : {
+            camX: 0,
+            camY: 18,
+            camZoom:
+              (targetThread?.lockedRooms.length ??
+                (team ? PRESET_LAYOUTS[team.preset].length : 4)) >= 5
+                ? 0.88
+                : 1.02,
+          };
+
+    stateAccess.commit({
+      displayedSquadId: targetSquadId,
+      displayedThreadId: nextThreadId,
+      pendingSquadSwitchId: null,
+      displayedSelectedAgentId: defaultAgent,
+      displayedCamera: nextCamera,
+      lastReplayFocusEntryId: null,
+      spliceMode: false,
+      pickerTarget: null,
+      openLoadoutSlot: null,
+      commandPopoverKind: null,
+      inspectorMode: 'agent',
+      selectedOutputId: null,
+    });
+  }
+
+  function applyIdlePlayableSquadSwitch(t: (typeof TEAMS)[number]) {
+    const fresh = stateAccess.getState();
+    const restoredLoadouts = consumePreReplayLoadouts();
+    const nextRooms = PRESET_LAYOUTS[t.preset].map((r) => ({ ...r }));
+    const nextSquad = [...t.squad];
+    const nextAgents = spatial.assignAgentsForLayout(nextRooms, nextSquad, {}, false);
+    const priorLiveThreadForSquad =
+      fresh.activeLiveThreadId && fresh.threadsById[fresh.activeLiveThreadId]?.squadId === t.id
+        ? fresh.activeLiveThreadId
+        : null;
+
+    stateAccess.commit({
+      teamId: t.id,
+      displayedSquadId: t.id,
+      displayedThreadId: priorLiveThreadForSquad,
+      pendingSquadSwitchId: null,
+      displayedSelectedAgentId: nextSquad[0],
+      displayedCamera: null,
+      lastReplayFocusEntryId: null,
+      presetId: t.preset,
+      rooms: nextRooms,
+      pickerTarget: null,
+      activeAgentIds: nextSquad,
+      agentLoadouts: restoredLoadouts,
+      factoryReplayActive: false,
+      selectedAgentId: nextSquad[0],
+      commandPopoverKind: null,
+      inspectorMode: 'agent',
+      openLoadoutSlot: null,
+      agents: nextAgents,
+      ...chrome.getRoomResetCameraPatch(nextRooms.length),
+    });
+    chrome.showToast(
+      { kind: 'icon', icon: t.icon },
+      `Applied ${nextRooms.length}-module layout with ${nextSquad.length} active agents`,
+    );
+  }
+
+  const actions = {
+    selectStudioThread(threadId: string) {
+      const state = stateAccess.getState();
+      const target = state.threadsById[threadId];
+      if (!target) return;
+      if (state.replaySession) {
+        exitReplayForSwitch();
+      }
+      const fresh = stateAccess.getState();
+      const isReturningToLive =
+        target.squadId === fresh.teamId &&
+        target.origin === 'live' &&
+        target.threadId === fresh.activeLiveThreadId;
+      stateAccess.commit({
+        displayedSquadId: target.squadId,
+        displayedThreadId: target.threadId,
+        lastViewedThreadBySquad: {
+          ...fresh.lastViewedThreadBySquad,
+          [target.squadId]: target.threadId,
+        },
+        pendingSquadSwitchId: null,
+        displayedSelectedAgentId: target.participantAgentIds[0] ?? fresh.selectedAgentId,
+        displayedCamera: isReturningToLive
+          ? null
+          : {
+              camX: 0,
+              camY: 18,
+              camZoom: target.lockedRooms.length >= 5 ? 0.88 : 1.02,
+            },
+        lastReplayFocusEntryId: null,
+        spliceMode: false,
+        pickerTarget: null,
+        openLoadoutSlot: null,
+        commandPopoverKind: null,
+        inspectorMode: 'agent',
+        selectedOutputId: target.archivedOutputs[0]?.id ?? null,
+      });
+    },
+
+    confirmSquadSwitch() {
+      const state = stateAccess.getState();
+      const target = state.pendingSquadSwitchId;
+      if (!target) return;
+      const t = TEAMS.find((item) => item.id === target);
+      if (!t) {
+        stateAccess.commit({ pendingSquadSwitchId: null });
+        return;
+      }
+
+      const liveActive =
+        state.workflowRunStatus === 'running' ||
+        state.workflowRunStatus === 'awaiting_approval' ||
+        hasActiveLiveMovement(state);
+
+      if (liveActive || target === 'factory') {
+        applyViewOnlySwitch(target);
+        chrome.showToast(
+          { kind: 'icon', icon: t.icon },
+          target === 'factory' && !liveActive
+            ? `Viewing ${t.name} recorded corpus`
+            : `Viewing ${t.name} while live work continues in background`,
+        );
+        return;
+      }
+
+      if (state.replaySession) {
+        exitReplayForSwitch();
+      }
+      applyIdlePlayableSquadSwitch(t);
+    },
+
+    cancelSquadSwitch() {
+      const state = stateAccess.getState();
+      if (!state.pendingSquadSwitchId) return;
+      stateAccess.commit({ pendingSquadSwitchId: null });
+    },
+  };
+
+  function requestSidebarTeamSwitch(teamId: TeamId) {
+    const t = TEAMS.find((item) => item.id === teamId);
+    if (!t) return;
+    const state = stateAccess.getState();
+
+    const liveWorkRunning =
+      state.workflowRunStatus === 'running' ||
+      state.workflowRunStatus === 'awaiting_approval' ||
+      hasActiveLiveMovement(state);
+    const hasActiveReplay = state.replaySession !== null;
+
+    if (
+      teamId === state.displayedSquadId &&
+      !state.pendingSquadSwitchId &&
+      (liveWorkRunning || hasActiveReplay || teamId === 'factory' || teamId === state.teamId)
+    ) {
+      return;
+    }
+
+    if (teamId === state.displayedSquadId && state.pendingSquadSwitchId) {
+      stateAccess.commit({ pendingSquadSwitchId: null });
+      return;
+    }
+
+    if (hasActiveReplay && teamId !== state.displayedSquadId) {
+      stateAccess.commit({ pendingSquadSwitchId: teamId });
+      return;
+    }
+
+    if (liveWorkRunning && teamId !== state.teamId) {
+      stateAccess.commit({ pendingSquadSwitchId: teamId });
+      return;
+    }
+
+    if (liveWorkRunning && teamId === state.teamId) {
+      applyViewOnlySwitch(teamId);
+      return;
+    }
+
+    if (teamId === 'factory') {
+      applyViewOnlySwitch('factory');
+      chrome.showToast(
+        { kind: 'icon', icon: t.icon },
+        `Viewing ${t.name} recorded corpus`,
+      );
+      return;
+    }
+
+    // Idle switch between playable Squads updates authoritative live room & Squad layout cleanly
+    applyIdlePlayableSquadSwitch(t);
+  }
+
+  return {
+    actions,
+    requestSidebarTeamSwitch,
+    applyViewOnlySwitch,
+  };
+}

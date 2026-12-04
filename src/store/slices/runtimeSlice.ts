@@ -10,6 +10,8 @@ import {
   buildStageWorldSnapshot,
   compileChoreography,
   composeApprovedSealingScript,
+  deriveThreadParticipantCast,
+  projectCastFilteredSnapshot,
 } from '../../engine/choreography';
 import { collectStationGroups } from '../../engine/coordination';
 import type { ToastIcon } from '../../engine/icons';
@@ -35,7 +37,9 @@ import type {
   StageAuditProbeOverlay,
   StagePostureRingState,
   StageWorldSnapshot,
+  StudioThread,
   ThreadEntry,
+  WorkflowRunStatus,
 } from '../../engine/types';
 import type {
   ChromeHooks,
@@ -385,6 +389,7 @@ export function createRuntimeSlice({
 
     const record: ArchivedOutputEntry = {
       id: outId,
+      threadId: runId,
       number: outNum,
       title: outTitle,
       summary: ev.summary ?? `Sealed OUTPUT #${outNum} at ${destLabel}.`,
@@ -515,6 +520,137 @@ export function createRuntimeSlice({
       nextThreadEntries: [...opts.prevThreadEntries, archThreadEntry],
       toastText: `Sealed OUTPUT #${outNum} at ${outMeta.destinationLabel}`,
     };
+  }
+
+  function syncBoundLiveThreadPatch(opts: {
+    state: WorkspaceState;
+    runId: string;
+    entries: ThreadEntry[];
+    outputs: ArchivedOutputEntry[];
+    status: WorkflowRunStatus;
+    title?: string | null;
+    agentIds?: AgentId[];
+    loadouts?: Record<AgentId, AgentLoadout>;
+  }): Pick<
+    WorkspaceState,
+    'threadsById' | 'threadIdsBySquad' | 'activeLiveThreadId' | 'displayedThreadId' | 'lastViewedThreadBySquad'
+  > {
+    const { state, runId, entries, outputs, status, title, agentIds, loadouts } = opts;
+    const existing = state.threadsById[runId];
+    const squadId = existing?.squadId ?? state.teamId;
+    const derivedCast = deriveThreadParticipantCast(entries);
+    const participantAgentIds =
+      derivedCast.length > 0
+        ? derivedCast
+        : existing?.participantAgentIds?.length
+          ? existing.participantAgentIds
+          : [...(agentIds ?? state.activeAgentIds)];
+    const lockedRooms =
+      existing?.lockedRooms ?? state.rooms.map((r) => ({ ...r }));
+    const participantLoadouts =
+      existing?.participantLoadouts ?? spatial.cloneLoadouts(loadouts ?? state.agentLoadouts);
+
+    const runOutputs = outputs.filter(
+      (o) => o.threadId === runId || o.sourceRunId === runId,
+    );
+    const firstSnapshot = entries[0]?.snapshotBefore;
+    const initialSnapshot =
+      existing?.initialSnapshot ??
+      (firstSnapshot
+        ? projectCastFilteredSnapshot(firstSnapshot, participantAgentIds)
+        : undefined);
+
+    const updatedThread: StudioThread = {
+      threadId: runId,
+      squadId,
+      origin: existing?.origin ?? 'live',
+      title: title ?? existing?.title ?? state.activeRunTitle ?? 'Live Sprint Run',
+      subtitle: existing?.subtitle ?? `${participantAgentIds.length} Agents · Live Run`,
+      status,
+      lockedRooms,
+      participantLoadouts,
+      participantAgentIds,
+      entries: entries.map((e) => (e.threadId ? e : { ...e, threadId: runId })),
+      archivedOutputs: runOutputs,
+      initialSnapshot,
+      issueNumber: existing?.issueNumber,
+      prNumber: existing?.prNumber,
+    };
+
+    const nextThreadsById = {
+      ...state.threadsById,
+      [runId]: updatedThread,
+    };
+    const existingSquadIds = state.threadIdsBySquad[squadId] ?? [];
+    const nextThreadIdsBySquad = existingSquadIds.includes(runId)
+      ? state.threadIdsBySquad
+      : {
+          ...state.threadIdsBySquad,
+          [squadId]: [runId, ...existingSquadIds],
+        };
+
+    const userOnLiveSlot =
+      state.displayedSquadId === state.teamId &&
+      !state.replaySession &&
+      (state.displayedThreadId === null ||
+        state.displayedThreadId === state.activeLiveThreadId ||
+        state.displayedThreadId === runId);
+
+    return {
+      threadsById: nextThreadsById,
+      threadIdsBySquad: nextThreadIdsBySquad,
+      activeLiveThreadId: runId,
+      displayedThreadId: userOnLiveSlot ? runId : state.displayedThreadId,
+      lastViewedThreadBySquad: userOnLiveSlot
+        ? { ...state.lastViewedThreadBySquad, [state.teamId]: runId }
+        : state.lastViewedThreadBySquad,
+    };
+  }
+
+  function restorePreReplayLoadoutsInternal(opts: { silentToast?: boolean } = {}) {
+    const state = stateAccess.getState();
+    if (!preReplaySnapshot) {
+      if (state.factoryReplayActive) {
+        stateAccess.commit({ factoryReplayActive: false });
+      }
+      return;
+    }
+    const restoredLoadouts = spatial.cloneLoadouts(preReplaySnapshot.loadouts);
+    const restoredActiveIds = [...preReplaySnapshot.activeAgentIds];
+    const restoredSelected = restoredActiveIds.includes(state.selectedAgentId)
+      ? state.selectedAgentId
+      : restoredActiveIds.includes(preReplaySnapshot.selectedAgentId)
+        ? preReplaySnapshot.selectedAgentId
+        : restoredActiveIds[0];
+    const restoredMention =
+      state.commandMention === 'squad'
+        ? 'squad'
+        : restoredActiveIds.includes(state.commandMention)
+          ? state.commandMention
+          : restoredSelected;
+    const restoredAgents = spatial.assignAgentsForLayout(
+      state.rooms,
+      restoredActiveIds,
+      state.agents,
+      true,
+    );
+    preReplaySnapshot = null;
+
+    stateAccess.commit({
+      activeAgentIds: restoredActiveIds,
+      agentLoadouts: restoredLoadouts,
+      agents: restoredAgents,
+      selectedAgentId: restoredSelected,
+      commandMention: restoredMention,
+      factoryReplayActive: false,
+    });
+
+    if (!opts.silentToast) {
+      chrome.showToast(
+        { kind: 'icon', icon: 'ui_swap' },
+        'Restored default Studio Loadouts across active Squad',
+      );
+    }
   }
 
   function applyFactorySprintLoadoutOverride() {
@@ -1307,8 +1443,20 @@ export function createRuntimeSlice({
       }
     }
 
+    const resolvedActiveRunId = activeRunId ?? runId;
+    const boundThreadSync = syncBoundLiveThreadPatch({
+      state,
+      runId,
+      entries: nextThread,
+      outputs: nextOutputs,
+      status: nextStatus,
+      title: nextRunTitle,
+      agentIds: nextActiveIds,
+      loadouts: state.agentLoadouts,
+    });
+
     stateAccess.commit({
-      activeRunId: activeRunId ?? runId,
+      activeRunId: resolvedActiveRunId,
       retainedThreadsByRun: nextRetained,
       viewedThreadRunId: nextViewedRunId,
       activeAgentIds: nextActiveIds,
@@ -1327,6 +1475,7 @@ export function createRuntimeSlice({
       liveCarriedByAgent: nextCarriedByAgent,
       livePostureRings: nextPostureRings,
       liveAuditProbes: nextAuditProbes,
+      ...boundThreadSync,
     });
 
     if (!silentChoreography) {
@@ -1767,6 +1916,21 @@ export function createRuntimeSlice({
       return { patch: {}, anyLiveActsActive, fxToSpawn, toasts };
     }
 
+    const freshForSync = stateAccess.getState();
+    const beatRunId = freshForSync.activeRunId ?? freshForSync.activeLiveThreadId;
+    const beatThreadSync = beatRunId
+      ? syncBoundLiveThreadPatch({
+          state: freshForSync,
+          runId: beatRunId,
+          entries: nextThread,
+          outputs: nextOutputs,
+          status: nextStatus,
+          title: freshForSync.activeRunTitle,
+          agentIds: freshForSync.activeAgentIds,
+          loadouts: freshForSync.agentLoadouts,
+        })
+      : {};
+
     return {
       patch: {
         threadEntries: nextThread,
@@ -1778,6 +1942,7 @@ export function createRuntimeSlice({
         propState: nextPropState,
         liveCarriedByAgent: nextCarried,
         livePostureRings: nextPostureRings,
+        ...beatThreadSync,
       },
       anyLiveActsActive,
       fxToSpawn,
@@ -1908,59 +2073,13 @@ export function createRuntimeSlice({
   }
 
   const actions = {
-    restoreStudioLoadouts(opts: { silentToast?: boolean } = {}) {
-      const state = stateAccess.getState();
-      if (!preReplaySnapshot) {
-        if (state.factoryReplayActive) {
-          stateAccess.commit({ factoryReplayActive: false });
-        }
-        return;
-      }
-      const restoredLoadouts = spatial.cloneLoadouts(preReplaySnapshot.loadouts);
-      const restoredActiveIds = [...preReplaySnapshot.activeAgentIds];
-      const restoredSelected = restoredActiveIds.includes(state.selectedAgentId)
-        ? state.selectedAgentId
-        : restoredActiveIds.includes(preReplaySnapshot.selectedAgentId)
-          ? preReplaySnapshot.selectedAgentId
-          : restoredActiveIds[0];
-      const restoredMention =
-        state.commandMention === 'squad'
-          ? 'squad'
-          : restoredActiveIds.includes(state.commandMention)
-            ? state.commandMention
-            : restoredSelected;
-      const restoredAgents = spatial.assignAgentsForLayout(
-        state.rooms,
-        restoredActiveIds,
-        state.agents,
-        true,
-      );
-      preReplaySnapshot = null;
-
-      stateAccess.commit({
-        activeAgentIds: restoredActiveIds,
-        agentLoadouts: restoredLoadouts,
-        agents: restoredAgents,
-        selectedAgentId: restoredSelected,
-        commandMention: restoredMention,
-        factoryReplayActive: false,
-      });
-
-      if (!opts.silentToast) {
-        chrome.showToast(
-          { kind: 'icon', icon: 'ui_swap' },
-          'Restored default Studio Loadouts across active Squad',
-        );
-      }
-    },
-
     submitCommandPrompt() {
       const preState = stateAccess.getState();
       const requestedTarget = preState.commandMention;
       let targetRemovedOnRestore = false;
 
       if (preState.factoryReplayActive && preReplaySnapshot) {
-        actions.restoreStudioLoadouts({ silentToast: true });
+        restorePreReplayLoadoutsInternal({ silentToast: true });
         const postRestore = stateAccess.getState();
         if (
           requestedTarget !== 'squad' &&
@@ -1986,7 +2105,13 @@ export function createRuntimeSlice({
       const targetMention = state.commandMention;
       const outMeta = spatial.resolveOutboxMeta(state.rooms);
 
-      stateAccess.commit(chrome.openThreadAfterSubmit({ clearPrompt: true }));
+      stateAccess.commit({
+        ...chrome.openThreadAfterSubmit({ clearPrompt: true }),
+        displayedSquadId: state.teamId,
+        displayedThreadId: null,
+        pendingSquadSwitchId: null,
+        displayedCamera: null,
+      });
 
       startAdapterRunWithChoreography(() => {
         const fresh = stateAccess.getState();
@@ -2009,12 +2134,18 @@ export function createRuntimeSlice({
       if (isFactoryReplay) {
         applyFactorySprintLoadoutOverride();
       } else if (stateAccess.getState().factoryReplayActive && preReplaySnapshot) {
-        actions.restoreStudioLoadouts({ silentToast: true });
+        restorePreReplayLoadoutsInternal({ silentToast: true });
       }
 
       const state = stateAccess.getState();
       const outMeta = spatial.resolveOutboxMeta(state.rooms);
-      stateAccess.commit(chrome.openThreadAfterSubmit());
+      stateAccess.commit({
+        ...chrome.openThreadAfterSubmit(),
+        displayedSquadId: state.teamId,
+        displayedThreadId: null,
+        pendingSquadSwitchId: null,
+        displayedCamera: null,
+      });
 
       startAdapterRunWithChoreography(() => {
         const fresh = stateAccess.getState();
@@ -2057,16 +2188,26 @@ export function createRuntimeSlice({
 
     requestOutputRevisions(outputId: string, feedback: string) {
       const state = stateAccess.getState();
-      const targetOutput = state.archivedOutputs.find((item) => item.id === outputId);
+      const targetOutput =
+        state.archivedOutputs.find((item) => item.id === outputId) ??
+        Object.values(state.threadsById)
+          .flatMap((t) => t.archivedOutputs)
+          .find((item) => item.id === outputId);
       if (!targetOutput) return;
       if (state.factoryReplayActive && preReplaySnapshot) {
-        actions.restoreStudioLoadouts({ silentToast: true });
+        restorePreReplayLoadoutsInternal({ silentToast: true });
       }
       const freshState = stateAccess.getState();
       const outMeta = spatial.resolveOutboxMeta(freshState.rooms);
       const revisionPrompt = feedback.trim() || `Revise ${targetOutput.title}`;
 
-      stateAccess.commit(chrome.openThreadAfterSubmit());
+      stateAccess.commit({
+        ...chrome.openThreadAfterSubmit(),
+        displayedSquadId: freshState.teamId,
+        displayedThreadId: null,
+        pendingSquadSwitchId: null,
+        displayedCamera: null,
+      });
 
       startAdapterRunWithChoreography(() => {
         const current = stateAccess.getState();

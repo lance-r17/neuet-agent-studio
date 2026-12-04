@@ -1,5 +1,6 @@
 import { AGENT_ORDER, AGENT_ROSTER, createDefaultLoadout, PRESET_LAYOUTS } from './catalog';
 import { assignAgentsToRooms, collectStationGroups } from './coordination';
+import { NAS_FACTORY_THREAD_IDS } from './fixtures/nasFactoryThreads';
 import { buildDossierRelayWaypoints } from './spatialLoops';
 import type {
   AgentId,
@@ -14,6 +15,7 @@ import type {
   HarnessReplayParam,
   HarnessScenarioParam,
   MobileTabId,
+  NasFactoryThreadId,
   RoomModuleInstance,
   SheetDetent,
   SpatialLoopPreset,
@@ -49,6 +51,7 @@ export interface HarnessParams {
   scenario?: HarnessScenarioParam;
   panel?: DesktopInspectorTab;
   replay?: HarnessReplayParam;
+  thread?: NasFactoryThreadId;
 }
 
 const VALID_THEMES: ReadonlySet<ThemeId> = new Set(['daylight', 'cyber', 'watercolor']);
@@ -80,6 +83,7 @@ const VALID_PANELS: ReadonlySet<DesktopInspectorTab> = new Set([
   'outputs',
   'roster',
 ]);
+const VALID_FACTORY_THREADS: ReadonlySet<string> = new Set(NAS_FACTORY_THREAD_IDS);
 const CLOCK_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 function parseBooleanFlag(raw: string | null): boolean | undefined {
@@ -100,9 +104,9 @@ function parseReplayParam(raw: string | null): HarnessReplayParam | undefined {
 }
 
 /**
- * Pure parser for the 16 deterministic URL harness query parameters:
+ * Pure parser for the 17 deterministic URL harness query parameters:
  * `freeze`, `clock`, `theme`, `preset`, `agent`, `splice`, `tab`, `detent`, `labels`, `inspector`,
- * `slot`, `debugViewport`, `loop`, `scenario`, `panel`, and `replay`.
+ * `slot`, `debugViewport`, `loop`, `scenario`, `panel`, `replay`, and `thread`.
  *
  * Invalid or unrecognized parameter values are ignored cleanly without throwing.
  */
@@ -198,6 +202,11 @@ export function parseHarnessParams(search: string): HarnessParams {
   const replay = parseReplayParam(params.get('replay'));
   if (replay !== undefined) {
     result.replay = replay;
+  }
+
+  const rawThread = params.get('thread')?.trim();
+  if (rawThread && VALID_FACTORY_THREADS.has(rawThread)) {
+    result.thread = rawThread as NasFactoryThreadId;
   }
 
   return result;

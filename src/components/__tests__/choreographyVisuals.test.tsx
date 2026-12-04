@@ -14,8 +14,8 @@ import {
   type OutputProvenanceStripProps,
   SettledEventDurationPill,
   type SettledEventDurationPillProps,
-  ThreadCardReplayControls,
-  type ThreadCardReplayControlsProps,
+  ThreadCardReplayHairline,
+  type ThreadCardReplayHairlineProps,
 } from '../panels/WorkflowChoreographyViews';
 import {
   CarriedDossierFolio,
@@ -31,6 +31,7 @@ import {
   type StagePosturePulseRingProps,
 } from '../stage/ChoreographyGlyphs';
 import {
+  BackgroundGateChip,
   type PendingLiveGateNotice,
   STAGE_REPLAY_DIMMED_OPACITY,
   StageMemoryLens,
@@ -521,63 +522,36 @@ describe('Issue #31 Phase 1 Spatial Choreography & Replay Visual Kit', () => {
     }
   });
 
-  it('renders ThreadCardReplayControls for replayable or active cards and hides non-replayable cards', () => {
-    const onStartReplay = vi.fn();
-
+  it('renders ThreadCardReplayHairline and hour-formatted SettledEventDurationPill across all 3 themes', () => {
     for (const theme of ALL_THEMES) {
-      const settledProps: ThreadCardReplayControlsProps = {
+      const hairlineProps: ThreadCardReplayHairlineProps = {
         entryId: 'evt-10',
         theme,
-        canReplay: true,
-        isReplaying: false,
-        onStartReplay,
-      };
-      const settledHtml = renderToStaticMarkup(<ThreadCardReplayControls {...settledProps} />);
-      assertCleanRenderedHtml(settledHtml);
-      expect(settledHtml).toContain('data-testid="thread-replay-btn-evt-10"');
-      expect(settledHtml).toContain('Replay');
-      expect(settledHtml).not.toContain('data-testid="thread-replay-hairline-evt-10"');
-
-      const activeProps: ThreadCardReplayControlsProps = {
-        entryId: 'evt-10',
-        theme,
-        canReplay: true,
-        isReplaying: true,
-        replayProgress: 0.78,
+        progress: 0.78,
         reducedMotion: theme === 'cyber',
-        onStartReplay,
       };
-      const activeHtml = renderToStaticMarkup(<ThreadCardReplayControls {...activeProps} />);
+      const activeHtml = renderToStaticMarkup(<ThreadCardReplayHairline {...hairlineProps} />);
       assertCleanRenderedHtml(activeHtml);
-      expect(activeHtml).toContain('Replaying');
-      expect(activeHtml).toContain('aria-pressed="true"');
       expect(activeHtml).toContain('data-testid="thread-replay-hairline-evt-10"');
       expect(activeHtml).toContain('width:78%');
-    }
 
-    const tree = ThreadCardReplayControls({
-      entryId: 'evt-99',
-      theme: 'daylight',
-      canReplay: true,
-      isReplaying: false,
-      onStartReplay,
-    });
-    const replayBtn = findElementByTestId(tree, 'thread-replay-btn-evt-99');
-    expect(replayBtn).not.toBeNull();
-    (replayBtn!.props as { onClick: () => void }).onClick();
-    expect(onStartReplay).toHaveBeenCalledWith('evt-99');
+      const hourHtml = renderToStaticMarkup(
+        <SettledEventDurationPill durationMs={8_040_000} theme={theme} />,
+      );
+      expect(hourHtml).toContain('2h 14m');
 
-    expect(
-      renderToStaticMarkup(
-        <ThreadCardReplayControls
-          entryId="evt-hidden"
-          theme="daylight"
-          canReplay={false}
-          isReplaying={false}
-          onStartReplay={vi.fn()}
+      const gateChipHtml = renderToStaticMarkup(
+        <BackgroundGateChip
+          theme={theme}
+          squadName="Marketing team"
+          agentName="Miro"
+          onJumpToGate={vi.fn()}
         />,
-      ),
-    ).toBe('');
+      );
+      assertCleanRenderedHtml(gateChipHtml);
+      expect(gateChipHtml).toContain('data-testid="background-gate-chip"');
+      expect(gateChipHtml).toContain('Jump to Live');
+    }
   });
 
   it('renders OutputProvenanceStrip only when provenance or actions exist and wires callbacks', () => {

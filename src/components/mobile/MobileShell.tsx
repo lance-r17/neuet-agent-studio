@@ -9,7 +9,13 @@ import {
 } from '../../hooks/useViewportMode';
 import { useWorkspaceClock } from '../../hooks/useWorkspaceClock';
 import {
+  selectDisplayedActiveAgentIds,
+  selectDisplayedArchivedOutputs,
+  selectDisplayedSelectedAgentId,
   selectDisplayedStage,
+  selectDisplayedThreadEntries,
+  selectHasBackgroundGate,
+  selectThreadsForDisplayedSquad,
   useWorkspaceActions,
   useWorkspaceSelector,
 } from '../../store/workspaceStore';
@@ -82,8 +88,17 @@ export function isTextEntryElementFocused(doc?: Document): boolean {
 export const MobileShell: React.FC = () => {
   const theme = useWorkspaceSelector((s) => s.theme);
   const teamId = useWorkspaceSelector((s) => s.teamId);
-  const presetId = useWorkspaceSelector((s) => s.presetId);
+  const displayedSquadId = useWorkspaceSelector((s) => s.displayedSquadId);
+  const displayedThreadId = useWorkspaceSelector((s) => s.displayedThreadId);
+  const displayedActiveAgentIds = useWorkspaceSelector(selectDisplayedActiveAgentIds);
+  const displayedSelectedAgentId = useWorkspaceSelector(selectDisplayedSelectedAgentId);
+  const displayedThreadEntries = useWorkspaceSelector(selectDisplayedThreadEntries);
+  const displayedArchivedOutputs = useWorkspaceSelector(selectDisplayedArchivedOutputs);
+  const threadsForDisplayedSquad = useWorkspaceSelector(selectThreadsForDisplayedSquad);
+  const lastReplayFocusEntryId = useWorkspaceSelector((s) => s.lastReplayFocusEntryId);
+  const hasBackgroundGate = useWorkspaceSelector(selectHasBackgroundGate);
   const rooms = useWorkspaceSelector((s) => s.rooms);
+  const presetId = useWorkspaceSelector((s) => s.presetId);
   const spliceMode = useWorkspaceSelector((s) => s.spliceMode);
   const pickerTarget = useWorkspaceSelector((s) => s.pickerTarget);
   const propState = useWorkspaceSelector((s) => s.propState);
@@ -98,15 +113,12 @@ export const MobileShell: React.FC = () => {
   const activeDossierRelay = useWorkspaceSelector((s) => s.activeDossierRelay);
   const workflowRunStatus = useWorkspaceSelector((s) => s.workflowRunStatus);
   const activeRunTitle = useWorkspaceSelector((s) => s.activeRunTitle);
-  const threadEntries = useWorkspaceSelector((s) => s.threadEntries);
   const pendingApprovalGate = useWorkspaceSelector((s) => s.pendingApprovalGate);
-  const archivedOutputs = useWorkspaceSelector((s) => s.archivedOutputs);
   const selectedOutputId = useWorkspaceSelector((s) => s.selectedOutputId);
   const commandMention = useWorkspaceSelector((s) => s.commandMention);
   const commandPrompt = useWorkspaceSelector((s) => s.commandPrompt);
   const commandPopoverKind = useWorkspaceSelector((s) => s.commandPopoverKind);
   const mobileAgentSubTab = useWorkspaceSelector((s) => s.mobileAgentSubTab);
-  const factoryReplayActive = useWorkspaceSelector((s) => s.factoryReplayActive);
   const manageTeamModalOpen = useWorkspaceSelector((s) => s.manageTeamModalOpen);
   const camX = useWorkspaceSelector((s) => s.camX);
   const camY = useWorkspaceSelector((s) => s.camY);
@@ -133,7 +145,8 @@ export const MobileShell: React.FC = () => {
 
   const clockText = useWorkspaceClock(pinnedClock);
   const orientation = useViewportOrientation();
-  const curTeam = TEAMS.find((t) => t.id === teamId) || TEAMS[0];
+  const curTeam = TEAMS.find((t) => t.id === displayedSquadId) || TEAMS[0];
+  const liveTeam = TEAMS.find((t) => t.id === teamId) || TEAMS[0];
   const stageElRef = useRef<HTMLDivElement | null>(null);
   const lastFramedStateRef = useRef<{
     key: string;
@@ -324,7 +337,7 @@ export const MobileShell: React.FC = () => {
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs px-1">
             <span className="font-semibold" style={{ color: 'var(--text-sub)' }}>
-              Active Squad: <strong id="activeAgentCountPill">{activeAgentIds.length} / 10</strong>
+              Active Squad: <strong id="activeAgentCountPill">{displayedActiveAgentIds.length} / 10</strong>
             </span>
           </div>
           <SquadPanelContent
@@ -398,30 +411,37 @@ export const MobileShell: React.FC = () => {
           activeSubTab={mobileAgentSubTab}
           onSelectSubTab={(sub) => actions.setMobileAgentSubTab(sub)}
           pendingGateCount={pendingApprovalGate ? 1 : 0}
-          outputCount={archivedOutputs.length}
+          outputCount={displayedArchivedOutputs.length}
           theme={theme}
         />
 
         {mobileAgentSubTab === 'thread' ? (
           <ThreadPanelContent
             runStatus={workflowRunStatus}
-            entries={threadEntries}
+            entries={displayedThreadEntries}
             theme={theme}
-            factoryReplayActive={factoryReplayActive}
             activeRunTitle={activeRunTitle ?? undefined}
             activeRunId={activeRunId}
             retainedThreadsByRun={retainedThreadsByRun}
             viewedThreadRunId={viewedThreadRunId}
             highlightedThreadEntryId={highlightedThreadEntryId}
             replaySession={replaySession}
+            threads={threadsForDisplayedSquad}
+            displayedThreadId={displayedThreadId}
+            displayedSquadId={displayedSquadId}
+            lastReplayFocusEntryId={lastReplayFocusEntryId}
+            scrollHostOpen={
+              mobileTab === 'agent' && mobileAgentSubTab === 'thread' && sheetDetent !== 'collapsed'
+            }
             freeze={freeze}
             compact
-            onRestoreStudioLoadouts={() => actions.restoreStudioLoadouts()}
+            onSelectStudioThread={(threadId) => actions.selectStudioThread(threadId)}
             onSelectAgent={(agentId) => actions.selectAgent(agentId)}
             onStartReplay={(entryId) => actions.startThreadReplay(entryId)}
             onFocusLiveEntry={(entryId) => actions.focusLiveThreadEntry(entryId)}
             onReturnToActiveRun={() => {
-              const latestActiveId = threadEntries[threadEntries.length - 1]?.id;
+              const latestActiveId =
+                displayedThreadEntries[displayedThreadEntries.length - 1]?.id;
               if (latestActiveId) {
                 actions.focusLiveThreadEntry(latestActiveId);
               }
@@ -454,7 +474,7 @@ export const MobileShell: React.FC = () => {
           />
         ) : mobileAgentSubTab === 'outputs' ? (
           <OutputsPanelContent
-            outputs={archivedOutputs}
+            outputs={displayedArchivedOutputs}
             pendingApprovalGate={pendingApprovalGate}
             selectedOutputId={selectedOutputId}
             theme={theme}
@@ -498,7 +518,9 @@ export const MobileShell: React.FC = () => {
         onOpenSquads={() => actions.selectMobileTab('squads')}
         onSwitchTheme={(nextTheme) => actions.switchTheme(nextTheme)}
         followSelected={followSelectedAgent}
-        canFollow={Boolean(selectedAgentId && agents[selectedAgentId])}
+        canFollow={Boolean(
+          displayedSelectedAgentId && displayedStage.agents[displayedSelectedAgentId],
+        )}
         onToggleFollow={() => actions.toggleFollowSelectedAgent()}
       />
 
@@ -536,13 +558,15 @@ export const MobileShell: React.FC = () => {
           activeAgentIds={activeAgentIds}
           agentLoadouts={agentLoadouts}
           agents={agents}
-          selectedAgentId={selectedAgentId}
+          selectedAgentId={displayedSelectedAgentId}
           walkRipple={walkRipple}
           floatingFx={floatingFx}
           toast={toast}
           archivedOutputCount={archivedOutputCount}
           activeDossierRelay={activeDossierRelay}
           pendingApprovalGate={sheetDetent === 'collapsed' ? pendingApprovalGate : null}
+          hasBackgroundGate={hasBackgroundGate}
+          liveSquadName={liveTeam.name}
           commandPopoverKind={commandPopoverKind}
           camX={camX}
           camY={camY}
@@ -573,10 +597,14 @@ export const MobileShell: React.FC = () => {
           reducedMotion={freeze}
           onReplaySeek={actions.seekReplay}
           onReplaySpeedChange={actions.setReplaySpeed}
+          onReplayModeChange={actions.setReplayMode}
+          onReplayPrevTurn={actions.previousReplayTurn}
+          onReplayNextTurn={actions.nextReplayTurn}
           onReplayTogglePlayback={actions.toggleReplayPlayback}
           onReplayRestart={actions.restartReplay}
           onReplayReturnToLive={() => actions.returnToLive()}
           onReplayJumpToLiveGate={() => actions.returnToLive({ jumpToGate: true })}
+          onJumpToBackgroundGate={() => actions.returnToLive({ jumpToGate: true })}
         />
 
         {sheetDetent === 'collapsed' ? (

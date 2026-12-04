@@ -47,6 +47,7 @@ import type {
   StationSlot,
   WorldUV,
 } from '../../engine/types';
+import { selectIsDisplayedViewLocked } from './threadSlice';
 import type {
   ChromeHooks,
   PreparedManualRelay,
@@ -494,6 +495,7 @@ export function createSpatialSlice({
   const actions = {
     toggleHoloTableMode() {
       const state = stateAccess.getState();
+      if (selectIsDisplayedViewLocked(state)) return;
       const nextMode = state.propState.holoTableMode === 'pillar' ? 'floating' : 'pillar';
       stateAccess.commit({
         propState: { ...state.propState, holoTableMode: nextMode },
@@ -506,6 +508,7 @@ export function createSpatialSlice({
 
     confirmRoomSelection(kindId: RoomKind) {
       const state = stateAccess.getState();
+      if (selectIsDisplayedViewLocked(state)) return;
       if (!state.pickerTarget) return;
       const { ru, rv, mode } = state.pickerTarget;
       const mod = MODULE_CATALOG[kindId];
@@ -539,6 +542,7 @@ export function createSpatialSlice({
 
     removeRoomAt(ru: number, rv: number) {
       const state = stateAccess.getState();
+      if (selectIsDisplayedViewLocked(state)) return;
       if (!hasRoom(state.rooms, ru, rv)) return;
       if (!isFloorplanConnectedAfterRemoval(state.rooms, ru, rv)) {
         if (state.rooms.length <= 1) {
@@ -583,6 +587,7 @@ export function createSpatialSlice({
 
     applyPresetLayout(key: 'lshape' | 'quad' | 'tshape' | 'mega') {
       const state = stateAccess.getState();
+      if (selectIsDisplayedViewLocked(state)) return;
       const nextRooms = PRESET_LAYOUTS[key].map((r) => ({ ...r }));
       const nextAgents = assignAgentsToRooms(nextRooms, state.activeAgentIds, {}, false, arrivalSeq);
       stateAccess.commit({
@@ -604,6 +609,7 @@ export function createSpatialSlice({
       opts: { subKey?: string; clickU?: number; clickV?: number; silentToast?: boolean } = {},
     ) {
       const state = stateAccess.getState();
+      if (selectIsDisplayedViewLocked(state)) return;
       const id = state.selectedAgentId;
       if (!id || !state.agents[id]) return;
 
@@ -705,6 +711,7 @@ export function createSpatialSlice({
 
     sendAgentToFloorPoint(agentId: AgentId, targetU: number, targetV: number) {
       const state = stateAccess.getState();
+      if (selectIsDisplayedViewLocked(state)) return;
       const nextAgents = cloneAgents(state.agents);
       const res = sendAgentToFloorPointMut(
         state.rooms,
@@ -743,6 +750,7 @@ export function createSpatialSlice({
         clickV?: number;
       } = {},
     ) {
+      if (selectIsDisplayedViewLocked(stateAccess.getState())) return;
       const info = PROP_METADATA[propKey];
       if (!info) return;
 
@@ -843,6 +851,7 @@ export function createSpatialSlice({
 
     assignRoleToSelected(role: RoleId) {
       const state = stateAccess.getState();
+      if (selectIsDisplayedViewLocked(state)) return;
       const id = state.selectedAgentId;
       const roleSpec = ROLES_SPEC[role];
       if (!id || !roleSpec) return;
@@ -875,6 +884,7 @@ export function createSpatialSlice({
 
     equipMcpModule(moduleId: McpModuleId) {
       const state = stateAccess.getState();
+      if (selectIsDisplayedViewLocked(state)) return;
       const id = state.selectedAgentId;
       const mod = MCP_MODULES[moduleId];
       if (!id || !mod) return;
@@ -906,6 +916,7 @@ export function createSpatialSlice({
 
     equipProtocol(protocolId: ProtocolId) {
       const state = stateAccess.getState();
+      if (selectIsDisplayedViewLocked(state)) return;
       const id = state.selectedAgentId;
       const protoBase = PROTOCOLS[protocolId];
       if (!id || !protoBase) return;
@@ -939,6 +950,7 @@ export function createSpatialSlice({
 
     toggleAgentInTeam(id: AgentId) {
       const state = stateAccess.getState();
+      if (selectIsDisplayedViewLocked(state)) return;
       const idx = state.activeAgentIds.indexOf(id);
       if (idx >= 0) {
         if (state.activeAgentIds.length <= 1) {
@@ -985,6 +997,7 @@ export function createSpatialSlice({
 
     deployAllTenAgents() {
       const state = stateAccess.getState();
+      if (selectIsDisplayedViewLocked(state)) return;
       const nextActive = [...AGENT_ORDER];
       const nextAgents = assignAgentsToRooms(
         state.rooms,
@@ -1005,6 +1018,7 @@ export function createSpatialSlice({
 
     resetTeamDefaultAgents() {
       const state = stateAccess.getState();
+      if (selectIsDisplayedViewLocked(state)) return;
       const team = TEAMS.find((t) => t.id === state.teamId) || TEAMS[0];
       const nextActive = [...team.squad];
       const nextAgents = assignAgentsToRooms(state.rooms, nextActive, {}, false, arrivalSeq);

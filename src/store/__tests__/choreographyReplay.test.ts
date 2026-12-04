@@ -158,7 +158,8 @@ describe('Dual-Plane Spatial Choreography, Parallel Journal & Outputs Provenance
       expect(entered.camX).toBe(12);
       expect(entered.camY).toBe(24);
 
-      // Speed switch preserves cursor; 2x -> 4500ms / 4x -> 2250ms
+      // Speed switch & 1-Card pause at 1.0 preserves cursor; 2x -> 4500ms / 4x -> 2250ms
+      store.actions.setReplayMode('single');
       store.actions.seekReplay(0.5);
       store.actions.setReplaySpeed(4);
       expect(store.getState().replaySession?.progress).toBeCloseTo(0.5, 4);

@@ -458,8 +458,8 @@ describe('Static Software Factory JSONL Trace Loader & Roster Loadout Overrides'
         fieldReportPath: 'docs/factory/field-reports/0009-issue-4-spatial-loops-and-guards.md',
       });
 
-      // Restore Studio Loadouts -> miro returns to Creator w/ proto_hitl and leo to Orchestrator
-      store.actions.restoreStudioLoadouts();
+      // Switching onto a non-factory preset restores Studio Loadouts internally
+      store.actions.runScenarioPreset('launch_campaign');
       expect(store.getState().factoryReplayActive).toBe(false);
       expect(store.getState().agentLoadouts.miro).toEqual(createDefaultLoadout('miro'));
       expect(store.getState().agentLoadouts.leo).toEqual(createDefaultLoadout('leo'));

@@ -8,7 +8,16 @@ import {
   ROLES_SPEC,
 } from '../../engine/roles';
 import { isFloorplanConnectedAfterRemoval } from '../../engine/spatialLoops';
-import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
+import {
+  selectDisplayedActiveAgentIds,
+  selectDisplayedArchivedOutputs,
+  selectDisplayedLoadouts,
+  selectDisplayedSelectedAgentId,
+  selectDisplayedStage,
+  selectIsDisplayedViewLocked,
+  useWorkspaceActions,
+  useWorkspaceSelector,
+} from '../../store/workspaceStore';
 import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
 import {
@@ -24,14 +33,18 @@ export const InspectorPanelContent: React.FC<{
 }> = ({ compactPeek = false, onExpandFromPeek }) => {
   const theme = useWorkspaceSelector((s) => s.theme);
   const inspectorMode = useWorkspaceSelector((s) => s.inspectorMode);
-  const selectedAgentId = useWorkspaceSelector((s) => s.selectedAgentId);
-  const agents = useWorkspaceSelector((s) => s.agents);
-  const agentLoadouts = useWorkspaceSelector((s) => s.agentLoadouts);
+  const selectedAgentId = useWorkspaceSelector(selectDisplayedSelectedAgentId);
+  const displayedStage = useWorkspaceSelector(selectDisplayedStage);
+  const agents = displayedStage.agents;
+  const agentLoadouts = useWorkspaceSelector(selectDisplayedLoadouts);
   const openLoadoutSlot = useWorkspaceSelector((s) => s.openLoadoutSlot);
   const lastInspectedProp = useWorkspaceSelector((s) => s.lastInspectedProp);
   const inspectedPropBadge = useWorkspaceSelector((s) => s.inspectedPropBadge);
   const inspectedPropDesc = useWorkspaceSelector((s) => s.inspectedPropDesc);
-  const archivedOutputCount = useWorkspaceSelector((s) => s.archivedOutputCount);
+  const displayedOutputs = useWorkspaceSelector(selectDisplayedArchivedOutputs);
+  const liveArchivedOutputCount = useWorkspaceSelector((s) => s.archivedOutputCount);
+  const isViewLocked = useWorkspaceSelector(selectIsDisplayedViewLocked);
+  const archivedOutputCount = isViewLocked ? displayedOutputs.length : liveArchivedOutputCount;
   const workspaceActions = useWorkspaceActions();
 
   const meta = AGENT_ROSTER[selectedAgentId] || AGENT_ROSTER.ara;
@@ -216,7 +229,7 @@ export const InspectorPanelContent: React.FC<{
                 className="text-[9.5px] font-mono font-semibold"
                 style={{ color: roleSpec.color }}
               >
-                5-Role Governance
+                {isViewLocked ? 'Bound Thread · Read-Only' : '5-Role Governance'}
               </span>
             </div>
 
@@ -230,6 +243,7 @@ export const InspectorPanelContent: React.FC<{
                     name={rSpec.name}
                     accentColor={rSpec.color}
                     active={ld.role === rId}
+                    disabled={isViewLocked}
                     role="button"
                     theme={theme}
                     onClick={(nextRole) => workspaceActions.assignRoleToSelected(nextRole)}
@@ -243,7 +257,9 @@ export const InspectorPanelContent: React.FC<{
               style={{ color: 'var(--text-sub)' }}
             >
               <span>3-Slot Loadout</span>
-              <span className="font-normal opacity-75">Slot 1 locked · Tap 2 or 3</span>
+              <span className="font-normal opacity-75">
+                {isViewLocked ? 'Locked on bound view' : 'Slot 1 locked · Tap 2 or 3'}
+              </span>
             </div>
 
             <div id="loadoutSlotsGrid" className="grid grid-cols-3 gap-1.5">
@@ -259,6 +275,7 @@ export const InspectorPanelContent: React.FC<{
                 slot="mcp"
                 icon={activeMcp.icon}
                 label={activeMcp.name}
+                locked={isViewLocked}
                 active={openLoadoutSlot === 'mcp'}
                 accentColor={roleSpec.color}
                 theme={theme}
@@ -268,6 +285,7 @@ export const InspectorPanelContent: React.FC<{
                 slot="protocol"
                 icon={PROTOCOLS[ld.protocol].icon}
                 label={activeProto.name}
+                locked={isViewLocked}
                 active={openLoadoutSlot === 'protocol'}
                 accentColor={roleSpec.color}
                 theme={theme}
@@ -502,7 +520,8 @@ export const ConnectedModulesContent: React.FC<{
   maxHeightClass?: string;
 }> = ({ onSwapRoom, maxHeightClass = 'max-h-32' }) => {
   const theme = useWorkspaceSelector((s) => s.theme);
-  const rooms = useWorkspaceSelector((s) => s.rooms);
+  const rooms = useWorkspaceSelector((s) => selectDisplayedStage(s).rooms);
+  const isViewLocked = useWorkspaceSelector(selectIsDisplayedViewLocked);
   const workspaceActions = useWorkspaceActions();
 
   return (
@@ -521,9 +540,12 @@ export const ConnectedModulesContent: React.FC<{
         {rooms.map((r) => {
           const mod = MODULE_CATALOG[r.kind];
           const isBridgeLocked = !isFloorplanConnectedAfterRemoval(rooms, r.ru, r.rv);
-          const removeTitle = isBridgeLocked
-            ? 'Bridge Room Module · Removing this module would split the Floorplan into unreachable islands'
-            : `Remove ${mod.name}`;
+          const removeDisabled = isViewLocked || isBridgeLocked;
+          const removeTitle = isViewLocked
+            ? 'Floorplan locked on bound Thread view'
+            : isBridgeLocked
+              ? 'Bridge Room Module · Removing this module would split the Floorplan into unreachable islands'
+              : `Remove ${mod.name}`;
           return (
             <div
               key={`${r.ru}_${r.rv}`}
@@ -541,8 +563,10 @@ export const ConnectedModulesContent: React.FC<{
                 <button
                   type="button"
                   data-testid={`module-swap-${r.ru}-${r.rv}`}
+                  disabled={isViewLocked}
                   onClick={(ev) => {
                     ev.stopPropagation();
+                    if (isViewLocked) return;
                     if (onSwapRoom) {
                       onSwapRoom(r.ru, r.rv, ev.clientX, ev.clientY);
                     } else {
@@ -556,7 +580,9 @@ export const ConnectedModulesContent: React.FC<{
                       );
                     }
                   }}
-                  className="text-[11px] font-semibold px-1.5 hover:opacity-75"
+                  className={`text-[11px] font-semibold px-1.5 ${
+                    isViewLocked ? 'opacity-45 cursor-not-allowed' : 'hover:opacity-75'
+                  }`}
                   style={{ color: 'var(--accent)' }}
                 >
                   Swap
@@ -566,22 +592,22 @@ export const ConnectedModulesContent: React.FC<{
                     type="button"
                     data-testid={`module-remove-${r.ru}-${r.rv}`}
                     data-bridge-locked={isBridgeLocked ? 'true' : 'false'}
-                    disabled={isBridgeLocked}
+                    disabled={removeDisabled}
                     title={removeTitle}
-                    aria-label={isBridgeLocked ? `${mod.name} bridge locked` : `Remove ${mod.name}`}
+                    aria-label={removeDisabled ? `${mod.name} locked` : `Remove ${mod.name}`}
                     onClick={(ev) => {
                       ev.stopPropagation();
-                      if (isBridgeLocked) return;
+                      if (removeDisabled) return;
                       workspaceActions.removeRoomAt(r.ru, r.rv);
                     }}
                     className={`text-[11px] font-bold px-1 flex items-center justify-center ${
-                      isBridgeLocked
+                      removeDisabled
                         ? 'opacity-50 cursor-not-allowed'
                         : 'text-rose-500 hover:opacity-75'
                     }`}
                   >
                     <VectorIconSvg
-                      icon={isBridgeLocked ? 'ui_lock' : 'ui_trash'}
+                      icon={removeDisabled ? 'ui_lock' : 'ui_trash'}
                       size={13}
                       theme={theme}
                       className="pointer-events-none"
@@ -600,10 +626,11 @@ export const ConnectedModulesContent: React.FC<{
 export const ActiveRosterContent: React.FC<{
   onManageTeam?: () => void;
 }> = ({ onManageTeam }) => {
-  const activeAgentIds = useWorkspaceSelector((s) => s.activeAgentIds);
-  const agents = useWorkspaceSelector((s) => s.agents);
-  const agentLoadouts = useWorkspaceSelector((s) => s.agentLoadouts);
-  const selectedAgentId = useWorkspaceSelector((s) => s.selectedAgentId);
+  const activeAgentIds = useWorkspaceSelector(selectDisplayedActiveAgentIds);
+  const agents = useWorkspaceSelector((s) => selectDisplayedStage(s).agents);
+  const agentLoadouts = useWorkspaceSelector(selectDisplayedLoadouts);
+  const selectedAgentId = useWorkspaceSelector(selectDisplayedSelectedAgentId);
+  const isViewLocked = useWorkspaceSelector(selectIsDisplayedViewLocked);
   const workspaceActions = useWorkspaceActions();
 
   return (
@@ -616,17 +643,21 @@ export const ActiveRosterContent: React.FC<{
         <button
           type="button"
           data-testid="open-manage-team-btn"
+          disabled={isViewLocked}
+          aria-disabled={isViewLocked ? true : undefined}
+          title={isViewLocked ? 'Squad Roster locked on bound Thread view' : 'Manage active roster'}
           onClick={() => {
+            if (isViewLocked) return;
             if (onManageTeam) {
               onManageTeam();
             } else {
               workspaceActions.setManageTeamModalOpen(true);
             }
           }}
-          className="font-bold hover:underline"
+          className={`font-bold ${isViewLocked ? 'opacity-45 cursor-not-allowed' : 'hover:underline'}`}
           style={{ color: 'var(--accent)' }}
         >
-          + Manage (10)
+          {isViewLocked ? 'Roster Locked' : '+ Manage (10)'}
         </button>
       </div>
       <div

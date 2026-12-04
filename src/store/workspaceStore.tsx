@@ -16,9 +16,30 @@ import {
   type WorkspaceStore,
   type WorkspaceStoreOptions,
 } from './createWorkspaceStore';
+import {
+  selectDisplayedActiveAgentIds,
+  selectDisplayedArchivedOutputs,
+  selectDisplayedLoadouts,
+  selectDisplayedSelectedAgentId,
+  selectDisplayedThreadEntries,
+  selectHasBackgroundGate,
+  selectIsDisplayedViewLocked,
+  selectThreadsForDisplayedSquad,
+} from './slices/threadSlice';
 
 export type { WorkspaceActions, WorkspaceState, WorkspaceStore, WorkspaceStoreOptions };
-export { createWorkspaceStore, selectDisplayedStage };
+export {
+  createWorkspaceStore,
+  selectDisplayedActiveAgentIds,
+  selectDisplayedArchivedOutputs,
+  selectDisplayedLoadouts,
+  selectDisplayedSelectedAgentId,
+  selectDisplayedStage,
+  selectDisplayedThreadEntries,
+  selectHasBackgroundGate,
+  selectIsDisplayedViewLocked,
+  selectThreadsForDisplayedSquad,
+};
 
 const WorkspaceStoreContext = createContext<WorkspaceStore | null>(null);
 const NOOP_UNSUBSCRIBE = () => {};

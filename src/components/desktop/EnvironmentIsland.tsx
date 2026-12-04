@@ -6,6 +6,7 @@ import { VectorIconSvg } from '../icons/VectorIconSvg';
 export interface EnvironmentIslandProps {
   theme: ThemeId;
   buildOpen: boolean;
+  buildDisabled?: boolean;
   helpOpen: boolean;
   onSwitchTheme: (theme: ThemeId) => void;
   onToggleBuild: () => void;
@@ -33,6 +34,7 @@ const DESKTOP_THEME_OPTIONS: ReadonlyArray<{
 export function EnvironmentIsland({
   theme,
   buildOpen,
+  buildDisabled = false,
   helpOpen,
   onSwitchTheme,
   onToggleBuild,
@@ -97,12 +99,14 @@ export function EnvironmentIsland({
         <button
           type="button"
           data-testid="desktop-space-edit-toggle"
+          disabled={buildDisabled}
+          aria-disabled={buildDisabled ? true : undefined}
           aria-pressed={buildOpen}
-          aria-label={resolvedSpaceEditLabel}
-          title={resolvedSpaceEditLabel}
+          aria-label={buildDisabled ? 'Space Edit locked on bound Thread view' : resolvedSpaceEditLabel}
+          title={buildDisabled ? 'Space Edit locked on bound Thread view' : resolvedSpaceEditLabel}
           data-active={buildOpen ? 'true' : 'false'}
-          onClick={onToggleBuild}
-          className="desktop-action-pill"
+          onClick={buildDisabled ? undefined : onToggleBuild}
+          className={`desktop-action-pill ${buildDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
         >
           <VectorIconSvg
             icon="ui_puzzle"

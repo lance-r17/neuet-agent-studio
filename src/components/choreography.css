@@ -133,7 +133,8 @@
   flex-shrink: 0;
 }
 
-.stage-replay-pill__elapsed {
+.stage-replay-pill__elapsed,
+.stage-replay-pill__turn-idx {
   padding: 1px 6px;
   border-radius: 999px;
   border: 1px solid var(--island-divider, rgba(42, 36, 33, 0.16));
@@ -146,10 +147,11 @@
   white-space: nowrap;
 }
 
-.stage-replay-pill[data-theme="cyber"] .stage-replay-pill__elapsed {
+.stage-replay-pill[data-theme="cyber"] .stage-replay-pill__elapsed,
+.stage-replay-pill[data-theme="cyber"] .stage-replay-pill__turn-idx {
   border-color: rgba(34, 211, 238, 0.28);
   background: rgba(38, 33, 71, 0.88);
-  color: #94a3b8;
+  color: #cbd5e1;
 }
 
 .stage-replay-pill__live-count {
@@ -246,6 +248,18 @@
   accent-color: #527d5f;
 }
 
+.stage-replay-pill__btn--step {
+  padding: 0 7px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+}
+
+.stage-replay-pill__btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.stage-replay-pill__modes,
 .stage-replay-pill__speeds {
   padding: 2px;
   border-radius: 999px;
@@ -257,11 +271,13 @@
   flex-shrink: 0;
 }
 
+.stage-replay-pill[data-theme="cyber"] .stage-replay-pill__modes,
 .stage-replay-pill[data-theme="cyber"] .stage-replay-pill__speeds {
   border-color: rgba(34, 211, 238, 0.26);
   background: rgba(38, 33, 71, 0.88);
 }
 
+.stage-replay-pill__mode-btn,
 .stage-replay-pill__speed-btn {
   height: 21px;
   padding: 0 6px;
@@ -277,6 +293,7 @@
   transition: background 0.14s ease, color 0.14s ease;
 }
 
+.stage-replay-pill__mode-btn[data-active="true"],
 .stage-replay-pill__speed-btn[data-active="true"] {
   background: var(--chrome-accent, var(--accent, #3b76ad));
   color: #ffffff;
@@ -606,55 +623,136 @@
   color: #cbd5e1;
 }
 
-/* Settled Card Replay Controls & Bottom-Edge Hairline */
-.thread-replay-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding-top: 2px;
-}
-
-.thread-replay-btn {
-  align-self: flex-start;
-  height: 24px;
-  padding: 0 9px;
+/* Background Approval Gate Chip */
+.background-gate-chip {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(520px, calc(100% - 24px));
+  z-index: 32;
+  height: 30px;
+  padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid var(--chrome-border, rgba(42, 36, 33, 0.18));
-  background: var(--chrome-pill-bg, rgba(238, 242, 247, 0.92));
-  color: var(--chrome-text, var(--text-main, #1e2430));
-  font-size: 10px;
+  border: 1.5px solid #d97706;
+  background: rgba(254, 243, 199, 0.95);
+  color: #92400e;
+  font-size: 11px;
   font-weight: 800;
+  box-shadow: 0 2px 0 rgba(42, 36, 33, 0.12), 0 8px 20px rgba(15, 23, 42, 0.14);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  pointer-events: auto;
+  white-space: nowrap;
 }
 
-.thread-replay-btn:hover,
-.thread-replay-btn[aria-pressed="true"] {
-  border-color: var(--chrome-accent, var(--accent, #3b76ad));
-  background: var(--chrome-accent-soft, rgba(59, 118, 173, 0.14));
-  color: var(--chrome-accent, var(--accent, #3b76ad));
+.background-gate-chip[data-theme="cyber"] {
+  border-color: rgba(251, 191, 36, 0.72);
+  background: rgba(45, 32, 16, 0.92);
+  color: #fcd34d;
 }
 
-.thread-replay-controls[data-theme="cyber"] .thread-replay-btn {
-  border-color: rgba(34, 211, 238, 0.28);
-  background: rgba(38, 33, 71, 0.9);
-  color: #e2e8f0;
+.background-gate-chip[data-theme="watercolor"] {
+  border-color: #b45309;
+  background: rgba(254, 243, 199, 0.94);
+  color: #78350f;
 }
 
-.thread-replay-controls[data-theme="cyber"] .thread-replay-btn[aria-pressed="true"] {
-  border-color: #22d3ee;
-  background: rgba(34, 211, 238, 0.18);
-  color: #67e8f9;
+/* Bound Thread Selector, Squad Switch Confirmation & 1-Click Card Activation */
+.squad-thread-selector {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 11px;
+  border: 1px solid var(--chrome-border, var(--border-col));
+  background: var(--chrome-pill-bg, rgba(238, 242, 247, 0.78));
 }
 
-.thread-replay-btn__glyph {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 9px;
+.squad-thread-selector__label {
+  font-size: 9.5px;
   font-weight: 800;
-  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-sub);
+  flex-shrink: 0;
+}
+
+.squad-thread-selector__select {
+  min-width: 0;
+  flex: 1 1 auto;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border-col);
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.thread-playing-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft, rgba(59, 118, 173, 0.16));
+  color: var(--accent, #3b76ad);
+  font-size: 9.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.squad-switch-confirmation {
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1.5px solid var(--accent, #3b76ad);
+  background: var(--accent-soft, rgba(59, 118, 173, 0.1));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.workflow-thread__entry {
+  position: relative;
+}
+
+.workflow-thread__entry[data-replayable="true"] {
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.workflow-thread__entry[data-replayable="true"]:hover {
+  border-color: var(--chrome-accent, var(--accent, #3b76ad));
+}
+
+.workflow-thread__entry[data-replaying="true"] {
+  border-color: var(--chrome-accent, var(--accent, #3b76ad));
+  box-shadow: 0 0 0 1.5px var(--chrome-accent-soft, rgba(59, 118, 173, 0.24));
+}
+
+.thread-card-activate-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.thread-card-activate-overlay:focus-visible {
+  outline: 2px solid var(--accent, #3b76ad);
+  outline-offset: 2px;
+}
+
+.workflow-thread__inner-interactive {
+  position: relative;
+  z-index: 2;
 }
 
 .thread-replay-hairline-track {
@@ -663,6 +761,7 @@
   border-radius: 999px;
   background: rgba(148, 163, 184, 0.24);
   overflow: hidden;
+  margin-top: 4px;
 }
 
 .thread-replay-hairline {
@@ -672,11 +771,11 @@
   transition: width 0.16s linear;
 }
 
-.thread-replay-controls[data-theme="cyber"] .thread-replay-hairline {
+.thread-replay-hairline-track[data-theme="cyber"] .thread-replay-hairline {
   background: #22d3ee;
 }
 
-.thread-replay-controls[data-theme="watercolor"] .thread-replay-hairline {
+.thread-replay-hairline-track[data-theme="watercolor"] .thread-replay-hairline {
   background: #527d5f;
 }
 
@@ -782,25 +881,29 @@
 [data-reduced-motion="true"] .stage-replay-pill__capsule,
 [data-reduced-motion="true"] .stage-replay-pill__btn,
 [data-reduced-motion="true"] .stage-replay-pill__speed-btn,
+[data-reduced-motion="true"] .stage-replay-pill__mode-btn,
 [data-reduced-motion="true"] .stage-replay-pill__return-btn,
 [data-reduced-motion="true"] .stage-replay-interrupt,
+[data-reduced-motion="true"] .background-gate-chip,
 [data-reduced-motion="true"] .stage-memory-lens,
 [data-reduced-motion="true"] .active-now-row,
 [data-reduced-motion="true"] .active-now-progress__fill,
 [data-reduced-motion="true"] .active-now-progress--indeterminate,
-[data-reduced-motion="true"] .thread-replay-btn,
+[data-reduced-motion="true"] .workflow-thread__entry,
 [data-reduced-motion="true"] .thread-replay-hairline,
 [data-reduced-motion="true"] .choreo-ring-pulse,
 body[data-freeze="true"] .stage-replay-pill__capsule,
 body[data-freeze="true"] .stage-replay-pill__btn,
 body[data-freeze="true"] .stage-replay-pill__speed-btn,
+body[data-freeze="true"] .stage-replay-pill__mode-btn,
 body[data-freeze="true"] .stage-replay-pill__return-btn,
 body[data-freeze="true"] .stage-replay-interrupt,
+body[data-freeze="true"] .background-gate-chip,
 body[data-freeze="true"] .stage-memory-lens,
 body[data-freeze="true"] .active-now-row,
 body[data-freeze="true"] .active-now-progress__fill,
 body[data-freeze="true"] .active-now-progress--indeterminate,
-body[data-freeze="true"] .thread-replay-btn,
+body[data-freeze="true"] .workflow-thread__entry,
 body[data-freeze="true"] .thread-replay-hairline,
 body[data-freeze="true"] .choreo-ring-pulse {
   animation: none !important;

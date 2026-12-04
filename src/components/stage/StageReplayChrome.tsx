@@ -1,5 +1,5 @@
 import type { ChangeEvent, ReactElement } from 'react';
-import type { ThemeId } from '../../engine/types';
+import type { ReplayMode, ThemeId } from '../../engine/types';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
 import '../choreography.css';
 
@@ -15,6 +15,9 @@ export interface StageReplayPillProps {
   theme: ThemeId;
   actorLabel: string;
   targetLabel?: string;
+  mode?: ReplayMode;
+  turnIndex?: number;
+  totalTurns?: number;
   speed: 2 | 3 | 4;
   progress: number;
   paused: boolean;
@@ -26,10 +29,21 @@ export interface StageReplayPillProps {
   compact?: boolean;
   onSeek: (progress: number) => void;
   onSpeedChange: (speed: 2 | 3 | 4) => void;
+  onModeChange?: (mode: ReplayMode) => void;
+  onPrevTurn?: () => void;
+  onNextTurn?: () => void;
   onTogglePlayback: () => void;
   onRestart: () => void;
   onReturnToLive: () => void;
   onJumpToLiveGate?: () => void;
+}
+
+export interface BackgroundGateChipProps {
+  theme: ThemeId;
+  squadName: string;
+  agentName: string;
+  compact?: boolean;
+  onJumpToGate: () => void;
 }
 
 export interface StageMemoryLensProps {
@@ -39,6 +53,11 @@ export interface StageMemoryLensProps {
 }
 
 const REPLAY_SPEED_OPTIONS: readonly (2 | 3 | 4)[] = [2, 3, 4];
+const REPLAY_MODE_OPTIONS: ReadonlyArray<{ id: ReplayMode; label: string }> = [
+  { id: 'flow', label: 'Flow ->' },
+  { id: 'single', label: '1-Card' },
+  { id: 'loop', label: 'Loop' },
+];
 
 function clampUnitProgress(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -53,6 +72,11 @@ function formatSourceSeconds(ms: number): string {
     return secs < 10 ? `0${fixed}s` : `${fixed}s`;
   }
   const totalSeconds = Math.floor(safeMs / 1000);
+  if (totalSeconds >= 3600) {
+    const hours = Math.floor(totalSeconds / 3600);
+    const remMins = Math.floor((totalSeconds % 3600) / 60);
+    return `${hours}h ${String(remMins).padStart(2, '0')}m`;
+  }
   const mins = Math.floor(totalSeconds / 60);
   const remSecs = totalSeconds % 60;
   return `${mins}m ${String(remSecs).padStart(2, '0')}s`;
@@ -62,6 +86,9 @@ export function StageReplayPill({
   theme,
   actorLabel,
   targetLabel,
+  mode = 'flow',
+  turnIndex = 0,
+  totalTurns = 1,
   speed,
   progress,
   paused,
@@ -73,6 +100,9 @@ export function StageReplayPill({
   compact = false,
   onSeek,
   onSpeedChange,
+  onModeChange,
+  onPrevTurn,
+  onNextTurn,
   onTogglePlayback,
   onRestart,
   onReturnToLive,
@@ -145,6 +175,10 @@ export function StageReplayPill({
           </div>
 
           <div className="stage-replay-pill__telemetry">
+            <span data-testid="stage-replay-turn-index" className="stage-replay-pill__turn-idx">
+              {`Turn ${Math.min(Math.max(1, turnIndex + 1), Math.max(1, totalTurns))}/${Math.max(1, totalTurns)} ^`}
+            </span>
+
             {showSourceElapsed ? (
               <span data-testid="stage-replay-elapsed" className="stage-replay-pill__elapsed">
                 {`${formatSourceSeconds(Math.min(sourceElapsedMs, sourceDurationMs))} / ${formatSourceSeconds(sourceDurationMs)}`}
@@ -165,6 +199,17 @@ export function StageReplayPill({
         <div className="stage-replay-pill__controls-row">
           <button
             type="button"
+            data-testid="stage-replay-prev-btn"
+            aria-label="Previous turn"
+            disabled={turnIndex <= 0}
+            onClick={onPrevTurn}
+            className="stage-replay-pill__btn stage-replay-pill__btn--step"
+          >
+            <span>|&lt;</span>
+          </button>
+
+          <button
+            type="button"
             data-testid="stage-replay-toggle"
             aria-label={paused ? 'Play replay' : 'Pause replay'}
             aria-pressed={paused}
@@ -172,6 +217,17 @@ export function StageReplayPill({
             className="stage-replay-pill__btn stage-replay-pill__btn--accent"
           >
             <span>{paused ? 'Play' : 'Pause'}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="stage-replay-next-btn"
+            aria-label="Next turn"
+            disabled={turnIndex >= Math.max(1, totalTurns) - 1}
+            onClick={onNextTurn}
+            className="stage-replay-pill__btn stage-replay-pill__btn--step"
+          >
+            <span>&gt;|</span>
           </button>
 
           {isComplete ? (
@@ -183,6 +239,24 @@ export function StageReplayPill({
             >
               <span>Play Again</span>
             </button>
+          ) : null}
+
+          {onModeChange ? (
+            <div className="stage-replay-pill__modes" role="group" aria-label="Replay mode">
+              {REPLAY_MODE_OPTIONS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  data-testid={`stage-replay-mode-${option.id}`}
+                  data-active={mode === option.id ? 'true' : 'false'}
+                  aria-pressed={mode === option.id}
+                  onClick={() => onModeChange(option.id)}
+                  className="stage-replay-pill__mode-btn"
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
           ) : null}
 
           <div className="stage-replay-pill__scrubber-wrap">
@@ -245,6 +319,31 @@ export function StageReplayPill({
         </button>
       ) : null}
     </section>
+  );
+}
+
+export function BackgroundGateChip({
+  theme,
+  squadName,
+  agentName,
+  compact = false,
+  onJumpToGate,
+}: BackgroundGateChipProps): ReactElement {
+  return (
+    <button
+      type="button"
+      data-testid="background-gate-chip"
+      data-theme={theme}
+      data-compact={compact ? 'true' : 'false'}
+      onClick={onJumpToGate}
+      onPointerDown={(ev) => ev.stopPropagation()}
+      className="background-gate-chip"
+    >
+      <VectorIconSvg icon="ui_alert" size={13} theme={theme} className="pointer-events-none shrink-0" />
+      <span className="truncate">
+        {`${squadName} Approval Gate waiting (${agentName}) · Jump to Live`}
+      </span>
+    </button>
   );
 }
 

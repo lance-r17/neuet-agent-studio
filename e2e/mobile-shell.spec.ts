@@ -167,6 +167,26 @@ async function assertMobileChromeNonOverlap(page: Page, label: string) {
       ).toBe(false);
     }
   }
+
+  const bgChipLoc = page.getByTestId('background-gate-chip');
+  if ((await bgChipLoc.count()) > 0 && (await bgChipLoc.isVisible())) {
+    const chipBox = await bgChipLoc.boundingBox();
+    expect(chipBox, `background-gate-chip boundingBox (${label})`).not.toBeNull();
+    expect(
+      boxesOverlap(chipBox!, topBarBox!),
+      `background-gate-chip must not overlap mobile-top-bar (${label})`,
+    ).toBe(false);
+    expect(
+      boxesOverlap(chipBox!, dockBox!),
+      `background-gate-chip must not overlap mobile-dock (${label})`,
+    ).toBe(false);
+    if (sheetDetent && sheetDetent !== 'collapsed') {
+      expect(
+        boxesOverlap(chipBox!, sheetBox!),
+        `background-gate-chip must not overlap open snap-sheet (${label})`,
+      ).toBe(false);
+    }
+  }
 }
 
 async function assertMobileReplayChromeNonOverlap(page: Page, label: string) {
@@ -1841,7 +1861,7 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await expect(page.getByTestId('command-target-selected')).toContainText('@Remi');
 
     // Start Replay from a settled Thread card -> sheet collapses cleanly, MobileDock stays intact
-    const firstReplayBtn = page.locator('[data-testid^="thread-replay-btn-"]').first();
+    const firstReplayBtn = page.locator('[data-testid^="thread-card-activate-"]').first();
     await expect(firstReplayBtn).toBeVisible();
     await firstReplayBtn.tap();
 
@@ -1881,6 +1901,62 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile Issue #31 full pass');
     await assertZeroEmojiInDom(page, 'mobile Issue #31 full pass');
     await assertZeroCjkInDom(page, 'mobile Issue #31 full pass');
+    expect(errors).toEqual([]);
+  });
+
+  test('Issue #41 Mobile & WKWebView: bound Thread selector, 1-click settled card player, mode controls & Option 1A confirmation non-overlap across 390x844 and 669x547', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. 390x844 Mobile bound Thread + Thread selector + 1-click settled card player
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(
+      './?freeze=1&clock=09:42&theme=daylight&thread=factory-14&panel=thread&tab=agent&detent=half',
+    );
+
+    const viewport = page.locator('#stageViewport');
+    await expect(viewport).toHaveAttribute('data-mobile-tab', 'agent');
+    await expect(viewport).toHaveAttribute('data-sheet-detent', 'half');
+    await expect(page.getByTestId('squad-thread-select')).toBeVisible();
+    await expect(page.getByTestId('stage-agent-zoe')).toHaveCount(1);
+
+    await page.getByTestId('squad-thread-select').selectOption('factory-23');
+    await expect(page.getByTestId('stage-agent-zoe')).toHaveCount(0);
+
+    await page.getByTestId('squad-thread-select').selectOption('factory-14');
+    const firstCard = page.locator('[data-testid^="thread-card-activate-"]').first();
+    await expect(firstCard).toBeVisible();
+    await firstCard.tap();
+
+    await expect(viewport).toHaveAttribute('data-sheet-detent', 'collapsed');
+    await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
+    await expect(page.getByTestId('stage-replay-mode-flow')).toHaveAttribute('aria-pressed', 'true');
+    await assertMobileReplayChromeNonOverlap(page, 'mobile 390x844 factory-14 1-click flow');
+    await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile 390x844 factory-14 replay');
+
+    // Return to Agent sheet -> "Playing Chronologically ^" & mode controls accessible
+    await page.getByTestId('dock-agent').tap();
+    await expect(page.getByTestId('thread-playing-chronologically-badge')).toBeVisible();
+    await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile 390x844 thread open during flow');
+
+    // 2. Simulated 669x547 WKWebView divergence during factory-14 continuous replay
+    await installSimulatedVisualViewport(page, { width: 669, height: 547, scale: 1 });
+    await page.setViewportSize({ width: 871, height: 547 });
+    await page.goto(
+      './?freeze=1&clock=09:42&theme=daylight&thread=factory-14&panel=thread&replay=1&debugViewport=1',
+    );
+
+    await expect(page.locator('body')).toHaveAttribute('data-viewport-mode', 'mobile');
+    await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
+    await expect(page.getByTestId('stage-replay-prev-btn')).toBeVisible();
+    await expect(page.getByTestId('stage-replay-next-btn')).toBeVisible();
+    await expect(page.getByTestId('viewport-debug-pill')).toBeVisible();
+    await assertMobileReplayChromeNonOverlap(page, 'wkwebview 669x547 factory-14 replay');
+    await assertNoHorizontalOverflowAndUniqueIds(page, 'wkwebview 669x547 factory-14 replay');
+    await assertZeroEmojiInDom(page, 'mobile Issue #41 full pass');
+    await assertZeroCjkInDom(page, 'mobile Issue #41 full pass');
     expect(errors).toEqual([]);
   });
 });

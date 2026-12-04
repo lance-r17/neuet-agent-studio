@@ -1,7 +1,10 @@
 import React, { useCallback, useLayoutEffect, useRef } from 'react';
+import { TEAMS } from '../../engine/catalog';
 import { THEMES } from '../../engine/themes';
 import {
+  selectDisplayedSelectedAgentId,
   selectDisplayedStage,
+  selectHasBackgroundGate,
   useWorkspaceActions,
   useWorkspaceSelector,
 } from '../../store/workspaceStore';
@@ -9,6 +12,7 @@ import { IsoCanvas } from './IsoCanvas';
 
 export const IsometricStage: React.FC = () => {
   const theme = useWorkspaceSelector((s) => s.theme);
+  const teamId = useWorkspaceSelector((s) => s.teamId);
   const rooms = useWorkspaceSelector((s) => s.rooms);
   const spliceMode = useWorkspaceSelector((s) => s.spliceMode);
   const pickerTarget = useWorkspaceSelector((s) => s.pickerTarget);
@@ -16,13 +20,14 @@ export const IsometricStage: React.FC = () => {
   const activeAgentIds = useWorkspaceSelector((s) => s.activeAgentIds);
   const agentLoadouts = useWorkspaceSelector((s) => s.agentLoadouts);
   const agents = useWorkspaceSelector((s) => s.agents);
-  const selectedAgentId = useWorkspaceSelector((s) => s.selectedAgentId);
+  const selectedAgentId = useWorkspaceSelector(selectDisplayedSelectedAgentId);
   const walkRipple = useWorkspaceSelector((s) => s.walkRipple);
   const floatingFx = useWorkspaceSelector((s) => s.floatingFx);
   const toast = useWorkspaceSelector((s) => s.toast);
   const archivedOutputCount = useWorkspaceSelector((s) => s.archivedOutputCount);
   const activeDossierRelay = useWorkspaceSelector((s) => s.activeDossierRelay);
   const pendingApprovalGate = useWorkspaceSelector((s) => s.pendingApprovalGate);
+  const hasBackgroundGate = useWorkspaceSelector(selectHasBackgroundGate);
   const inspectorOpen = useWorkspaceSelector((s) => s.inspectorOpen);
   const squadDrawerOpen = useWorkspaceSelector((s) => s.squadDrawerOpen);
   const desktopHelpOpen = useWorkspaceSelector((s) => s.desktopHelpOpen);
@@ -38,6 +43,7 @@ export const IsometricStage: React.FC = () => {
   const replaySession = useWorkspaceSelector((s) => s.replaySession);
   const freeze = useWorkspaceSelector((s) => s.freeze);
   const actions = useWorkspaceActions();
+  const liveTeam = TEAMS.find((t) => t.id === teamId);
 
   const stageElRef = useRef<HTMLDivElement | null>(null);
 
@@ -86,6 +92,8 @@ export const IsometricStage: React.FC = () => {
         archivedOutputCount={archivedOutputCount}
         activeDossierRelay={activeDossierRelay}
         pendingApprovalGate={pendingApprovalGate}
+        hasBackgroundGate={hasBackgroundGate}
+        liveSquadName={liveTeam?.name}
         inspectorOpen={inspectorOpen}
         squadDrawerOpen={squadDrawerOpen}
         desktopHelpOpen={desktopHelpOpen}
@@ -117,10 +125,14 @@ export const IsometricStage: React.FC = () => {
         reducedMotion={freeze}
         onReplaySeek={actions.seekReplay}
         onReplaySpeedChange={actions.setReplaySpeed}
+        onReplayModeChange={actions.setReplayMode}
+        onReplayPrevTurn={actions.previousReplayTurn}
+        onReplayNextTurn={actions.nextReplayTurn}
         onReplayTogglePlayback={actions.toggleReplayPlayback}
         onReplayRestart={actions.restartReplay}
         onReplayReturnToLive={() => actions.returnToLive()}
         onReplayJumpToLiveGate={() => actions.returnToLive({ jumpToGate: true })}
+        onJumpToBackgroundGate={() => actions.returnToLive({ jumpToGate: true })}
       />
     </main>
   );

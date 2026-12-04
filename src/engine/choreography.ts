@@ -1,5 +1,7 @@
-import { AGENT_ROSTER, MODULE_CATALOG } from './catalog';
-import { collectStationGroups, coordinateGroupArrivalMut } from './coordination';
+import { FACTORY_SPRINT_LOADOUTS } from './agentRuntime';
+import { AGENT_ORDER, AGENT_ROSTER, createDefaultLoadout, MODULE_CATALOG, PRESET_LAYOUTS } from './catalog';
+import { assignAgentsToRooms, collectStationGroups, coordinateGroupArrivalMut } from './coordination';
+import type { RecordedFactoryThreadSeed, RecordedFactoryTurn } from './fixtures/nasFactoryThreads';
 import { getRoomsCenterUV, hasRoom, ROOM_S, wPt } from './isometric';
 import {
   computeAStarPath,
@@ -22,6 +24,7 @@ import type {
   ChoreographyTargetStationRef,
   Facing,
   McpModuleId,
+  OutputKind,
   PropInteractionState,
   ReplaySpeed,
   RoleId,
@@ -35,14 +38,17 @@ import type {
   StationCapability,
   StationGroup,
   StationSlot,
+  StudioThread,
   ThreadEntry,
   WorldUV,
 } from './types';
 
 export const HARNESS_FROZEN_REPLAY_PROGRESS = 0.45;
 const DEFAULT_REPLAY_BASE_3X_MS = 3000;
-const MIN_REPLAY_BASE_3X_MS = 2500;
-const MAX_REPLAY_BASE_3X_MS = 3500;
+const MIN_REPLAY_BASE_3X_MS = 2200;
+const MAX_REPLAY_BASE_3X_MS = 5500;
+const REPLAY_LOG_MIN_SEC = 3;
+const REPLAY_LOG_MAX_SEC = 7920;
 
 const VALID_AGENT_SET: ReadonlySet<string> = new Set(Object.keys(AGENT_ROSTER));
 
@@ -59,16 +65,20 @@ export function normalizeReplayDurationAt3x(sourceDurationMs?: number | null): n
   if (
     typeof sourceDurationMs !== 'number' ||
     !Number.isFinite(sourceDurationMs) ||
-    sourceDurationMs <= 0
+    sourceDurationMs < 0
   ) {
     return DEFAULT_REPLAY_BASE_3X_MS;
   }
-  if (sourceDurationMs <= 2000) {
+  if (sourceDurationMs === 0) {
     return MIN_REPLAY_BASE_3X_MS;
   }
-  const ratio = Math.min(1, (sourceDurationMs - 2000) / 18_000);
+  const seconds = sourceDurationMs / 1000;
+  const ratio =
+    Math.log(Math.max(seconds, REPLAY_LOG_MIN_SEC) / REPLAY_LOG_MIN_SEC) /
+    Math.log(REPLAY_LOG_MAX_SEC / REPLAY_LOG_MIN_SEC);
+  const clamped = Math.max(0, Math.min(1, ratio));
   return Math.round(
-    MIN_REPLAY_BASE_3X_MS + ratio * (MAX_REPLAY_BASE_3X_MS - MIN_REPLAY_BASE_3X_MS),
+    MIN_REPLAY_BASE_3X_MS + clamped * (MAX_REPLAY_BASE_3X_MS - MIN_REPLAY_BASE_3X_MS),
   );
 }
 
@@ -2202,5 +2212,476 @@ export function resolveOutputProvenanceFocus(
     outboxRoomKey: outboxGroup ? `${outboxGroup.ru}_${outboxGroup.rv}` : null,
     authorStationGroupKey: authorGroup?.groupKey ?? null,
     provenanceStationLabel: provenanceLabel,
+  };
+}
+
+const DEFAULT_RECORDED_PROP_STATE: PropInteractionState = {
+  cmdScreenSlide: 0,
+  whiteboardSlide: 0,
+  coffeeSteaming: false,
+  arcadeScreen: 0,
+  lampOn: false,
+  boxesUnpacked: false,
+  plantBloomed: false,
+  sofaPillowAlt: false,
+  execApprovedSeal: false,
+  holoTableMode: 'floating',
+  holoProjectorMode: 0,
+};
+
+function getSlotsOfStationGroup(group: StationGroup): StationSlot[] {
+  switch (group.archetype) {
+    case 'seat_with_partners':
+      return [group.primarySeat, ...group.partnerSlots];
+    case 'sofa2':
+      return [...group.cushions, group.sideSlot];
+    case 'formation':
+      return [group.soloSlot, ...group.multiSlots];
+  }
+}
+
+export function deriveThreadParticipantCast(
+  entries: readonly ThreadEntry[],
+): AgentId[] {
+  const found = new Set<AgentId>();
+  for (const entry of entries) {
+    if (entry.fromAgentId && isAgentId(entry.fromAgentId)) {
+      found.add(entry.fromAgentId);
+    }
+    if (entry.toAgentId && isAgentId(entry.toAgentId)) {
+      found.add(entry.toAgentId);
+    }
+    if (Array.isArray(entry.actScript)) {
+      for (const act of entry.actScript) {
+        if (isAgentId(act.actorId)) {
+          found.add(act.actorId);
+        }
+        if (act.targetAgentId && isAgentId(act.targetAgentId)) {
+          found.add(act.targetAgentId);
+        }
+      }
+    }
+  }
+  return AGENT_ORDER.filter((id) => found.has(id));
+}
+
+function coordsCollide(uA: number, vA: number, uB: number, vB: number): boolean {
+  return Math.abs(uA - uB) < 0.08 && Math.abs(vA - vB) < 0.08;
+}
+
+export function projectCastFilteredSnapshot(
+  snapshot: StageWorldSnapshot,
+  castIds: readonly AgentId[],
+): StageWorldSnapshot {
+  const orderedCast = AGENT_ORDER.filter((id) => castIds.includes(id));
+  const castSet = new Set<AgentId>(orderedCast);
+  const groups = collectStationGroups(snapshot.rooms);
+  const allSlots: StationSlot[] = [];
+  for (const grp of groups) {
+    allSlots.push(...getSlotsOfStationGroup(grp));
+  }
+
+  const nextAgents = {} as Record<AgentId, AgentRuntimeState>;
+  const occupiedPoints: Array<{ u: number; v: number }> = [];
+  const usedSlotKeys = new Set<string>();
+
+  for (const id of orderedCast) {
+    const existing = snapshot.agents[id];
+    if (existing && !occupiedPoints.some((p) => coordsCollide(p.u, p.v, existing.u, existing.v))) {
+      nextAgents[id] = { ...existing, path: [...existing.path] };
+      occupiedPoints.push({ u: existing.u, v: existing.v });
+      if (existing.stationKey) usedSlotKeys.add(existing.stationKey);
+    }
+  }
+
+  for (let idx = 0; idx < orderedCast.length; idx++) {
+    const id = orderedCast[idx];
+    if (nextAgents[id]) continue;
+    const existing = snapshot.agents[id];
+    const pref = AGENT_ROSTER[id].pref;
+    const preferredSlot =
+      allSlots.find(
+        (slot) =>
+          !usedSlotKeys.has(slot.key) &&
+          !occupiedPoints.some((p) => coordsCollide(p.u, p.v, slot.u, slot.v)) &&
+          slot.tag === pref,
+      ) ??
+      allSlots.find(
+        (slot) =>
+          !usedSlotKeys.has(slot.key) &&
+          !occupiedPoints.some((p) => coordsCollide(p.u, p.v, slot.u, slot.v)),
+      );
+
+    if (preferredSlot) {
+      usedSlotKeys.add(preferredSlot.key);
+      occupiedPoints.push({ u: preferredSlot.u, v: preferredSlot.v });
+      nextAgents[id] = {
+        id,
+        u: preferredSlot.u,
+        v: preferredSlot.v,
+        z: preferredSlot.z || 0,
+        walkOriginU: preferredSlot.walkU,
+        walkOriginV: preferredSlot.walkV,
+        pose: existing?.pose ?? preferredSlot.pose,
+        facing: existing?.facing ?? preferredSlot.facing,
+        status: existing?.status ?? preferredSlot.status,
+        activity: existing?.activity ?? preferredSlot.activity,
+        bubble: existing?.bubble ?? preferredSlot.bubble ?? null,
+        stationKey: preferredSlot.key,
+        groupKey: preferredSlot.groupKey,
+        chairSlot: preferredSlot.chairSlot,
+        arrivedAt: existing?.arrivedAt ?? idx + 1,
+        path: [],
+        walkPhase: existing?.walkPhase ?? idx * 1.1,
+        targetStation: null,
+      };
+      continue;
+    }
+
+    const baseRoom = snapshot.rooms[0] ?? { ru: 0, rv: 0, kind: 'cmd' as const };
+    let placedUV: WorldUV | null = null;
+    for (let ring = 0; ring < 6 && !placedUV; ring++) {
+      const candidate = findNearestWalkableUV(
+        snapshot.rooms,
+        baseRoom.ru + 0.3 + ring * 0.14,
+        baseRoom.rv + 0.35 + ((ring * 0.21) % 0.5),
+      );
+      if (
+        candidate &&
+        !occupiedPoints.some((p) => coordsCollide(p.u, p.v, candidate.u, candidate.v))
+      ) {
+        placedUV = candidate;
+      }
+    }
+    const finalUV = placedUV ?? { u: baseRoom.ru + 0.5, v: baseRoom.rv + 0.5 };
+    occupiedPoints.push(finalUV);
+    nextAgents[id] = {
+      id,
+      u: finalUV.u,
+      v: finalUV.v,
+      z: 0,
+      walkOriginU: finalUV.u,
+      walkOriginV: finalUV.v,
+      pose: existing?.pose ?? 'idle',
+      facing: existing?.facing ?? 'SE',
+      status: existing?.status ?? 'Ready',
+      activity: existing?.activity ?? 'Ready at station',
+      bubble: existing?.bubble ?? null,
+      stationKey: existing?.stationKey ?? null,
+      groupKey: existing?.groupKey ?? null,
+      chairSlot: existing?.chairSlot ?? null,
+      arrivedAt: existing?.arrivedAt ?? idx + 1,
+      path: [],
+      walkPhase: existing?.walkPhase ?? idx * 1.1,
+      targetStation: null,
+    };
+  }
+
+  return {
+    ...snapshot,
+    agents: nextAgents,
+    activeAgentIds: orderedCast,
+    spotlight: snapshot.spotlight
+      ? {
+          ...snapshot.spotlight,
+          participantAgentIds: snapshot.spotlight.participantAgentIds.filter((id) =>
+            castSet.has(id),
+          ),
+        }
+      : null,
+  };
+}
+
+export function isEntryReplayable(entry: ThreadEntry | null | undefined): boolean {
+  if (!entry || entry.lifecycle === 'started') return false;
+  if (!entry.snapshotBefore) return false;
+  return Boolean(entry.actScript && entry.actScript.length > 0) || entry.lifecycle === 'completed';
+}
+
+export function getChronologicalReplayableEntries(
+  entries: readonly ThreadEntry[],
+): ThreadEntry[] {
+  const list = entries
+    .filter((entry) => isEntryReplayable(entry))
+    .map((entry, idx) => ({
+      entry,
+      startMs: parseIsoTimestampMs(entry.startedAt ?? entry.ts),
+      endMs: parseIsoTimestampMs(entry.endedAt ?? entry.ts),
+      orderKey: entry.ingestSeq ?? idx + 1,
+    }));
+
+  list.sort((a, b) => {
+    if (a.startMs !== b.startMs) return a.startMs - b.startMs;
+    if (a.endMs !== b.endMs) return a.endMs - b.endMs;
+    if (a.orderKey !== b.orderKey) return a.orderKey - b.orderKey;
+    return a.entry.id.localeCompare(b.entry.id);
+  });
+
+  return list.map((item) => item.entry);
+}
+
+function buildRuntimeEventFromSeedTurn(
+  seed: RecordedFactoryThreadSeed,
+  turn: RecordedFactoryTurn,
+): RuntimeEvent {
+  const base = {
+    eventId: turn.turnId,
+    ts: turn.endedAt,
+    lifecycle: 'completed' as const,
+    startedAt: turn.startedAt,
+    endedAt: turn.endedAt,
+    durationMs: turn.durationMs,
+    runId: seed.threadId,
+    issue: seed.issueNumber,
+    pr: seed.prNumber,
+    agentId: turn.actorId,
+    from: turn.fromAgentId ?? turn.actorId,
+    to: turn.toAgentId ?? turn.targetAgentId,
+    role: turn.role,
+    station: turn.station,
+    title: turn.headline,
+    summary: turn.detail,
+  };
+
+  switch (turn.eventType) {
+    case 'run.started':
+      return {
+        ...base,
+        event: 'run.started',
+        prompt: turn.headline,
+        target: 'squad',
+      };
+    case 'task.assigned':
+      return {
+        ...base,
+        event: 'task.assigned',
+        agentId: turn.targetAgentId ?? turn.toAgentId ?? turn.actorId,
+      };
+    case 'dossier.relayed':
+      return {
+        ...base,
+        event: 'dossier.relayed',
+        to: turn.toAgentId ?? turn.targetAgentId ?? 'ara',
+        dossierKind: turn.outputKind === 'audit_verdict' ? 'output' : 'dossier',
+        delivered: true,
+      };
+    case 'tool.invoked':
+      return {
+        ...base,
+        event: 'tool.invoked',
+        tool: turn.phase,
+      };
+    case 'qa.completed':
+      return {
+        ...base,
+        event: 'qa.completed',
+        to: turn.toAgentId ?? turn.targetAgentId ?? 'ara',
+        targetAgentId: turn.targetAgentId ?? turn.toAgentId ?? 'ara',
+        verdict: turn.verdict ?? 'PASS',
+      };
+    case 'hitl.requested':
+      return {
+        ...base,
+        event: 'hitl.requested',
+        to: 'owner',
+        gateId: `${seed.threadId}-gate`,
+        gateKind: 'merge_signoff',
+        draftMarkdown: turn.detail,
+        qaVerified: true,
+      };
+    case 'hitl.resolved':
+      return {
+        ...base,
+        event: 'hitl.resolved',
+        from: 'owner',
+        to: 'ara',
+        gateId: `${seed.threadId}-gate`,
+        decision: turn.decision === 'rejected' ? 'revisions_requested' : 'approved',
+      };
+    case 'output.archived':
+      return {
+        ...base,
+        event: 'output.archived',
+        to: 'archive',
+        outputNumber: seed.prNumber,
+        outputTitle: seed.outputTitle,
+        markdownBody: `${turn.detail}\n\nOutput Kind: ${turn.outputKind ?? seed.outputKind} | Issue #${seed.issueNumber} | PR #${seed.prNumber}`,
+        qaVerified: true,
+      };
+    default:
+      return {
+        ...base,
+        event: 'tool.invoked',
+        tool: turn.phase,
+      };
+  }
+}
+
+export function formatOutputKindLabel(kind?: OutputKind): string {
+  switch (kind) {
+    case 'code_pr':
+      return 'Code PR';
+    case 'design_kit':
+      return 'Design Kit';
+    case 'spec_dossier':
+      return 'Spec Dossier';
+    case 'audit_verdict':
+      return 'Audit Verdict';
+    default:
+      return 'Output';
+  }
+}
+
+export function compileRecordedFactoryThread(
+  seed: RecordedFactoryThreadSeed,
+): StudioThread {
+  const lockedRooms: RoomModuleInstance[] = PRESET_LAYOUTS[seed.layoutPreset].map((r) => ({ ...r }));
+  const fullLoadouts = {} as Record<AgentId, AgentLoadout>;
+  const participantLoadouts: Partial<Record<AgentId, AgentLoadout>> = {};
+  const castOrder = [...seed.participantAgentIds];
+
+  for (const id of AGENT_ORDER) {
+    const presetLoadout = (FACTORY_SPRINT_LOADOUTS as Record<string, AgentLoadout>)[id];
+    const base = presetLoadout ?? createDefaultLoadout(id);
+    const cloned: AgentLoadout = {
+      role: base.role,
+      primary: base.primary,
+      mcp: base.mcp,
+      protocol: base.protocol,
+    };
+    fullLoadouts[id] = cloned;
+    if (castOrder.includes(id)) {
+      participantLoadouts[id] = cloned;
+    }
+  }
+
+  const assignedAgents = assignAgentsToRooms(lockedRooms, castOrder, {}, false, { current: 0 });
+  let workingSnapshot = projectCastFilteredSnapshot(
+    buildStageWorldSnapshot({
+      rooms: lockedRooms,
+      activeAgentIds: castOrder,
+      agentLoadouts: fullLoadouts,
+      agents: assignedAgents,
+      propState: { ...DEFAULT_RECORDED_PROP_STATE },
+      archivedOutputCount: 0,
+      activeDossierRelay: null,
+      camera: { camX: 0, camY: 18, camZoom: 0.88 },
+    }),
+    castOrder,
+  );
+  const initialSnapshot = workingSnapshot;
+
+  const entries: ThreadEntry[] = [];
+  const archivedOutputs: ArchivedOutputEntry[] = [];
+
+  for (const turn of seed.turns) {
+    const event = buildRuntimeEventFromSeedTurn(seed, turn);
+    const snapshotBefore = projectCastFilteredSnapshot(workingSnapshot, castOrder);
+    const actScript = compileChoreography(event, snapshotBefore);
+    const { workingStage } = evaluateChoreographyAtProgress(
+      snapshotBefore,
+      actScript,
+      1,
+      { isReplay: false },
+    );
+    workingSnapshot = projectCastFilteredSnapshot(workingStage, castOrder);
+
+    const entry: ThreadEntry = {
+      id: turn.turnId,
+      threadId: seed.threadId,
+      ts: turn.endedAt,
+      runId: seed.threadId,
+      eventId: turn.turnId,
+      lifecycle: 'completed',
+      startedAt: turn.startedAt,
+      endedAt: turn.endedAt,
+      durationMs: turn.durationMs,
+      ingestSeq: turn.sequence,
+      eventType: turn.eventType,
+      phase: turn.phase,
+      outputKind: turn.outputKind,
+      title: turn.headline,
+      summary: turn.detail,
+      fromAgentId: turn.fromAgentId ?? turn.actorId,
+      toAgentId: turn.toAgentId ?? turn.targetAgentId,
+      role: turn.role,
+      verdict: turn.verdict,
+      pr: seed.prNumber,
+      delivered: turn.eventType === 'dossier.relayed' || turn.eventType === 'output.archived',
+      snapshotBefore,
+      actScript,
+    };
+    entries.push(entry);
+
+    if (turn.eventType === 'output.archived') {
+      workingSnapshot = {
+        ...workingSnapshot,
+        archivedOutputCount: archivedOutputs.length + 1,
+      };
+      const provenance = resolveOutputProvenanceFocus(
+        {
+          id: `${seed.threadId}-out-${seed.prNumber}`,
+          threadId: seed.threadId,
+          outputKind: turn.outputKind ?? seed.outputKind,
+          number: seed.prNumber,
+          title: seed.outputTitle,
+          summary: turn.detail,
+          markdownBody: turn.detail,
+          authorId: turn.actorId,
+          role: turn.role,
+          qaVerified: true,
+          archivedAt: turn.endedAt,
+          destinationLabel: 'Outbox Archive',
+          pr: seed.prNumber,
+          sourceRunId: seed.threadId,
+          sourceThreadEntryId: turn.turnId,
+          sourceEventId: turn.turnId,
+        },
+        lockedRooms,
+      );
+      archivedOutputs.push({
+        id: `${seed.threadId}-out-${seed.prNumber}`,
+        threadId: seed.threadId,
+        outputKind: turn.outputKind ?? seed.outputKind,
+        number: seed.prNumber,
+        title: seed.outputTitle,
+        summary: turn.detail,
+        markdownBody: `${turn.detail}\n\nOutput Kind: ${formatOutputKindLabel(turn.outputKind ?? seed.outputKind)}\nIssue: #${seed.issueNumber}\nPR: #${seed.prNumber}`,
+        authorId: turn.actorId,
+        role: turn.role,
+        qaVerified: true,
+        archivedAt: turn.endedAt,
+        destinationLabel: provenance.outboxRoomKey ? 'Command Outbox' : 'Outbox Archive',
+        pr: seed.prNumber,
+        sourceRunId: seed.threadId,
+        sourceThreadEntryId: turn.turnId,
+        sourceEventId: turn.turnId,
+        provenanceStationLabel: provenance.provenanceStationLabel ?? 'Orchestrator -> Outbox',
+        outboxRoomKey: provenance.outboxRoomKey ?? undefined,
+        authorStationGroupKey: provenance.authorStationGroupKey ?? undefined,
+        snapshotBeforeSeal: snapshotBefore,
+        sealingActScript: actScript,
+      });
+    }
+  }
+
+  const derivedCast = deriveThreadParticipantCast(entries);
+
+  return {
+    threadId: seed.threadId,
+    squadId: 'factory',
+    origin: 'recorded',
+    title: seed.title,
+    subtitle: seed.subtitle,
+    status: 'completed',
+    lockedRooms,
+    participantLoadouts,
+    participantAgentIds: derivedCast.length > 0 ? derivedCast : castOrder,
+    entries,
+    archivedOutputs,
+    initialSnapshot,
+    issueNumber: seed.issueNumber,
+    prNumber: seed.prNumber,
+    outputKind: seed.outputKind,
   };
 }

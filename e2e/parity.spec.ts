@@ -78,6 +78,7 @@ const DESKTOP_FLOATING_SURFACE_TEST_IDS = [
   'command-presets-popover',
   'approval-gate-card',
   'stage-replay-pill',
+  'background-gate-chip',
   'viewport-debug-pill',
 ] as const;
 
@@ -1328,8 +1329,14 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.getByTestId('roster-agent-leo')).toContainText('Auditor');
 
     await page.getByTestId('desktop-tab-thread').click();
-    await page.getByTestId('restore-studio-loadouts-btn').click();
     await expect(page.getByTestId('restore-studio-loadouts-btn')).toHaveCount(0);
+
+    // Settle the awaiting Approval Gate on factory4 -> then switching Squad restores default Studio Loadouts internally
+    await page.getByTestId('approval-gate-approve-btn').click();
+    await expect(page.getByTestId('approval-gate-card')).toHaveCount(0, { timeout: 10_000 });
+    await page.getByTestId('desktop-squad-toggle').click();
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await page.getByTestId('squad-card-lead').click();
 
     await page.getByTestId('desktop-tab-roster').click();
     await expect(page.getByTestId('roster-agent-miro')).toContainText('Creator');
@@ -1656,7 +1663,6 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(out9).toContainText('0010-issue-5-step3-runtime-and-hitl-loop.md');
 
     await page.getByTestId('desktop-tab-thread').click();
-    await page.getByTestId('restore-studio-loadouts-btn').click();
     await expect(page.getByTestId('restore-studio-loadouts-btn')).toHaveCount(0);
 
     expect(errors).toEqual([]);
@@ -2143,6 +2149,114 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
       ).__nasIntervalStats(),
     );
     expect(afterReturnStats.created1000).toBeLessThanOrEqual(2);
+    expect(errors).toEqual([]);
+  });
+
+  test('Issue #41 Desktop: bound Thread cast isolation, 1-click continuous player modes, Option 1A confirmation & Hard Rule 11 non-overlap across 1440x900 and 1024x664 (+59px insets)', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. Bound Factory Thread (?thread=factory-14 -> 5 Agents; switch to ?factory-23 -> 4 Agents, Build/Roster locked)
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&panel=thread');
+
+    await expect(page.getByTestId('squad-thread-select')).toBeVisible();
+    await expect(page.getByTestId('squad-thread-select').locator('option')).toHaveCount(6);
+    await expect(page.getByTestId('stage-agent-zoe')).toHaveCount(1);
+    await expect(page.getByTestId('desktop-space-edit-toggle')).toBeDisabled();
+
+    await page.getByTestId('desktop-tab-roster').click();
+    await expect(page.getByTestId('roster-agent-miro')).toContainText('Strategist');
+    await expect(page.getByTestId('roster-agent-leo')).toContainText('Auditor');
+    await expect(page.getByTestId('open-manage-team-btn')).toBeDisabled();
+
+    // Switch via selector to factory-23 (4-Agent cast without Zoe)
+    await page.getByTestId('desktop-tab-thread').click();
+    await page.getByTestId('squad-thread-select').selectOption('factory-23');
+    await expect(page.getByTestId('stage-agent-zoe')).toHaveCount(0);
+    for (const activeId of ['ara', 'miro', 'kai', 'leo'] as const) {
+      await expect(page.getByTestId(`stage-agent-${activeId}`)).toHaveCount(1);
+    }
+
+    // 2. 1-click settled Thread card activation + mode/step controls across 1440x900 & 1024x664 (+59px insets)
+    await page.getByTestId('squad-thread-select').selectOption('factory-14');
+    const firstCardTrigger = page.locator('[data-testid^="thread-card-activate-"]').first();
+    await expect(firstCardTrigger).toBeVisible();
+    await firstCardTrigger.click();
+
+    await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
+    await expect(page.getByTestId('thread-playing-chronologically-badge')).toBeVisible();
+    await expect(page.getByTestId('stage-replay-mode-flow')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('stage-replay-prev-btn')).toBeVisible();
+    await expect(page.getByTestId('stage-replay-next-btn')).toBeVisible();
+
+    await page.getByTestId('stage-replay-mode-single').click();
+    await expect(page.getByTestId('stage-replay-mode-single')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('stage-replay-mode-loop').click();
+    await expect(page.getByTestId('stage-replay-mode-loop')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('stage-replay-mode-flow').click();
+    await expect(page.getByTestId('stage-replay-mode-flow')).toHaveAttribute('aria-pressed', 'true');
+
+    await assertZeroDesktopSurfaceOverlap(page, 'Issue #41 1440x900 factory-14 flow replay');
+
+    // Active replay Squad switch shows exact "Exit active replay and switch Squad?" copy & Escape closes confirmation first
+    await page.getByTestId('desktop-squad-toggle').click();
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await page.getByTestId('squad-card-mkt').click();
+    const replayConfirm = page.getByTestId('squad-switch-confirmation');
+    await expect(replayConfirm).toBeVisible();
+    await expect(replayConfirm).toContainText('Exit active replay and switch Squad?');
+    await page.keyboard.press('Escape');
+    await expect(replayConfirm).toHaveCount(0);
+    await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
+
+    // Verify 1024x664 (+59px safe-area insets) replay Pill non-overlap & 6-card container containment
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await page.goto(
+      './?freeze=1&clock=09:42&theme=daylight&thread=factory-14&panel=thread&replay=1',
+    );
+    await page.addStyleTag({
+      content: ':root { --safe-area-left: 59px !important; --safe-area-right: 59px !important; }',
+    });
+    await assertZeroDesktopSurfaceOverlap(page, 'Issue #41 1024x664 +59px insets factory-14 replay');
+
+    // 3. Live Gate Option 1A confirmation + Cancel + Confirm -> background-gate-chip non-overlap -> 1-click return
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=hitl&panel=thread');
+    await page.getByTestId('desktop-squad-toggle').click();
+    const drawer = page.getByTestId('desktop-squad-drawer');
+    await expect(drawer).toBeVisible();
+    await page.getByTestId('squad-card-factory').click();
+
+    const gateConfirm = page.getByTestId('squad-switch-confirmation');
+    await expect(gateConfirm).toBeVisible();
+    await expect(gateConfirm).toContainText('Switch Squad? Live work will continue.');
+
+    const drawerBox = await drawer.boundingBox();
+    const confirmBox = await gateConfirm.boundingBox();
+    expect(drawerBox).not.toBeNull();
+    expect(confirmBox).not.toBeNull();
+    expect(confirmBox!.x).toBeGreaterThanOrEqual(drawerBox!.x - 1);
+    expect(confirmBox!.x + confirmBox!.width).toBeLessThanOrEqual(drawerBox!.x + drawerBox!.width + 1);
+    expect(confirmBox!.y).toBeGreaterThanOrEqual(drawerBox!.y - 1);
+    expect(confirmBox!.y + confirmBox!.height).toBeLessThanOrEqual(drawerBox!.y + drawerBox!.height + 1);
+
+    await page.getByTestId('squad-switch-cancel-btn').click();
+    await expect(gateConfirm).toHaveCount(0);
+    await expect(page.getByTestId('approval-gate-card')).toBeVisible();
+
+    await page.getByTestId('squad-card-factory').click();
+    await page.getByTestId('squad-switch-confirm-btn').click();
+    await expect(page.getByTestId('background-gate-chip')).toBeVisible();
+    await expect(page.getByTestId('approval-gate-card')).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, 'Issue #41 1440x900 background-gate-chip active');
+
+    await page.getByTestId('background-gate-chip').click();
+    await expect(page.getByTestId('background-gate-chip')).toHaveCount(0);
+    await expect(page.getByTestId('approval-gate-card')).toBeVisible();
+
     expect(errors).toEqual([]);
   });
 });

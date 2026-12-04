@@ -14,7 +14,21 @@ export type RoomKind = 'cmd' | 'collab' | 'pitch' | 'lounge' | 'maker' | 'focus'
 
 export type PresetId = 'lshape' | 'quad' | 'tshape' | 'mega' | 'custom';
 
-export type TeamId = 'mkt' | 'lead' | 'dev' | 'design' | 'ops';
+export type TeamId = 'mkt' | 'lead' | 'dev' | 'design' | 'ops' | 'factory';
+
+export type OutputKind = 'code_pr' | 'design_kit' | 'spec_dossier' | 'audit_verdict';
+
+export type ReplayMode = 'flow' | 'single' | 'loop';
+
+type ThreadOrigin = 'live' | 'recorded';
+
+export type NasFactoryThreadId =
+  | 'factory-14'
+  | 'factory-18'
+  | 'factory-23'
+  | 'factory-28'
+  | 'factory-31'
+  | 'factory-32';
 
 export type AgentId =
   | 'ara'
@@ -539,17 +553,47 @@ export interface PendingLiveGateAlert {
 
 export interface ReplaySessionState {
   entryId: string;
+  threadId: string;
+  mode: ReplayMode;
+  turnIndex: number;
+  totalTurns: number;
   speed: ReplaySpeed;
   progress: number;
   paused: boolean;
   workingStage: StageWorldSnapshot;
   liveCameraBookmark: CameraPose;
+  enterGlide?: {
+    from: CameraPose;
+    to: CameraPose;
+    elapsedMs: number;
+    durationMs: number;
+  } | null;
+  pendingHoldMs?: number;
   unseenLiveEvents: number;
   pendingLiveGateAlert: PendingLiveGateAlert | null;
   actorLabel: string;
   targetLabel?: string;
   sourceDurationMs: number | null;
   sourceElapsedMs: number | null;
+  sourceOutputKind?: OutputKind;
+}
+
+export interface StudioThread {
+  threadId: string;
+  squadId: TeamId;
+  origin: ThreadOrigin;
+  title: string;
+  subtitle?: string;
+  status: WorkflowRunStatus;
+  lockedRooms: RoomModuleInstance[];
+  participantLoadouts: Partial<Record<AgentId, AgentLoadout>>;
+  participantAgentIds: AgentId[];
+  entries: ThreadEntry[];
+  archivedOutputs: ArchivedOutputEntry[];
+  initialSnapshot?: StageWorldSnapshot;
+  issueNumber?: number;
+  prNumber?: number;
+  outputKind?: OutputKind;
 }
 
 export type ApprovalGateKind = 'pre_publish' | 'spec_signoff' | 'merge_signoff';
@@ -664,6 +708,7 @@ export interface PendingApprovalGate {
 
 export interface ThreadEntry {
   id: string;
+  threadId?: string;
   ts: string;
   runId: string;
   eventId?: string;
@@ -674,6 +719,8 @@ export interface ThreadEntry {
   durationMs?: number;
   ingestSeq?: number;
   eventType: RuntimeEventType;
+  phase?: string;
+  outputKind?: OutputKind;
   title: string;
   summary: string;
   fromAgentId?: AgentId;
@@ -690,6 +737,8 @@ export interface ThreadEntry {
 
 export interface ArchivedOutputEntry {
   id: string;
+  threadId?: string;
+  outputKind?: OutputKind;
   number: number;
   title: string;
   summary: string;

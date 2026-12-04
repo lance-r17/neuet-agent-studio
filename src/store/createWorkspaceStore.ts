@@ -1,5 +1,6 @@
-import { PRESET_LAYOUTS, TEAMS } from '../engine/catalog';
+import { PRESET_LAYOUTS } from '../engine/catalog';
 import {
+  getChronologicalReplayableEntries,
   HARNESS_FROZEN_REPLAY_PROGRESS,
   resolveOutputProvenanceFocus,
 } from '../engine/choreography';
@@ -27,6 +28,14 @@ import {
   createSpatialSlice,
   resolveOutboxDestinationMeta,
 } from './slices/spatialSlice';
+import {
+  createInitialThreadEnvelopeState,
+  createThreadSlice,
+  selectBoundStageProjection,
+  selectDisplayedArchivedOutputs,
+  selectDisplayedThread,
+  selectDisplayedThreadEntries,
+} from './slices/threadSlice';
 import type { StateAccess, WorkspaceState, WorkspaceStoreOptions } from './slices/types';
 
 export type { WorkspaceState, WorkspaceStoreOptions };
@@ -36,6 +45,10 @@ const LIVE_STAGE_PROJECTION_CACHE = new WeakMap<WorkspaceState, StageWorldSnapsh
 export function selectDisplayedStage(state: WorkspaceState): StageWorldSnapshot {
   if (state.replaySession) {
     return state.replaySession.workingStage;
+  }
+  const boundProjection = selectBoundStageProjection(state);
+  if (boundProjection) {
+    return boundProjection;
   }
   const cached = LIVE_STAGE_PROJECTION_CACHE.get(state);
   if (cached) {
@@ -205,6 +218,7 @@ function buildInitialState(
     livePostureRings: [],
     liveAuditProbes: [],
     exitDisplayCamera: null,
+    ...createInitialThreadEnvelopeState('mkt'),
   };
 }
 
@@ -341,6 +355,14 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     ensureAnimationLoop,
   });
 
+  const thread = createThreadSlice({
+    stateAccess,
+    spatial,
+    chrome,
+    consumePreReplayLoadouts: runtime.consumePreReplayLoadouts,
+    exitReplayForSwitch: replay.forceExitReplayForSwitch,
+  });
+
   function stepSimulation(dtSec: number, explicitNowMs?: number): boolean {
     if (disposed) return false;
     const clampedDt = Math.max(0, Math.min(0.25, dtSec));
@@ -399,6 +421,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     ...spatial.actions,
     ...runtime.actions,
     ...replay.actions,
+    ...thread.actions,
 
     selectArchivedOutput(outputId: string) {
       if (stateAccess.getState().replaySession) {
@@ -406,9 +429,12 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       }
       chrome.actions.selectArchivedOutput(outputId);
       const fresh = stateAccess.getState();
-      const targetOutput = fresh.archivedOutputs.find((o) => o.id === outputId);
+      const targetOutput =
+        selectDisplayedArchivedOutputs(fresh).find((o) => o.id === outputId) ??
+        fresh.archivedOutputs.find((o) => o.id === outputId);
       if (targetOutput) {
-        const focus = resolveOutputProvenanceFocus(targetOutput, fresh.rooms);
+        const stageSnapshot = selectDisplayedStage(fresh);
+        const focus = resolveOutputProvenanceFocus(targetOutput, stageSnapshot.rooms);
         if (focus.targetPoints.length > 0) {
           chrome.focusLivePointsCamera(focus.targetPoints);
         }
@@ -416,32 +442,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     },
 
     selectSidebarTeam(teamId: TeamId) {
-      const t = TEAMS.find((item) => item.id === teamId);
-      if (!t) return;
-      const restoredLoadouts = runtime.consumePreReplayLoadouts();
-      const nextRooms = PRESET_LAYOUTS[t.preset].map((r) => ({ ...r }));
-      const nextSquad = [...t.squad];
-      const nextAgents = spatial.assignAgentsForLayout(nextRooms, nextSquad, {}, false);
-
-      stateAccess.commit({
-        teamId: t.id,
-        presetId: t.preset,
-        rooms: nextRooms,
-        pickerTarget: null,
-        activeAgentIds: nextSquad,
-        agentLoadouts: restoredLoadouts,
-        factoryReplayActive: false,
-        selectedAgentId: nextSquad[0],
-        commandPopoverKind: null,
-        inspectorMode: 'agent',
-        openLoadoutSlot: null,
-        agents: nextAgents,
-        ...chrome.getRoomResetCameraPatch(nextRooms.length),
-      });
-      chrome.showToast(
-        { kind: 'icon', icon: t.icon },
-        `Applied ${nextRooms.length}-module layout with ${nextSquad.length} active agents`,
-      );
+      thread.requestSidebarTeamSwitch(teamId);
     },
 
     triggerDossierRelay(
@@ -461,35 +462,65 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
 
   // Construct all slices cleanly before wiring adapter subscription & deterministic startup
   runtime.subscribeToAdapter();
-  if (options.harness?.scenario) {
-    runtime.initializeHarnessScenario(options.harness.scenario);
-  }
-  if (options.harness?.replay !== undefined) {
-    if (!options.harness.scenario) {
-      runtime.initializeHarnessScenario('completed');
+  const explicitThreadId = options.harness?.thread;
+  if (explicitThreadId && stateAccess.getState().threadsById[explicitThreadId]) {
+    thread.actions.selectStudioThread(explicitThreadId);
+    const afterSelect = stateAccess.getState();
+    const targetThread = selectDisplayedThread(afterSelect);
+    if (
+      options.harness?.agent &&
+      targetThread?.participantAgentIds.includes(options.harness.agent)
+    ) {
+      chrome.actions.selectAgent(options.harness.agent);
     }
-    const postScenarioState = stateAccess.getState();
-    if (options.harness.replay === 'output') {
-      const outputWithProvenance = postScenarioState.archivedOutputs.find(
-        (out) => Boolean(out.snapshotBeforeSeal && out.sealingActScript?.length),
-      );
-      if (outputWithProvenance) {
-        actions.startOutputSealingReplay(outputWithProvenance.id);
+    if (options.harness?.replay !== undefined) {
+      const postThreadState = stateAccess.getState();
+      if (options.harness.replay === 'output') {
+        const outputWithProvenance = selectDisplayedArchivedOutputs(postThreadState).find(
+          (out) => Boolean(out.snapshotBeforeSeal && out.sealingActScript?.length),
+        );
+        if (outputWithProvenance) {
+          actions.startOutputSealingReplay(outputWithProvenance.id);
+        }
+      } else if (typeof options.harness.replay === 'number') {
+        const chronological = getChronologicalReplayableEntries(
+          selectDisplayedThreadEntries(postThreadState),
+        );
+        const targetEntry = chronological[options.harness.replay - 1];
+        if (targetEntry) {
+          actions.startThreadReplay(targetEntry.id);
+        }
       }
-    } else if (typeof options.harness.replay === 'number') {
-      const replayableEntries = postScenarioState.threadEntries.filter(
-        (entry) =>
-          entry.lifecycle === 'completed' &&
-          Boolean(entry.snapshotBefore) &&
-          Boolean(entry.actScript && entry.actScript.length > 0),
-      );
-      const targetEntry = replayableEntries[options.harness.replay - 1];
-      if (targetEntry) {
-        actions.startThreadReplay(targetEntry.id);
+      if (stateAccess.getState().replaySession && options.harness.freeze) {
+        replay.forceReplayFrozenProgress(HARNESS_FROZEN_REPLAY_PROGRESS);
       }
     }
-    if (stateAccess.getState().replaySession && options.harness.freeze) {
-      replay.forceReplayFrozenProgress(HARNESS_FROZEN_REPLAY_PROGRESS);
+  } else {
+    if (options.harness?.scenario) {
+      runtime.initializeHarnessScenario(options.harness.scenario);
+    }
+    if (options.harness?.replay !== undefined) {
+      if (!options.harness.scenario) {
+        runtime.initializeHarnessScenario('completed');
+      }
+      const postScenarioState = stateAccess.getState();
+      if (options.harness.replay === 'output') {
+        const outputWithProvenance = postScenarioState.archivedOutputs.find(
+          (out) => Boolean(out.snapshotBeforeSeal && out.sealingActScript?.length),
+        );
+        if (outputWithProvenance) {
+          actions.startOutputSealingReplay(outputWithProvenance.id);
+        }
+      } else if (typeof options.harness.replay === 'number') {
+        const chronological = getChronologicalReplayableEntries(postScenarioState.threadEntries);
+        const targetEntry = chronological[options.harness.replay - 1];
+        if (targetEntry) {
+          actions.startThreadReplay(targetEntry.id);
+        }
+      }
+      if (stateAccess.getState().replaySession && options.harness.freeze) {
+        replay.forceReplayFrozenProgress(HARNESS_FROZEN_REPLAY_PROGRESS);
+      }
     }
   }
 

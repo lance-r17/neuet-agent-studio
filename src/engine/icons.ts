@@ -188,6 +188,7 @@ export const TEAM_ICON_MAP: Record<TeamId, VectorIconId> = {
   dev: 'team_dev',
   design: 'team_design',
   ops: 'team_ops',
+  factory: 'role_orchestrator',
 };
 
 export const THEME_ICON_MAP: Record<ThemeId, VectorIconId> = {

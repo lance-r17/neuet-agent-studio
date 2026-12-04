@@ -23,9 +23,11 @@ const EXPECTED_ACTION_KEYS = [
   'applyPresetLayout',
   'approvePendingGate',
   'assignRoleToSelected',
+  'cancelSquadSwitch',
   'closeAllOverlays',
   'closeRoomPicker',
   'confirmRoomSelection',
+  'confirmSquadSwitch',
   'cycleNextTheme',
   'cycleSelectedAgent',
   'deployAllTenAgents',
@@ -35,17 +37,18 @@ const EXPECTED_ACTION_KEYS = [
   'focusLiveThreadEntry',
   'framePortraitStage',
   'handlePropClick',
+  'nextReplayTurn',
   'openMobileCommandComposer',
   'openMobilePeek',
   'openMobileRoomPicker',
   'openRoomPicker',
+  'previousReplayTurn',
   'removeRoomAt',
   'requestApprovalRevisions',
   'requestOutputRevisions',
   'resetCamera',
   'resetTeamDefaultAgents',
   'restartReplay',
-  'restoreStudioLoadouts',
   'returnToLive',
   'reviewPendingApprovalDraft',
   'runScenarioPreset',
@@ -54,6 +57,7 @@ const EXPECTED_ACTION_KEYS = [
   'selectArchivedOutput',
   'selectMobileTab',
   'selectSidebarTeam',
+  'selectStudioThread',
   'sendAgentToFloorPoint',
   'setCamera',
   'setCommandMention',
@@ -64,6 +68,7 @@ const EXPECTED_ACTION_KEYS = [
   'setLabelsMode',
   'setManageTeamModalOpen',
   'setMobileAgentSubTab',
+  'setReplayMode',
   'setReplaySpeed',
   'setRoleCodexModalOpen',
   'setSheetDetent',
@@ -92,8 +97,8 @@ const EXPECTED_ACTION_KEYS = [
   'zoomToCloseup',
 ] as const;
 
-describe('WorkspaceStore Regression Fixtures (C2 & C3 Pre-Slice Baseline)', () => {
-  it('preserves exact public store surface, 70 action names, FIFO subscription order, no-op identity, and snapshot immutability', () => {
+describe('WorkspaceStore Regression Fixtures (Issue #41 75-Action Surface)', () => {
+  it('preserves exact public store surface, 75 action names, FIFO subscription order, no-op identity, and snapshot immutability', () => {
     const store = createWorkspaceStore({ autoAnimate: false, initialPreset: 'quad' });
 
     try {
@@ -130,7 +135,12 @@ describe('WorkspaceStore Regression Fixtures (C2 & C3 Pre-Slice Baseline)', () =
         () => store.actions.requestOutputRevisions('missing_output', 'Should be ignored'),
         () => store.actions.confirmRoomSelection('cmd'),
         () => store.actions.removeRoomAt(9, 9),
-        () => store.actions.restoreStudioLoadouts(),
+        () => store.actions.cancelSquadSwitch(),
+        () => store.actions.confirmSquadSwitch(),
+        () => store.actions.selectStudioThread('missing_thread'),
+        () => store.actions.setReplayMode('flow'),
+        () => store.actions.previousReplayTurn(),
+        () => store.actions.nextReplayTurn(),
       ];
 
       for (const fn of noopCalls) {
@@ -256,11 +266,21 @@ describe('WorkspaceStore Regression Fixtures (C2 & C3 Pre-Slice Baseline)', () =
       store.actions.triggerInspectedProp();
       expect(store.getState().propState.lampOn).toBe(prevLamp);
 
-      // Switching Squad during an active replay restores pre-replay Loadouts atomically
+      // Switching Squad during active Gate requires confirmation (Option 1A view-only); after settling, Squad switch restores pre-replay Loadouts atomically
       const preReplayMiroRole = store.getState().agentLoadouts.miro.role;
       store.actions.runScenarioPreset('factory_issue_4');
       expect(store.getState().factoryReplayActive).toBe(true);
       expect(store.getState().agentLoadouts.miro.role).toBe('strategist');
+
+      store.actions.selectSidebarTeam('dev');
+      expect(store.getState().pendingSquadSwitchId).toBe('dev');
+      store.actions.confirmSquadSwitch();
+      expect(store.getState().displayedSquadId).toBe('dev');
+      expect(store.getState().teamId).toBe('mkt');
+      expect(store.getState().pendingApprovalGate).not.toBeNull();
+
+      store.actions.approvePendingGate();
+      expect(store.getState().workflowRunStatus).toBe('completed');
 
       const teamCommits: Array<{
         teamId: string;

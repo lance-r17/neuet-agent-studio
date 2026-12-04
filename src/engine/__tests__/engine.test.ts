@@ -226,11 +226,11 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
     expect(parseHarnessParams('')).toEqual({});
   });
 
-  it('parses all 16 documented URL harness parameters cleanly and ignores invalid entries', () => {
-    const parsedAll16 = parseHarnessParams(
-      '?freeze=1&clock=09:42&theme=watercolor&preset=mega&agent=leo&splice=1&tab=agent&detent=full&labels=all&inspector=collapsed&slot=protocol&debugViewport=1&loop=all&scenario=parallel&panel=outputs&replay=output',
+  it('parses all 17 documented URL harness parameters cleanly and ignores invalid entries', () => {
+    const parsedAll17 = parseHarnessParams(
+      '?freeze=1&clock=09:42&theme=watercolor&preset=mega&agent=leo&splice=1&tab=agent&detent=full&labels=all&inspector=collapsed&slot=protocol&debugViewport=1&loop=all&scenario=parallel&panel=outputs&replay=output&thread=factory-14',
     );
-    expect(Object.keys(parsedAll16).sort()).toEqual([
+    expect(Object.keys(parsedAll17).sort()).toEqual([
       'agent',
       'clock',
       'debugViewport',
@@ -247,8 +247,9 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
       'splice',
       'tab',
       'theme',
+      'thread',
     ]);
-    expect(parsedAll16).toEqual({
+    expect(parsedAll17).toEqual({
       freeze: true,
       clock: '09:42',
       theme: 'watercolor',
@@ -265,7 +266,23 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
       scenario: 'parallel',
       panel: 'outputs',
       replay: 'output',
+      thread: 'factory-14',
     });
+
+    for (const allowedThread of [
+      'factory-14',
+      'factory-18',
+      'factory-23',
+      'factory-28',
+      'factory-31',
+      'factory-32',
+    ] as const) {
+      expect(parseHarnessParams(`?thread=${allowedThread}`).thread).toBe(allowedThread);
+    }
+
+    expect(parseHarnessParams('?thread=bogus').thread).toBeUndefined();
+    expect(parseHarnessParams('?thread=../bot-items.sqlite').thread).toBeUndefined();
+    expect(parseHarnessParams('?thread=/home/node/.config/orca').thread).toBeUndefined();
   });
 
   it('drives shared installSimulatedVisualViewportInitScript defaults, resize/scroll events, quiet mutations, page offsets, and listener removal', () => {
