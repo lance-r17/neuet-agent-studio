@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect } from 'react';
 import { ViewportDebugPill } from './components/debug/ViewportDebugPill';
 import { BottomCommandDock } from './components/desktop/BottomCommandDock';
 import { EnvironmentIsland } from './components/desktop/EnvironmentIsland';
@@ -15,10 +15,10 @@ import {
 } from './components/panels/RightSidebar';
 import { OutputsPanelContent, ThreadPanelContent } from './components/panels/WorkflowPanels';
 import { IsometricStage } from './components/stage/IsometricStage';
-import { BuildControlsContent, QuickDispatchBar } from './components/stage/StageHud';
+import { BuildControlsContent } from './components/stage/StageHud';
 import { SCENARIO_CATALOG } from './engine/agentRuntime';
 import { AGENT_ORDER, TEAMS } from './engine/catalog';
-import type { ThemeId } from './engine/types';
+import type { CommandPopoverKind, ThemeId } from './engine/types';
 import {
   useViewportMode,
   useVisualViewportCssVars,
@@ -69,9 +69,15 @@ const DesktopShell: React.FC = () => {
   const selectedOutputId = useWorkspaceSelector((s) => s.selectedOutputId);
   const commandMention = useWorkspaceSelector((s) => s.commandMention);
   const commandPrompt = useWorkspaceSelector((s) => s.commandPrompt);
-  const commandPopoverOpen = useWorkspaceSelector((s) => s.commandPopoverOpen);
+  const commandPopoverKind = useWorkspaceSelector((s) => s.commandPopoverKind);
   const factoryReplayActive = useWorkspaceSelector((s) => s.factoryReplayActive);
   const actions = useWorkspaceActions();
+  const handleToggleCommandPopover = useCallback(
+    (kind: Exclude<CommandPopoverKind, null>, forceVal?: boolean) => {
+      actions.toggleCommandPopover(forceVal, kind);
+    },
+    [actions],
+  );
 
   const clockText = useWorkspaceClock(pinnedClock);
   const curTeam = TEAMS.find((t) => t.id === teamId) || TEAMS[0];
@@ -185,22 +191,22 @@ const DesktopShell: React.FC = () => {
           theme={theme}
           commandSlot={
             <CommandBarComposer
+              selectedAgentId={selectedAgentId}
               selectedMention={commandMention}
               activeAgentIds={activeAgentIds}
               agentLoadouts={agentLoadouts}
               promptValue={commandPrompt}
               runStatus={workflowRunStatus}
-              popoverOpen={commandPopoverOpen}
+              popoverKind={commandPopoverKind}
               scenarios={[...SCENARIO_CATALOG]}
               theme={theme}
               onPromptChange={(value) => actions.setCommandPrompt(value)}
               onSelectMention={(target) => actions.setCommandMention(target)}
-              onTogglePopover={() => actions.toggleCommandPopover()}
+              onTogglePopover={handleToggleCommandPopover}
               onSelectScenario={(scenarioId) => actions.runScenarioPreset(scenarioId)}
               onSubmitPrompt={() => actions.submitCommandPrompt()}
             />
           }
-          dispatchSlot={<QuickDispatchBar alwaysShowArcade showDispatchLabel />}
           onResetCamera={() => actions.resetCamera()}
           followSelected={followSelectedAgent}
           canFollow={Boolean(selectedAgentId && agents[selectedAgentId])}
@@ -286,6 +292,10 @@ const WorkspaceShell: React.FC<{ viewportModeOverride?: ViewportMode }> = ({
   }, [theme]);
 
   useIsomorphicLayoutEffect(() => syncBodyViewportMode(viewportMode), [viewportMode]);
+
+  useEffect(() => {
+    actions.toggleCommandPopover(false);
+  }, [actions, viewportMode]);
 
   useEffect(() => {
     if (freeze) {

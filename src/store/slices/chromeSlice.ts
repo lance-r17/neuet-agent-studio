@@ -13,6 +13,7 @@ import { THEMES } from '../../engine/themes';
 import type {
   AgentId,
   AgentRuntimeState,
+  CommandPopoverKind,
   DesktopInspectorTab,
   FloatingFx,
   FloatingFxPayload,
@@ -106,7 +107,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
   function openThreadAfterSubmit(opts?: { clearPrompt?: boolean }) {
     return {
       ...(opts?.clearPrompt ? { commandPrompt: '' } : {}),
-      commandPopoverOpen: false,
+      commandPopoverKind: null,
       spliceMode: false,
       inspectorOpen: true,
       desktopInspectorTab: 'thread' as const,
@@ -199,7 +200,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
       const nextSplice = typeof forceVal === 'boolean' ? forceVal : !state.spliceMode;
       stateAccess.commit({
         spliceMode: nextSplice,
-        commandPopoverOpen: nextSplice ? false : state.commandPopoverOpen,
+        commandPopoverKind: nextSplice ? null : state.commandPopoverKind,
         pickerTarget: nextSplice ? state.pickerTarget : null,
         camZoom: nextSplice ? Math.min(state.camZoom, 0.9) : state.camZoom,
       });
@@ -222,7 +223,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
       const state = stateAccess.getState();
       stateAccess.commit({
         spliceMode: forceSplice ? true : state.spliceMode,
-        commandPopoverOpen: false,
+        commandPopoverKind: null,
         pickerTarget: { ru, rv, mode, anchorX, anchorY },
       });
     },
@@ -234,11 +235,13 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
 
     selectAgent(agentId: AgentId) {
       const state = stateAccess.getState();
-      if (!state.agents[agentId]) return;
+      if (!state.activeAgentIds.includes(agentId) || !state.agents[agentId]) return;
       const meta = AGENT_ROSTER[agentId];
       const roleSpec = ROLES_SPEC[state.agentLoadouts[agentId].role];
+      const nextMention = state.commandMention === 'squad' ? 'squad' : agentId;
       stateAccess.commit({
         selectedAgentId: agentId,
+        commandMention: nextMention,
         inspectorMode: 'agent',
         openLoadoutSlot: null,
       });
@@ -262,8 +265,10 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
     },
 
     setManageTeamModalOpen(open: boolean) {
+      const state = stateAccess.getState();
       stateAccess.commit({
         manageTeamModalOpen: open,
+        commandPopoverKind: open ? null : state.commandPopoverKind,
         ...(open
           ? { mobileTab: 'squads' as MobileTabId, sheetDetent: 'full' as SheetDetent }
           : {}),
@@ -274,6 +279,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
       const state = stateAccess.getState();
       stateAccess.commit({
         roleCodexModalOpen: open,
+        commandPopoverKind: open ? null : state.commandPopoverKind,
         ...(open
           ? {
               mobileTab: 'dex' as MobileTabId,
@@ -318,6 +324,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
         stateAccess.commit({
           mobileTab: 'stage',
           sheetDetent: 'collapsed',
+          commandPopoverKind: null,
           pickerTarget: null,
           manageTeamModalOpen: false,
           roleCodexModalOpen: false,
@@ -333,6 +340,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
       stateAccess.commit({
         mobileTab: tab,
         sheetDetent: nextDetent,
+        commandPopoverKind: null,
         pickerTarget: tab === 'build' ? state.pickerTarget : null,
         manageTeamModalOpen: tab === 'squads' ? state.manageTeamModalOpen : false,
         roleCodexModalOpen: tab === 'dex',
@@ -345,6 +353,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
         stateAccess.commit({
           sheetDetent: 'collapsed',
           mobileTab: 'stage',
+          commandPopoverKind: null,
           pickerTarget: null,
           manageTeamModalOpen: false,
           roleCodexModalOpen: false,
@@ -353,6 +362,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
         stateAccess.commit({
           sheetDetent: detent,
           mobileTab: state.mobileTab === 'stage' ? 'agent' : state.mobileTab,
+          commandPopoverKind: detent === 'peek' ? null : state.commandPopoverKind,
         });
       }
     },
@@ -361,6 +371,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
       stateAccess.commit({
         mobileTab: 'agent',
         sheetDetent: 'peek',
+        commandPopoverKind: null,
         pickerTarget: null,
         manageTeamModalOpen: false,
         roleCodexModalOpen: false,
@@ -391,7 +402,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
 
       stateAccess.commit({
         spliceMode: forceSplice ? true : state.spliceMode,
-        commandPopoverOpen: false,
+        commandPopoverKind: null,
         pickerTarget: { ru, rv, mode, anchorX, anchorY },
         mobileTab: 'build',
         sheetDetent: 'half',
@@ -542,7 +553,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
       if (state.squadDrawerOpen === open) return;
       stateAccess.commit({
         squadDrawerOpen: open,
-        commandPopoverOpen: open ? false : state.commandPopoverOpen,
+        commandPopoverKind: open ? null : state.commandPopoverKind,
       });
     },
 
@@ -551,7 +562,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
       const nextOpen = !state.squadDrawerOpen;
       stateAccess.commit({
         squadDrawerOpen: nextOpen,
-        commandPopoverOpen: nextOpen ? false : state.commandPopoverOpen,
+        commandPopoverKind: nextOpen ? null : state.commandPopoverKind,
       });
     },
 
@@ -560,7 +571,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
       if (state.desktopHelpOpen === open) return;
       stateAccess.commit({
         desktopHelpOpen: open,
-        commandPopoverOpen: open ? false : state.commandPopoverOpen,
+        commandPopoverKind: open ? null : state.commandPopoverKind,
       });
     },
 
@@ -569,15 +580,45 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
       const nextHelp = !state.desktopHelpOpen;
       stateAccess.commit({
         desktopHelpOpen: nextHelp,
-        commandPopoverOpen: nextHelp ? false : state.commandPopoverOpen,
+        commandPopoverKind: nextHelp ? null : state.commandPopoverKind,
       });
     },
 
     setCommandMention(target: AgentId | 'squad') {
+      const state = stateAccess.getState();
+      if (target !== 'squad') {
+        if (!state.activeAgentIds.includes(target) || !state.agents[target]) {
+          return;
+        }
+      }
+
+      if (target === 'squad') {
+        if (state.commandMention === 'squad' && state.commandPopoverKind === null) {
+          return;
+        }
+        stateAccess.commit({
+          commandMention: 'squad',
+          commandPopoverKind: null,
+        });
+        return;
+      }
+
+      const agentChanged = state.selectedAgentId !== target;
+      if (state.commandMention === target && !agentChanged && state.commandPopoverKind === null) {
+        return;
+      }
+
+      const meta = AGENT_ROSTER[target];
+      const roleSpec = ROLES_SPEC[state.agentLoadouts[target].role];
       stateAccess.commit({
         commandMention: target,
-        commandPopoverOpen: false,
+        selectedAgentId: target,
+        ...(agentChanged ? { inspectorMode: 'agent' as const, openLoadoutSlot: null } : {}),
+        commandPopoverKind: null,
       });
+      if (agentChanged) {
+        showToast({ kind: 'portrait', agentId: target }, `Selected ${meta.name} · ${roleSpec.name}`);
+      }
     },
 
     setCommandPrompt(value: string) {
@@ -586,21 +627,38 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
       });
     },
 
-    toggleCommandPopover(forceVal?: boolean) {
+    toggleCommandPopover(forceVal?: boolean, kind?: Exclude<CommandPopoverKind, null>) {
       const state = stateAccess.getState();
-      const nextOpen = typeof forceVal === 'boolean' ? forceVal : !state.commandPopoverOpen;
+      const targetKind: Exclude<CommandPopoverKind, null> = kind ?? 'presets';
+      let nextKind: CommandPopoverKind;
+      if (forceVal === false) {
+        nextKind = null;
+      } else if (forceVal === true) {
+        nextKind = targetKind;
+      } else {
+        nextKind = state.commandPopoverKind === targetKind ? null : targetKind;
+      }
+
+      if (nextKind === state.commandPopoverKind) {
+        return;
+      }
+
       stateAccess.commit({
-        commandPopoverOpen: nextOpen,
-        spliceMode: nextOpen ? false : state.spliceMode,
-        pickerTarget: nextOpen ? null : state.pickerTarget,
-        squadDrawerOpen: nextOpen ? false : state.squadDrawerOpen,
-        desktopHelpOpen: nextOpen ? false : state.desktopHelpOpen,
+        commandPopoverKind: nextKind,
+        spliceMode: nextKind !== null ? false : state.spliceMode,
+        pickerTarget: nextKind !== null ? null : state.pickerTarget,
+        squadDrawerOpen: nextKind !== null ? false : state.squadDrawerOpen,
+        desktopHelpOpen: nextKind !== null ? false : state.desktopHelpOpen,
       });
     },
 
     setMobileAgentSubTab(tab: MobileAgentSubTab) {
-      if (stateAccess.getState().mobileAgentSubTab === tab) return;
-      stateAccess.commit({ mobileAgentSubTab: tab });
+      const state = stateAccess.getState();
+      if (state.mobileAgentSubTab === tab) return;
+      stateAccess.commit({
+        mobileAgentSubTab: tab,
+        commandPopoverKind: null,
+      });
     },
 
     openMobileCommandComposer() {
@@ -609,6 +667,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
         mobileTab: 'agent',
         mobileAgentSubTab: 'thread',
         sheetDetent: state.sheetDetent === 'full' ? 'full' : 'half',
+        commandPopoverKind: null,
         pickerTarget: null,
         manageTeamModalOpen: false,
         roleCodexModalOpen: false,
@@ -626,6 +685,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
         inspectorOpen: true,
         desktopInspectorTab: 'outputs',
         mobileAgentSubTab: 'outputs',
+        commandPopoverKind: null,
         ...(opts.openMobileSheet
           ? {
               mobileTab: 'agent' as MobileTabId,
@@ -644,6 +704,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
         !state.roleCodexModalOpen &&
         !state.squadDrawerOpen &&
         !state.desktopHelpOpen &&
+        !state.commandPopoverKind &&
         !state.commandPopoverOpen &&
         state.sheetDetent === 'collapsed'
       ) {
@@ -655,7 +716,7 @@ export function createChromeSlice({ autoAnimate, stateAccess }: ChromeSliceDeps)
         roleCodexModalOpen: false,
         squadDrawerOpen: false,
         desktopHelpOpen: false,
-        commandPopoverOpen: false,
+        commandPopoverKind: null,
         mobileTab: 'stage',
         sheetDetent: 'collapsed',
       });

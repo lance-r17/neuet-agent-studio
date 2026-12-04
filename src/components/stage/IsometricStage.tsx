@@ -22,7 +22,7 @@ export const IsometricStage: React.FC = () => {
   const inspectorOpen = useWorkspaceSelector((s) => s.inspectorOpen);
   const squadDrawerOpen = useWorkspaceSelector((s) => s.squadDrawerOpen);
   const desktopHelpOpen = useWorkspaceSelector((s) => s.desktopHelpOpen);
-  const commandPopoverOpen = useWorkspaceSelector((s) => s.commandPopoverOpen);
+  const commandPopoverKind = useWorkspaceSelector((s) => s.commandPopoverKind);
   const camX = useWorkspaceSelector((s) => s.camX);
   const camY = useWorkspaceSelector((s) => s.camY);
   const camZoom = useWorkspaceSelector((s) => s.camZoom);
@@ -82,7 +82,7 @@ export const IsometricStage: React.FC = () => {
         inspectorOpen={inspectorOpen}
         squadDrawerOpen={squadDrawerOpen}
         desktopHelpOpen={desktopHelpOpen}
-        commandPopoverOpen={commandPopoverOpen}
+        commandPopoverKind={commandPopoverKind}
         camX={camX}
         camY={camY}
         camZoom={camZoom}

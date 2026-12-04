@@ -2,7 +2,7 @@ import React, { useCallback, useLayoutEffect, useRef } from 'react';
 import { SCENARIO_CATALOG } from '../../engine/agentRuntime';
 import { TEAMS } from '../../engine/catalog';
 import { THEMES } from '../../engine/themes';
-import type { AgentId, PropKey } from '../../engine/types';
+import type { AgentId, CommandPopoverKind, PropKey } from '../../engine/types';
 import {
   resolveVisibleAppBox,
   useViewportOrientation,
@@ -10,7 +10,7 @@ import {
 import { useWorkspaceClock } from '../../hooks/useWorkspaceClock';
 import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
-import { CommandBarComposer } from '../panels/CommandBarComposer';
+import { CommandBarComposer, CommandTargetSegment } from '../panels/CommandBarComposer';
 import { SquadPanelContent } from '../panels/LeftSidebar';
 import {
   ManageTeamContent,
@@ -28,7 +28,7 @@ import {
   ThreadPanelContent,
 } from '../panels/WorkflowPanels';
 import { IsoCanvas } from '../stage/IsoCanvas';
-import { BuildControlsContent, QuickDispatchBar } from '../stage/StageHud';
+import { BuildControlsContent } from '../stage/StageHud';
 import { MobileDock } from './MobileDock';
 import { MobileTopBar } from './MobileTopBar';
 import { SnapSheet } from './SnapSheet';
@@ -100,7 +100,7 @@ export const MobileShell: React.FC = () => {
   const selectedOutputId = useWorkspaceSelector((s) => s.selectedOutputId);
   const commandMention = useWorkspaceSelector((s) => s.commandMention);
   const commandPrompt = useWorkspaceSelector((s) => s.commandPrompt);
-  const commandPopoverOpen = useWorkspaceSelector((s) => s.commandPopoverOpen);
+  const commandPopoverKind = useWorkspaceSelector((s) => s.commandPopoverKind);
   const mobileAgentSubTab = useWorkspaceSelector((s) => s.mobileAgentSubTab);
   const factoryReplayActive = useWorkspaceSelector((s) => s.factoryReplayActive);
   const manageTeamModalOpen = useWorkspaceSelector((s) => s.manageTeamModalOpen);
@@ -113,6 +113,12 @@ export const MobileShell: React.FC = () => {
   const labelsMode = useWorkspaceSelector((s) => s.labelsMode);
   const pinnedClock = useWorkspaceSelector((s) => s.pinnedClock);
   const actions = useWorkspaceActions();
+  const handleToggleCommandPopover = useCallback(
+    (kind: Exclude<CommandPopoverKind, null>, forceVal?: boolean) => {
+      actions.toggleCommandPopover(forceVal, kind);
+    },
+    [actions],
+  );
 
   const clockText = useWorkspaceClock(pinnedClock);
   const orientation = useViewportOrientation();
@@ -397,17 +403,18 @@ export const MobileShell: React.FC = () => {
             composerSlot={
               <CommandBarComposer
                 compact
+                selectedAgentId={selectedAgentId}
                 selectedMention={commandMention}
                 activeAgentIds={activeAgentIds}
                 agentLoadouts={agentLoadouts}
                 promptValue={commandPrompt}
                 runStatus={workflowRunStatus}
-                popoverOpen={commandPopoverOpen}
+                popoverKind={commandPopoverKind}
                 scenarios={[...SCENARIO_CATALOG]}
                 theme={theme}
                 onPromptChange={(val) => actions.setCommandPrompt(val)}
                 onSelectMention={(target) => actions.setCommandMention(target)}
-                onTogglePopover={() => actions.toggleCommandPopover()}
+                onTogglePopover={handleToggleCommandPopover}
                 onSelectScenario={(scenarioId) => actions.runScenarioPreset(scenarioId)}
                 onSubmitPrompt={() => actions.submitCommandPrompt()}
               />
@@ -493,7 +500,7 @@ export const MobileShell: React.FC = () => {
           archivedOutputCount={archivedOutputCount}
           activeDossierRelay={activeDossierRelay}
           pendingApprovalGate={sheetDetent === 'collapsed' ? pendingApprovalGate : null}
-          commandPopoverOpen={commandPopoverOpen}
+          commandPopoverKind={commandPopoverKind}
           camX={camX}
           camY={camY}
           camZoom={camZoom}
@@ -521,63 +528,65 @@ export const MobileShell: React.FC = () => {
         />
 
         {sheetDetent === 'collapsed' ? (
-          <div className="absolute bottom-2 left-2.5 right-2.5 z-20 flex flex-col gap-1.5 pointer-events-none">
-            <div className="flex items-center justify-between gap-2">
-              <div className="pointer-events-auto flex items-center gap-1.5">
-                <button
-                  type="button"
-                  data-testid="mobile-reset-camera"
-                  aria-label="Reset camera view"
-                  onClick={handleMobileResetCamera}
-                  className="px-2.5 py-1 rounded-full ui-card text-[11px] font-semibold inline-flex items-center gap-1"
-                >
-                  <VectorIconSvg icon="ui_reset_view" size={13} className="pointer-events-none" />
-                  <span>Fit</span>
-                </button>
+          <div data-testid="mobile-stage-command-bar" className="mobile-stage-command-bar">
+            <button
+              type="button"
+              data-testid="mobile-reset-camera"
+              aria-label="Reset camera view"
+              onClick={handleMobileResetCamera}
+              className="mobile-stage-command-bar__action ui-card shrink-0"
+            >
+              <VectorIconSvg icon="ui_reset_view" size={13} className="pointer-events-none" />
+              <span>Fit</span>
+            </button>
 
-                <button
-                  type="button"
-                  data-testid="mobile-open-command-btn"
-                  aria-label="Open workflow command prompt"
-                  onClick={() => actions.openMobileCommandComposer()}
-                  className="px-2.5 py-1 rounded-full ui-card text-[11px] font-semibold inline-flex items-center gap-1"
-                >
-                  <VectorIconSvg
-                    icon="term_dispatch"
-                    size={13}
-                    theme={theme}
-                    className="pointer-events-none"
-                  />
-                  <span>Prompt</span>
-                </button>
-              </div>
-
-              <div className="pointer-events-auto flex items-center gap-1.5">
-                <button
-                  type="button"
-                  data-testid="mobile-zoom-in"
-                  aria-label="Zoom In"
-                  onClick={() => actions.stepZoom(0.14)}
-                  className="w-7 h-7 rounded-full ui-card text-xs font-bold flex items-center justify-center"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  data-testid="mobile-zoom-out"
-                  aria-label="Zoom Out"
-                  onClick={() => actions.stepZoom(-0.14)}
-                  className="w-7 h-7 rounded-full ui-card text-xs font-bold flex items-center justify-center"
-                >
-                  −
-                </button>
-              </div>
+            <div className="mobile-stage-command-bar__middle ui-card">
+              <CommandTargetSegment
+                selectedAgentId={selectedAgentId}
+                selectedMention={commandMention}
+                theme={theme}
+                compact
+                showAgentSwitcher={false}
+                onSelectMention={(target) => actions.setCommandMention(target)}
+              />
+              <span className="mobile-stage-command-bar__sep" aria-hidden="true" />
+              <button
+                type="button"
+                data-testid="mobile-open-command-btn"
+                aria-label="Open workflow command prompt"
+                onClick={() => actions.openMobileCommandComposer()}
+                className="mobile-stage-command-bar__prompt"
+              >
+                <VectorIconSvg
+                  icon="term_dispatch"
+                  size={13}
+                  theme={theme}
+                  className="pointer-events-none shrink-0"
+                />
+                <span>Prompt</span>
+              </button>
             </div>
 
-            <QuickDispatchBar
-              alwaysShowArcade
-              className="pointer-events-auto w-fit max-w-full mx-auto px-2 py-1.5 rounded-full ui-card flex items-center gap-1.5 shadow-md overflow-x-auto"
-            />
+            <div className="mobile-stage-command-bar__zoom shrink-0">
+              <button
+                type="button"
+                data-testid="mobile-zoom-in"
+                aria-label="Zoom In"
+                onClick={() => actions.stepZoom(0.14)}
+                className="mobile-stage-command-bar__zoom-btn ui-card"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                data-testid="mobile-zoom-out"
+                aria-label="Zoom Out"
+                onClick={() => actions.stepZoom(-0.14)}
+                className="mobile-stage-command-bar__zoom-btn ui-card"
+              >
+                -
+              </button>
+            </div>
           </div>
         ) : null}
       </main>
@@ -590,7 +599,7 @@ export const MobileShell: React.FC = () => {
         onClose={() => actions.setSheetDetent('collapsed')}
         dockClearance
       >
-        {renderSheetBody()}
+        {sheetDetent === 'collapsed' ? null : renderSheetBody()}
       </SnapSheet>
 
       <MobileDock

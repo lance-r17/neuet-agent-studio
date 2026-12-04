@@ -1,9 +1,11 @@
-import type { KeyboardEvent, ReactElement } from 'react';
+import type { KeyboardEvent, ReactElement, RefObject } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { AGENT_ROSTER, createDefaultLoadout } from '../../engine/catalog';
 import { ROLES_SPEC } from '../../engine/roles';
 import type {
   AgentId,
   AgentLoadout,
+  CommandPopoverKind,
   ScenarioOptionItem,
   ScenarioPresetId,
   ThemeId,
@@ -19,30 +21,156 @@ const SUBMIT_BUTTON_LABEL: Record<WorkflowRunStatus, string> = {
   completed: 'Run',
 };
 
+function isElementMountedAndVisible(el: HTMLElement | null): el is HTMLElement {
+  if (!el || !el.isConnected) {
+    return false;
+  }
+  if ('disabled' in el && (el as HTMLButtonElement).disabled) {
+    return false;
+  }
+  if (el.closest('[hidden], [aria-hidden="true"], [data-detent="collapsed"]')) {
+    return false;
+  }
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    let cur: HTMLElement | null = el;
+    while (cur) {
+      const style = window.getComputedStyle(cur);
+      if (style.display === 'none' || style.visibility === 'hidden') {
+        return false;
+      }
+      cur = cur.parentElement;
+    }
+  }
+  return true;
+}
+
+export interface CommandTargetSegmentProps {
+  selectedAgentId: AgentId;
+  selectedMention: AgentId | 'squad';
+  theme: ThemeId;
+  compact?: boolean;
+  showAgentSwitcher?: boolean;
+  agentPopoverOpen?: boolean;
+  agentPopoverId?: string;
+  agentSwitcherRef?: RefObject<HTMLButtonElement | null>;
+  onSelectMention: (target: AgentId | 'squad') => void;
+  onToggleAgentPopover?: () => void;
+}
+
+export function CommandTargetSegment({
+  selectedAgentId,
+  selectedMention,
+  theme,
+  compact = false,
+  showAgentSwitcher = true,
+  agentPopoverOpen = false,
+  agentPopoverId,
+  agentSwitcherRef,
+  onSelectMention,
+  onToggleAgentPopover,
+}: CommandTargetSegmentProps): ReactElement {
+  const selectedMeta = AGENT_ROSTER[selectedAgentId] ?? AGENT_ROSTER.ara;
+  const isSquadActive = selectedMention === 'squad';
+  const isSelectedActive = !isSquadActive;
+  const selectedAgentLabel = `@${selectedMeta.name}`;
+
+  return (
+    <div
+      role="group"
+      aria-label="Target Squad or selected Agent"
+      data-testid="command-target-group"
+      data-compact={String(compact)}
+      className="command-target-segment"
+    >
+      <button
+        type="button"
+        data-testid="command-target-squad"
+        aria-pressed={isSquadActive}
+        aria-label="@Squad"
+        title="Target @Squad"
+        data-active={String(isSquadActive)}
+        onClick={() => onSelectMention('squad')}
+        className="command-target-segment__btn command-target-segment__squad"
+      >
+        <VectorIconSvg
+          icon="ui_people"
+          size={compact ? 14 : 15}
+          theme={theme}
+          className="pointer-events-none shrink-0"
+        />
+        <span>@Squad</span>
+      </button>
+
+      <button
+        type="button"
+        data-testid="command-target-selected"
+        aria-pressed={isSelectedActive}
+        aria-label={selectedAgentLabel}
+        title={`Target ${selectedAgentLabel}`}
+        data-active={String(isSelectedActive)}
+        onClick={() => onSelectMention(selectedAgentId)}
+        className="command-target-segment__btn command-target-segment__selected"
+      >
+        <FrontPortraitSvg
+          agentId={selectedAgentId}
+          size={compact ? 16 : 18}
+          theme={theme}
+          className="pointer-events-none shrink-0"
+        />
+        <span className="command-target-segment__label">{selectedAgentLabel}</span>
+      </button>
+
+      {showAgentSwitcher ? (
+        <button
+          ref={agentSwitcherRef}
+          type="button"
+          data-testid="command-agent-switcher-btn"
+          aria-expanded={agentPopoverOpen}
+          aria-controls={agentPopoverOpen ? agentPopoverId : undefined}
+          aria-label="Switch active Agent target"
+          title="Switch active Agent target"
+          data-open={String(agentPopoverOpen)}
+          onClick={onToggleAgentPopover}
+          className="command-target-segment__switcher"
+        >
+          <VectorIconSvg
+            icon={agentPopoverOpen ? 'ui_chevron_up' : 'ui_chevron_down'}
+            size={12}
+            theme={theme}
+            className="pointer-events-none"
+          />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export interface CommandBarComposerProps {
+  selectedAgentId: AgentId;
   selectedMention: AgentId | 'squad';
   activeAgentIds: AgentId[];
   agentLoadouts: Record<AgentId, AgentLoadout>;
   promptValue: string;
   runStatus: WorkflowRunStatus;
-  popoverOpen: boolean;
+  popoverKind: CommandPopoverKind;
   scenarios: ScenarioOptionItem[];
   theme: ThemeId;
   compact?: boolean;
   onPromptChange: (value: string) => void;
   onSelectMention: (target: AgentId | 'squad') => void;
-  onTogglePopover: () => void;
+  onTogglePopover: (kind: Exclude<CommandPopoverKind, null>, forceVal?: boolean) => void;
   onSelectScenario: (scenarioId: ScenarioPresetId) => void;
   onSubmitPrompt: () => void;
 }
 
 export function CommandBarComposer({
+  selectedAgentId,
   selectedMention,
   activeAgentIds,
   agentLoadouts,
   promptValue,
   runStatus,
-  popoverOpen,
+  popoverKind,
   scenarios,
   theme,
   compact = false,
@@ -52,6 +180,71 @@ export function CommandBarComposer({
   onSelectScenario,
   onSubmitPrompt,
 }: CommandBarComposerProps): ReactElement {
+  const uid = useId();
+  const agentPopoverId = `${uid}-agent-popover`;
+  const presetsPopoverId = `${uid}-presets-popover`;
+
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const agentSwitcherRef = useRef<HTMLButtonElement | null>(null);
+  const presetsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const pendingRestoreKindRef = useRef<Exclude<CommandPopoverKind, null> | null>(null);
+
+  const agentPopoverOpen = popoverKind === 'agent';
+  const presetsPopoverOpen = popoverKind === 'presets';
+
+  useEffect(() => {
+    if (popoverKind === null) {
+      const restoreKind = pendingRestoreKindRef.current;
+      pendingRestoreKindRef.current = null;
+      if (!restoreKind) {
+        return;
+      }
+      const trigger =
+        restoreKind === 'agent' ? agentSwitcherRef.current : presetsBtnRef.current;
+      if (isElementMountedAndVisible(trigger)) {
+        trigger.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    const onKeyDown = (ev: globalThis.KeyboardEvent) => {
+      if (ev.key !== 'Escape') {
+        return;
+      }
+      if (!isElementMountedAndVisible(rootRef.current)) {
+        return;
+      }
+      const activeTrigger =
+        popoverKind === 'agent' ? agentSwitcherRef.current : presetsBtnRef.current;
+      if (!isElementMountedAndVisible(activeTrigger)) {
+        return;
+      }
+      ev.preventDefault();
+      ev.stopPropagation();
+      pendingRestoreKindRef.current = popoverKind;
+      onTogglePopover(popoverKind, false);
+    };
+
+    const onPointerDown = (ev: PointerEvent) => {
+      const rootEl = rootRef.current;
+      if (!rootEl) {
+        return;
+      }
+      const target = ev.target as Node | null;
+      if (target && rootEl.contains(target)) {
+        return;
+      }
+      onTogglePopover(popoverKind, false);
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [popoverKind, onTogglePopover]);
+
   const scenarioItems = scenarios.filter((item) => item.kind === 'scenario');
   const replayItems = scenarios.filter((item) => item.kind === 'factory_replay');
   const submitLabel = SUBMIT_BUTTON_LABEL[runStatus];
@@ -71,42 +264,25 @@ export function CommandBarComposer({
 
   return (
     <div
+      ref={rootRef}
       data-testid="command-bar-composer"
       data-theme={theme}
       data-run-status={runStatus}
       data-compact={String(compact)}
       className="command-composer relative"
     >
-      <button
-        type="button"
-        data-testid="command-mention-btn"
-        aria-expanded={popoverOpen}
-        aria-label="Choose target Agent or Squad"
-        onClick={onTogglePopover}
-        className="command-composer__mention"
-      >
-        {selectedMention === 'squad' ? (
-          <>
-            <VectorIconSvg
-              icon="ui_people"
-              size={16}
-              theme={theme}
-              className="pointer-events-none"
-            />
-            <span>@Squad</span>
-          </>
-        ) : (
-          <>
-            <FrontPortraitSvg
-              agentId={selectedMention}
-              size={20}
-              theme={theme}
-              className="pointer-events-none"
-            />
-            <span>{`@${AGENT_ROSTER[selectedMention].name}`}</span>
-          </>
-        )}
-      </button>
+      <CommandTargetSegment
+        selectedAgentId={selectedAgentId}
+        selectedMention={selectedMention}
+        theme={theme}
+        compact={compact}
+        showAgentSwitcher
+        agentPopoverOpen={agentPopoverOpen}
+        agentPopoverId={agentPopoverId}
+        agentSwitcherRef={agentSwitcherRef}
+        onSelectMention={onSelectMention}
+        onToggleAgentPopover={() => onTogglePopover('agent')}
+      />
 
       <input
         type="text"
@@ -116,25 +292,32 @@ export function CommandBarComposer({
         onKeyDown={handleInputKeyDown}
         placeholder={
           compact
-            ? 'Dispatch workflow or sprint...'
-            : 'Dispatch a workflow or choose a sprint replay...'
+            ? 'Prompt...'
+            : 'Dispatch workflow or prompt...'
         }
         aria-label="Workflow command prompt"
         className="command-composer__input"
       />
 
       <button
+        ref={presetsBtnRef}
         type="button"
         data-testid="command-presets-btn"
-        aria-expanded={popoverOpen}
+        aria-expanded={presetsPopoverOpen}
+        aria-controls={presetsPopoverOpen ? presetsPopoverId : undefined}
         aria-label="Toggle scenarios and sprint replays"
-        onClick={onTogglePopover}
+        onClick={() => onTogglePopover('presets')}
         className="command-composer__presets"
       >
-        <VectorIconSvg icon="ui_sparkle" size={13} theme={theme} className="pointer-events-none" />
-        {!compact ? <span>Presets</span> : null}
         <VectorIconSvg
-          icon={popoverOpen ? 'ui_chevron_down' : 'ui_chevron_up'}
+          icon="ui_sparkle"
+          size={13}
+          theme={theme}
+          className="pointer-events-none command-composer__presets-icon"
+        />
+        <span>Presets</span>
+        <VectorIconSvg
+          icon={presetsPopoverOpen ? 'ui_chevron_down' : 'ui_chevron_up'}
           size={12}
           theme={theme}
           className="pointer-events-none"
@@ -153,59 +336,29 @@ export function CommandBarComposer({
         <span>{submitLabel}</span>
       </button>
 
-      {popoverOpen ? (
+      {agentPopoverOpen ? (
         <div
-          data-testid="command-mention-popover"
+          id={agentPopoverId}
+          data-testid="command-agent-popover"
           role="region"
-          aria-label="Target, Scenarios, and Factory Sprint Replays"
-          className="command-composer__popover"
-          style={{
-            position: 'absolute',
-            bottom: 'calc(100% + 8px)',
-            left: 0,
-            width: '288px',
-            maxWidth: '100%',
-            maxHeight: '300px',
-            overflowY: 'auto',
-          }}
+          aria-label="Active Squad Agents"
+          className="command-composer__popover command-composer__popover--agent"
         >
           <div className="command-composer__section">
-            <div className="command-composer__section-title">Target</div>
-
-            <button
-              type="button"
-              data-testid="mention-option-squad"
-              data-active={String(selectedMention === 'squad')}
-              onClick={() => onSelectMention('squad')}
-              className="command-composer__option"
-            >
-              <span className="inline-flex items-center gap-2 min-w-0">
-                <VectorIconSvg
-                  icon="ui_people"
-                  size={18}
-                  theme={theme}
-                  className="pointer-events-none"
-                />
-                <span className="text-xs font-bold">@Squad</span>
-              </span>
-              <span
-                className="text-[10px] font-semibold shrink-0"
-                style={{ color: 'var(--text-sub)' }}
-              >
-                {`Active Squad (${activeAgentIds.length})`}
-              </span>
-            </button>
+            <div className="command-composer__section-title">Active Squad Agents</div>
 
             {activeAgentIds.map((agentId) => {
               const meta = AGENT_ROSTER[agentId];
               const loadout = agentLoadouts[agentId] ?? createDefaultLoadout(agentId);
               const roleSpec = ROLES_SPEC[loadout.role];
+              const isSelectedTarget = selectedMention === agentId;
               return (
                 <button
                   key={agentId}
                   type="button"
                   data-testid={`mention-option-${agentId}`}
-                  data-active={String(selectedMention === agentId)}
+                  data-active={String(isSelectedTarget)}
+                  aria-pressed={isSelectedTarget}
                   onClick={() => onSelectMention(agentId)}
                   className="command-composer__option"
                 >
@@ -214,7 +367,7 @@ export function CommandBarComposer({
                       agentId={agentId}
                       size={22}
                       theme={theme}
-                      className="pointer-events-none"
+                      className="pointer-events-none shrink-0"
                     />
                     <span className="text-xs font-bold truncate">{`@${meta.name}`}</span>
                   </span>
@@ -234,7 +387,17 @@ export function CommandBarComposer({
               );
             })}
           </div>
+        </div>
+      ) : null}
 
+      {presetsPopoverOpen ? (
+        <div
+          id={presetsPopoverId}
+          data-testid="command-presets-popover"
+          role="region"
+          aria-label="Scenarios and Factory Sprint Replays"
+          className="command-composer__popover command-composer__popover--presets"
+        >
           {scenarioItems.length > 0 ? (
             <div className="command-composer__section">
               <div className="command-composer__section-title">Scenarios</div>
