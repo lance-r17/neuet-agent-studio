@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
+import { installSimulatedVisualViewportInitScript } from './lib/simulate-visual-viewport.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..');
@@ -283,71 +284,6 @@ function computePngDiff(beforePath, afterPath, diffPath) {
   return +((diffPixels / (width * height)) * 100).toFixed(2);
 }
 
-/**
- * Note: This `.mjs` Node CLI script runs directly under `node` without a TypeScript loader,
- * so it inline-mirrors the `EventTarget`-backed `window.visualViewport` init script from
- * `e2e/support/simulateWkWebView.ts` when `--viewport ...,vv=<w>x<h>` is supplied.
- */
-async function installVisualViewportInitScript(context, vvSpec) {
-  await context.addInitScript((init) => {
-    const target = new EventTarget();
-    const state = {
-      width: init.width,
-      height: init.height,
-      offsetLeft: init.offsetLeft ?? 0,
-      offsetTop: init.offsetTop ?? 0,
-      pageLeft: init.offsetLeft ?? 0,
-      pageTop: init.offsetTop ?? 0,
-      scale: init.scale ?? 1,
-      onresize: null,
-      onscroll: null,
-    };
-    const fakeVv = {
-      get width() {
-        return state.width;
-      },
-      get height() {
-        return state.height;
-      },
-      get offsetLeft() {
-        return state.offsetLeft;
-      },
-      get offsetTop() {
-        return state.offsetTop;
-      },
-      get pageLeft() {
-        return state.pageLeft;
-      },
-      get pageTop() {
-        return state.pageTop;
-      },
-      get scale() {
-        return state.scale;
-      },
-      get onresize() {
-        return state.onresize;
-      },
-      set onresize(fn) {
-        state.onresize = fn;
-      },
-      get onscroll() {
-        return state.onscroll;
-      },
-      set onscroll(fn) {
-        state.onscroll = fn;
-      },
-      addEventListener: target.addEventListener.bind(target),
-      removeEventListener: target.removeEventListener.bind(target),
-      dispatchEvent: target.dispatchEvent.bind(target),
-    };
-    Object.defineProperty(window, 'visualViewport', {
-      configurable: true,
-      enumerable: true,
-      get: () => fakeVv,
-    });
-  }, vvSpec);
-}
-
 async function captureShot(browser, baseUrl, queryString, viewport, outputPath) {
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
@@ -355,7 +291,7 @@ async function captureShot(browser, baseUrl, queryString, viewport, outputPath) 
     hasTouch: viewport.hasTouch,
   });
   if (viewport.visualViewport) {
-    await installVisualViewportInitScript(context, viewport.visualViewport);
+    await context.addInitScript(installSimulatedVisualViewportInitScript, viewport.visualViewport);
   }
   const page = await context.newPage();
   try {

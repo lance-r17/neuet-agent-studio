@@ -1,7 +1,12 @@
+import {
+  FACTORY_REPLAY_DESCRIPTORS,
+  resolveFactoryReplayIssueNumber,
+} from './factoryTraceLoader';
 import type {
   AgentId,
   AgentLoadout,
   ApprovalGateDecision,
+  FactoryReplayScenarioId,
   RuntimeEvent,
   ScenarioOptionItem,
   ScenarioPresetId,
@@ -87,35 +92,18 @@ export const SCENARIO_CATALOG: readonly ScenarioOptionItem[] = [
     description: 'Orchestrator routes Dual-Spec UI and sandbox build through Auditor revision loop.',
     kind: 'scenario',
   },
-  {
-    id: 'factory_issue_4',
-    label: 'Sprint #4: Spatial Loops & Outbox',
-    badge: '16 Events',
-    description: 'Replay PR #25 with Auditor REVISE -> PASS loop and Gate 2 sign-off.',
-    kind: 'factory_replay',
-  },
-  {
-    id: 'factory_issue_2',
-    label: 'Sprint #2: Zero-Emoji Vector Kit',
-    badge: '11 Events',
-    description: 'Replay PR #11 across 80 vector glyphs and 10 Agent portraits.',
-    kind: 'factory_replay',
-  },
-  {
-    id: 'factory_issue_3',
-    label: 'Sprint #3: Role-Locked Loadouts',
-    badge: '16 Events',
-    description: 'Replay PR #22 with Gate 1 Spec sign-off and GLOSSARY audit revision.',
-    kind: 'factory_replay',
-  },
-  {
-    id: 'factory_issue_23',
-    label: 'Sprint #23: 2D Viewport Containment',
-    badge: '26 Events',
-    description: 'Replay PR #24 viewport telemetry probe and clip-safe lock.',
-    kind: 'factory_replay',
-  },
+  ...FACTORY_REPLAY_DESCRIPTORS.map(({ issueNumber: _issueNumber, ...item }) => item),
 ];
+
+export function isKnownFactoryReplayId(id: string): id is FactoryReplayScenarioId {
+  return resolveFactoryReplayIssueNumber(id) !== undefined;
+}
+
+export function isKnownScenarioPresetId(id: string): id is ScenarioPresetId {
+  return (
+    id === 'launch_campaign' || id === 'full_stack_feature' || isKnownFactoryReplayId(id)
+  );
+}
 
 interface StageObstacleBox {
   left: number;

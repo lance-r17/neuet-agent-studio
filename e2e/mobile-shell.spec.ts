@@ -1559,4 +1559,59 @@ test.describe('WKWebView dual-monitor divergence', () => {
       }),
     ).toBe(true);
   });
+
+  test('reaches all 13 Factory Sprint Replays inside mobile CommandBarComposer and executes Issue #5 replay to OUTPUT #9', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?preset=mega');
+
+    await page.getByTestId('mobile-open-command-btn').tap();
+    await expect(page.getByTestId('mobile-subtab-thread')).toHaveAttribute('aria-selected', 'true');
+
+    await page.getByTestId('command-presets-btn').tap();
+    const popover = page.getByTestId('command-mention-popover');
+    await expect(popover).toBeVisible();
+    await assertMobileChromeNonOverlap(page, 'mobile 390x844 13-trace popover open');
+
+    const metrics = await popover.evaluate((el) => ({
+      clientHeight: el.clientHeight,
+      scrollHeight: el.scrollHeight,
+      clientWidth: el.clientWidth,
+      scrollWidth: el.scrollWidth,
+    }));
+    expect(metrics.clientHeight).toBeLessThanOrEqual(302);
+    expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
+    await expect(popover.locator('[data-testid^="scenario-option-"]')).toHaveCount(15);
+
+    const issue5Btn = page.getByTestId('scenario-option-factory_issue_5');
+    await issue5Btn.scrollIntoViewIfNeeded();
+    await issue5Btn.tap();
+
+    await expect(page.getByTestId('workflow-thread-status-badge')).toContainText('Needs You', {
+      timeout: 15_000,
+    });
+    const threadPanel = page.getByTestId('workflow-thread-panel');
+    await expect(threadPanel.locator('[data-verdict="REVISE"]')).toHaveCount(1);
+    await expect(threadPanel.locator('[data-verdict="PASS"]')).toHaveCount(1);
+    await expect(threadPanel).toContainText('PR #26');
+
+    await page.getByTestId('mobile-subtab-outputs').tap();
+    await expect(page.getByTestId('outputs-pending-draft-card')).toBeVisible();
+    await page.getByTestId('outputs-approve-btn').tap();
+
+    const out9 = page.getByTestId('output-entry-9');
+    await expect(out9).toBeVisible({ timeout: 10_000 });
+    await expect(out9).toContainText('PR #26');
+    await expect(out9).toContainText('0010-issue-5-step3-runtime-and-hitl-loop.md');
+
+    await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile 390x844 issue #5 archived');
+    await assertZeroEmojiInDom(page, 'mobile 390x844 issue #5 archived');
+    await assertZeroCjkInDom(page, 'mobile 390x844 issue #5 archived');
+    expect(errors).toEqual([]);
+  });
 });

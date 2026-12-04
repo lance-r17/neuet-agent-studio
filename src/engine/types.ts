@@ -397,13 +397,12 @@ export type AuditVerdict = 'PASS' | 'REVISE';
 
 export type WorkflowRunStatus = 'idle' | 'running' | 'awaiting_approval' | 'completed';
 
+export type FactoryReplayScenarioId = `factory_issue_${number}`;
+
 export type ScenarioPresetId =
   | 'launch_campaign'
   | 'full_stack_feature'
-  | 'factory_issue_4'
-  | 'factory_issue_2'
-  | 'factory_issue_3'
-  | 'factory_issue_23';
+  | FactoryReplayScenarioId;
 
 export type HarnessScenarioParam = 'hitl' | 'completed' | 'factory4' | 'factory2';
 

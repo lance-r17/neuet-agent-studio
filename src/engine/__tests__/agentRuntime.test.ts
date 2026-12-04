@@ -12,12 +12,16 @@ import {
   type AgentRuntimeAdapter,
   clampApprovalCardPosition,
   FACTORY_SPRINT_LOADOUTS,
+  isKnownFactoryReplayId,
+  isKnownScenarioPresetId,
   SCENARIO_CATALOG,
 } from '../agentRuntime';
 import { createDefaultLoadout } from '../catalog';
 import {
+  FACTORY_REPLAY_DESCRIPTORS,
   getAllFactoryTraces,
   getFactoryTraceByIssue,
+  resolveFactoryReplayIssueNumber,
   sanitizeTraceText,
 } from '../factoryTraceLoader';
 import { ALL_VECTOR_ICON_IDS } from '../icons';
@@ -164,14 +168,7 @@ const ALL_EVENT_TYPES: readonly RuntimeEventType[] = [
   'output.archived',
 ];
 
-const ALL_SCENARIO_IDS: readonly ScenarioPresetId[] = [
-  'launch_campaign',
-  'full_stack_feature',
-  'factory_issue_4',
-  'factory_issue_2',
-  'factory_issue_3',
-  'factory_issue_23',
-];
+const ALL_SCENARIO_IDS: readonly ScenarioPresetId[] = SCENARIO_CATALOG.map((item) => item.id);
 
 function assertCleanVisibleCopy(value: string, context: string): void {
   expect(CJK_RE.test(value), `Zero CJK in ${context}: "${value}"`).toBe(false);
@@ -372,11 +369,11 @@ describe('Static Software Factory JSONL Trace Loader & Roster Loadout Overrides'
       .sort((a, b) => a - b);
 
     const allTraces = getAllFactoryTraces();
-    expect(allTraces.length).toBeGreaterThanOrEqual(11);
+    expect(allTraces.length).toBeGreaterThanOrEqual(13);
     expect(allTraces).toHaveLength(diskIssueNumbers.length);
     expect(allTraces.map((t) => t.issueNumber)).toEqual(diskIssueNumbers);
     expect(diskIssueNumbers).toEqual(
-      expect.arrayContaining([2, 3, 4, 5, 9, 12, 14, 16, 18, 20, 23]),
+      expect.arrayContaining([2, 3, 4, 5, 9, 12, 14, 16, 18, 20, 23, 27, 28]),
     );
 
     // Issue #4: REVISE -> PASS audit loop + PR #25 + Field Report #0009
@@ -932,6 +929,16 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
         while (adapter.flushNextStep()) {
           // step
         }
+        const maybeGate = collected[collected.length - 1];
+        if (maybeGate?.event === 'hitl.requested' && maybeGate.interactiveGate) {
+          adapter.resolveApprovalGate({
+            gateId: maybeGate.gateId!,
+            decision: 'approved',
+          });
+          while (adapter.flushNextStep()) {
+            // flush trailing archival steps
+          }
+        }
       }
       for (const ev of collected) {
         if (ev.title) assertCleanVisibleCopy(ev.title, `mock:${ev.event}:title`);
@@ -939,6 +946,233 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
       }
     } finally {
       adapter.dispose();
+    }
+  });
+
+  it('dynamically exposes all 13 disk Factory Sprint Replays in SCENARIO_CATALOG, handles #9/#14/#27/#5 replay semantics, and ignores unknown scenario IDs', () => {
+    const loaderSource = fs.readFileSync(
+      path.join(REPO_ROOT, 'src/engine/factoryTraceLoader.ts'),
+      'utf8',
+    );
+    expect(loaderSource).not.toMatch(/from\s+['"]\.\/agentRuntime['"]|from\s+['"]\.\.\/store/);
+
+    const allTraces = getAllFactoryTraces();
+    const traceByIssue = new Map(allTraces.map((t) => [t.issueNumber, t]));
+    const replayCatalogItems = SCENARIO_CATALOG.filter((item) => item.kind === 'factory_replay');
+    const coreScenarioItems = SCENARIO_CATALOG.filter((item) => item.kind === 'scenario');
+
+    expect(coreScenarioItems.map((i) => i.id)).toEqual([
+      'launch_campaign',
+      'full_stack_feature',
+    ]);
+    expect(FACTORY_REPLAY_DESCRIPTORS).toHaveLength(allTraces.length);
+    expect(replayCatalogItems).toHaveLength(allTraces.length);
+
+    // 4 featured sprints first [4, 2, 3, 23], followed by remaining traces in numeric order
+    const featured = [4, 2, 3, 23];
+    const remaining = allTraces
+      .map((t) => t.issueNumber)
+      .filter((n) => !featured.includes(n))
+      .sort((a, b) => a - b);
+    const expectedReplayIds = [...featured, ...remaining].map((n) => `factory_issue_${n}`);
+    expect(replayCatalogItems.map((item) => item.id)).toEqual(expectedReplayIds);
+
+    for (const item of replayCatalogItems) {
+      const issueNum = resolveFactoryReplayIssueNumber(item.id)!;
+      expect(issueNum).toBeTypeOf('number');
+      expect(isKnownFactoryReplayId(item.id)).toBe(true);
+      expect(isKnownScenarioPresetId(item.id)).toBe(true);
+      const trace = traceByIssue.get(issueNum)!;
+      expect(item.badge).toBe(`${trace.recordedEventCount} ${trace.recordedEventCount === 1 ? 'Event' : 'Events'}`);
+    }
+
+    // Issue #27: starts with recorded run.started -> strictly 1 run.started (zero duplicate start)
+    const trace27 = getFactoryTraceByIssue(27)!;
+    expect(trace27.recordedEventCount).toBe(12);
+    expect(trace27.events.filter((e) => e.event === 'run.started')).toHaveLength(1);
+    expect(trace27.events).toHaveLength(12);
+
+    // Unknown scenario IDs must neither mutate Loadouts nor start an adapter run
+    let fakeStartCount = 0;
+    const spyAdapter: AgentRuntimeAdapter = {
+      mode: 'mock',
+      subscribe: () => () => {},
+      startRun: () => {
+        fakeStartCount += 1;
+        return 'unexpected';
+      },
+      resolveApprovalGate: () => {},
+      dispose: () => {},
+    };
+    const guardStore = createWorkspaceStore({ autoAnimate: false, adapter: spyAdapter });
+    try {
+      const loadoutsBefore = guardStore.getState().agentLoadouts;
+      guardStore.actions.runScenarioPreset('factory_issue_999');
+      guardStore.actions.runScenarioPreset('unknown_scenario' as ScenarioPresetId);
+      expect(fakeStartCount).toBe(0);
+      expect(guardStore.getState().factoryReplayActive).toBe(false);
+      expect(guardStore.getState().agentLoadouts).toBe(loadoutsBefore);
+    } finally {
+      guardStore.dispose();
+    }
+
+    const bareAdapter = new MockScenarioAdapter();
+    const bareEvents: RuntimeEvent[] = [];
+    bareAdapter.subscribe((ev) => bareEvents.push(ev));
+    expect(bareAdapter.startRun({ scenarioId: 'factory_issue_999' })).toBe('');
+    expect(bareEvents).toHaveLength(0);
+    bareAdapter.dispose();
+
+    // Trace #9: gate-less & archive-less -> completes cleanly on drain in both frozen & 60fps modes
+    const frozen9Store = createWorkspaceStore({
+      autoAnimate: false,
+      initialPreset: 'mega',
+      harness: { freeze: true },
+    });
+    try {
+      frozen9Store.actions.runScenarioPreset('factory_issue_9');
+      expect(frozen9Store.getState().workflowRunStatus).toBe('completed');
+      expect(frozen9Store.getState().pendingApprovalGate).toBeNull();
+      expect(frozen9Store.getState().archivedOutputCount).toBe(8);
+      expect(frozen9Store.getState().threadEntries).toHaveLength(5);
+    } finally {
+      frozen9Store.dispose();
+    }
+
+    // Animated 60fps Trace #9 stops RAF cleanly when queue + walk complete
+    const anim9Store = createWorkspaceStore({
+      autoAnimate: true,
+      initialPreset: 'mega',
+    });
+    try {
+      anim9Store.actions.runScenarioPreset('factory_issue_9');
+      expect(anim9Store.getState().workflowRunStatus).toBe('running');
+      for (let i = 0; i < 300; i++) {
+        const active = anim9Store.stepSimulation(1 / 60);
+        if (!active && anim9Store.getState().workflowRunStatus === 'completed') break;
+      }
+      expect(anim9Store.getState().workflowRunStatus).toBe('completed');
+      expect(anim9Store.getState().pendingApprovalGate).toBeNull();
+      expect(anim9Store.getState().archivedOutputCount).toBe(8);
+      expect(anim9Store.hasActiveSimulation()).toBe(false);
+      expect(anim9Store.stepSimulation(1 / 60)).toBe(false);
+    } finally {
+      anim9Store.dispose();
+    }
+
+    // Ordinary qa.completed does NOT complete a workflow run
+    let customEmit: ((ev: RuntimeEvent) => void) | null = null;
+    const qaOnlyAdapter: AgentRuntimeAdapter = {
+      mode: 'mock',
+      subscribe(fn) {
+        customEmit = fn;
+        return () => {
+          customEmit = null;
+        };
+      },
+      startRun() {
+        customEmit?.({
+          ts: '2026-12-03T12:00:00Z',
+          runId: 'qa_only',
+          event: 'run.started',
+          from: 'ara',
+          agentId: 'ara',
+          title: 'QA Non-Completion Check',
+        });
+        return 'qa_only';
+      },
+      resolveApprovalGate() {},
+      dispose() {},
+    };
+    const qaStore = createWorkspaceStore({ autoAnimate: false, adapter: qaOnlyAdapter });
+    try {
+      qaStore.actions.submitCommandPrompt();
+      (customEmit as unknown as (ev: RuntimeEvent) => void)({
+        ts: '2026-12-03T12:00:02Z',
+        runId: 'qa_only',
+        event: 'qa.completed',
+        from: 'leo',
+        to: 'ara',
+        verdict: 'PASS',
+        title: 'QA Pass Mid-Run',
+      });
+      expect(qaStore.getState().workflowRunStatus).toBe('running');
+    } finally {
+      qaStore.dispose();
+    }
+
+    // Trace #14 (dual merge_signoff), Trace #27 (single run.started), Trace #5 (PR #26 & Field Report #0010)
+    const replayStore = createWorkspaceStore({
+      autoAnimate: false,
+      initialPreset: 'mega',
+      harness: { freeze: false },
+    });
+    try {
+      // #14: row 9 merge_signoff remains historical while row 16 final merge_signoff mounts gate
+      replayStore.actions.runScenarioPreset('factory_issue_14');
+      let sawHistoricalGate14 = false;
+      for (let i = 0; i < 120; i++) {
+        replayStore.stepSimulation(0.2);
+        const st = replayStore.getState();
+        if (st.threadEntries.some((e) => e.summary.includes('review PR #15')) && !st.pendingApprovalGate) {
+          sawHistoricalGate14 = true;
+        }
+        if (st.pendingApprovalGate) break;
+      }
+      expect(sawHistoricalGate14).toBe(true);
+      expect(replayStore.getState().pendingApprovalGate?.gateKind).toBe('merge_signoff');
+      expect(replayStore.getState().threadEntries.filter((e) => e.eventType === 'hitl.requested')).toHaveLength(2);
+      replayStore.actions.approvePendingGate();
+      for (let i = 0; i < 30; i++) {
+        replayStore.stepSimulation(0.2);
+        if (replayStore.getState().workflowRunStatus === 'completed') break;
+      }
+      expect(replayStore.getState().archivedOutputCount).toBe(9);
+      expect(replayStore.getState().archivedOutputs[0]).toMatchObject({
+        number: 9,
+        pr: 15,
+        fieldReportPath: 'docs/factory/field-reports/0003-issue-14-mobile-shell-visual-evidence.md',
+      });
+
+      // #27: 12 Thread entries + PR #33 + Field Report #0012
+      replayStore.actions.runScenarioPreset('factory_issue_27');
+      for (let i = 0; i < 100; i++) {
+        replayStore.stepSimulation(0.2);
+        if (replayStore.getState().pendingApprovalGate) break;
+      }
+      replayStore.actions.approvePendingGate();
+      for (let i = 0; i < 40; i++) {
+        replayStore.stepSimulation(0.2);
+        if (replayStore.getState().workflowRunStatus === 'completed') break;
+      }
+      expect(replayStore.getState().threadEntries).toHaveLength(12);
+      expect(replayStore.getState().threadEntries.filter((e) => e.eventType === 'run.started')).toHaveLength(1);
+      expect(replayStore.getState().archivedOutputs[0]).toMatchObject({
+        number: 10,
+        pr: 33,
+        fieldReportPath: 'docs/factory/field-reports/0012-issue-27-ara-hair-seated-occlusion-dock-chin.md',
+      });
+
+      // #5: PR #26 + Field Report #0010
+      replayStore.actions.runScenarioPreset('factory_issue_5');
+      for (let i = 0; i < 120; i++) {
+        replayStore.stepSimulation(0.2);
+        if (replayStore.getState().pendingApprovalGate) break;
+      }
+      expect(replayStore.getState().pendingApprovalGate?.gateKind).toBe('merge_signoff');
+      expect(replayStore.getState().pendingApprovalGate?.title).toContain('PR #26');
+      replayStore.actions.approvePendingGate();
+      for (let i = 0; i < 40; i++) {
+        replayStore.stepSimulation(0.2);
+        if (replayStore.getState().workflowRunStatus === 'completed') break;
+      }
+      expect(replayStore.getState().archivedOutputs[0]).toMatchObject({
+        number: 11,
+        pr: 26,
+        fieldReportPath: 'docs/factory/field-reports/0010-issue-5-step3-runtime-and-hitl-loop.md',
+      });
+    } finally {
+      replayStore.dispose();
     }
   });
 });
