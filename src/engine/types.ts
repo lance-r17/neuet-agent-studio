@@ -709,6 +709,7 @@ export interface PendingApprovalGate {
 export interface ThreadEntry {
   id: string;
   threadId?: string;
+  squadId?: TeamId;
   ts: string;
   runId: string;
   eventId?: string;
@@ -739,6 +740,7 @@ export interface ThreadEntry {
 export interface ArchivedOutputEntry {
   id: string;
   threadId?: string;
+  squadId?: TeamId;
   outputKind?: OutputKind;
   number: number;
   title: string;

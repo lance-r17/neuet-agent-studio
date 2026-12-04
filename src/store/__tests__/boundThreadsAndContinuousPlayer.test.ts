@@ -13,9 +13,11 @@ import { createWorkspaceStore, selectDisplayedStage } from '../createWorkspaceSt
 import {
   selectBoundStageProjection,
   selectDisplayedActiveAgentIds,
+  selectDisplayedArchivedOutputs,
   selectDisplayedLoadouts,
   selectDisplayedPendingApprovalGate,
   selectDisplayedSelectedAgentId,
+  selectDisplayedThreadEntries,
   selectHasBackgroundGate,
   selectIsDisplayedViewLocked,
   selectIsViewingAuthoritativeLiveRun,
@@ -882,6 +884,153 @@ describe('Revision 1 Audit Regressions (Findings 1-4)', () => {
       ]);
     } finally {
       store.dispose();
+    }
+  });
+});
+
+describe('Revision 2 Audit Regressions: Empty-Squad Thread & Output Isolation', () => {
+  it('view-only switch from active mkt into empty ops/dev yields empty stable Thread/Outputs, null selectedOutputId, and 0 stage Outbox while preserving live mkt state', () => {
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      initialPreset: 'mega',
+      harness: { freeze: true, scenario: 'hitl' },
+    });
+    try {
+      const mktActive = store.getState();
+      expect(mktActive.workflowRunStatus).toBe('awaiting_approval');
+      expect(selectDisplayedThreadEntries(mktActive).length).toBeGreaterThan(0);
+      expect(selectDisplayedArchivedOutputs(mktActive).map((o) => o.id)).toEqual(['output_8']);
+
+      // View-only switch into empty 'ops' (confirm Option 1A)
+      store.actions.selectSidebarTeam('ops');
+      expect(store.getState().pendingSquadSwitchId).toBe('ops');
+      store.actions.confirmSquadSwitch();
+
+      const opsView = store.getState();
+      expect(opsView.displayedSquadId).toBe('ops');
+      expect(opsView.displayedThreadId).toBeNull();
+      expect(opsView.selectedOutputId).toBeNull();
+      expect(selectDisplayedThreadEntries(opsView)).toEqual([]);
+      expect(selectDisplayedArchivedOutputs(opsView)).toEqual([]);
+      // Repeated selector calls preserve array reference identity
+      expect(selectDisplayedThreadEntries(opsView)).toBe(selectDisplayedThreadEntries(opsView));
+      expect(selectDisplayedArchivedOutputs(opsView)).toBe(selectDisplayedArchivedOutputs(opsView));
+      expect(selectDisplayedStage(opsView).archivedOutputCount).toBe(0);
+
+      // Source live arrays on 'mkt' remain completely intact (not wiped)
+      expect(opsView.teamId).toBe('mkt');
+      expect(opsView.threadEntries.length).toBeGreaterThan(0);
+      expect(opsView.archivedOutputs.map((o) => o.id)).toEqual(['output_8']);
+
+      // Explicit returnToLive({ jumpToGate: true }) restores mkt entries, outputs, and valid selectedOutputId
+      store.actions.returnToLive({ jumpToGate: true });
+      const restored = store.getState();
+      expect(restored.displayedSquadId).toBe('mkt');
+      expect(restored.selectedOutputId).toBe('output_8');
+      expect(selectDisplayedThreadEntries(restored).length).toBeGreaterThan(0);
+      expect(selectDisplayedArchivedOutputs(restored).map((o) => o.id)).toEqual(['output_8']);
+    } finally {
+      store.dispose();
+    }
+  });
+
+  it('idle playable switch after completed mkt run isolates empty dev/ops from Output #9/#8 and Thread entries, then restores mkt cleanly on return', () => {
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      initialPreset: 'mega',
+      harness: { freeze: true, scenario: 'completed' },
+    });
+    try {
+      const mktDone = store.getState();
+      expect(mktDone.workflowRunStatus).toBe('completed');
+      const mktThreadId = mktDone.activeLiveThreadId!;
+      expect(mktThreadId).toBeTruthy();
+      expect(selectDisplayedThreadEntries(mktDone).length).toBeGreaterThan(0);
+      expect(selectDisplayedArchivedOutputs(mktDone).map((o) => o.id)).toEqual([
+        'output_9',
+        'output_8',
+      ]);
+      expect(selectDisplayedStage(mktDone).archivedOutputCount).toBe(9);
+
+      // Direct idle switch into empty 'dev' (via applyIdlePlayableSquadSwitch)
+      store.actions.selectSidebarTeam('dev');
+      const devIdle = store.getState();
+      expect(devIdle.teamId).toBe('dev');
+      expect(devIdle.displayedSquadId).toBe('dev');
+      expect(devIdle.displayedThreadId).toBeNull();
+      expect(devIdle.selectedOutputId).toBeNull();
+      expect(selectDisplayedThreadEntries(devIdle)).toEqual([]);
+      expect(selectDisplayedArchivedOutputs(devIdle)).toEqual([]);
+      expect(selectDisplayedThreadEntries(devIdle)).toBe(selectDisplayedThreadEntries(devIdle));
+      expect(selectDisplayedArchivedOutputs(devIdle)).toBe(selectDisplayedArchivedOutputs(devIdle));
+      expect(selectDisplayedStage(devIdle).archivedOutputCount).toBe(0);
+
+      // Global monotonic counter & historical data stay intact under the hood
+      expect(devIdle.archivedOutputCount).toBe(9);
+      expect(devIdle.archivedOutputs.map((o) => o.id)).toEqual(['output_9', 'output_8']);
+      expect(devIdle.threadsById[mktThreadId].archivedOutputs.map((o) => o.id)).toEqual([
+        'output_9',
+      ]);
+
+      // Idle switch back to 'mkt' (or selecting mkt's completed Thread) recovers mkt's Thread & Outputs
+      store.actions.selectSidebarTeam('mkt');
+      const backMkt = store.getState();
+      expect(backMkt.teamId).toBe('mkt');
+      expect(backMkt.displayedSquadId).toBe('mkt');
+      expect(backMkt.selectedOutputId).toBe('output_9');
+      expect(selectDisplayedThreadEntries(backMkt).length).toBeGreaterThan(0);
+      expect(selectDisplayedArchivedOutputs(backMkt).map((o) => o.id)).toEqual([
+        'output_9',
+        'output_8',
+      ]);
+      expect(selectDisplayedStage(backMkt).archivedOutputCount).toBe(9);
+
+      // Selecting mkt's bound Thread directly preserves its entries & archived output
+      store.actions.selectStudioThread(mktThreadId);
+      expect(selectDisplayedThreadEntries(store.getState()).length).toBeGreaterThan(0);
+      expect(selectDisplayedArchivedOutputs(store.getState()).map((o) => o.id)).toEqual([
+        'output_9',
+      ]);
+    } finally {
+      store.dispose();
+    }
+  });
+
+  it('factory-14 -> empty ops and initial boot mkt -> empty ops leak zero Thread entries or seeded Output #8', () => {
+    const storeFactory = createWorkspaceStore({
+      autoAnimate: false,
+      harness: { thread: 'factory-14' },
+    });
+    try {
+      expect(storeFactory.getState().displayedSquadId).toBe('factory');
+      expect(selectDisplayedThreadEntries(storeFactory.getState()).length).toBeGreaterThan(0);
+      expect(selectDisplayedArchivedOutputs(storeFactory.getState())).toHaveLength(1);
+
+      storeFactory.actions.selectSidebarTeam('ops');
+      const opsState = storeFactory.getState();
+      expect(opsState.displayedSquadId).toBe('ops');
+      expect(opsState.selectedOutputId).toBeNull();
+      expect(selectDisplayedThreadEntries(opsState)).toEqual([]);
+      expect(selectDisplayedArchivedOutputs(opsState)).toEqual([]);
+      expect(selectDisplayedStage(opsState).archivedOutputCount).toBe(0);
+    } finally {
+      storeFactory.dispose();
+    }
+
+    const storeBoot = createWorkspaceStore({ autoAnimate: false });
+    try {
+      expect(selectDisplayedArchivedOutputs(storeBoot.getState()).map((o) => o.id)).toEqual([
+        'output_8',
+      ]);
+      storeBoot.actions.selectSidebarTeam('ops');
+      const opsBoot = storeBoot.getState();
+      expect(opsBoot.displayedSquadId).toBe('ops');
+      expect(opsBoot.selectedOutputId).toBeNull();
+      expect(selectDisplayedThreadEntries(opsBoot)).toEqual([]);
+      expect(selectDisplayedArchivedOutputs(opsBoot)).toEqual([]);
+      expect(selectDisplayedStage(opsBoot).archivedOutputCount).toBe(0);
+    } finally {
+      storeBoot.dispose();
     }
   });
 });

@@ -92,6 +92,56 @@ const DISPLAYED_ACTIVE_CAST_CACHE = new WeakMap<WorkspaceState, AgentId[]>();
 const DISPLAYED_LOADOUTS_CACHE = new WeakMap<WorkspaceState, Record<AgentId, AgentLoadout>>();
 const DISPLAYED_ENTRIES_CACHE = new WeakMap<WorkspaceState, ThreadEntry[]>();
 const DISPLAYED_OUTPUTS_CACHE = new WeakMap<WorkspaceState, ArchivedOutputEntry[]>();
+const EMPTY_THREAD_ENTRIES: ThreadEntry[] = [];
+const EMPTY_ARCHIVED_OUTPUTS: ArchivedOutputEntry[] = [];
+
+export function resolveOutputSquadId(
+  state: WorkspaceState,
+  output: ArchivedOutputEntry,
+): TeamId {
+  return (
+    output.squadId ??
+    (output.threadId ? state.threadsById[output.threadId]?.squadId : undefined) ??
+    (output.sourceRunId ? state.threadsById[output.sourceRunId]?.squadId : undefined) ??
+    'mkt'
+  );
+}
+
+function resolveThreadEntrySquadId(state: WorkspaceState, entry: ThreadEntry): TeamId {
+  return (
+    (entry.threadId ? state.threadsById[entry.threadId]?.squadId : undefined) ??
+    (entry.runId ? state.threadsById[entry.runId]?.squadId : undefined) ??
+    entry.squadId ??
+    'mkt'
+  );
+}
+
+function filterEntriesBySquad(
+  state: WorkspaceState,
+  list: ThreadEntry[],
+  squadId: TeamId,
+  requiredThreadId?: string,
+): ThreadEntry[] {
+  if (list.length === 0) return EMPTY_THREAD_ENTRIES;
+  const matches = (entry: ThreadEntry) =>
+    resolveThreadEntrySquadId(state, entry) === squadId &&
+    (!requiredThreadId || !entry.threadId || entry.threadId === requiredThreadId);
+  if (list.every(matches)) return list;
+  const filtered = list.filter(matches);
+  return filtered.length > 0 ? filtered : EMPTY_THREAD_ENTRIES;
+}
+
+function filterOutputsBySquad(
+  state: WorkspaceState,
+  list: ArchivedOutputEntry[],
+  squadId: TeamId,
+): ArchivedOutputEntry[] {
+  if (list.length === 0) return EMPTY_ARCHIVED_OUTPUTS;
+  const matches = (output: ArchivedOutputEntry) => resolveOutputSquadId(state, output) === squadId;
+  if (list.every(matches)) return list;
+  const filtered = list.filter(matches);
+  return filtered.length > 0 ? filtered : EMPTY_ARCHIVED_OUTPUTS;
+}
 
 export function selectDisplayedThread(state: WorkspaceState): StudioThread | null {
   if (DISPLAYED_THREAD_CACHE.has(state)) {
@@ -154,21 +204,55 @@ export function selectDisplayedThreadEntries(state: WorkspaceState): ThreadEntry
   if (cached) return cached;
   const thread = selectDisplayedThread(state);
   let entries: ThreadEntry[];
-  if (
-    thread &&
-    (thread.origin === 'recorded' ||
+  if (thread) {
+    if (thread.squadId !== state.displayedSquadId) {
+      entries = EMPTY_THREAD_ENTRIES;
+    } else if (
+      thread.origin === 'recorded' ||
       state.displayedSquadId !== state.teamId ||
-      thread.threadId !== state.activeLiveThreadId)
-  ) {
-    entries = thread.entries;
+      thread.threadId !== state.activeLiveThreadId
+    ) {
+      entries = thread.entries;
+    } else if (
+      state.viewedThreadRunId &&
+      state.viewedThreadRunId !== state.activeRunId &&
+      state.retainedThreadsByRun[state.viewedThreadRunId]
+    ) {
+      const viewedThread = state.threadsById[state.viewedThreadRunId];
+      entries =
+        viewedThread && viewedThread.squadId !== state.displayedSquadId
+          ? EMPTY_THREAD_ENTRIES
+          : filterEntriesBySquad(
+              state,
+              state.retainedThreadsByRun[state.viewedThreadRunId],
+              state.displayedSquadId,
+            );
+    } else {
+      entries = filterEntriesBySquad(
+        state,
+        state.threadEntries,
+        state.displayedSquadId,
+        thread.threadId,
+      );
+    }
+  } else if (state.displayedSquadId !== state.teamId) {
+    entries = EMPTY_THREAD_ENTRIES;
   } else if (
     state.viewedThreadRunId &&
     state.viewedThreadRunId !== state.activeRunId &&
     state.retainedThreadsByRun[state.viewedThreadRunId]
   ) {
-    entries = state.retainedThreadsByRun[state.viewedThreadRunId];
+    const viewedThread = state.threadsById[state.viewedThreadRunId];
+    entries =
+      viewedThread && viewedThread.squadId !== state.displayedSquadId
+        ? EMPTY_THREAD_ENTRIES
+        : filterEntriesBySquad(
+            state,
+            state.retainedThreadsByRun[state.viewedThreadRunId],
+            state.displayedSquadId,
+          );
   } else {
-    entries = state.threadEntries;
+    entries = filterEntriesBySquad(state, state.threadEntries, state.displayedSquadId);
   }
   DISPLAYED_ENTRIES_CACHE.set(state, entries);
   return entries;
@@ -178,13 +262,24 @@ export function selectDisplayedArchivedOutputs(state: WorkspaceState): ArchivedO
   const cached = DISPLAYED_OUTPUTS_CACHE.get(state);
   if (cached) return cached;
   const thread = selectDisplayedThread(state);
-  const outputs =
-    thread &&
-    (thread.origin === 'recorded' ||
+  let outputs: ArchivedOutputEntry[];
+  if (thread) {
+    if (thread.squadId !== state.displayedSquadId) {
+      outputs = EMPTY_ARCHIVED_OUTPUTS;
+    } else if (
+      thread.origin === 'recorded' ||
       state.displayedSquadId !== state.teamId ||
-      thread.threadId !== state.activeLiveThreadId)
-      ? thread.archivedOutputs
-      : state.archivedOutputs;
+      thread.threadId !== state.activeLiveThreadId
+    ) {
+      outputs = thread.archivedOutputs;
+    } else {
+      outputs = filterOutputsBySquad(state, state.archivedOutputs, state.displayedSquadId);
+    }
+  } else if (state.displayedSquadId !== state.teamId) {
+    outputs = EMPTY_ARCHIVED_OUTPUTS;
+  } else {
+    outputs = filterOutputsBySquad(state, state.archivedOutputs, state.displayedSquadId);
+  }
   DISPLAYED_OUTPUTS_CACHE.set(state, outputs);
   return outputs;
 }
@@ -325,7 +420,7 @@ export function selectBoundStageProjection(state: WorkspaceState): StageWorldSna
     agentLoadouts: state.agentLoadouts,
     agents,
     propState: { ...state.propState },
-    archivedOutputCount: 0,
+    archivedOutputCount: selectDisplayedArchivedOutputs(state).length,
     activeDossierRelay: null,
     carriedByAgent: {},
     postureRings: [],
@@ -387,6 +482,17 @@ export function createThreadSlice({
                 : 1.02,
           };
 
+    const nextSelectedOutputId = targetThread
+      ? (targetThread.archivedOutputs[0]?.id ??
+        (targetSquadId === fresh.teamId && targetThread.threadId === fresh.activeLiveThreadId
+          ? (fresh.archivedOutputs.find((o) => resolveOutputSquadId(fresh, o) === targetSquadId)
+              ?.id ?? null)
+          : null))
+      : targetSquadId === fresh.teamId
+        ? (fresh.archivedOutputs.find((o) => resolveOutputSquadId(fresh, o) === targetSquadId)?.id ??
+          null)
+        : null;
+
     stateAccess.commit({
       displayedSquadId: targetSquadId,
       displayedThreadId: nextThreadId,
@@ -400,7 +506,7 @@ export function createThreadSlice({
       openLoadoutSlot: null,
       commandPopoverKind: null,
       inspectorMode: 'agent',
-      selectedOutputId: null,
+      selectedOutputId: nextSelectedOutputId,
     });
   }
 
@@ -414,6 +520,8 @@ export function createThreadSlice({
       fresh.activeLiveThreadId && fresh.threadsById[fresh.activeLiveThreadId]?.squadId === t.id
         ? fresh.activeLiveThreadId
         : null;
+    const nextSelectedOutputId =
+      fresh.archivedOutputs.find((o) => resolveOutputSquadId(fresh, o) === t.id)?.id ?? null;
 
     stateAccess.commit({
       teamId: t.id,
@@ -435,6 +543,7 @@ export function createThreadSlice({
       commandPopoverKind: null,
       inspectorMode: 'agent',
       openLoadoutSlot: null,
+      selectedOutputId: nextSelectedOutputId,
       agents: nextAgents,
       ...chrome.getRoomResetCameraPatch(nextRooms.length),
     });

@@ -2023,4 +2023,72 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await assertZeroCjkInDom(page, 'mobile Issue #41 Revision 1');
     expect(errors).toEqual([]);
   });
+
+  test('Issue #41 Revision 2 Mobile empty-Squad isolation: active/completed mkt and factory-14 leak zero Thread/Output cards into ops/dev and restore cleanly on return', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=hitl');
+
+    // 1. Active live Gate -> switch to empty 'ops' renders empty Thread & Outputs
+    await page.getByTestId('dock-squads').tap();
+    await page.getByTestId('squad-card-ops').tap();
+    await page.getByTestId('squad-switch-confirm-btn').tap();
+
+    await page.getByTestId('dock-agent').tap();
+    await page.getByTestId('mobile-subtab-thread').tap();
+    await expect(page.getByTestId('workflow-thread-empty')).toBeVisible();
+    await expect(page.locator('[data-testid^="thread-entry-"]')).toHaveCount(0);
+
+    await page.getByTestId('mobile-subtab-outputs').tap();
+    await expect(page.getByTestId('workflow-outputs-empty')).toBeVisible();
+    await expect(page.locator('[data-testid^="output-entry-"]')).toHaveCount(0);
+
+    // 2. Collapse & tap BackgroundGateChip -> approve -> idle switch to empty 'dev' isolates panels -> restore 'mkt'
+    await page.getByTestId('sheet-close-btn').tap();
+    await page.getByTestId('background-gate-chip').tap();
+    await expect(page.getByTestId('outputs-approve-btn')).toBeVisible();
+    await expect(page.getByTestId('output-entry-8')).toBeVisible();
+    await page.getByTestId('outputs-approve-btn').tap();
+    await expect(page.getByTestId('output-entry-9')).toBeVisible();
+
+    await page.getByTestId('dock-squads').tap();
+    await page.getByTestId('squad-card-dev').tap();
+    await page.getByTestId('dock-agent').tap();
+    await page.getByTestId('mobile-subtab-thread').tap();
+    await expect(page.getByTestId('workflow-thread-empty')).toBeVisible();
+    await expect(page.locator('[data-testid^="thread-entry-"]')).toHaveCount(0);
+    await page.getByTestId('mobile-subtab-outputs').tap();
+    await expect(page.getByTestId('workflow-outputs-empty')).toBeVisible();
+    await expect(page.locator('[data-testid^="output-entry-"]')).toHaveCount(0);
+
+    await page.getByTestId('dock-squads').tap();
+    await page.getByTestId('squad-card-mkt').tap();
+    await page.getByTestId('dock-agent').tap();
+    await page.getByTestId('mobile-subtab-outputs').tap();
+    await expect(page.getByTestId('output-entry-9')).toBeVisible();
+    await expect(page.getByTestId('output-entry-8')).toBeVisible();
+    await page.getByTestId('mobile-subtab-thread').tap();
+    await expect(page.locator('[data-testid^="thread-entry-"]').first()).toBeVisible();
+
+    // 3. Recorded factory-14 -> empty 'ops' renders empty Thread & Outputs
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&panel=thread');
+    await page.getByTestId('dock-squads').tap();
+    await page.getByTestId('squad-card-ops').tap();
+    await page.getByTestId('dock-agent').tap();
+    await page.getByTestId('mobile-subtab-thread').tap();
+    await expect(page.getByTestId('workflow-thread-empty')).toBeVisible();
+    await expect(page.locator('[data-testid^="thread-entry-"]')).toHaveCount(0);
+    await page.getByTestId('mobile-subtab-outputs').tap();
+    await expect(page.getByTestId('workflow-outputs-empty')).toBeVisible();
+    await expect(page.locator('[data-testid^="output-entry-"]')).toHaveCount(0);
+
+    await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile Issue #41 Revision 2');
+    await assertZeroEmojiInDom(page, 'mobile Issue #41 Revision 2');
+    await assertZeroCjkInDom(page, 'mobile Issue #41 Revision 2');
+    expect(errors).toEqual([]);
+  });
 });

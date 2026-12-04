@@ -58,13 +58,20 @@ export function selectDisplayedStage(state: WorkspaceState): StageWorldSnapshot 
   if (cached) {
     return cached;
   }
+  const displayedOutputs = selectDisplayedArchivedOutputs(state);
+  const displayedArchivedCount =
+    displayedOutputs.length === 0
+      ? 0
+      : state.displayedSquadId === 'mkt'
+        ? state.archivedOutputCount
+        : displayedOutputs.length;
   const liveBase: StageWorldSnapshot = {
     rooms: state.rooms,
     activeAgentIds: state.activeAgentIds,
     agentLoadouts: state.agentLoadouts,
     agents: state.agents,
     propState: state.propState,
-    archivedOutputCount: state.archivedOutputCount,
+    archivedOutputCount: displayedArchivedCount,
     activeDossierRelay: state.activeDossierRelay,
     carriedByAgent: state.liveCarriedByAgent,
     postureRings: state.livePostureRings,
@@ -188,7 +195,7 @@ function buildInitialState(
     activeRunTitle: null,
     threadEntries: [],
     pendingApprovalGate: null,
-    archivedOutputs: [createSeededOutput8(initialRooms, resolveOutboxDestinationMeta)],
+    archivedOutputs: [createSeededOutput8(initialRooms, resolveOutboxDestinationMeta, 'mkt')],
     selectedOutputId: 'output_8',
     commandMention: 'squad',
     commandPrompt: '',

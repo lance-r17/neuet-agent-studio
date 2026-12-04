@@ -30,6 +30,7 @@ import type {
   ThreadEntry,
 } from '../../engine/types';
 import {
+  resolveOutputSquadId,
   selectDisplayedArchivedOutputs,
   selectDisplayedThread,
   selectDisplayedThreadEntries,
@@ -719,6 +720,16 @@ export function createReplaySlice({
       const lastReplayCam = rs ? { ...rs.workingStage.camera } : null;
       clearReplaySources();
 
+      const validLiveOutputId =
+        state.selectedOutputId &&
+        state.archivedOutputs.some(
+          (o) =>
+            o.id === state.selectedOutputId && resolveOutputSquadId(state, o) === state.teamId,
+        )
+          ? state.selectedOutputId
+          : (state.archivedOutputs.find((o) => resolveOutputSquadId(state, o) === state.teamId)
+              ?.id ?? null);
+
       const jumpGate = Boolean(opts?.jumpToGate && state.pendingApprovalGate);
       if (jumpGate && state.pendingApprovalGate) {
         const gateAgent = state.pendingApprovalGate.agentId;
@@ -749,6 +760,7 @@ export function createReplaySlice({
           mobileAgentSubTab: 'outputs',
           sheetDetent: nextSheetDetent,
           commandPopoverKind: null,
+          selectedOutputId: validLiveOutputId,
           ...focusPatch,
         });
         return;
@@ -763,6 +775,7 @@ export function createReplaySlice({
           displayedCamera: null,
           lastReplayFocusEntryId: null,
           commandPopoverKind: null,
+          selectedOutputId: validLiveOutputId,
         });
         return;
       }

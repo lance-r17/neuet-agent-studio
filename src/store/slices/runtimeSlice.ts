@@ -38,6 +38,7 @@ import type {
   StagePostureRingState,
   StageWorldSnapshot,
   StudioThread,
+  TeamId,
   ThreadEntry,
   WorkflowRunStatus,
 } from '../../engine/types';
@@ -109,10 +110,12 @@ function buildStageSnapshotFromState(state: WorkspaceState): StageWorldSnapshot 
 export function createSeededOutput8(
   rooms: readonly RoomModuleInstance[],
   resolveOutboxMeta: (rooms: readonly RoomModuleInstance[]) => ReturnType<SpatialHooksForRuntime['resolveOutboxMeta']>,
+  squadId: TeamId = 'mkt',
 ): ArchivedOutputEntry {
   const { destinationLabel, degradedFallback } = resolveOutboxMeta(rooms);
   return {
     id: 'output_8',
+    squadId,
     number: 8,
     title: 'August Product Teaser Campaign',
     summary: 'Multi-channel teaser copy and launch checklist verified by Ace before archival.',
@@ -388,9 +391,11 @@ export function createRuntimeSlice({
               ? 'Fuzz Rig'
               : `${ROLES_SPEC[authorRole]?.name ?? 'Author'} Desk`;
 
+    const owningSquadId = state.threadsById[runId]?.squadId ?? state.teamId;
     const record: ArchivedOutputEntry = {
       id: outId,
       threadId: runId,
+      squadId: owningSquadId,
       number: outNum,
       title: outTitle,
       summary: ev.summary ?? `Sealed OUTPUT #${outNum} at ${destLabel}.`,
@@ -484,6 +489,7 @@ export function createRuntimeSlice({
     const sealedTitle = `${AGENT_ROSTER[opts.authorId].name} Verified Output`;
     const newOutEntry: ArchivedOutputEntry = {
       id: outId,
+      squadId: opts.state.teamId,
       number: outNum,
       title: sealedTitle,
       summary: `Sealed ${opts.label} at ${outMeta.destinationLabel}.`,
@@ -502,6 +508,7 @@ export function createRuntimeSlice({
     const nextArchivedOutputs = [newOutEntry, ...opts.prevOutputs];
     const archThreadEntry: ThreadEntry = {
       id: `thread_${++threadSeq}`,
+      squadId: opts.state.teamId,
       ts: '2026-12-02T09:42:00Z',
       lifecycle: 'completed',
       startedAt: '2026-12-02T09:42:00Z',
@@ -582,7 +589,11 @@ export function createRuntimeSlice({
       lockedRooms,
       participantLoadouts,
       participantAgentIds,
-      entries: entries.map((e) => (e.threadId ? e : { ...e, threadId: runId })),
+      entries: entries.map((e) =>
+        e.threadId && e.squadId
+          ? e
+          : { ...e, threadId: e.threadId ?? runId, squadId: e.squadId ?? squadId },
+      ),
       archivedOutputs: runOutputs,
       initialSnapshot,
       issueNumber: existing?.issueNumber,
@@ -718,6 +729,7 @@ export function createRuntimeSlice({
     if (stateAccess.isDisposed()) return;
     const state = stateAccess.getState();
     const runId = ev.runId ?? 'run_live';
+    const owningSquadId = state.threadsById[runId]?.squadId ?? state.teamId;
     const fromAgentId = isValidAgentId(ev.from) ? ev.from : undefined;
     const toAgentId = isValidAgentId(ev.to) ? ev.to : undefined;
     const primaryActor = ev.agentId ?? toAgentId ?? fromAgentId;
@@ -815,6 +827,8 @@ export function createRuntimeSlice({
       entryId = `thread_${++threadSeq}`;
       const startEntry: ThreadEntry = {
         id: entryId,
+        threadId: runId,
+        squadId: owningSquadId,
         eventId: ev.eventId,
         ts: ev.ts,
         lifecycle: effectiveLifecycle,
@@ -885,6 +899,8 @@ export function createRuntimeSlice({
       entryId = `thread_${++threadSeq}`;
       const newEntry: ThreadEntry = {
         id: entryId,
+        threadId: runId,
+        squadId: owningSquadId,
         eventId: ev.eventId,
         ts: endedAt ?? ev.ts,
         lifecycle: effectiveLifecycle,
@@ -1630,6 +1646,7 @@ export function createRuntimeSlice({
       const manualThreadId = `thread_${++threadSeq}`;
       const manualEntry: ThreadEntry = {
         id: manualThreadId,
+        squadId: state.teamId,
         ts: '2026-12-02T09:42:00Z',
         lifecycle: 'completed',
         startedAt: '2026-12-02T09:42:00Z',

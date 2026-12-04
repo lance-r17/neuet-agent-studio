@@ -2326,4 +2326,64 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await assertZeroCjkInRenderedDom(page, 'Desktop Issue #41 Revision 1');
     expect(errors).toEqual([]);
   });
+
+  test('Issue #41 Revision 2 Desktop empty-Squad isolation: active/completed mkt and factory-14 leak zero cards into ops/dev and restore cleanly on return', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=hitl&panel=thread');
+
+    await expect(page.locator('[data-testid^="thread-entry-"]').first()).toBeVisible();
+
+    // 1. Active live Gate -> view-only switch to empty 'ops' shows empty Thread & empty Outputs
+    await page.getByTestId('desktop-squad-toggle').click();
+    await page.getByTestId('squad-card-ops').click();
+    await page.getByTestId('squad-switch-confirm-btn').click();
+
+    await expect(page.getByTestId('workflow-thread-empty')).toBeVisible();
+    await expect(page.locator('[data-testid^="thread-entry-"]')).toHaveCount(0);
+    await page.getByTestId('desktop-tab-outputs').click();
+    await expect(page.getByTestId('workflow-outputs-empty')).toBeVisible();
+    await expect(page.locator('[data-testid^="output-entry-"]')).toHaveCount(0);
+    await expect(page.getByTestId('output-entry-8')).toHaveCount(0);
+
+    // 2. Jump back via BackgroundGateChip -> approve to completion -> idle switch to empty 'dev' isolates Outputs & Thread
+    await page.getByTestId('background-gate-chip').click();
+    await expect(page.getByTestId('outputs-approve-btn')).toBeVisible();
+    await expect(page.getByTestId('output-entry-8')).toBeVisible();
+    await page.getByTestId('outputs-approve-btn').click();
+    await expect(page.getByTestId('output-entry-9')).toBeVisible();
+
+    await page.getByTestId('squad-card-dev').click();
+    await expect(page.getByTestId('workflow-outputs-empty')).toBeVisible();
+    await expect(page.locator('[data-testid^="output-entry-"]')).toHaveCount(0);
+    await page.getByTestId('desktop-tab-thread').click();
+    await expect(page.getByTestId('workflow-thread-empty')).toBeVisible();
+    await expect(page.locator('[data-testid^="thread-entry-"]')).toHaveCount(0);
+
+    // Switch back to 'mkt' restores completed mkt Thread & Outputs (#9 and #8)
+    await page.getByTestId('squad-card-mkt').click();
+    await expect(page.locator('[data-testid^="thread-entry-"]').first()).toBeVisible();
+    await page.getByTestId('desktop-tab-outputs').click();
+    await expect(page.getByTestId('output-entry-9')).toBeVisible();
+    await expect(page.getByTestId('output-entry-8')).toBeVisible();
+
+    // 3. Recorded factory-14 -> empty 'ops' shows empty Thread & empty Outputs (zero factory-14 or Output #8 leak)
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&panel=thread');
+    await expect(page.locator('[data-testid^="thread-entry-"]').first()).toBeVisible();
+    await page.getByTestId('desktop-squad-toggle').click();
+    await page.getByTestId('squad-card-ops').click();
+    await expect(page.getByTestId('workflow-thread-empty')).toBeVisible();
+    await expect(page.locator('[data-testid^="thread-entry-"]')).toHaveCount(0);
+    await page.getByTestId('desktop-tab-outputs').click();
+    await expect(page.getByTestId('workflow-outputs-empty')).toBeVisible();
+    await expect(page.locator('[data-testid^="output-entry-"]')).toHaveCount(0);
+
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #41 Revision 2');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #41 Revision 2');
+    expect(errors).toEqual([]);
+  });
 });
