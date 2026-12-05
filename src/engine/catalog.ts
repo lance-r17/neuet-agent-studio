@@ -76,6 +76,7 @@ export const TEAMS: SquadPreset[] = [
   { id: 'dev', icon: TEAM_ICON_MAP.dev, name: 'Dev & QA team', sub: '5 agents · 12 outputs', dot: false, preset: 'tshape', squad: ['kai', 'leo', 'finn', 'nia', 'ace'] },
   { id: 'design', icon: TEAM_ICON_MAP.design, name: 'Product & Design team', sub: '5 agents · 6 outputs', dot: true, preset: 'mega', squad: ['zoe', 'luna', 'remi', 'finn', 'ara'] },
   { id: 'ops', icon: TEAM_ICON_MAP.ops, name: 'Ops & Admin team', sub: '4 agents · 4 outputs', dot: true, preset: 'quad', squad: ['ace', 'ara', 'kai', 'leo'] },
+  { id: 'factory', icon: TEAM_ICON_MAP.factory, name: 'NAS Software Factory', sub: '5 Agents · 6 Sprints', dot: false, preset: 'mega', squad: ['ara', 'miro', 'zoe', 'kai', 'leo'] },
 ];
 
 export interface AgentMetadata {

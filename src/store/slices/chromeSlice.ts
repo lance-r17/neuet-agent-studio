@@ -27,6 +27,15 @@ import type {
   WorldUV,
 } from '../../engine/types';
 import type { LabelsMode } from '../../engine/urlHarness';
+import {
+  selectDisplayedActiveAgentIds,
+  selectDisplayedLoadouts,
+  selectDisplayedSelectedAgentId,
+  selectDisplayedThread,
+  selectIsDisplayedViewLocked,
+  selectIsViewingAuthoritativeLiveRun,
+  selectIsViewingNonAuthoritativeContext,
+} from './threadSlice';
 import type { ReplayHooksForSpatial, StateAccess, WorkspaceState } from './types';
 
 export interface ChromeSliceDeps {
@@ -246,6 +255,15 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     toggleSpliceMode(forceVal?: boolean) {
       const state = stateAccess.getState();
+      if (
+        (forceVal === true || (forceVal === undefined && !state.spliceMode)) &&
+        selectIsDisplayedViewLocked(state)
+      ) {
+        if (state.commandPopoverKind !== null || state.commandPopoverOpen) {
+          stateAccess.commit({ commandPopoverKind: null, commandPopoverOpen: false });
+        }
+        return;
+      }
       const nextSplice = typeof forceVal === 'boolean' ? forceVal : !state.spliceMode;
       stateAccess.commit({
         spliceMode: nextSplice,
@@ -270,6 +288,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
       forceSplice = false,
     ) {
       const state = stateAccess.getState();
+      if (selectIsDisplayedViewLocked(state)) return;
       stateAccess.commit({
         spliceMode: forceSplice ? true : state.spliceMode,
         commandPopoverKind: null,
@@ -284,12 +303,27 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     selectAgent(agentId: AgentId) {
       const state = stateAccess.getState();
-      if (!state.activeAgentIds.includes(agentId) || !state.agents[agentId]) return;
+      const displayedCast = selectDisplayedActiveAgentIds(state);
+      if (!displayedCast.includes(agentId)) return;
+      if (selectIsViewingNonAuthoritativeContext(state)) {
+        const loadouts = selectDisplayedLoadouts(state);
+        const meta = AGENT_ROSTER[agentId];
+        const roleSpec = ROLES_SPEC[(loadouts[agentId] ?? state.agentLoadouts[agentId]).role];
+        stateAccess.commit({
+          displayedSelectedAgentId: agentId,
+          inspectorMode: 'agent',
+          openLoadoutSlot: null,
+        });
+        showToast({ kind: 'portrait', agentId }, `Selected ${meta.name} · ${roleSpec.name}`);
+        return;
+      }
+      if (!state.agents[agentId]) return;
       const meta = AGENT_ROSTER[agentId];
       const roleSpec = ROLES_SPEC[state.agentLoadouts[agentId].role];
       const nextMention = state.commandMention === 'squad' ? 'squad' : agentId;
       stateAccess.commit({
         selectedAgentId: agentId,
+        displayedSelectedAgentId: agentId,
         commandMention: nextMention,
         inspectorMode: 'agent',
         openLoadoutSlot: null,
@@ -299,15 +333,18 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     cycleSelectedAgent() {
       const state = stateAccess.getState();
-      if (!state.activeAgentIds.length) return;
-      const idx = state.activeAgentIds.indexOf(state.selectedAgentId);
-      const nextId = state.activeAgentIds[(idx + 1) % state.activeAgentIds.length];
+      const cast = selectDisplayedActiveAgentIds(state);
+      if (!cast.length) return;
+      const currentId = selectDisplayedSelectedAgentId(state);
+      const idx = cast.indexOf(currentId);
+      const nextId = cast[(idx + 1) % cast.length];
       actions.selectAgent(nextId);
     },
 
     toggleSlotDrawer(slot: LoadoutSlotId | null) {
       if (slot === 'primary') return;
       const state = stateAccess.getState();
+      if (slot !== null && selectIsDisplayedViewLocked(state)) return;
       stateAccess.commit({
         openLoadoutSlot: state.openLoadoutSlot === slot ? null : slot,
       });
@@ -315,6 +352,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     setManageTeamModalOpen(open: boolean) {
       const state = stateAccess.getState();
+      if (open && selectIsDisplayedViewLocked(state)) return;
       stateAccess.commit({
         manageTeamModalOpen: open,
         commandPopoverKind: open ? null : state.commandPopoverKind,
@@ -438,6 +476,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
       forceSplice = false,
     ) {
       const state = stateAccess.getState();
+      if (selectIsDisplayedViewLocked(state)) return;
       const center = getRoomsCenterUV(state.rooms);
       const slotPt = wPt(ru * ROOM_S + ROOM_S * 0.5, rv * ROOM_S + ROOM_S * 0.5, 0, center);
       const sw = Math.max(1, state.stageViewportSize.width);
@@ -554,11 +593,22 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     setCamera(camX: number, camY: number, camZoom?: number) {
       const state = stateAccess.getState();
+      const isIsolatedCam = selectIsViewingNonAuthoritativeContext(state) && !state.replaySession;
+      const baseCam = isIsolatedCam
+        ? (state.displayedCamera ?? { camX: 0, camY: 18, camZoom: state.camZoom })
+        : state;
       const resolvedZoom =
         camZoom !== undefined
           ? Math.max(PORTRAIT_MIN_ZOOM, Math.min(PORTRAIT_MAX_ZOOM, +camZoom.toFixed(2)))
-          : state.camZoom;
+          : baseCam.camZoom;
       replay?.onLiveCameraManualMove();
+      if (isIsolatedCam) {
+        stateAccess.commit({
+          displayedCamera: { camX, camY, camZoom: resolvedZoom },
+          exitDisplayCamera: null,
+        });
+        return;
+      }
       stateAccess.commit({
         camX,
         camY,
@@ -569,6 +619,18 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     stepZoom(delta: number) {
       const state = stateAccess.getState();
+      if (selectIsViewingNonAuthoritativeContext(state) && !state.replaySession) {
+        const cur = state.displayedCamera ?? { camX: 0, camY: 18, camZoom: state.camZoom };
+        const nextZoom = Math.max(
+          PORTRAIT_MIN_ZOOM,
+          Math.min(PORTRAIT_MAX_ZOOM, +(cur.camZoom + delta).toFixed(2)),
+        );
+        stateAccess.commit({
+          displayedCamera: { ...cur, camZoom: nextZoom },
+          exitDisplayCamera: null,
+        });
+        return;
+      }
       const nextZoom = Math.max(
         PORTRAIT_MIN_ZOOM,
         Math.min(PORTRAIT_MAX_ZOOM, +(state.camZoom + delta).toFixed(2)),
@@ -578,8 +640,16 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
     },
 
     zoomToCloseup() {
+      const state = stateAccess.getState();
       replay?.onLiveCameraManualMove();
-      stateAccess.commit({ camZoom: 1.4, camX: 0, camY: 24, exitDisplayCamera: null });
+      if (selectIsViewingNonAuthoritativeContext(state) && !state.replaySession) {
+        stateAccess.commit({
+          displayedCamera: { camZoom: 1.4, camX: 0, camY: 24 },
+          exitDisplayCamera: null,
+        });
+      } else {
+        stateAccess.commit({ camZoom: 1.4, camX: 0, camY: 24, exitDisplayCamera: null });
+      }
       showToast(
         { kind: 'icon', icon: 'ui_zoom' },
         'Zoomed to 140% — inspect spacious walkways & Ligne Claire linework',
@@ -587,7 +657,15 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
     },
 
     resetCamera() {
-      stateAccess.commit(getRoomResetCameraPatch(stateAccess.getState().rooms.length));
+      const state = stateAccess.getState();
+      if (selectIsViewingNonAuthoritativeContext(state) && !state.replaySession) {
+        stateAccess.commit({
+          displayedCamera: { camX: 0, camY: 18, camZoom: 0.88 },
+          exitDisplayCamera: null,
+        });
+        return;
+      }
+      stateAccess.commit(getRoomResetCameraPatch(state.rooms.length));
     },
 
     setInspectorOpen(open: boolean) {
@@ -646,8 +724,15 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     setCommandMention(target: AgentId | 'squad') {
       const state = stateAccess.getState();
+      if (
+        !selectIsViewingAuthoritativeLiveRun(state) ||
+        selectDisplayedThread(state)?.origin === 'recorded'
+      ) {
+        return;
+      }
       if (target !== 'squad') {
-        if (!state.activeAgentIds.includes(target) || !state.agents[target]) {
+        const displayedCast = selectDisplayedActiveAgentIds(state);
+        if (!displayedCast.includes(target) || !state.agents[target]) {
           return;
         }
       }
@@ -689,6 +774,13 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     toggleCommandPopover(forceVal?: boolean, kind?: Exclude<CommandPopoverKind, null>) {
       const state = stateAccess.getState();
+      if (
+        forceVal !== false &&
+        (!selectIsViewingAuthoritativeLiveRun(state) ||
+          selectDisplayedThread(state)?.origin === 'recorded')
+      ) {
+        return;
+      }
       const targetKind: Exclude<CommandPopoverKind, null> = kind ?? 'presets';
       let nextKind: CommandPopoverKind;
       if (forceVal === false) {
@@ -723,6 +815,12 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     openMobileCommandComposer() {
       const state = stateAccess.getState();
+      if (
+        !selectIsViewingAuthoritativeLiveRun(state) ||
+        selectDisplayedThread(state)?.origin === 'recorded'
+      ) {
+        return;
+      }
       stateAccess.commit({
         mobileTab: 'agent',
         mobileAgentSubTab: 'thread',
@@ -740,6 +838,9 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     reviewPendingApprovalDraft(opts: { openMobileSheet?: boolean } = {}) {
       const state = stateAccess.getState();
+      if (!state.pendingApprovalGate || !selectIsViewingAuthoritativeLiveRun(state)) {
+        return;
+      }
       stateAccess.commit({
         spliceMode: false,
         inspectorOpen: true,
@@ -758,6 +859,10 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     closeAllOverlays() {
       const state = stateAccess.getState();
+      if (state.pendingSquadSwitchId !== null) {
+        stateAccess.commit({ pendingSquadSwitchId: null });
+        return;
+      }
       if (
         !state.pickerTarget &&
         !state.manageTeamModalOpen &&

@@ -428,6 +428,7 @@ describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Pa
           `?theme=${theme}&scenario=hitl&panel=thread&freeze=1`,
           `?theme=${theme}&preset=mega&scenario=completed&panel=outputs&freeze=1`,
           `?theme=${theme}&preset=mega&scenario=factory4&panel=thread&freeze=1`,
+          `?theme=${theme}&thread=factory-14&panel=thread&replay=1&freeze=1`,
         ]) {
           const step3Store = createWorkspaceStore({
             autoAnimate: false,

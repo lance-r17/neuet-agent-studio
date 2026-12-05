@@ -34,6 +34,7 @@ import type {
   PickerTarget,
   PropInteractionState,
   PropKey,
+  ReplayMode,
   ReplaySessionState,
   ReplaySpeed,
   RoomModuleInstance,
@@ -66,6 +67,7 @@ import {
   WhiteboardLiveRagBadge,
 } from './SpatialLoopOverlays';
 import {
+  BackgroundGateChip,
   STAGE_REPLAY_DIMMED_OPACITY,
   StageMemoryLens,
   StageReplayPill,
@@ -130,6 +132,7 @@ const STAGE_OBSTACLE_SELECTORS = [
   '[data-testid="snap-sheet"]',
   '[data-testid="mobile-stage-command-bar"]',
   '[data-testid="stage-replay-pill"]',
+  '[data-testid="background-gate-chip"]',
   '#isoSvg [data-agent-bubble]',
 ].join(', ');
 
@@ -199,13 +202,20 @@ export interface IsoCanvasProps {
   onRequestGateRevisions?: (feedback: string) => void;
   displayedStage?: StageWorldSnapshot;
   replaySession?: ReplaySessionState | null;
+  hasBackgroundGate?: boolean;
+  backgroundGateAgentName?: string;
+  liveSquadName?: string;
   reducedMotion?: boolean;
   onReplaySeek?: (progress: number) => void;
   onReplaySpeedChange?: (speed: ReplaySpeed) => void;
+  onReplayModeChange?: (mode: ReplayMode) => void;
+  onReplayPrevTurn?: () => void;
+  onReplayNextTurn?: () => void;
   onReplayTogglePlayback?: () => void;
   onReplayRestart?: () => void;
   onReplayReturnToLive?: () => void;
   onReplayJumpToLiveGate?: () => void;
+  onJumpToBackgroundGate?: () => void;
 }
 
 interface ActivePointerRecord {
@@ -285,13 +295,20 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   onRequestGateRevisions,
   displayedStage,
   replaySession = null,
+  hasBackgroundGate = false,
+  backgroundGateAgentName,
+  liveSquadName,
   reducedMotion = false,
   onReplaySeek,
   onReplaySpeedChange,
+  onReplayModeChange,
+  onReplayPrevTurn,
+  onReplayNextTurn,
   onReplayTogglePlayback,
   onReplayRestart,
   onReplayReturnToLive,
   onReplayJumpToLiveGate,
+  onJumpToBackgroundGate,
 }) => {
   const effectiveRooms = displayedStage?.rooms ?? rooms;
   const effectiveActiveAgentIds = displayedStage?.activeAgentIds ?? activeAgentIds;
@@ -1361,7 +1378,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       const rootEl = vpEl.closest('#root') ?? document.body;
       for (const chromeEl of Array.from(
         rootEl.querySelectorAll(
-          '.desktop-left-column, .desktop-right-column, .desktop-bottom-dock, [data-testid="mobile-stage-command-bar"], [data-testid="command-agent-popover"], [data-testid="command-presets-popover"], [data-testid="stage-replay-pill"]',
+          '.desktop-left-column, .desktop-right-column, .desktop-bottom-dock, [data-testid="mobile-stage-command-bar"], [data-testid="command-agent-popover"], [data-testid="command-presets-popover"], [data-testid="stage-replay-pill"], [data-testid="background-gate-chip"]',
         ),
       )) {
         ro.observe(chromeEl);
@@ -2023,7 +2040,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         ref={overlayLayerRef}
         className="pointer-events-none absolute inset-0 z-[24] overflow-hidden"
       >
-        {!isReplaying && pendingApprovalGate && gateAgent && activeGateBox ? (
+        {!isReplaying && !hasBackgroundGate && pendingApprovalGate && gateAgent && activeGateBox ? (
           <ApprovalGateOverlayCard
             gate={pendingApprovalGate}
             agentName={AGENT_ROSTER[pendingApprovalGate.agentId].name}
@@ -2045,12 +2062,25 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         reducedMotion={reducedMotion}
       />
 
+      {!replaySession && hasBackgroundGate && (backgroundGateAgentName || pendingApprovalGate) ? (
+        <BackgroundGateChip
+          theme={T.id}
+          squadName={liveSquadName ?? 'Live Squad'}
+          agentName={backgroundGateAgentName ?? AGENT_ROSTER[pendingApprovalGate!.agentId].name}
+          compact={viewportMode === 'mobile'}
+          onJumpToGate={() => onJumpToBackgroundGate?.()}
+        />
+      ) : null}
+
       {/* Top-Center Stage Replay Pill + Live Interrupt Alert */}
       {replaySession ? (
         <StageReplayPill
           theme={T.id}
           actorLabel={replaySession.actorLabel}
           targetLabel={replaySession.targetLabel}
+          mode={replaySession.mode}
+          turnIndex={replaySession.turnIndex}
+          totalTurns={replaySession.totalTurns}
           speed={replaySession.speed}
           progress={replaySession.progress}
           paused={replaySession.paused}
@@ -2066,6 +2096,9 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
           compact={viewportMode === 'mobile'}
           onSeek={(p) => onReplaySeek?.(p)}
           onSpeedChange={(s) => onReplaySpeedChange?.(s)}
+          onModeChange={(m) => onReplayModeChange?.(m)}
+          onPrevTurn={() => onReplayPrevTurn?.()}
+          onNextTurn={() => onReplayNextTurn?.()}
           onTogglePlayback={() => onReplayTogglePlayback?.()}
           onRestart={() => onReplayRestart?.()}
           onReturnToLive={() => onReplayReturnToLive?.()}

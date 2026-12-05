@@ -240,6 +240,7 @@ export interface RoleTabButtonProps {
   count?: number;
   accentColor?: string;
   active?: boolean;
+  disabled?: boolean;
   role?: 'tab' | 'button';
   theme?: ThemeId;
   onClick?: (roleId: RoleId) => void;
@@ -254,6 +255,7 @@ export function RoleTabButton({
   count,
   accentColor,
   active = false,
+  disabled = false,
   role = 'tab',
   theme,
   onClick,
@@ -271,11 +273,13 @@ export function RoleTabButton({
       role={role === 'tab' ? 'tab' : undefined}
       aria-selected={role === 'tab' ? active : undefined}
       aria-pressed={role === 'button' ? active : undefined}
+      disabled={disabled}
+      aria-disabled={disabled ? true : undefined}
       data-testid={resolvedTestId}
       data-role-id={roleId}
       data-active={String(active)}
       data-theme={theme}
-      onClick={() => onClick?.(roleId)}
+      onClick={disabled ? undefined : () => onClick?.(roleId)}
       style={customStyle}
       className="loadout-role-tab"
     >

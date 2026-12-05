@@ -26,6 +26,17 @@ import {
 } from './hooks/useViewportMode';
 import { useWorkspaceClock } from './hooks/useWorkspaceClock';
 import {
+  selectDisplayedActiveAgentIds,
+  selectDisplayedArchivedOutputs,
+  selectDisplayedLoadouts,
+  selectDisplayedPendingApprovalGate,
+  selectDisplayedSelectedAgentId,
+  selectDisplayedStage,
+  selectDisplayedThread,
+  selectDisplayedThreadEntries,
+  selectIsDisplayedViewLocked,
+  selectIsViewingAuthoritativeLiveRun,
+  selectThreadsForDisplayedSquad,
   useWorkspaceActions,
   useWorkspaceSelector,
   WorkspaceProvider,
@@ -48,29 +59,35 @@ function isEditableKeyboardTarget(target: EventTarget | null): boolean {
 
 const DesktopShell: React.FC = () => {
   const theme = useWorkspaceSelector((s) => s.theme);
-  const teamId = useWorkspaceSelector((s) => s.teamId);
-  const activeAgentIds = useWorkspaceSelector((s) => s.activeAgentIds);
-  const agentLoadouts = useWorkspaceSelector((s) => s.agentLoadouts);
-  const agents = useWorkspaceSelector((s) => s.agents);
-  const selectedAgentId = useWorkspaceSelector((s) => s.selectedAgentId);
+  const displayedSquadId = useWorkspaceSelector((s) => s.displayedSquadId);
+  const displayedThreadId = useWorkspaceSelector((s) => s.displayedThreadId);
+  const displayedActiveAgentIds = useWorkspaceSelector(selectDisplayedActiveAgentIds);
+  const displayedSelectedAgentId = useWorkspaceSelector(selectDisplayedSelectedAgentId);
+  const displayedLoadouts = useWorkspaceSelector(selectDisplayedLoadouts);
+  const displayedStage = useWorkspaceSelector(selectDisplayedStage);
+  const displayedThreadEntries = useWorkspaceSelector(selectDisplayedThreadEntries);
+  const displayedArchivedOutputs = useWorkspaceSelector(selectDisplayedArchivedOutputs);
+  const threadsForDisplayedSquad = useWorkspaceSelector(selectThreadsForDisplayedSquad);
+  const isViewLocked = useWorkspaceSelector(selectIsDisplayedViewLocked);
+  const isAuthoritativeLiveRun = useWorkspaceSelector(selectIsViewingAuthoritativeLiveRun);
+  const lastReplayFocusEntryId = useWorkspaceSelector((s) => s.lastReplayFocusEntryId);
   const spliceMode = useWorkspaceSelector((s) => s.spliceMode);
   const squadDrawerOpen = useWorkspaceSelector((s) => s.squadDrawerOpen);
   const desktopHelpOpen = useWorkspaceSelector((s) => s.desktopHelpOpen);
   const inspectorOpen = useWorkspaceSelector((s) => s.inspectorOpen);
   const desktopInspectorTab = useWorkspaceSelector((s) => s.desktopInspectorTab);
   const followSelectedAgent = useWorkspaceSelector((s) => s.followSelectedAgent);
-  const camZoom = useWorkspaceSelector((s) => s.camZoom);
   const pinnedClock = useWorkspaceSelector((s) => s.pinnedClock);
   const workflowRunStatus = useWorkspaceSelector((s) => s.workflowRunStatus);
   const activeRunTitle = useWorkspaceSelector((s) => s.activeRunTitle);
-  const threadEntries = useWorkspaceSelector((s) => s.threadEntries);
-  const pendingApprovalGate = useWorkspaceSelector((s) => s.pendingApprovalGate);
-  const archivedOutputs = useWorkspaceSelector((s) => s.archivedOutputs);
+  const displayedPendingApprovalGate = useWorkspaceSelector(selectDisplayedPendingApprovalGate);
+  const displayedThread = useWorkspaceSelector(selectDisplayedThread);
+  const commandDispatchLocked =
+    !isAuthoritativeLiveRun || displayedThread?.origin === 'recorded';
   const selectedOutputId = useWorkspaceSelector((s) => s.selectedOutputId);
   const commandMention = useWorkspaceSelector((s) => s.commandMention);
   const commandPrompt = useWorkspaceSelector((s) => s.commandPrompt);
   const commandPopoverKind = useWorkspaceSelector((s) => s.commandPopoverKind);
-  const factoryReplayActive = useWorkspaceSelector((s) => s.factoryReplayActive);
   const replaySession = useWorkspaceSelector((s) => s.replaySession);
   const freeze = useWorkspaceSelector((s) => s.freeze);
   const activeRunId = useWorkspaceSelector((s) => s.activeRunId);
@@ -86,7 +103,7 @@ const DesktopShell: React.FC = () => {
   );
 
   const clockText = useWorkspaceClock(pinnedClock);
-  const curTeam = TEAMS.find((t) => t.id === teamId) || TEAMS[0];
+  const curTeam = TEAMS.find((t) => t.id === displayedSquadId) || TEAMS[0];
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -118,9 +135,9 @@ const DesktopShell: React.FC = () => {
           theme={theme}
           squadTitle={curTeam.name}
           squadIcon={curTeam.icon}
-          activeAgentCount={activeAgentIds.length}
+          activeAgentCount={displayedActiveAgentIds.length}
           maxAgentCount={AGENT_ORDER.length}
-          activeAgentCountLabel={`${activeAgentIds.length} / ${AGENT_ORDER.length}`}
+          activeAgentCountLabel={`${displayedActiveAgentIds.length} / ${AGENT_ORDER.length}`}
           clockText={clockText}
           drawerOpen={squadDrawerOpen}
           onToggleDrawer={() => actions.toggleSquadDrawer()}
@@ -139,6 +156,7 @@ const DesktopShell: React.FC = () => {
         <EnvironmentIsland
           theme={theme}
           buildOpen={spliceMode}
+          buildDisabled={isViewLocked}
           helpOpen={desktopHelpOpen}
           onSwitchTheme={(nextTheme) => actions.switchTheme(nextTheme)}
           onToggleBuild={() => actions.toggleSpliceMode()}
@@ -154,32 +172,37 @@ const DesktopShell: React.FC = () => {
             theme={theme}
             open={inspectorOpen}
             activeTab={desktopInspectorTab}
-            activeAgentCount={activeAgentIds.length}
+            activeAgentCount={displayedActiveAgentIds.length}
             maxAgentCount={AGENT_ORDER.length}
-            pendingGateCount={pendingApprovalGate ? 1 : 0}
-            outputCount={archivedOutputs.length}
+            pendingGateCount={displayedPendingApprovalGate ? 1 : 0}
+            outputCount={displayedArchivedOutputs.length}
             onOpenChange={(nextOpen) => actions.setInspectorOpen(nextOpen)}
             onTabChange={(nextTab) => actions.setDesktopInspectorTab(nextTab)}
             inspectorSlot={<InspectorPanelContent />}
             threadSlot={
               <ThreadPanelContent
                 runStatus={workflowRunStatus}
-                entries={threadEntries}
+                entries={displayedThreadEntries}
                 theme={theme}
-                factoryReplayActive={factoryReplayActive}
                 activeRunTitle={activeRunTitle ?? undefined}
                 activeRunId={activeRunId}
                 retainedThreadsByRun={retainedThreadsByRun}
                 viewedThreadRunId={viewedThreadRunId}
                 highlightedThreadEntryId={highlightedThreadEntryId}
                 replaySession={replaySession}
+                threads={threadsForDisplayedSquad}
+                displayedThreadId={displayedThreadId}
+                displayedSquadId={displayedSquadId}
+                lastReplayFocusEntryId={lastReplayFocusEntryId}
+                scrollHostOpen={inspectorOpen && desktopInspectorTab === 'thread'}
                 freeze={freeze}
-                onRestoreStudioLoadouts={() => actions.restoreStudioLoadouts()}
+                onSelectStudioThread={(threadId) => actions.selectStudioThread(threadId)}
                 onSelectAgent={(agentId) => actions.selectAgent(agentId)}
                 onStartReplay={(entryId) => actions.startThreadReplay(entryId)}
                 onFocusLiveEntry={(entryId) => actions.focusLiveThreadEntry(entryId)}
                 onReturnToActiveRun={() => {
-                  const latestActiveId = threadEntries[threadEntries.length - 1]?.id;
+                  const latestActiveId =
+                    displayedThreadEntries[displayedThreadEntries.length - 1]?.id;
                   if (latestActiveId) {
                     actions.focusLiveThreadEntry(latestActiveId);
                   }
@@ -188,23 +211,21 @@ const DesktopShell: React.FC = () => {
             }
             outputsSlot={
               <OutputsPanelContent
-                outputs={archivedOutputs}
-                pendingApprovalGate={pendingApprovalGate}
+                outputs={displayedArchivedOutputs}
+                pendingApprovalGate={displayedPendingApprovalGate}
                 selectedOutputId={selectedOutputId}
+                revisionsDisabled={commandDispatchLocked}
                 theme={theme}
                 activeRunId={activeRunId}
                 retainedThreadsByRun={retainedThreadsByRun}
                 onSelectOutput={(id) => actions.selectArchivedOutput(id)}
                 onApprovePendingGate={() => {
-                  if (replaySession) actions.returnToLive();
                   actions.approvePendingGate();
                 }}
                 onRequestPendingRevisions={(feedback) => {
-                  if (replaySession) actions.returnToLive();
                   actions.requestApprovalRevisions(feedback);
                 }}
                 onRequestOutputRevisions={(outputId, feedback) => {
-                  if (replaySession) actions.returnToLive();
                   actions.requestOutputRevisions(outputId, feedback);
                 }}
                 onReplaySealing={(outputId) => actions.startOutputSealingReplay(outputId)}
@@ -222,36 +243,37 @@ const DesktopShell: React.FC = () => {
           theme={theme}
           commandSlot={
             <CommandBarComposer
-              selectedAgentId={selectedAgentId}
+              selectedAgentId={displayedSelectedAgentId}
               selectedMention={commandMention}
-              activeAgentIds={activeAgentIds}
-              agentLoadouts={agentLoadouts}
+              activeAgentIds={displayedActiveAgentIds}
+              agentLoadouts={displayedLoadouts}
               promptValue={commandPrompt}
-              runStatus={workflowRunStatus}
+              runStatus={commandDispatchLocked ? 'idle' : workflowRunStatus}
               popoverKind={commandPopoverKind}
               scenarios={[...SCENARIO_CATALOG]}
               theme={theme}
+              dispatchLocked={commandDispatchLocked}
               onPromptChange={(value) => actions.setCommandPrompt(value)}
               onSelectMention={(target) => actions.setCommandMention(target)}
               onTogglePopover={handleToggleCommandPopover}
               onSelectScenario={(scenarioId) => {
-                if (replaySession) actions.returnToLive();
                 actions.runScenarioPreset(scenarioId);
               }}
               onSubmitPrompt={() => {
-                if (replaySession) actions.returnToLive();
                 actions.submitCommandPrompt();
               }}
             />
           }
           onResetCamera={() => actions.resetCamera()}
           followSelected={followSelectedAgent}
-          canFollow={Boolean(selectedAgentId && agents[selectedAgentId])}
+          canFollow={Boolean(
+            displayedSelectedAgentId && displayedStage.agents[displayedSelectedAgentId],
+          )}
           onToggleFollow={() => actions.toggleFollowSelectedAgent()}
           onZoomOut={() => actions.stepZoom(-0.14)}
           onZoomIn={() => actions.stepZoom(0.14)}
           onZoomDetail={() => actions.zoomToCloseup()}
-          zoomPercent={Math.round(camZoom * 100)}
+          zoomPercent={Math.round(displayedStage.camera.camZoom * 100)}
         />
       </div>
 
@@ -320,6 +342,7 @@ const WorkspaceShell: React.FC<{ viewportModeOverride?: ViewportMode }> = ({
   const theme = useWorkspaceSelector((s) => s.theme);
   const freeze = useWorkspaceSelector((s) => s.freeze);
   const replaySession = useWorkspaceSelector((s) => s.replaySession);
+  const pendingSquadSwitchId = useWorkspaceSelector((s) => s.pendingSquadSwitchId);
   const actions = useWorkspaceActions();
   const detectedMode = useViewportMode();
   const viewportMode = viewportModeOverride ?? detectedMode;
@@ -353,6 +376,11 @@ const WorkspaceShell: React.FC<{ viewportModeOverride?: ViewportMode }> = ({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (pendingSquadSwitchId !== null) {
+          e.preventDefault();
+          actions.cancelSquadSwitch();
+          return;
+        }
         if (replaySession) {
           e.preventDefault();
           actions.returnToLive();
@@ -363,7 +391,7 @@ const WorkspaceShell: React.FC<{ viewportModeOverride?: ViewportMode }> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [actions, replaySession]);
+  }, [actions, pendingSquadSwitchId, replaySession]);
 
   return viewportMode === 'mobile' ? <MobileShell /> : <DesktopShell />;
 };

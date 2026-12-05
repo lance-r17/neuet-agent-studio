@@ -786,8 +786,8 @@ describe('ThreadPanelContent, OutputsPanelContent & MobileAgentSubTabBar', () =>
   ];
 
   it('renders ThreadPanelContent empty state and all 8 RuntimeEventType cards with MCP, QA verdicts, Dossier relays, composerSlot, and Restore Studio Loadouts across all 3 themes', () => {
-    const onRestore = vi.fn();
     const onSelectAgent = vi.fn<(id: AgentId) => void>();
+    const onSelectStudioThread = vi.fn<(threadId: string) => void>();
 
     for (const theme of ALL_THEMES) {
       const emptyHtml = renderToStaticMarkup(
@@ -802,9 +802,24 @@ describe('ThreadPanelContent, OutputsPanelContent & MobileAgentSubTabBar', () =>
         runStatus: 'awaiting_approval',
         entries: sampleEntries,
         theme,
-        factoryReplayActive: true,
-        onRestoreStudioLoadouts: onRestore,
         onSelectAgent,
+        onSelectStudioThread,
+        threads: [
+          {
+            threadId: 'factory-14',
+            squadId: 'factory',
+            origin: 'recorded',
+            title: 'Issue #14: Mobile-Responsive Shell (PR #15)',
+            status: 'completed',
+            lockedRooms: [],
+            participantLoadouts: {},
+            participantAgentIds: ['ara', 'kai'],
+            entries: sampleEntries,
+            archivedOutputs: [],
+          },
+        ],
+        displayedThreadId: 'factory-14',
+        displayedSquadId: 'factory',
         activeRunTitle: 'Issue #4 Sprint Replay',
         composerSlot: <div data-testid="mock-mobile-composer">Mobile Composer Slot</div>,
       };
@@ -814,8 +829,8 @@ describe('ThreadPanelContent, OutputsPanelContent & MobileAgentSubTabBar', () =>
       expect(fullHtml).toContain('data-testid="mock-mobile-composer"');
       expect(fullHtml).toContain('data-testid="workflow-thread-status-badge"');
       expect(fullHtml).toContain('Needs You');
-      expect(fullHtml).toContain('data-testid="restore-studio-loadouts-btn"');
-      expect(fullHtml).toContain('Restore Studio Loadouts');
+      expect(fullHtml).toContain('data-testid="squad-thread-selector"');
+      expect(fullHtml).not.toContain('data-testid="restore-studio-loadouts-btn"');
       expect(fullHtml).toContain('Container Sandbox Pack');
       expect(fullHtml).toContain('Engine: pi');
       expect(fullHtml).toContain('Engine: antigravity');
@@ -834,15 +849,30 @@ describe('ThreadPanelContent, OutputsPanelContent & MobileAgentSubTabBar', () =>
       runStatus: 'completed',
       entries: sampleEntries,
       theme: 'daylight',
-      factoryReplayActive: true,
-      onRestoreStudioLoadouts: onRestore,
       onSelectAgent,
+      onSelectStudioThread,
+      threads: [
+        {
+          threadId: 'factory-14',
+          squadId: 'factory',
+          origin: 'recorded',
+          title: 'Issue #14: Mobile-Responsive Shell (PR #15)',
+          status: 'completed',
+          lockedRooms: [],
+          participantLoadouts: {},
+          participantAgentIds: ['ara', 'kai'],
+          entries: sampleEntries,
+          archivedOutputs: [],
+        },
+      ],
+      displayedThreadId: 'factory-14',
     });
-    (
-      findElementByProp(tree, 'data-testid', 'restore-studio-loadouts-btn')!.props
-        .onClick as () => void
-    )();
-    expect(onRestore).toHaveBeenCalledTimes(1);
+    const threadSelect = findElementByProp(tree, 'data-testid', 'squad-thread-select');
+    expect(threadSelect).not.toBeNull();
+    (threadSelect!.props.onChange as (ev: { target: { value: string } }) => void)({
+      target: { value: 'factory-14' },
+    });
+    expect(onSelectStudioThread).toHaveBeenCalledWith('factory-14');
   });
 
   it('renders OutputsPanelContent pending draft review card, safe declarative Markdown, OUTPUT #8/#9 destinations, and Request Revisions across all 3 themes', () => {

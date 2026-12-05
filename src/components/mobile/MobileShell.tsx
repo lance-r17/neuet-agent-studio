@@ -1,6 +1,6 @@
 import React, { useCallback, useLayoutEffect, useRef } from 'react';
 import { SCENARIO_CATALOG } from '../../engine/agentRuntime';
-import { TEAMS } from '../../engine/catalog';
+import { AGENT_ROSTER, TEAMS } from '../../engine/catalog';
 import { THEMES } from '../../engine/themes';
 import type { AgentId, CommandPopoverKind, PropKey } from '../../engine/types';
 import {
@@ -9,7 +9,18 @@ import {
 } from '../../hooks/useViewportMode';
 import { useWorkspaceClock } from '../../hooks/useWorkspaceClock';
 import {
+  selectDisplayedActiveAgentIds,
+  selectDisplayedArchivedOutputs,
+  selectDisplayedLoadouts,
+  selectDisplayedPendingApprovalGate,
+  selectDisplayedSelectedAgentId,
   selectDisplayedStage,
+  selectDisplayedThread,
+  selectDisplayedThreadEntries,
+  selectHasBackgroundGate,
+  selectIsDisplayedViewLocked,
+  selectIsViewingAuthoritativeLiveRun,
+  selectThreadsForDisplayedSquad,
   useWorkspaceActions,
   useWorkspaceSelector,
 } from '../../store/workspaceStore';
@@ -82,15 +93,24 @@ export function isTextEntryElementFocused(doc?: Document): boolean {
 export const MobileShell: React.FC = () => {
   const theme = useWorkspaceSelector((s) => s.theme);
   const teamId = useWorkspaceSelector((s) => s.teamId);
-  const presetId = useWorkspaceSelector((s) => s.presetId);
+  const displayedSquadId = useWorkspaceSelector((s) => s.displayedSquadId);
+  const displayedThreadId = useWorkspaceSelector((s) => s.displayedThreadId);
+  const displayedActiveAgentIds = useWorkspaceSelector(selectDisplayedActiveAgentIds);
+  const displayedSelectedAgentId = useWorkspaceSelector(selectDisplayedSelectedAgentId);
+  const displayedLoadouts = useWorkspaceSelector(selectDisplayedLoadouts);
+  const displayedThreadEntries = useWorkspaceSelector(selectDisplayedThreadEntries);
+  const displayedArchivedOutputs = useWorkspaceSelector(selectDisplayedArchivedOutputs);
+  const threadsForDisplayedSquad = useWorkspaceSelector(selectThreadsForDisplayedSquad);
+  const isViewLocked = useWorkspaceSelector(selectIsDisplayedViewLocked);
+  const isAuthoritativeLiveRun = useWorkspaceSelector(selectIsViewingAuthoritativeLiveRun);
+  const lastReplayFocusEntryId = useWorkspaceSelector((s) => s.lastReplayFocusEntryId);
+  const hasBackgroundGate = useWorkspaceSelector(selectHasBackgroundGate);
   const rooms = useWorkspaceSelector((s) => s.rooms);
+  const presetId = useWorkspaceSelector((s) => s.presetId);
   const spliceMode = useWorkspaceSelector((s) => s.spliceMode);
   const pickerTarget = useWorkspaceSelector((s) => s.pickerTarget);
   const propState = useWorkspaceSelector((s) => s.propState);
-  const activeAgentIds = useWorkspaceSelector((s) => s.activeAgentIds);
-  const agentLoadouts = useWorkspaceSelector((s) => s.agentLoadouts);
   const agents = useWorkspaceSelector((s) => s.agents);
-  const selectedAgentId = useWorkspaceSelector((s) => s.selectedAgentId);
   const walkRipple = useWorkspaceSelector((s) => s.walkRipple);
   const floatingFx = useWorkspaceSelector((s) => s.floatingFx);
   const toast = useWorkspaceSelector((s) => s.toast);
@@ -98,15 +118,16 @@ export const MobileShell: React.FC = () => {
   const activeDossierRelay = useWorkspaceSelector((s) => s.activeDossierRelay);
   const workflowRunStatus = useWorkspaceSelector((s) => s.workflowRunStatus);
   const activeRunTitle = useWorkspaceSelector((s) => s.activeRunTitle);
-  const threadEntries = useWorkspaceSelector((s) => s.threadEntries);
   const pendingApprovalGate = useWorkspaceSelector((s) => s.pendingApprovalGate);
-  const archivedOutputs = useWorkspaceSelector((s) => s.archivedOutputs);
+  const displayedPendingApprovalGate = useWorkspaceSelector(selectDisplayedPendingApprovalGate);
+  const displayedThread = useWorkspaceSelector(selectDisplayedThread);
+  const commandDispatchLocked =
+    !isAuthoritativeLiveRun || displayedThread?.origin === 'recorded';
   const selectedOutputId = useWorkspaceSelector((s) => s.selectedOutputId);
   const commandMention = useWorkspaceSelector((s) => s.commandMention);
   const commandPrompt = useWorkspaceSelector((s) => s.commandPrompt);
   const commandPopoverKind = useWorkspaceSelector((s) => s.commandPopoverKind);
   const mobileAgentSubTab = useWorkspaceSelector((s) => s.mobileAgentSubTab);
-  const factoryReplayActive = useWorkspaceSelector((s) => s.factoryReplayActive);
   const manageTeamModalOpen = useWorkspaceSelector((s) => s.manageTeamModalOpen);
   const camX = useWorkspaceSelector((s) => s.camX);
   const camY = useWorkspaceSelector((s) => s.camY);
@@ -133,7 +154,8 @@ export const MobileShell: React.FC = () => {
 
   const clockText = useWorkspaceClock(pinnedClock);
   const orientation = useViewportOrientation();
-  const curTeam = TEAMS.find((t) => t.id === teamId) || TEAMS[0];
+  const curTeam = TEAMS.find((t) => t.id === displayedSquadId) || TEAMS[0];
+  const liveTeam = TEAMS.find((t) => t.id === teamId) || TEAMS[0];
   const stageElRef = useRef<HTMLDivElement | null>(null);
   const lastFramedStateRef = useRef<{
     key: string;
@@ -229,12 +251,12 @@ export const MobileShell: React.FC = () => {
 
   const handleFloorClick = useCallback(
     (u: number, v: number) => {
-      actions.sendAgentToFloorPoint(selectedAgentId, u, v);
+      actions.sendAgentToFloorPoint(displayedSelectedAgentId, u, v);
       if (sheetDetent !== 'collapsed') {
         actions.setSheetDetent('collapsed');
       }
     },
-    [actions, selectedAgentId, sheetDetent],
+    [actions, displayedSelectedAgentId, sheetDetent],
   );
 
   const handleSelectAgentOnStage = useCallback(
@@ -324,7 +346,7 @@ export const MobileShell: React.FC = () => {
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs px-1">
             <span className="font-semibold" style={{ color: 'var(--text-sub)' }}>
-              Active Squad: <strong id="activeAgentCountPill">{activeAgentIds.length} / 10</strong>
+              Active Squad: <strong id="activeAgentCountPill">{displayedActiveAgentIds.length} / 10</strong>
             </span>
           </div>
           <SquadPanelContent
@@ -397,31 +419,38 @@ export const MobileShell: React.FC = () => {
         <MobileAgentSubTabBar
           activeSubTab={mobileAgentSubTab}
           onSelectSubTab={(sub) => actions.setMobileAgentSubTab(sub)}
-          pendingGateCount={pendingApprovalGate ? 1 : 0}
-          outputCount={archivedOutputs.length}
+          pendingGateCount={displayedPendingApprovalGate ? 1 : 0}
+          outputCount={displayedArchivedOutputs.length}
           theme={theme}
         />
 
         {mobileAgentSubTab === 'thread' ? (
           <ThreadPanelContent
             runStatus={workflowRunStatus}
-            entries={threadEntries}
+            entries={displayedThreadEntries}
             theme={theme}
-            factoryReplayActive={factoryReplayActive}
             activeRunTitle={activeRunTitle ?? undefined}
             activeRunId={activeRunId}
             retainedThreadsByRun={retainedThreadsByRun}
             viewedThreadRunId={viewedThreadRunId}
             highlightedThreadEntryId={highlightedThreadEntryId}
             replaySession={replaySession}
+            threads={threadsForDisplayedSquad}
+            displayedThreadId={displayedThreadId}
+            displayedSquadId={displayedSquadId}
+            lastReplayFocusEntryId={lastReplayFocusEntryId}
+            scrollHostOpen={
+              mobileTab === 'agent' && mobileAgentSubTab === 'thread' && sheetDetent !== 'collapsed'
+            }
             freeze={freeze}
             compact
-            onRestoreStudioLoadouts={() => actions.restoreStudioLoadouts()}
+            onSelectStudioThread={(threadId) => actions.selectStudioThread(threadId)}
             onSelectAgent={(agentId) => actions.selectAgent(agentId)}
             onStartReplay={(entryId) => actions.startThreadReplay(entryId)}
             onFocusLiveEntry={(entryId) => actions.focusLiveThreadEntry(entryId)}
             onReturnToActiveRun={() => {
-              const latestActiveId = threadEntries[threadEntries.length - 1]?.id;
+              const latestActiveId =
+                displayedThreadEntries[displayedThreadEntries.length - 1]?.id;
               if (latestActiveId) {
                 actions.focusLiveThreadEntry(latestActiveId);
               }
@@ -429,24 +458,23 @@ export const MobileShell: React.FC = () => {
             composerSlot={
               <CommandBarComposer
                 compact
-                selectedAgentId={selectedAgentId}
+                selectedAgentId={displayedSelectedAgentId}
                 selectedMention={commandMention}
-                activeAgentIds={activeAgentIds}
-                agentLoadouts={agentLoadouts}
+                activeAgentIds={displayedActiveAgentIds}
+                agentLoadouts={displayedLoadouts}
                 promptValue={commandPrompt}
-                runStatus={workflowRunStatus}
+                runStatus={commandDispatchLocked ? 'idle' : workflowRunStatus}
                 popoverKind={commandPopoverKind}
                 scenarios={[...SCENARIO_CATALOG]}
                 theme={theme}
+                dispatchLocked={commandDispatchLocked}
                 onPromptChange={(val) => actions.setCommandPrompt(val)}
                 onSelectMention={(target) => actions.setCommandMention(target)}
                 onTogglePopover={handleToggleCommandPopover}
                 onSelectScenario={(scenarioId) => {
-                  if (replaySession) actions.returnToLive();
                   actions.runScenarioPreset(scenarioId);
                 }}
                 onSubmitPrompt={() => {
-                  if (replaySession) actions.returnToLive();
                   actions.submitCommandPrompt();
                 }}
               />
@@ -454,23 +482,21 @@ export const MobileShell: React.FC = () => {
           />
         ) : mobileAgentSubTab === 'outputs' ? (
           <OutputsPanelContent
-            outputs={archivedOutputs}
-            pendingApprovalGate={pendingApprovalGate}
+            outputs={displayedArchivedOutputs}
+            pendingApprovalGate={displayedPendingApprovalGate}
             selectedOutputId={selectedOutputId}
+            revisionsDisabled={commandDispatchLocked}
             theme={theme}
             activeRunId={activeRunId}
             retainedThreadsByRun={retainedThreadsByRun}
             onSelectOutput={(id) => actions.selectArchivedOutput(id)}
             onApprovePendingGate={() => {
-              if (replaySession) actions.returnToLive();
               actions.approvePendingGate();
             }}
             onRequestPendingRevisions={(feedback) => {
-              if (replaySession) actions.returnToLive();
               actions.requestApprovalRevisions(feedback);
             }}
             onRequestOutputRevisions={(outputId, feedback) => {
-              if (replaySession) actions.returnToLive();
               actions.requestOutputRevisions(outputId, feedback);
             }}
             onReplaySealing={(outputId) => actions.startOutputSealingReplay(outputId)}
@@ -498,7 +524,9 @@ export const MobileShell: React.FC = () => {
         onOpenSquads={() => actions.selectMobileTab('squads')}
         onSwitchTheme={(nextTheme) => actions.switchTheme(nextTheme)}
         followSelected={followSelectedAgent}
-        canFollow={Boolean(selectedAgentId && agents[selectedAgentId])}
+        canFollow={Boolean(
+          displayedSelectedAgentId && displayedStage.agents[displayedSelectedAgentId],
+        )}
         onToggleFollow={() => actions.toggleFollowSelectedAgent()}
       />
 
@@ -506,7 +534,7 @@ export const MobileShell: React.FC = () => {
         className="flex-1 relative flex flex-col overflow-hidden min-h-0 min-w-0 w-full"
         style={{ background: 'var(--bg-stage)' }}
       >
-        {spliceMode && !replaySession ? (
+        {spliceMode && !isViewLocked ? (
           <div
             id="editModeBanner"
             className="absolute left-2.5 right-2.5 top-2 z-20 flex items-center justify-between gap-2 px-3 py-1.5 rounded-full ui-card text-[11px] shadow-md"
@@ -533,16 +561,21 @@ export const MobileShell: React.FC = () => {
           spliceMode={spliceMode}
           pickerTarget={pickerTarget}
           propState={propState}
-          activeAgentIds={activeAgentIds}
-          agentLoadouts={agentLoadouts}
+          activeAgentIds={displayedActiveAgentIds}
+          agentLoadouts={displayedLoadouts}
           agents={agents}
-          selectedAgentId={selectedAgentId}
+          selectedAgentId={displayedSelectedAgentId}
           walkRipple={walkRipple}
           floatingFx={floatingFx}
           toast={toast}
           archivedOutputCount={archivedOutputCount}
           activeDossierRelay={activeDossierRelay}
-          pendingApprovalGate={sheetDetent === 'collapsed' ? pendingApprovalGate : null}
+          pendingApprovalGate={sheetDetent === 'collapsed' ? displayedPendingApprovalGate : null}
+          hasBackgroundGate={hasBackgroundGate}
+          backgroundGateAgentName={
+            pendingApprovalGate ? AGENT_ROSTER[pendingApprovalGate.agentId].name : undefined
+          }
+          liveSquadName={liveTeam.name}
           commandPopoverKind={commandPopoverKind}
           camX={camX}
           camY={camY}
@@ -573,10 +606,14 @@ export const MobileShell: React.FC = () => {
           reducedMotion={freeze}
           onReplaySeek={actions.seekReplay}
           onReplaySpeedChange={actions.setReplaySpeed}
+          onReplayModeChange={actions.setReplayMode}
+          onReplayPrevTurn={actions.previousReplayTurn}
+          onReplayNextTurn={actions.nextReplayTurn}
           onReplayTogglePlayback={actions.toggleReplayPlayback}
           onReplayRestart={actions.restartReplay}
           onReplayReturnToLive={() => actions.returnToLive()}
           onReplayJumpToLiveGate={() => actions.returnToLive({ jumpToGate: true })}
+          onJumpToBackgroundGate={() => actions.returnToLive({ jumpToGate: true })}
         />
 
         {sheetDetent === 'collapsed' ? (
@@ -594,10 +631,11 @@ export const MobileShell: React.FC = () => {
 
             <div className="mobile-stage-command-bar__middle ui-card">
               <CommandTargetSegment
-                selectedAgentId={selectedAgentId}
+                selectedAgentId={displayedSelectedAgentId}
                 selectedMention={commandMention}
                 theme={theme}
                 compact
+                disabled={commandDispatchLocked}
                 showAgentSwitcher={false}
                 onSelectMention={(target) => actions.setCommandMention(target)}
               />
@@ -606,7 +644,11 @@ export const MobileShell: React.FC = () => {
                 type="button"
                 data-testid="mobile-open-command-btn"
                 aria-label="Open workflow command prompt"
-                onClick={() => actions.openMobileCommandComposer()}
+                aria-disabled={commandDispatchLocked ? 'true' : undefined}
+                disabled={commandDispatchLocked}
+                onClick={() => {
+                  if (!commandDispatchLocked) actions.openMobileCommandComposer();
+                }}
                 className="mobile-stage-command-bar__prompt"
               >
                 <VectorIconSvg
@@ -658,7 +700,7 @@ export const MobileShell: React.FC = () => {
         theme={theme}
         activeTab={mobileTab}
         activeSquadIcon={curTeam.icon}
-        selectedAgentId={selectedAgentId}
+        selectedAgentId={displayedSelectedAgentId}
         onSelectTab={(tab) => actions.selectMobileTab(tab)}
       />
     </div>

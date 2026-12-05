@@ -9,6 +9,7 @@ import { collectStationGroups } from '../../engine/coordination';
 import type { AgentId, RuntimeEvent } from '../../engine/types';
 import { parseHarnessParams } from '../../engine/urlHarness';
 import { createWorkspaceStore } from '../createWorkspaceStore';
+import { selectDisplayedActiveAgentIds } from '../slices/threadSlice';
 
 const EXPECTED_STORE_KEYS = [
   'actions',
@@ -23,9 +24,11 @@ const EXPECTED_ACTION_KEYS = [
   'applyPresetLayout',
   'approvePendingGate',
   'assignRoleToSelected',
+  'cancelSquadSwitch',
   'closeAllOverlays',
   'closeRoomPicker',
   'confirmRoomSelection',
+  'confirmSquadSwitch',
   'cycleNextTheme',
   'cycleSelectedAgent',
   'deployAllTenAgents',
@@ -35,17 +38,18 @@ const EXPECTED_ACTION_KEYS = [
   'focusLiveThreadEntry',
   'framePortraitStage',
   'handlePropClick',
+  'nextReplayTurn',
   'openMobileCommandComposer',
   'openMobilePeek',
   'openMobileRoomPicker',
   'openRoomPicker',
+  'previousReplayTurn',
   'removeRoomAt',
   'requestApprovalRevisions',
   'requestOutputRevisions',
   'resetCamera',
   'resetTeamDefaultAgents',
   'restartReplay',
-  'restoreStudioLoadouts',
   'returnToLive',
   'reviewPendingApprovalDraft',
   'runScenarioPreset',
@@ -54,6 +58,7 @@ const EXPECTED_ACTION_KEYS = [
   'selectArchivedOutput',
   'selectMobileTab',
   'selectSidebarTeam',
+  'selectStudioThread',
   'sendAgentToFloorPoint',
   'setCamera',
   'setCommandMention',
@@ -64,6 +69,7 @@ const EXPECTED_ACTION_KEYS = [
   'setLabelsMode',
   'setManageTeamModalOpen',
   'setMobileAgentSubTab',
+  'setReplayMode',
   'setReplaySpeed',
   'setRoleCodexModalOpen',
   'setSheetDetent',
@@ -92,8 +98,8 @@ const EXPECTED_ACTION_KEYS = [
   'zoomToCloseup',
 ] as const;
 
-describe('WorkspaceStore Regression Fixtures (C2 & C3 Pre-Slice Baseline)', () => {
-  it('preserves exact public store surface, 70 action names, FIFO subscription order, no-op identity, and snapshot immutability', () => {
+describe('WorkspaceStore Regression Fixtures (Issue #41 75-Action Surface)', () => {
+  it('preserves exact public store surface, 75 action names, FIFO subscription order, no-op identity, and snapshot immutability', () => {
     const store = createWorkspaceStore({ autoAnimate: false, initialPreset: 'quad' });
 
     try {
@@ -130,7 +136,12 @@ describe('WorkspaceStore Regression Fixtures (C2 & C3 Pre-Slice Baseline)', () =
         () => store.actions.requestOutputRevisions('missing_output', 'Should be ignored'),
         () => store.actions.confirmRoomSelection('cmd'),
         () => store.actions.removeRoomAt(9, 9),
-        () => store.actions.restoreStudioLoadouts(),
+        () => store.actions.cancelSquadSwitch(),
+        () => store.actions.confirmSquadSwitch(),
+        () => store.actions.selectStudioThread('missing_thread'),
+        () => store.actions.setReplayMode('flow'),
+        () => store.actions.previousReplayTurn(),
+        () => store.actions.nextReplayTurn(),
       ];
 
       for (const fn of noopCalls) {
@@ -256,11 +267,28 @@ describe('WorkspaceStore Regression Fixtures (C2 & C3 Pre-Slice Baseline)', () =
       store.actions.triggerInspectedProp();
       expect(store.getState().propState.lampOn).toBe(prevLamp);
 
-      // Switching Squad during an active replay restores pre-replay Loadouts atomically
+      // Switching Squad during active Gate requires confirmation (Option 1A view-only); after settling, Squad switch restores pre-replay Loadouts atomically
       const preReplayMiroRole = store.getState().agentLoadouts.miro.role;
       store.actions.runScenarioPreset('factory_issue_4');
       expect(store.getState().factoryReplayActive).toBe(true);
       expect(store.getState().agentLoadouts.miro.role).toBe('strategist');
+
+      store.actions.selectSidebarTeam('dev');
+      expect(store.getState().pendingSquadSwitchId).toBe('dev');
+      store.actions.confirmSquadSwitch();
+      expect(store.getState().displayedSquadId).toBe('dev');
+      expect(store.getState().teamId).toBe('mkt');
+      expect(store.getState().pendingApprovalGate).not.toBeNull();
+
+      // Cross-context approval MUST refuse until operator explicitly returns to the live Gate
+      store.actions.approvePendingGate();
+      expect(store.getState().workflowRunStatus).toBe('awaiting_approval');
+      expect(store.getState().displayedSquadId).toBe('dev');
+
+      store.actions.returnToLive({ jumpToGate: true });
+      expect(store.getState().displayedSquadId).toBe('mkt');
+      store.actions.approvePendingGate();
+      expect(store.getState().workflowRunStatus).toBe('completed');
 
       const teamCommits: Array<{
         teamId: string;
@@ -662,10 +690,19 @@ describe('WorkspaceStore Regression Fixtures (C2 & C3 Pre-Slice Baseline)', () =
       }
       expect(store.getState().threadEntries).toHaveLength(27);
 
-      // Submitting a studio command prompt automatically restores pre-replay Squad/Loadouts
-      // and preserves active non-replay-only target (@Ara), while pausing cleanly if a replay-only
-      // Agent (@Zoe) left during restore.
+      // Under whole-Thread cast filtering, #23 excludes Zoe so selecting @Zoe during #23 is rejected.
       store.actions.setCommandMention('zoe');
+      expect(store.getState().commandMention).not.toBe('zoe');
+
+      // On #4 (where Zoe actually participates), targeting @Zoe and submitting a studio prompt
+      // restores pre-replay Squad/Loadouts and pauses cleanly since @Zoe left on restore.
+      store.actions.runScenarioPreset('factory_issue_4');
+      for (let i = 0; i < 60; i++) {
+        store.stepSimulation(0.2);
+        if (selectDisplayedActiveAgentIds(store.getState()).includes('zoe')) break;
+      }
+      store.actions.setCommandMention('zoe');
+      expect(store.getState().commandMention).toBe('zoe');
       store.actions.setCommandPrompt('Check replay-only Agent safety');
       store.actions.submitCommandPrompt();
       expect(store.getState().factoryReplayActive).toBe(false);
@@ -684,28 +721,36 @@ describe('WorkspaceStore Regression Fixtures (C2 & C3 Pre-Slice Baseline)', () =
       expect(store.getState().commandMention).toBe('ara');
       expect(store.getState().commandPrompt).toBe('');
 
-      // Bi-directional selectAgent <-> setCommandMention sync + invalid rejection
-      store.actions.toggleCommandPopover(true, 'agent');
-      expect(store.getState().commandPopoverKind).toBe('agent');
-      store.actions.setCommandMention('leo'); // rejected pre-mutation when inactive
-      expect(store.getState().commandPopoverKind).toBe('agent');
-      expect(store.getState().commandMention).toBe('ara');
+      // Bi-directional selectAgent <-> setCommandMention sync + invalid rejection on idle unbound studio
+      const idleStore = createWorkspaceStore({
+        autoAnimate: false,
+        initialPreset: 'mega',
+      });
+      try {
+        idleStore.actions.toggleCommandPopover(true, 'agent');
+        expect(idleStore.getState().commandPopoverKind).toBe('agent');
+        idleStore.actions.setCommandMention('leo'); // rejected pre-mutation when inactive
+        expect(idleStore.getState().commandPopoverKind).toBe('agent');
+        expect(idleStore.getState().commandMention).toBe('squad');
 
-      store.actions.setCommandMention('miro');
-      expect(store.getState().selectedAgentId).toBe('miro');
-      expect(store.getState().commandMention).toBe('miro');
-      expect(store.getState().commandPopoverKind).toBeNull();
+        idleStore.actions.setCommandMention('miro');
+        expect(idleStore.getState().selectedAgentId).toBe('miro');
+        expect(idleStore.getState().commandMention).toBe('miro');
+        expect(idleStore.getState().commandPopoverKind).toBeNull();
 
-      store.actions.selectAgent('luna');
-      expect(store.getState().selectedAgentId).toBe('luna');
-      expect(store.getState().commandMention).toBe('luna');
+        idleStore.actions.selectAgent('luna');
+        expect(idleStore.getState().selectedAgentId).toBe('luna');
+        expect(idleStore.getState().commandMention).toBe('luna');
 
-      store.actions.setCommandMention('squad');
-      expect(store.getState().commandMention).toBe('squad');
-      expect(store.getState().selectedAgentId).toBe('luna');
-      store.actions.selectAgent('ara');
-      expect(store.getState().selectedAgentId).toBe('ara');
-      expect(store.getState().commandMention).toBe('squad');
+        idleStore.actions.setCommandMention('squad');
+        expect(idleStore.getState().commandMention).toBe('squad');
+        expect(idleStore.getState().selectedAgentId).toBe('luna');
+        idleStore.actions.selectAgent('ara');
+        expect(idleStore.getState().selectedAgentId).toBe('ara');
+        expect(idleStore.getState().commandMention).toBe('squad');
+      } finally {
+        idleStore.dispose();
+      }
     } finally {
       store.dispose();
     }

@@ -10,6 +10,8 @@ import {
   buildStageWorldSnapshot,
   compileChoreography,
   composeApprovedSealingScript,
+  deriveThreadParticipantCast,
+  projectCastFilteredSnapshot,
 } from '../../engine/choreography';
 import { collectStationGroups } from '../../engine/coordination';
 import type { ToastIcon } from '../../engine/icons';
@@ -35,8 +37,12 @@ import type {
   StageAuditProbeOverlay,
   StagePostureRingState,
   StageWorldSnapshot,
+  StudioThread,
+  TeamId,
   ThreadEntry,
+  WorkflowRunStatus,
 } from '../../engine/types';
+import { selectDisplayedThread, selectIsViewingAuthoritativeLiveRun } from './threadSlice';
 import type {
   ChromeHooks,
   PreparedManualRelay,
@@ -104,10 +110,12 @@ function buildStageSnapshotFromState(state: WorkspaceState): StageWorldSnapshot 
 export function createSeededOutput8(
   rooms: readonly RoomModuleInstance[],
   resolveOutboxMeta: (rooms: readonly RoomModuleInstance[]) => ReturnType<SpatialHooksForRuntime['resolveOutboxMeta']>,
+  squadId: TeamId = 'mkt',
 ): ArchivedOutputEntry {
   const { destinationLabel, degradedFallback } = resolveOutboxMeta(rooms);
   return {
     id: 'output_8',
+    squadId,
     number: 8,
     title: 'August Product Teaser Campaign',
     summary: 'Multi-channel teaser copy and launch checklist verified by Ace before archival.',
@@ -383,8 +391,11 @@ export function createRuntimeSlice({
               ? 'Fuzz Rig'
               : `${ROLES_SPEC[authorRole]?.name ?? 'Author'} Desk`;
 
+    const owningSquadId = state.threadsById[runId]?.squadId ?? state.teamId;
     const record: ArchivedOutputEntry = {
       id: outId,
+      threadId: runId,
+      squadId: owningSquadId,
       number: outNum,
       title: outTitle,
       summary: ev.summary ?? `Sealed OUTPUT #${outNum} at ${destLabel}.`,
@@ -478,6 +489,7 @@ export function createRuntimeSlice({
     const sealedTitle = `${AGENT_ROSTER[opts.authorId].name} Verified Output`;
     const newOutEntry: ArchivedOutputEntry = {
       id: outId,
+      squadId: opts.state.teamId,
       number: outNum,
       title: sealedTitle,
       summary: `Sealed ${opts.label} at ${outMeta.destinationLabel}.`,
@@ -496,6 +508,7 @@ export function createRuntimeSlice({
     const nextArchivedOutputs = [newOutEntry, ...opts.prevOutputs];
     const archThreadEntry: ThreadEntry = {
       id: `thread_${++threadSeq}`,
+      squadId: opts.state.teamId,
       ts: '2026-12-02T09:42:00Z',
       lifecycle: 'completed',
       startedAt: '2026-12-02T09:42:00Z',
@@ -515,6 +528,159 @@ export function createRuntimeSlice({
       nextThreadEntries: [...opts.prevThreadEntries, archThreadEntry],
       toastText: `Sealed OUTPUT #${outNum} at ${outMeta.destinationLabel}`,
     };
+  }
+
+  function syncBoundLiveThreadPatch(opts: {
+    state: WorkspaceState;
+    runId: string;
+    entries: ThreadEntry[];
+    outputs: ArchivedOutputEntry[];
+    status: WorkflowRunStatus;
+    title?: string | null;
+    agentIds?: AgentId[];
+    loadouts?: Record<AgentId, AgentLoadout>;
+  }): Partial<
+    Pick<
+      WorkspaceState,
+      | 'threadsById'
+      | 'threadIdsBySquad'
+      | 'activeLiveThreadId'
+      | 'displayedThreadId'
+      | 'lastViewedThreadBySquad'
+      | 'spliceMode'
+      | 'pickerTarget'
+      | 'manageTeamModalOpen'
+    >
+  > {
+    const { state, runId, entries, outputs, status, title, loadouts } = opts;
+    const existing = state.threadsById[runId];
+    const squadId = existing?.squadId ?? state.teamId;
+    const derivedCast = deriveThreadParticipantCast(entries);
+    const mergedCast = new Set<AgentId>([
+      ...(existing?.participantAgentIds ?? []),
+      ...derivedCast,
+    ]);
+    const participantAgentIds = AGENT_ORDER.filter((id) => mergedCast.has(id));
+    const lockedRooms =
+      existing?.lockedRooms ?? state.rooms.map((r) => ({ ...r }));
+    const participantLoadouts =
+      existing?.participantLoadouts ?? spatial.cloneLoadouts(loadouts ?? state.agentLoadouts);
+
+    const runOutputs = outputs.filter(
+      (o) => o.threadId === runId || o.sourceRunId === runId,
+    );
+    const firstSnapshot = entries[0]?.snapshotBefore;
+    const initialSnapshot =
+      existing?.initialSnapshot ??
+      (firstSnapshot
+        ? projectCastFilteredSnapshot(firstSnapshot, participantAgentIds)
+        : undefined);
+
+    const updatedThread: StudioThread = {
+      threadId: runId,
+      squadId,
+      origin: existing?.origin ?? 'live',
+      title: title ?? existing?.title ?? state.activeRunTitle ?? 'Live Sprint Run',
+      subtitle:
+        existing?.origin === 'recorded'
+          ? existing.subtitle
+          : `${participantAgentIds.length} ${participantAgentIds.length === 1 ? 'Agent' : 'Agents'} · Live Run`,
+      status,
+      lockedRooms,
+      participantLoadouts,
+      participantAgentIds,
+      entries: entries.map((e) =>
+        e.threadId && e.squadId
+          ? e
+          : { ...e, threadId: e.threadId ?? runId, squadId: e.squadId ?? squadId },
+      ),
+      archivedOutputs: runOutputs,
+      initialSnapshot,
+      issueNumber: existing?.issueNumber,
+      prNumber: existing?.prNumber,
+    };
+
+    const nextThreadsById = {
+      ...state.threadsById,
+      [runId]: updatedThread,
+    };
+    const existingSquadIds = state.threadIdsBySquad[squadId] ?? [];
+    const nextThreadIdsBySquad = existingSquadIds.includes(runId)
+      ? state.threadIdsBySquad
+      : {
+          ...state.threadIdsBySquad,
+          [squadId]: [runId, ...existingSquadIds],
+        };
+
+    const userOnLiveSlot =
+      state.displayedSquadId === state.teamId &&
+      !state.replaySession &&
+      (state.displayedThreadId === null ||
+        state.displayedThreadId === state.activeLiveThreadId ||
+        state.displayedThreadId === runId);
+
+    return {
+      threadsById: nextThreadsById,
+      threadIdsBySquad: nextThreadIdsBySquad,
+      activeLiveThreadId: runId,
+      displayedThreadId: userOnLiveSlot ? runId : state.displayedThreadId,
+      lastViewedThreadBySquad: userOnLiveSlot
+        ? { ...state.lastViewedThreadBySquad, [state.teamId]: runId }
+        : state.lastViewedThreadBySquad,
+      ...(userOnLiveSlot
+        ? {
+            spliceMode: false,
+            pickerTarget: null,
+            manageTeamModalOpen: false,
+          }
+        : {}),
+    };
+  }
+
+  function restorePreReplayLoadoutsInternal(opts: { silentToast?: boolean } = {}) {
+    const state = stateAccess.getState();
+    if (!preReplaySnapshot) {
+      if (state.factoryReplayActive) {
+        stateAccess.commit({ factoryReplayActive: false });
+      }
+      return;
+    }
+    const restoredLoadouts = spatial.cloneLoadouts(preReplaySnapshot.loadouts);
+    const restoredActiveIds = [...preReplaySnapshot.activeAgentIds];
+    const restoredSelected = restoredActiveIds.includes(state.selectedAgentId)
+      ? state.selectedAgentId
+      : restoredActiveIds.includes(preReplaySnapshot.selectedAgentId)
+        ? preReplaySnapshot.selectedAgentId
+        : restoredActiveIds[0];
+    const restoredMention =
+      state.commandMention === 'squad'
+        ? 'squad'
+        : restoredActiveIds.includes(state.commandMention)
+          ? state.commandMention
+          : restoredSelected;
+    const restoredAgents = spatial.assignAgentsForLayout(
+      state.rooms,
+      restoredActiveIds,
+      state.agents,
+      true,
+    );
+    preReplaySnapshot = null;
+
+    stateAccess.commit({
+      activeAgentIds: restoredActiveIds,
+      agentLoadouts: restoredLoadouts,
+      agents: restoredAgents,
+      selectedAgentId: restoredSelected,
+      commandMention: restoredMention,
+      factoryReplayActive: false,
+    });
+
+    if (!opts.silentToast) {
+      chrome.showToast(
+        { kind: 'icon', icon: 'ui_swap' },
+        'Restored default Studio Loadouts across active Squad',
+      );
+    }
   }
 
   function applyFactorySprintLoadoutOverride() {
@@ -563,9 +729,20 @@ export function createRuntimeSlice({
     if (stateAccess.isDisposed()) return;
     const state = stateAccess.getState();
     const runId = ev.runId ?? 'run_live';
+    const owningSquadId = state.threadsById[runId]?.squadId ?? state.teamId;
     const fromAgentId = isValidAgentId(ev.from) ? ev.from : undefined;
     const toAgentId = isValidAgentId(ev.to) ? ev.to : undefined;
     const primaryActor = ev.agentId ?? toAgentId ?? fromAgentId;
+    const qaTargetId =
+      ev.event === 'qa.completed' && isValidAgentId(ev.targetAgentId)
+        ? ev.targetAgentId
+        : undefined;
+    const explicitSet = new Set<AgentId>();
+    if (fromAgentId) explicitSet.add(fromAgentId);
+    if (toAgentId) explicitSet.add(toAgentId);
+    if (isValidAgentId(ev.agentId)) explicitSet.add(ev.agentId);
+    if (qaTargetId) explicitSet.add(qaTargetId);
+    const explicitAgentIds = AGENT_ORDER.filter((id) => explicitSet.has(id));
 
     const isStaleOtherRun = Boolean(
       activeRunId && ev.event !== 'run.started' && runId !== activeRunId,
@@ -650,6 +827,8 @@ export function createRuntimeSlice({
       entryId = `thread_${++threadSeq}`;
       const startEntry: ThreadEntry = {
         id: entryId,
+        threadId: runId,
+        squadId: owningSquadId,
         eventId: ev.eventId,
         ts: ev.ts,
         lifecycle: effectiveLifecycle,
@@ -664,6 +843,7 @@ export function createRuntimeSlice({
         summary: ev.summary ?? '',
         fromAgentId,
         toAgentId,
+        explicitAgentIds,
         role: ev.role ?? (primaryActor ? state.agentLoadouts[primaryActor]?.role : undefined),
         mcp: undefined,
         verdict: undefined,
@@ -690,6 +870,11 @@ export function createRuntimeSlice({
         summary: ev.summary ?? matchedEntry.summary,
         verdict: ev.event === 'qa.completed' ? ev.verdict : matchedEntry.verdict,
         auditEngine: ev.event === 'qa.completed' ? ev.auditEngine : matchedEntry.auditEngine,
+        explicitAgentIds: AGENT_ORDER.filter(
+          (id) =>
+            explicitSet.has(id) ||
+            (matchedEntry.explicitAgentIds?.includes(id) ?? false),
+        ),
         pr: ev.pr ?? matchedEntry.pr,
         delivered:
           ev.event === 'dossier.relayed'
@@ -714,6 +899,8 @@ export function createRuntimeSlice({
       entryId = `thread_${++threadSeq}`;
       const newEntry: ThreadEntry = {
         id: entryId,
+        threadId: runId,
+        squadId: owningSquadId,
         eventId: ev.eventId,
         ts: endedAt ?? ev.ts,
         lifecycle: effectiveLifecycle,
@@ -728,6 +915,7 @@ export function createRuntimeSlice({
         summary: ev.summary ?? '',
         fromAgentId,
         toAgentId,
+        explicitAgentIds,
         role: ev.role ?? (primaryActor ? state.agentLoadouts[primaryActor]?.role : undefined),
         mcp: 'mcp' in ev ? ev.mcp : undefined,
         verdict: ev.event === 'qa.completed' ? ev.verdict : undefined,
@@ -1307,8 +1495,20 @@ export function createRuntimeSlice({
       }
     }
 
+    const resolvedActiveRunId = activeRunId ?? runId;
+    const boundThreadSync = syncBoundLiveThreadPatch({
+      state,
+      runId,
+      entries: nextThread,
+      outputs: nextOutputs,
+      status: nextStatus,
+      title: nextRunTitle,
+      agentIds: nextActiveIds,
+      loadouts: state.agentLoadouts,
+    });
+
     stateAccess.commit({
-      activeRunId: activeRunId ?? runId,
+      activeRunId: resolvedActiveRunId,
       retainedThreadsByRun: nextRetained,
       viewedThreadRunId: nextViewedRunId,
       activeAgentIds: nextActiveIds,
@@ -1327,6 +1527,7 @@ export function createRuntimeSlice({
       liveCarriedByAgent: nextCarriedByAgent,
       livePostureRings: nextPostureRings,
       liveAuditProbes: nextAuditProbes,
+      ...boundThreadSync,
     });
 
     if (!silentChoreography) {
@@ -1445,6 +1646,7 @@ export function createRuntimeSlice({
       const manualThreadId = `thread_${++threadSeq}`;
       const manualEntry: ThreadEntry = {
         id: manualThreadId,
+        squadId: state.teamId,
         ts: '2026-12-02T09:42:00Z',
         lifecycle: 'completed',
         startedAt: '2026-12-02T09:42:00Z',
@@ -1767,6 +1969,21 @@ export function createRuntimeSlice({
       return { patch: {}, anyLiveActsActive, fxToSpawn, toasts };
     }
 
+    const freshForSync = stateAccess.getState();
+    const beatRunId = freshForSync.activeRunId ?? freshForSync.activeLiveThreadId;
+    const beatThreadSync = beatRunId
+      ? syncBoundLiveThreadPatch({
+          state: freshForSync,
+          runId: beatRunId,
+          entries: nextThread,
+          outputs: nextOutputs,
+          status: nextStatus,
+          title: freshForSync.activeRunTitle,
+          agentIds: freshForSync.activeAgentIds,
+          loadouts: freshForSync.agentLoadouts,
+        })
+      : {};
+
     return {
       patch: {
         threadEntries: nextThread,
@@ -1778,6 +1995,7 @@ export function createRuntimeSlice({
         propState: nextPropState,
         liveCarriedByAgent: nextCarried,
         livePostureRings: nextPostureRings,
+        ...beatThreadSync,
       },
       anyLiveActsActive,
       fxToSpawn,
@@ -1908,59 +2126,19 @@ export function createRuntimeSlice({
   }
 
   const actions = {
-    restoreStudioLoadouts(opts: { silentToast?: boolean } = {}) {
-      const state = stateAccess.getState();
-      if (!preReplaySnapshot) {
-        if (state.factoryReplayActive) {
-          stateAccess.commit({ factoryReplayActive: false });
-        }
-        return;
-      }
-      const restoredLoadouts = spatial.cloneLoadouts(preReplaySnapshot.loadouts);
-      const restoredActiveIds = [...preReplaySnapshot.activeAgentIds];
-      const restoredSelected = restoredActiveIds.includes(state.selectedAgentId)
-        ? state.selectedAgentId
-        : restoredActiveIds.includes(preReplaySnapshot.selectedAgentId)
-          ? preReplaySnapshot.selectedAgentId
-          : restoredActiveIds[0];
-      const restoredMention =
-        state.commandMention === 'squad'
-          ? 'squad'
-          : restoredActiveIds.includes(state.commandMention)
-            ? state.commandMention
-            : restoredSelected;
-      const restoredAgents = spatial.assignAgentsForLayout(
-        state.rooms,
-        restoredActiveIds,
-        state.agents,
-        true,
-      );
-      preReplaySnapshot = null;
-
-      stateAccess.commit({
-        activeAgentIds: restoredActiveIds,
-        agentLoadouts: restoredLoadouts,
-        agents: restoredAgents,
-        selectedAgentId: restoredSelected,
-        commandMention: restoredMention,
-        factoryReplayActive: false,
-      });
-
-      if (!opts.silentToast) {
-        chrome.showToast(
-          { kind: 'icon', icon: 'ui_swap' },
-          'Restored default Studio Loadouts across active Squad',
-        );
-      }
-    },
-
     submitCommandPrompt() {
       const preState = stateAccess.getState();
+      if (
+        !selectIsViewingAuthoritativeLiveRun(preState) ||
+        selectDisplayedThread(preState)?.origin === 'recorded'
+      ) {
+        return;
+      }
       const requestedTarget = preState.commandMention;
       let targetRemovedOnRestore = false;
 
       if (preState.factoryReplayActive && preReplaySnapshot) {
-        actions.restoreStudioLoadouts({ silentToast: true });
+        restorePreReplayLoadoutsInternal({ silentToast: true });
         const postRestore = stateAccess.getState();
         if (
           requestedTarget !== 'squad' &&
@@ -1986,7 +2164,13 @@ export function createRuntimeSlice({
       const targetMention = state.commandMention;
       const outMeta = spatial.resolveOutboxMeta(state.rooms);
 
-      stateAccess.commit(chrome.openThreadAfterSubmit({ clearPrompt: true }));
+      stateAccess.commit({
+        ...chrome.openThreadAfterSubmit({ clearPrompt: true }),
+        displayedSquadId: state.teamId,
+        displayedThreadId: null,
+        pendingSquadSwitchId: null,
+        displayedCamera: null,
+      });
 
       startAdapterRunWithChoreography(() => {
         const fresh = stateAccess.getState();
@@ -2002,6 +2186,13 @@ export function createRuntimeSlice({
     },
 
     runScenarioPreset(scenarioId: ScenarioPresetId) {
+      const initialState = stateAccess.getState();
+      if (
+        !selectIsViewingAuthoritativeLiveRun(initialState) ||
+        selectDisplayedThread(initialState)?.origin === 'recorded'
+      ) {
+        return;
+      }
       if (!isKnownScenarioPresetId(scenarioId)) {
         return;
       }
@@ -2009,12 +2200,18 @@ export function createRuntimeSlice({
       if (isFactoryReplay) {
         applyFactorySprintLoadoutOverride();
       } else if (stateAccess.getState().factoryReplayActive && preReplaySnapshot) {
-        actions.restoreStudioLoadouts({ silentToast: true });
+        restorePreReplayLoadoutsInternal({ silentToast: true });
       }
 
       const state = stateAccess.getState();
       const outMeta = spatial.resolveOutboxMeta(state.rooms);
-      stateAccess.commit(chrome.openThreadAfterSubmit());
+      stateAccess.commit({
+        ...chrome.openThreadAfterSubmit(),
+        displayedSquadId: state.teamId,
+        displayedThreadId: null,
+        pendingSquadSwitchId: null,
+        displayedCamera: null,
+      });
 
       startAdapterRunWithChoreography(() => {
         const fresh = stateAccess.getState();
@@ -2029,7 +2226,9 @@ export function createRuntimeSlice({
     },
 
     approvePendingGate() {
-      const gate = stateAccess.getState().pendingApprovalGate;
+      const state = stateAccess.getState();
+      if (!selectIsViewingAuthoritativeLiveRun(state)) return;
+      const gate = state.pendingApprovalGate;
       if (!gate) return;
 
       startAdapterRunWithChoreography(() => {
@@ -2042,7 +2241,9 @@ export function createRuntimeSlice({
     },
 
     requestApprovalRevisions(feedback: string) {
-      const gate = stateAccess.getState().pendingApprovalGate;
+      const state = stateAccess.getState();
+      if (!selectIsViewingAuthoritativeLiveRun(state)) return;
+      const gate = state.pendingApprovalGate;
       if (!gate) return;
 
       startAdapterRunWithChoreography(() => {
@@ -2057,16 +2258,28 @@ export function createRuntimeSlice({
 
     requestOutputRevisions(outputId: string, feedback: string) {
       const state = stateAccess.getState();
+      if (
+        !selectIsViewingAuthoritativeLiveRun(state) ||
+        selectDisplayedThread(state)?.origin === 'recorded'
+      ) {
+        return;
+      }
       const targetOutput = state.archivedOutputs.find((item) => item.id === outputId);
       if (!targetOutput) return;
       if (state.factoryReplayActive && preReplaySnapshot) {
-        actions.restoreStudioLoadouts({ silentToast: true });
+        restorePreReplayLoadoutsInternal({ silentToast: true });
       }
       const freshState = stateAccess.getState();
       const outMeta = spatial.resolveOutboxMeta(freshState.rooms);
       const revisionPrompt = feedback.trim() || `Revise ${targetOutput.title}`;
 
-      stateAccess.commit(chrome.openThreadAfterSubmit());
+      stateAccess.commit({
+        ...chrome.openThreadAfterSubmit(),
+        displayedSquadId: freshState.teamId,
+        displayedThreadId: null,
+        pendingSquadSwitchId: null,
+        displayedCamera: null,
+      });
 
       startAdapterRunWithChoreography(() => {
         const current = stateAccess.getState();

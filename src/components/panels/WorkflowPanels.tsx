@@ -1,6 +1,10 @@
-import { type FormEvent, type ReactElement, type ReactNode, useEffect, useState } from 'react';
+import { type FormEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
 import { AGENT_ROSTER } from '../../engine/catalog';
-import { deriveThreadPresentation } from '../../engine/choreography';
+import {
+  deriveThreadPresentation,
+  formatOutputKindLabel,
+  isEntryReplayable,
+} from '../../engine/choreography';
 import type { VectorIconId } from '../../engine/icons';
 import { MCP_MODULES, ROLES_SPEC } from '../../engine/roles';
 import type {
@@ -12,6 +16,8 @@ import type {
   PendingApprovalGate,
   ReplaySessionState,
   RuntimeEventType,
+  StudioThread,
+  TeamId,
   ThemeId,
   ThreadEntry,
   WorkflowRunStatus,
@@ -23,7 +29,7 @@ import {
   type ActiveParallelAgentItem,
   OutputProvenanceStrip,
   SettledEventDurationPill,
-  ThreadCardReplayControls,
+  ThreadCardReplayHairline,
 } from './WorkflowChoreographyViews';
 
 const RUN_STATUS_LABEL: Record<WorkflowRunStatus, string> = {
@@ -243,8 +249,11 @@ function renderAgentChip(
     return (
       <button
         type="button"
-        onClick={() => onSelectAgent(agentId)}
-        className="px-1.5 py-0.5 rounded-full border inline-flex items-center gap-1 text-[10px] font-bold hover:opacity-85 transition"
+        onClick={(ev) => {
+          ev.stopPropagation();
+          onSelectAgent(agentId);
+        }}
+        className="workflow-thread__inner-interactive px-1.5 py-0.5 rounded-full border inline-flex items-center gap-1 text-[10px] font-bold hover:opacity-85 transition"
         style={{ borderColor: 'var(--border-col)', background: 'var(--bg-panel)' }}
       >
         <FrontPortraitSvg
@@ -307,8 +316,6 @@ export interface ThreadPanelContentProps {
   runStatus: WorkflowRunStatus;
   entries: ThreadEntry[];
   theme: ThemeId;
-  factoryReplayActive?: boolean;
-  onRestoreStudioLoadouts?: () => void;
   onSelectAgent?: (agentId: AgentId) => void;
   composerSlot?: ReactNode;
   activeRunTitle?: string;
@@ -317,8 +324,14 @@ export interface ThreadPanelContentProps {
   viewedThreadRunId?: string | null;
   highlightedThreadEntryId?: string | null;
   replaySession?: ReplaySessionState | null;
+  threads?: ReadonlyArray<StudioThread>;
+  displayedThreadId?: string | null;
+  displayedSquadId?: TeamId;
+  lastReplayFocusEntryId?: string | null;
+  scrollHostOpen?: boolean;
   freeze?: boolean;
   compact?: boolean;
+  onSelectStudioThread?: (threadId: string) => void;
   onStartReplay?: (entryId: string) => void;
   onFocusLiveEntry?: (entryId: string) => void;
   onReturnToActiveRun?: () => void;
@@ -429,12 +442,86 @@ function ActiveNowParallelSection({
   );
 }
 
+function findScrollableContainer(node: HTMLElement | null): HTMLElement | null {
+  let cur: HTMLElement | null = node?.parentElement ?? null;
+  while (cur && cur.tagName !== 'BODY' && cur.tagName !== 'HTML') {
+    if (cur.scrollHeight > cur.clientHeight + 4) {
+      return cur;
+    }
+    cur = cur.parentElement;
+  }
+  return node;
+}
+
+function shouldReduceScrollMotion(freeze: boolean): boolean {
+  if (freeze) return true;
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    try {
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function ThreadAutoScrollEffect({
+  activeFocusId,
+  scrollHostOpen,
+  freeze,
+  historyCount,
+}: {
+  activeFocusId: string | null;
+  scrollHostOpen: boolean;
+  freeze: boolean;
+  historyCount: number;
+}): null {
+  const pendingTargetRef = useRef<string | null>(null);
+  const anchorRef = useRef<HTMLSpanElement | null>(null);
+  void anchorRef;
+
+  useEffect(() => {
+    if (activeFocusId) {
+      pendingTargetRef.current = activeFocusId;
+    }
+  }, [activeFocusId]);
+
+  useEffect(() => {
+    const targetId = pendingTargetRef.current;
+    if (!targetId || !scrollHostOpen || typeof document === 'undefined') return;
+    const escaped =
+      typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(targetId)
+        : targetId.replace(/"/g, '\\"');
+    const cardEl = document.querySelector<HTMLElement>(
+      `[data-testid="thread-entry-${escaped}"]`,
+    );
+    if (!cardEl) return;
+    pendingTargetRef.current = null;
+    const container = findScrollableContainer(cardEl);
+    if (!container || container.scrollHeight <= container.clientHeight + 2) return;
+    const containerRect = container.getBoundingClientRect();
+    const cardRect = cardEl.getBoundingClientRect();
+    const targetTop =
+      container.scrollTop +
+      (cardRect.top - containerRect.top) -
+      Math.max(8, (container.clientHeight - cardRect.height) / 2);
+    const clampedTop = Math.max(0, Math.round(targetTop));
+    const snap = shouldReduceScrollMotion(freeze);
+    if (!snap && typeof container.scrollTo === 'function') {
+      container.scrollTo({ top: clampedTop, behavior: 'smooth' });
+    } else {
+      container.scrollTop = clampedTop;
+    }
+  }, [activeFocusId, scrollHostOpen, freeze, historyCount]);
+
+  return null;
+}
+
 export function ThreadPanelContent({
   runStatus,
   entries,
   theme,
-  factoryReplayActive = false,
-  onRestoreStudioLoadouts,
   onSelectAgent,
   composerSlot,
   activeRunTitle,
@@ -443,8 +530,14 @@ export function ThreadPanelContent({
   viewedThreadRunId = null,
   highlightedThreadEntryId = null,
   replaySession = null,
+  threads,
+  displayedThreadId = null,
+  displayedSquadId,
+  lastReplayFocusEntryId = null,
+  scrollHostOpen = true,
   freeze = false,
   compact = false,
+  onSelectStudioThread,
   onStartReplay,
   onFocusLiveEntry,
   onReturnToActiveRun,
@@ -462,15 +555,52 @@ export function ThreadPanelContent({
     : entries;
 
   const { activeByAgent, historyEntries } = deriveThreadPresentation(displayedEntries);
+  const activeFocusId =
+    replaySession?.entryId ?? lastReplayFocusEntryId ?? highlightedThreadEntryId ?? null;
+
+  const activeThreadObj =
+    threads?.find((t) => t.threadId === displayedThreadId) ?? null;
 
   return (
     <div
       data-testid="workflow-thread-panel"
       data-theme={theme}
       data-run-status={runStatus}
+      data-squad-id={displayedSquadId}
       className="workflow-thread"
     >
+      <ThreadAutoScrollEffect
+        activeFocusId={activeFocusId}
+        scrollHostOpen={scrollHostOpen}
+        freeze={freeze}
+        historyCount={historyEntries.length}
+      />
       {composerSlot ? <div className="workflow-thread__composer">{composerSlot}</div> : null}
+
+      {threads && threads.length > 0 && onSelectStudioThread ? (
+        <div data-testid="squad-thread-selector" className="squad-thread-selector">
+          <label
+            htmlFor="squadThreadSelect"
+            className="squad-thread-selector__label"
+          >
+            Thread
+          </label>
+          <select
+            id="squadThreadSelect"
+            data-testid="squad-thread-select"
+            aria-label="Select Thread"
+            value={displayedThreadId ?? threads[0]?.threadId ?? ''}
+            onChange={(ev) => onSelectStudioThread(ev.target.value)}
+            className="squad-thread-selector__select"
+          >
+            {threads.map((item) => (
+              <option key={item.threadId} value={item.threadId}>
+                {item.title}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
 
       <div className="workflow-thread__header">
         <div className="flex items-center gap-2 min-w-0">
@@ -488,11 +618,21 @@ export function ThreadPanelContent({
             <span>{statusLabel}</span>
           </span>
           <span className="text-[11px] font-bold truncate">
-            {isViewingRetainedRun ? 'Retained Run' : (activeRunTitle ?? 'Workflow Event Stream')}
+            {isViewingRetainedRun
+              ? 'Retained Run'
+              : (activeThreadObj?.title ?? activeRunTitle ?? 'Workflow Event Stream')}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {replaySession?.mode === 'flow' ? (
+            <span
+              data-testid="thread-playing-chronologically-badge"
+              className="thread-playing-badge"
+            >
+              Playing Chronologically ^
+            </span>
+          ) : null}
           {isViewingRetainedRun && onReturnToActiveRun ? (
             <button
               type="button"
@@ -501,22 +641,6 @@ export function ThreadPanelContent({
               className="workflow-thread__restore-btn"
             >
               <span>Active Run</span>
-            </button>
-          ) : null}
-          {factoryReplayActive ? (
-            <button
-              type="button"
-              data-testid="restore-studio-loadouts-btn"
-              onClick={onRestoreStudioLoadouts}
-              className="workflow-thread__restore-btn"
-            >
-              <VectorIconSvg
-                icon="ui_swap"
-                size={12}
-                theme={theme}
-                className="pointer-events-none"
-              />
-              <span>Restore Studio Loadouts</span>
             </button>
           ) : null}
           <span
@@ -564,12 +688,7 @@ export function ThreadPanelContent({
             const eventIcon = EVENT_TYPE_ICON[entry.eventType];
             const roleSpec = entry.role ? ROLES_SPEC[entry.role] : null;
             const mcpSpec = entry.mcp ? MCP_MODULES[entry.mcp] : null;
-            const canReplay = Boolean(
-              entry.lifecycle === 'completed' &&
-                entry.snapshotBefore &&
-                entry.actScript &&
-                entry.actScript.length > 0,
-            );
+            const canReplay = isEntryReplayable(entry);
             const isReplayingEntry = replaySession?.entryId === entry.id;
             const isHighlighted = highlightedThreadEntryId === entry.id;
 
@@ -579,9 +698,29 @@ export function ThreadPanelContent({
                 data-testid={`thread-entry-${entry.id}`}
                 data-event-type={entry.eventType}
                 data-tone={tone}
+                data-replayable={canReplay && onStartReplay ? 'true' : 'false'}
+                data-replaying={isReplayingEntry ? 'true' : undefined}
                 data-highlighted={isHighlighted ? 'true' : undefined}
                 className="workflow-thread__entry"
               >
+                {canReplay && onStartReplay ? (
+                  <button
+                    type="button"
+                    data-testid={`thread-card-activate-${entry.id}`}
+                    aria-label={`Replay turn: ${entry.title}`}
+                    aria-pressed={isReplayingEntry}
+                    onClick={() => onStartReplay(entry.id)}
+                    className="thread-card-activate-overlay"
+                  />
+                ) : !canReplay && onFocusLiveEntry ? (
+                  <button
+                    type="button"
+                    data-testid={`thread-card-activate-${entry.id}`}
+                    aria-label={`Focus turn: ${entry.title}`}
+                    onClick={() => onFocusLiveEntry(entry.id)}
+                    className="thread-card-activate-overlay"
+                  />
+                ) : null}
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="inline-flex items-center gap-1.5 flex-wrap">
                     <span
@@ -689,6 +828,19 @@ export function ThreadPanelContent({
                       </span>
                     ) : null}
 
+                    {entry.outputKind ? (
+                      <span
+                        data-testid={`thread-output-kind-${entry.id}`}
+                        className="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold"
+                        style={{
+                          background: 'rgba(16, 185, 129, 0.14)',
+                          color: theme === 'cyber' ? '#6ee7b7' : '#047857',
+                        }}
+                      >
+                        {formatOutputKindLabel(entry.outputKind)}
+                      </span>
+                    ) : null}
+
                     {entry.verdict ? renderVerdictBadge(entry.verdict, theme) : null}
 
                     {entry.auditEngine ? (
@@ -774,15 +926,12 @@ export function ThreadPanelContent({
                   {entry.summary}
                 </p>
 
-                {onStartReplay ? (
-                  <ThreadCardReplayControls
+                {isReplayingEntry ? (
+                  <ThreadCardReplayHairline
                     entryId={entry.id}
                     theme={theme}
-                    canReplay={canReplay}
-                    isReplaying={isReplayingEntry}
-                    replayProgress={isReplayingEntry ? replaySession?.progress : undefined}
+                    progress={replaySession?.progress}
                     reducedMotion={freeze}
-                    onStartReplay={onStartReplay}
                   />
                 ) : null}
               </article>
@@ -798,6 +947,7 @@ export interface OutputsPanelContentProps {
   outputs: ArchivedOutputEntry[];
   pendingApprovalGate: PendingApprovalGate | null;
   selectedOutputId?: string | null;
+  revisionsDisabled?: boolean;
   theme: ThemeId;
   activeRunId?: string | null;
   retainedThreadsByRun?: Readonly<Record<string, ThreadEntry[]>>;
@@ -813,6 +963,7 @@ export function OutputsPanelContent({
   outputs,
   pendingApprovalGate,
   selectedOutputId,
+  revisionsDisabled = false,
   theme,
   activeRunId = null,
   retainedThreadsByRun,
@@ -1154,39 +1305,41 @@ export function OutputsPanelContent({
               >
                 {renderSafeMarkdown(entry.markdownBody)}
 
-                <form
-                  onSubmit={(ev) => {
-                    ev.preventDefault();
-                    const trimmed = outputFeedback.trim();
-                    onRequestOutputRevisions?.(
-                      entry.id,
-                      trimmed || `Re-open OUTPUT #${entry.number} for revisions`,
-                    );
-                    setOutputFeedback('');
-                  }}
-                  className="flex items-center gap-1.5"
-                >
-                  <input
-                    type="text"
-                    value={outputFeedback}
-                    onChange={(ev) => setOutputFeedback(ev.target.value)}
-                    placeholder="Optional revision note..."
-                    aria-label={`Revision notes for Output #${entry.number}`}
-                    className="workflow-outputs__input"
-                  />
-                  <button
-                    type="submit"
-                    data-testid="output-request-revisions-btn"
-                    className="h-7 px-2.5 rounded-lg border text-[10px] font-bold shrink-0 cursor-pointer"
-                    style={{
-                      borderColor: 'var(--border-col)',
-                      background: 'var(--accent-soft)',
-                      color: 'var(--accent)',
+                {!revisionsDisabled ? (
+                  <form
+                    onSubmit={(ev) => {
+                      ev.preventDefault();
+                      const trimmed = outputFeedback.trim();
+                      onRequestOutputRevisions?.(
+                        entry.id,
+                        trimmed || `Re-open OUTPUT #${entry.number} for revisions`,
+                      );
+                      setOutputFeedback('');
                     }}
+                    className="flex items-center gap-1.5"
                   >
-                    Request Revisions
-                  </button>
-                </form>
+                    <input
+                      type="text"
+                      value={outputFeedback}
+                      onChange={(ev) => setOutputFeedback(ev.target.value)}
+                      placeholder="Optional revision note..."
+                      aria-label={`Revision notes for Output #${entry.number}`}
+                      className="workflow-outputs__input"
+                    />
+                    <button
+                      type="submit"
+                      data-testid="output-request-revisions-btn"
+                      className="h-7 px-2.5 rounded-lg border text-[10px] font-bold shrink-0 cursor-pointer"
+                      style={{
+                        borderColor: 'var(--border-col)',
+                        background: 'var(--accent-soft)',
+                        color: 'var(--accent)',
+                      }}
+                    >
+                      Request Revisions
+                    </button>
+                  </form>
+                ) : null}
               </div>
             ) : null}
           </article>

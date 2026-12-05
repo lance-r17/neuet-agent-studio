@@ -15,7 +15,15 @@ import { isFloorplanConnectedAfterRemoval } from '../../engine/spatialLoops';
 import { THEMES } from '../../engine/themes';
 import type { RoleId } from '../../engine/types';
 import type { ViewportMode } from '../../hooks/useViewportMode';
-import { useWorkspaceActions, useWorkspaceSelector } from '../../store/workspaceStore';
+import {
+  selectDisplayedActiveAgentIds,
+  selectDisplayedLoadouts,
+  selectDisplayedSelectedAgentId,
+  selectDisplayedStage,
+  selectIsDisplayedViewLocked,
+  useWorkspaceActions,
+  useWorkspaceSelector,
+} from '../../store/workspaceStore';
 import { RoomMiniPreviewSvg } from '../furniture/RoomFurnitureRenderer';
 import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
@@ -25,10 +33,10 @@ export const RoomPickerContent: React.FC<{
   embedded?: boolean;
 }> = ({ embedded = false }) => {
   const theme = useWorkspaceSelector((s) => s.theme);
-  const rooms = useWorkspaceSelector((s) => s.rooms);
+  const rooms = useWorkspaceSelector((s) => selectDisplayedStage(s).rooms);
   const pickerTarget = useWorkspaceSelector((s) => s.pickerTarget);
-  const propState = useWorkspaceSelector((s) => s.propState);
-  const agentLoadouts = useWorkspaceSelector((s) => s.agentLoadouts);
+  const propState = useWorkspaceSelector((s) => selectDisplayedStage(s).propState);
+  const agentLoadouts = useWorkspaceSelector(selectDisplayedLoadouts);
   const workspaceActions = useWorkspaceActions();
 
   if (!pickerTarget) return null;
@@ -210,8 +218,9 @@ export const ManageTeamContent: React.FC<{
   embedded?: boolean;
   onClose?: () => void;
 }> = ({ embedded = false, onClose }) => {
-  const teamId = useWorkspaceSelector((s) => s.teamId);
-  const activeAgentIds = useWorkspaceSelector((s) => s.activeAgentIds);
+  const teamId = useWorkspaceSelector((s) => s.displayedSquadId);
+  const activeAgentIds = useWorkspaceSelector(selectDisplayedActiveAgentIds);
+  const isViewLocked = useWorkspaceSelector(selectIsDisplayedViewLocked);
   const workspaceActions = useWorkspaceActions();
 
   const curTeam = TEAMS.find((t) => t.id === teamId) || TEAMS[0];
@@ -269,8 +278,11 @@ export const ManageTeamContent: React.FC<{
               key={id}
               type="button"
               data-testid={`manage-agent-${id}`}
+              disabled={isViewLocked}
               onClick={() => workspaceActions.toggleAgentInTeam(id)}
-              className="picker-card p-2.5 text-left flex items-center justify-between gap-2.5 cursor-pointer"
+              className={`picker-card p-2.5 text-left flex items-center justify-between gap-2.5 ${
+                isViewLocked ? 'opacity-55 cursor-not-allowed' : 'cursor-pointer'
+              }`}
               style={
                 active
                   ? { borderColor: 'var(--accent)', background: 'var(--accent-soft)' }
@@ -325,8 +337,11 @@ export const ManageTeamContent: React.FC<{
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
+            disabled={isViewLocked}
             onClick={() => workspaceActions.deployAllTenAgents()}
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold border hover:opacity-85 transition inline-flex items-center gap-1.5"
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition inline-flex items-center gap-1.5 ${
+              isViewLocked ? 'opacity-50 cursor-not-allowed' : 'hover:opacity-85'
+            }`}
             style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
           >
             <VectorIconSvg icon="ui_sparkle" size={14} className="pointer-events-none" />
@@ -334,8 +349,11 @@ export const ManageTeamContent: React.FC<{
           </button>
           <button
             type="button"
+            disabled={isViewLocked}
             onClick={() => workspaceActions.resetTeamDefaultAgents()}
-            className="px-3 py-1.5 rounded-xl text-xs font-medium border hover:opacity-85 transition"
+            className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
+              isViewLocked ? 'opacity-50 cursor-not-allowed' : 'hover:opacity-85'
+            }`}
             style={{ borderColor: 'var(--border-col)', color: 'var(--text-sub)' }}
           >
             Reset Default Squad
@@ -359,9 +377,10 @@ export const RoleCodexContent: React.FC<{
   onClose?: () => void;
 }> = ({ embedded = false, onClose }) => {
   const theme = useWorkspaceSelector((s) => s.theme);
-  const selectedAgentRole = useWorkspaceSelector(
-    (s) => s.agentLoadouts[s.selectedAgentId]?.role ?? 'orchestrator',
-  );
+  const selectedAgentRole = useWorkspaceSelector((s) => {
+    const sel = selectDisplayedSelectedAgentId(s);
+    return selectDisplayedLoadouts(s)[sel]?.role ?? 'orchestrator';
+  });
   const workspaceActions = useWorkspaceActions();
 
   const [activeRole, setActiveRole] = useState<RoleId>(selectedAgentRole);

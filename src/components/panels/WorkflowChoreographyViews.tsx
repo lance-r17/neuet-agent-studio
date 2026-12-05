@@ -31,14 +31,11 @@ export interface SettledEventDurationPillProps {
   label?: string;
 }
 
-export interface ThreadCardReplayControlsProps {
+export interface ThreadCardReplayHairlineProps {
   entryId: string;
   theme: ThemeId;
-  canReplay: boolean;
-  isReplaying: boolean;
-  replayProgress?: number;
+  progress?: number;
   reducedMotion?: boolean;
-  onStartReplay: (entryId: string) => void;
 }
 
 export interface OutputProvenanceStripProps {
@@ -63,6 +60,11 @@ function formatSettledDuration(durationMs: number): string {
     return `${(durationMs / 1000).toFixed(1)}s`;
   }
   const totalSeconds = Math.floor(durationMs / 1000);
+  if (totalSeconds >= 3600) {
+    const hours = Math.floor(totalSeconds / 3600);
+    const remMins = Math.floor((totalSeconds % 3600) / 60);
+    return `${hours}h ${String(remMins).padStart(2, '0')}m`;
+  }
   const mins = Math.floor(totalSeconds / 60);
   const remSecs = totalSeconds % 60;
   return `${mins}m ${String(remSecs).padStart(2, '0')}s`;
@@ -213,52 +215,27 @@ export function SettledEventDurationPill({
   );
 }
 
-export function ThreadCardReplayControls({
+export function ThreadCardReplayHairline({
   entryId,
   theme,
-  canReplay,
-  isReplaying,
-  replayProgress = 0,
+  progress = 0,
   reducedMotion = false,
-  onStartReplay,
-}: ThreadCardReplayControlsProps): ReactElement | null {
-  if (!canReplay && !isReplaying) {
-    return null;
-  }
-
-  const safeProgress = Number.isFinite(replayProgress)
-    ? clampUnitProgress(replayProgress)
-    : 0;
+}: ThreadCardReplayHairlineProps): ReactElement {
+  const safeProgress = Number.isFinite(progress) ? clampUnitProgress(progress) : 0;
   const progressPct = Math.round(safeProgress * 100);
 
   return (
     <div
       data-theme={theme}
       data-reduced-motion={reducedMotion ? 'true' : 'false'}
-      className="thread-replay-controls"
+      className="thread-replay-hairline-track"
+      aria-hidden="true"
     >
-      <button
-        type="button"
-        data-testid={`thread-replay-btn-${entryId}`}
-        aria-pressed={isReplaying}
-        onClick={() => onStartReplay(entryId)}
-        className="thread-replay-btn"
-      >
-        <span className="thread-replay-btn__glyph" aria-hidden="true">
-          &gt;&gt;
-        </span>
-        <span>{isReplaying ? 'Replaying' : 'Replay'}</span>
-      </button>
-
-      {isReplaying ? (
-        <div className="thread-replay-hairline-track" aria-hidden="true">
-          <div
-            data-testid={`thread-replay-hairline-${entryId}`}
-            className="thread-replay-hairline"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-      ) : null}
+      <div
+        data-testid={`thread-replay-hairline-${entryId}`}
+        className="thread-replay-hairline"
+        style={{ width: `${progressPct}%` }}
+      />
     </div>
   );
 }

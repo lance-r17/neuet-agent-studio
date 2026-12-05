@@ -179,7 +179,10 @@ function capitalizeWord(word: string): string {
  */
 export function sanitizeTraceText(raw: string): string {
   if (!raw) return '';
-  let text = raw.replace(UNICODE_ARROW_OR_SYMBOL_RE, '->');
+  let text = raw
+    .replace(/\/home\/node\/orca\/workspaces/g, 'orca/workspaces')
+    .replace(/\/home\/node(?=[/\u0022\u0027\s\\]|$)/g, '<workspace-home>')
+    .replace(UNICODE_ARROW_OR_SYMBOL_RE, '->');
 
   // Replace known MCP Module IDs with their human-readable names
   for (const modId of MCP_MODULE_ORDER) {

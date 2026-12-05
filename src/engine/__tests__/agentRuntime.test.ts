@@ -115,13 +115,6 @@ const RUNTIME_COPY_EXCEPTIONS: GlossaryException[] = [
     reason: 'TypeScript Record mapping construct in archived trace summaries.',
   },
   {
-    id: 'trace-historical-node-path',
-    term: 'node',
-    pattern: /\/home\/node\/orca\/workspaces/g,
-    contexts: ['issue-12.jsonl:hitl.resolved:summary', /^mock:/],
-    reason: 'Exact Linux filesystem path in historical Issue #12 trace summary.',
-  },
-  {
     id: 'trace-historical-files-list',
     term: 'file',
     pattern:
@@ -458,8 +451,8 @@ describe('Static Software Factory JSONL Trace Loader & Roster Loadout Overrides'
         fieldReportPath: 'docs/factory/field-reports/0009-issue-4-spatial-loops-and-guards.md',
       });
 
-      // Restore Studio Loadouts -> miro returns to Creator w/ proto_hitl and leo to Orchestrator
-      store.actions.restoreStudioLoadouts();
+      // Switching onto a non-factory preset restores Studio Loadouts internally
+      store.actions.runScenarioPreset('launch_campaign');
       expect(store.getState().factoryReplayActive).toBe(false);
       expect(store.getState().agentLoadouts.miro).toEqual(createDefaultLoadout('miro'));
       expect(store.getState().agentLoadouts.leo).toEqual(createDefaultLoadout('leo'));
@@ -1012,6 +1005,13 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
       expect(isKnownScenarioPresetId(item.id)).toBe(true);
       const trace = traceByIssue.get(issueNum)!;
       expect(item.badge).toBe(`${trace.recordedEventCount} ${trace.recordedEventCount === 1 ? 'Event' : 'Events'}`);
+    }
+
+    // Production bundle and trace projections never leak private /home/node host paths
+    expect(sanitizeTraceText('/home/node/orca/workspaces/example')).toBe('orca/workspaces/example');
+    expect(sanitizeTraceText('/home/node/.config/orca')).toBe('<workspace-home>/.config/orca');
+    for (const trace of allTraces) {
+      expect(JSON.stringify(trace)).not.toMatch(/\/home\/node/);
     }
 
     // Issue #27: starts with recorded run.started -> strictly 1 run.started (zero duplicate start)

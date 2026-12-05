@@ -10,6 +10,33 @@ const REFERENCE_HTML_FILES = [
   'bot-avatars.html',
 ];
 
+function redactTraceHostPaths(raw: string): string {
+  return raw
+    .replace(/\/home\/node\/orca\/workspaces/g, 'orca/workspaces')
+    .replace(/\/home\/node(?=[/\u0022\u0027\s\\]|$)/g, '<workspace-home>');
+}
+
+function sanitizeFactoryTracesRawPlugin(): Plugin {
+  return {
+    name: 'neuet-sanitize-factory-traces-raw',
+    enforce: 'pre',
+    load(id) {
+      const [filePath, query = ''] = id.split('?');
+      if (
+        !query.split('&').includes('raw') ||
+        !/docs[/\\]factory[/\\]traces[/\\]issue-[^/\\]+\.jsonl$/.test(filePath)
+      ) {
+        return null;
+      }
+      if (!fs.existsSync(filePath)) {
+        return null;
+      }
+      const raw = fs.readFileSync(filePath, 'utf8');
+      return `export default ${JSON.stringify(redactTraceHostPaths(raw))};`;
+    },
+  };
+}
+
 function referenceAssetsPlugin(): Plugin {
   const refDir = path.resolve(__dirname, 'docs/reference');
   return {
@@ -48,7 +75,7 @@ function referenceAssetsPlugin(): Plugin {
 
 export default defineConfig({
   base: '/neuet-agent-studio/',
-  plugins: [react(), referenceAssetsPlugin()],
+  plugins: [sanitizeFactoryTracesRawPlugin(), react(), referenceAssetsPlugin()],
   server: {
     host: '0.0.0.0',
     port: 5173,

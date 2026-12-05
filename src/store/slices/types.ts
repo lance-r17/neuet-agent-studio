@@ -31,6 +31,7 @@ import type {
   StagePostureRingState,
   StationGroup,
   StationSlot,
+  StudioThread,
   TeamId,
   ThemeId,
   ThreadEntry,
@@ -109,6 +110,17 @@ export interface WorkspaceState {
   livePostureRings: StagePostureRingState[];
   liveAuditProbes: StageAuditProbeOverlay[];
   exitDisplayCamera: CameraPose | null;
+
+  threadsById: Record<string, StudioThread>;
+  threadIdsBySquad: Record<TeamId, string[]>;
+  displayedSquadId: TeamId;
+  displayedThreadId: string | null;
+  activeLiveThreadId: string | null;
+  lastViewedThreadBySquad: Partial<Record<TeamId, string>>;
+  pendingSquadSwitchId: TeamId | null;
+  displayedSelectedAgentId: AgentId | null;
+  displayedCamera: CameraPose | null;
+  lastReplayFocusEntryId: string | null;
 }
 
 export interface WorkspaceStoreOptions {

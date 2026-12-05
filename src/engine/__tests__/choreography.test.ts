@@ -108,13 +108,22 @@ describe('Pure Choreography Compiler & Evaluator (C2)', () => {
     expect(archiveEnd.workingStage.postureRings.some((r) => r.tone === 'approved_seal')).toBe(true);
   });
 
-  it('normalizes 3x durations inside 2500-3500ms (3000ms default) and scales proportionally across 2x/3x/4x', () => {
+  it('normalizes 3x durations along monotone log curve in 2200-5500ms (3000ms default) and scales across 2x/3x/4x', () => {
     expect(normalizeReplayDurationAt3x(undefined)).toBe(3000);
     expect(normalizeReplayDurationAt3x(null)).toBe(3000);
     expect(normalizeReplayDurationAt3x(-10)).toBe(3000);
-    expect(normalizeReplayDurationAt3x(1000)).toBe(2500);
-    expect(normalizeReplayDurationAt3x(25000)).toBe(3500);
-    expect(normalizeReplayDurationAt3x(11000)).toBe(3000);
+    expect(normalizeReplayDurationAt3x(0)).toBe(2200);
+    expect(normalizeReplayDurationAt3x(3000)).toBe(2200);
+    expect(normalizeReplayDurationAt3x(7920000)).toBe(5500);
+    expect(normalizeReplayDurationAt3x(20000000)).toBe(5500);
+
+    const samples = [3000, 30000, 300000, 1800000, 7920000].map((ms) =>
+      normalizeReplayDurationAt3x(ms),
+    );
+    for (let i = 1; i < samples.length; i++) {
+      expect(samples[i]).toBeGreaterThanOrEqual(samples[i - 1]);
+    }
+    expect(samples[samples.length - 1]).toBeGreaterThan(samples[0]);
 
     expect(computeReplayWallDurationMs(3000, 2)).toBe(4500);
     expect(computeReplayWallDurationMs(3000, 3)).toBe(3000);

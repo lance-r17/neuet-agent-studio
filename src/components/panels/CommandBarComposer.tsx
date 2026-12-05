@@ -49,6 +49,7 @@ export interface CommandTargetSegmentProps {
   selectedMention: AgentId | 'squad';
   theme: ThemeId;
   compact?: boolean;
+  disabled?: boolean;
   showAgentSwitcher?: boolean;
   agentPopoverOpen?: boolean;
   agentPopoverId?: string;
@@ -62,6 +63,7 @@ export function CommandTargetSegment({
   selectedMention,
   theme,
   compact = false,
+  disabled = false,
   showAgentSwitcher = true,
   agentPopoverOpen = false,
   agentPopoverId,
@@ -80,16 +82,21 @@ export function CommandTargetSegment({
       aria-label="Target Squad or selected Agent"
       data-testid="command-target-group"
       data-compact={String(compact)}
+      data-locked={disabled ? 'true' : undefined}
       className="command-target-segment"
     >
       <button
         type="button"
         data-testid="command-target-squad"
         aria-pressed={isSquadActive}
+        aria-disabled={disabled ? 'true' : undefined}
+        disabled={disabled}
         aria-label="@Squad"
         title="Target @Squad"
         data-active={String(isSquadActive)}
-        onClick={() => onSelectMention('squad')}
+        onClick={() => {
+          if (!disabled) onSelectMention('squad');
+        }}
         className="command-target-segment__btn command-target-segment__squad"
       >
         <VectorIconSvg
@@ -105,10 +112,14 @@ export function CommandTargetSegment({
         type="button"
         data-testid="command-target-selected"
         aria-pressed={isSelectedActive}
+        aria-disabled={disabled ? 'true' : undefined}
+        disabled={disabled}
         aria-label={selectedAgentLabel}
         title={`Target ${selectedAgentLabel}`}
         data-active={String(isSelectedActive)}
-        onClick={() => onSelectMention(selectedAgentId)}
+        onClick={() => {
+          if (!disabled) onSelectMention(selectedAgentId);
+        }}
         className="command-target-segment__btn command-target-segment__selected"
       >
         <FrontPortraitSvg
@@ -125,12 +136,16 @@ export function CommandTargetSegment({
           ref={agentSwitcherRef}
           type="button"
           data-testid="command-agent-switcher-btn"
-          aria-expanded={agentPopoverOpen}
-          aria-controls={agentPopoverOpen ? agentPopoverId : undefined}
+          aria-expanded={!disabled && agentPopoverOpen}
+          aria-controls={!disabled && agentPopoverOpen ? agentPopoverId : undefined}
+          aria-disabled={disabled ? 'true' : undefined}
+          disabled={disabled}
           aria-label="Switch active Agent target"
           title="Switch active Agent target"
-          data-open={String(agentPopoverOpen)}
-          onClick={onToggleAgentPopover}
+          data-open={String(!disabled && agentPopoverOpen)}
+          onClick={() => {
+            if (!disabled) onToggleAgentPopover?.();
+          }}
           className="command-target-segment__switcher"
         >
           <VectorIconSvg
@@ -156,6 +171,7 @@ export interface CommandBarComposerProps {
   scenarios: ScenarioOptionItem[];
   theme: ThemeId;
   compact?: boolean;
+  dispatchLocked?: boolean;
   onPromptChange: (value: string) => void;
   onSelectMention: (target: AgentId | 'squad') => void;
   onTogglePopover: (kind: Exclude<CommandPopoverKind, null>, forceVal?: boolean) => void;
@@ -174,6 +190,7 @@ export function CommandBarComposer({
   scenarios,
   theme,
   compact = false,
+  dispatchLocked = false,
   onPromptChange,
   onSelectMention,
   onTogglePopover,
@@ -256,6 +273,7 @@ export function CommandBarComposer({
         : 'ui_arrow_right';
 
   const handleInputKeyDown = (ev: KeyboardEvent<HTMLInputElement>) => {
+    if (dispatchLocked) return;
     if (ev.key === 'Enter') {
       ev.preventDefault();
       onSubmitPrompt();
@@ -269,6 +287,7 @@ export function CommandBarComposer({
       data-theme={theme}
       data-run-status={runStatus}
       data-compact={String(compact)}
+      data-locked={dispatchLocked ? 'true' : undefined}
       className="command-composer relative"
     >
       <CommandTargetSegment
@@ -276,6 +295,7 @@ export function CommandBarComposer({
         selectedMention={selectedMention}
         theme={theme}
         compact={compact}
+        disabled={dispatchLocked}
         showAgentSwitcher
         agentPopoverOpen={agentPopoverOpen}
         agentPopoverId={agentPopoverId}
@@ -288,12 +308,20 @@ export function CommandBarComposer({
         type="text"
         data-testid="command-prompt-input"
         value={promptValue}
-        onChange={(ev) => onPromptChange(ev.target.value)}
+        disabled={dispatchLocked}
+        aria-disabled={dispatchLocked ? 'true' : undefined}
+        onChange={(ev) => {
+          if (!dispatchLocked) onPromptChange(ev.target.value);
+        }}
         onKeyDown={handleInputKeyDown}
         placeholder={
-          compact
-            ? 'Prompt...'
-            : 'Dispatch workflow or prompt...'
+          dispatchLocked
+            ? compact
+              ? 'Read-only view'
+              : 'Read-only Thread view - return to live Squad to run'
+            : compact
+              ? 'Prompt...'
+              : 'Dispatch workflow or prompt...'
         }
         aria-label="Workflow command prompt"
         className="command-composer__input"
@@ -303,10 +331,14 @@ export function CommandBarComposer({
         ref={presetsBtnRef}
         type="button"
         data-testid="command-presets-btn"
-        aria-expanded={presetsPopoverOpen}
-        aria-controls={presetsPopoverOpen ? presetsPopoverId : undefined}
+        aria-expanded={!dispatchLocked && presetsPopoverOpen}
+        aria-controls={!dispatchLocked && presetsPopoverOpen ? presetsPopoverId : undefined}
+        aria-disabled={dispatchLocked ? 'true' : undefined}
+        disabled={dispatchLocked}
         aria-label="Toggle scenarios and sprint replays"
-        onClick={() => onTogglePopover('presets')}
+        onClick={() => {
+          if (!dispatchLocked) onTogglePopover('presets');
+        }}
         className="command-composer__presets"
       >
         <VectorIconSvg
@@ -317,7 +349,7 @@ export function CommandBarComposer({
         />
         <span>Presets</span>
         <VectorIconSvg
-          icon={presetsPopoverOpen ? 'ui_chevron_down' : 'ui_chevron_up'}
+          icon={!dispatchLocked && presetsPopoverOpen ? 'ui_chevron_down' : 'ui_chevron_up'}
           size={12}
           theme={theme}
           className="pointer-events-none"
@@ -329,14 +361,18 @@ export function CommandBarComposer({
         data-testid="command-submit-btn"
         data-status={runStatus}
         aria-busy={runStatus === 'running'}
-        onClick={onSubmitPrompt}
+        aria-disabled={dispatchLocked ? 'true' : undefined}
+        disabled={dispatchLocked}
+        onClick={() => {
+          if (!dispatchLocked) onSubmitPrompt();
+        }}
         className="command-composer__submit"
       >
         <VectorIconSvg icon={submitIcon} size={13} theme={theme} className="pointer-events-none" />
         <span>{submitLabel}</span>
       </button>
 
-      {agentPopoverOpen ? (
+      {!dispatchLocked && agentPopoverOpen ? (
         <div
           id={agentPopoverId}
           data-testid="command-agent-popover"
@@ -390,7 +426,7 @@ export function CommandBarComposer({
         </div>
       ) : null}
 
-      {presetsPopoverOpen ? (
+      {!dispatchLocked && presetsPopoverOpen ? (
         <div
           id={presetsPopoverId}
           data-testid="command-presets-popover"
