@@ -909,3 +909,73 @@ body[data-freeze="true"] .choreo-ring-pulse {
   animation: none !important;
   transition: none !important;
 }
+
+/* Ephemeral Ligne Claire Holo-Rigs & Context-Aware Delivery Carriers */
+@keyframes holoRigPlaneBreath {
+  0%,
+  100% {
+    opacity: 0.96;
+  }
+  50% {
+    opacity: 0.82;
+  }
+}
+
+@keyframes holoRigScanSweep {
+  0%,
+  100% {
+    transform: translateY(-9px);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(9px);
+    opacity: 0.88;
+  }
+}
+
+@keyframes carrierDockPulse {
+  0%,
+  100% {
+    opacity: 0.98;
+  }
+  50% {
+    opacity: 0.56;
+  }
+}
+
+.ephemeral-holo-rig {
+  pointer-events: none;
+  transition: opacity 0.14s linear;
+}
+
+.holo-rig-active-plane {
+  animation: holoRigPlaneBreath 2.4s ease-in-out infinite;
+}
+
+.holo-rig-scan {
+  animation: holoRigScanSweep 1.9s ease-in-out infinite;
+}
+
+.context-delivery-carrier {
+  pointer-events: none;
+}
+
+.carrier-dock-pulse {
+  animation: carrierDockPulse 1.5s ease-in-out infinite;
+}
+
+[data-reduced-motion="true"].ephemeral-holo-rig,
+[data-reduced-motion="true"] .ephemeral-holo-rig,
+[data-reduced-motion="true"] .holo-rig-active-plane,
+[data-reduced-motion="true"] .holo-rig-scan,
+[data-reduced-motion="true"].context-delivery-carrier,
+[data-reduced-motion="true"] .context-delivery-carrier,
+[data-reduced-motion="true"] .carrier-dock-pulse,
+body[data-freeze="true"] .ephemeral-holo-rig,
+body[data-freeze="true"] .holo-rig-active-plane,
+body[data-freeze="true"] .holo-rig-scan,
+body[data-freeze="true"] .context-delivery-carrier,
+body[data-freeze="true"] .carrier-dock-pulse {
+  animation: none !important;
+  transition: none !important;
+}
