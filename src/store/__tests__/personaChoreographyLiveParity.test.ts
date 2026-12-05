@@ -1,14 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentRuntimeAdapter, RuntimeRunRequest } from '../../engine/agentRuntime';
+import type {
+  AgentRuntimeAdapter,
+  ApprovalGateResolution,
+  RuntimeRunRequest,
+} from '../../engine/agentRuntime';
 import { HARNESS_FROZEN_REPLAY_PROGRESS } from '../../engine/choreography';
 import { MockScenarioAdapter } from '../../engine/mockScenarioAdapter';
 import { doesRectsOverlap } from '../../engine/pathfinding';
-import type { AuditVerdict, RuntimeEvent } from '../../engine/types';
+import { MCP_MODULES } from '../../engine/roles';
+import type { AgentId, AuditVerdict, RuntimeEvent } from '../../engine/types';
 import { createWorkspaceStore } from '../createWorkspaceStore';
 
 function createControlledAdapter() {
   let listener: ((ev: RuntimeEvent) => void) | null = null;
   let runSeq = 0;
+  let resolveSeq = 0;
+  let activeGate: {
+    gateId: string;
+    runId: string;
+    agentId: AgentId;
+    gateKind: 'spec_signoff' | 'pre_publish' | 'merge_signoff';
+  } | null = null;
 
   const adapter: AgentRuntimeAdapter = {
     mode: 'mock',
@@ -20,6 +32,7 @@ function createControlledAdapter() {
     },
     startRun(req: RuntimeRunRequest) {
       const runId = `parity_run_${++runSeq}`;
+      activeGate = null;
       listener?.({
         ts: '2026-12-05T09:42:00Z',
         eventId: `${runId}_start`,
@@ -34,13 +47,53 @@ function createControlledAdapter() {
       });
       return runId;
     },
-    resolveApprovalGate() {},
-    dispose() {},
+    resolveApprovalGate(resolution: ApprovalGateResolution) {
+      const gate = activeGate;
+      if (!gate || gate.gateId !== resolution.gateId) return;
+      if (resolution.runId && gate.runId !== resolution.runId) return;
+      activeGate = null;
+      listener?.({
+        ts: '2026-12-05T09:42:09Z',
+        eventId: `${gate.gateId}_resolved_${++resolveSeq}`,
+        lifecycle: 'completed',
+        runId: gate.runId,
+        event: 'hitl.resolved',
+        from: 'owner',
+        to: gate.agentId,
+        agentId: gate.agentId,
+        role: 'builder',
+        gateId: gate.gateId,
+        gateKind: gate.gateKind,
+        decision: resolution.decision,
+        title:
+          resolution.decision === 'approved'
+            ? 'Human Approved Gate'
+            : 'Revisions Requested',
+      });
+    },
+    dispose() {
+      activeGate = null;
+    },
   };
 
   return {
     adapter,
     emit(ev: RuntimeEvent) {
+      if (ev.event === 'run.started') {
+        activeGate = null;
+      } else if (ev.event === 'hitl.requested' && ev.interactiveGate !== false) {
+        const runId = ev.runId ?? 'run_live';
+        const fallbackFrom =
+          ev.from && ev.from !== 'owner' && ev.from !== 'archive' && ev.from !== 'squad'
+            ? ev.from
+            : undefined;
+        activeGate = {
+          gateId: ev.gateId ?? `${runId}_gate`,
+          runId,
+          agentId: ev.agentId ?? fallbackFrom ?? 'miro',
+          gateKind: ev.gateKind ?? 'spec_signoff',
+        };
+      }
       listener?.(ev);
     },
   };
@@ -414,6 +467,492 @@ describe('Audit Round 1 Revisions: Live 60fps vs Replay QA & Paired Dossier Pari
       expect(endPhys.agents.kai.status).toBe('RECEIVED DOSSIER');
     } finally {
       physStore.dispose();
+    }
+  });
+});
+
+describe('Audit Round 2 Final Revisions: Recipient Gate Preemption Resumption & Live Physical-First Station Consumption', () => {
+  it('suspends pre-receipt dossier delivery on recipient hitl.requested and resumes once via approvePendingGate + single archive', () => {
+    const { adapter, emit } = createControlledAdapter();
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      initialPreset: 'lshape',
+      initialSquad: ['ara', 'zoe', 'kai', 'leo'],
+      adapter,
+    });
+
+    const receiptFxIds = new Set<number>();
+    const unsub = store.subscribe(() => {
+      for (const fx of store.getState().floatingFx) {
+        if (fx.text === 'DOSSIER RECEIVED' && fx.agentId === 'kai') {
+          receiptFxIds.add(fx.id);
+        }
+      }
+    });
+
+    try {
+      store.actions.submitCommandPrompt();
+      const runId = store.getState().activeLiveThreadId!;
+      const startOutputs = store.getState().archivedOutputCount;
+
+      emit({
+        ts: '2026-12-05T09:42:02Z',
+        eventId: 'r2_relay_approve',
+        lifecycle: 'completed',
+        startedAt: '2026-12-05T09:42:00Z',
+        endedAt: '2026-12-05T09:42:02Z',
+        durationMs: 2000,
+        runId,
+        event: 'dossier.relayed',
+        from: 'zoe',
+        to: 'kai',
+        agentId: 'kai',
+        role: 'creator',
+        outputKind: 'design_kit',
+        title: 'Pre-Receipt Visual Kit',
+      });
+
+      // Step before t = 0.58 receipt threshold (~20 frames = 0.33s / 1.4s = 0.24)
+      stepFrames(store, 20, 1 / 60);
+      expect(store.getState().threadEntries.find((e) => e.eventId === 'r2_relay_approve')?.delivered).toBe(false);
+      expect(store.getState().agents.zoe.status).toBe('RELAYING DOSSIER');
+      expect(receiptFxIds.size).toBe(0);
+
+      // Interrupt recipient Kai with interactive hitl.requested before t = 0.58
+      emit({
+        ts: '2026-12-05T09:42:04Z',
+        eventId: 'r2_gate_kai_approve',
+        lifecycle: 'completed',
+        runId,
+        event: 'hitl.requested',
+        from: 'kai',
+        to: 'owner',
+        agentId: 'kai',
+        role: 'builder',
+        gateId: 'gate_kai_1',
+        gateKind: 'spec_signoff',
+        interactiveGate: true,
+        title: 'Kai Gate Mid-Relay',
+      });
+
+      const pausedState = store.getState();
+      expect(pausedState.pendingApprovalGate?.agentId).toBe('kai');
+      expect(pausedState.agents.kai.status).toBe('NEEDS YOU');
+      expect(pausedState.agents.zoe.status).not.toBe('RELAYING DOSSIER');
+      expect(pausedState.agents.zoe.pose).not.toBe('walk');
+      expect(pausedState.liveCarriedByAgent.zoe).toBeUndefined();
+      expect(pausedState.liveEphemeralProps).toEqual([]);
+      expect(pausedState.threadEntries.find((e) => e.eventId === 'r2_relay_approve')?.delivered).toBe(false);
+
+      // Stepping while Gate is open keeps NEEDS YOU and suspended delivery untouched
+      stepFrames(store, 40, 1 / 60);
+      expect(store.getState().agents.kai.status).toBe('NEEDS YOU');
+      expect(store.getState().threadEntries.find((e) => e.eventId === 'r2_relay_approve')?.delivered).toBe(false);
+      expect(receiptFxIds.size).toBe(0);
+
+      // Resolve via approvePendingGate -> resumes delivery cleanly
+      store.actions.approvePendingGate();
+      stepFrames(store, 95, 1 / 60);
+
+      const resumedState = store.getState();
+      expect(resumedState.pendingApprovalGate).toBeNull();
+      expect(resumedState.threadEntries.find((e) => e.eventId === 'r2_relay_approve')?.delivered).toBe(true);
+      expect(receiptFxIds.size).toBe(1);
+      expect(resumedState.agents.kai.status).toBe('RECEIVED DOSSIER');
+      expect(resumedState.agents.kai.bubble).toBe('bulb');
+      expect(resumedState.agents.zoe.status).not.toBe('RELAYING DOSSIER');
+      expect(resumedState.liveEphemeralProps).toEqual([]);
+
+      // Emit single output.archived for Kai -> exactly 1 archive
+      emit({
+        ts: '2026-12-05T09:42:12Z',
+        eventId: 'r2_arch_approve',
+        lifecycle: 'completed',
+        runId,
+        event: 'output.archived',
+        from: 'kai',
+        agentId: 'kai',
+        role: 'builder',
+        outputKind: 'code_pr',
+        outputTitle: 'Approved Kai Output',
+      });
+      stepFrames(store, 85, 1 / 60);
+
+      const finalState = store.getState();
+      expect(finalState.archivedOutputCount).toBe(startOutputs + 1);
+      expect(receiptFxIds.size).toBe(1);
+    } finally {
+      unsub();
+      store.dispose();
+    }
+  });
+
+  it('resumes suspended pre-receipt delivery cleanly when resolved via requestApprovalRevisions', () => {
+    const { adapter, emit } = createControlledAdapter();
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      initialPreset: 'lshape',
+      initialSquad: ['ara', 'zoe', 'kai', 'leo'],
+      adapter,
+    });
+
+    const receiptFxIds = new Set<number>();
+    const unsub = store.subscribe(() => {
+      for (const fx of store.getState().floatingFx) {
+        if (fx.text === 'DOSSIER RECEIVED' && fx.agentId === 'kai') {
+          receiptFxIds.add(fx.id);
+        }
+      }
+    });
+
+    try {
+      store.actions.removeRoomAt(1, 0); // compact cmd+lounge -> ephemeral holo_easel on Zoe->Kai
+      store.actions.submitCommandPrompt();
+      const runId = store.getState().activeLiveThreadId!;
+
+      emit({
+        ts: '2026-12-05T09:42:02Z',
+        eventId: 'r2_relay_revisions',
+        lifecycle: 'completed',
+        runId,
+        event: 'dossier.relayed',
+        from: 'zoe',
+        to: 'kai',
+        agentId: 'kai',
+        role: 'creator',
+        outputKind: 'design_kit',
+        title: 'Pre-Receipt Compact Kit',
+      });
+
+      stepFrames(store, 18, 1 / 60);
+      expect(store.getState().liveEphemeralProps.some((p) => p.kind === 'holo_easel')).toBe(true);
+
+      emit({
+        ts: '2026-12-05T09:42:03Z',
+        eventId: 'r2_gate_kai_rev',
+        lifecycle: 'completed',
+        runId,
+        event: 'hitl.requested',
+        from: 'kai',
+        to: 'owner',
+        agentId: 'kai',
+        role: 'builder',
+        gateId: 'gate_kai_rev',
+        gateKind: 'spec_signoff',
+        interactiveGate: true,
+        title: 'Kai Gate Revision Interrupt',
+      });
+
+      expect(store.getState().liveEphemeralProps).toEqual([]);
+      expect(store.getState().agents.zoe.status).not.toBe('RELAYING DOSSIER');
+      expect(store.getState().agents.kai.status).toBe('NEEDS YOU');
+
+      store.actions.requestApprovalRevisions('Tighten layout contrast');
+      stepFrames(store, 95, 1 / 60);
+
+      const afterRev = store.getState();
+      expect(afterRev.threadEntries.find((e) => e.eventId === 'r2_relay_revisions')?.delivered).toBe(true);
+      expect(receiptFxIds.size).toBe(1);
+      expect(afterRev.agents.kai.status).toBe('RECEIVED DOSSIER');
+      expect(afterRev.agents.zoe.status).not.toBe('RELAYING DOSSIER');
+      expect(afterRev.liveEphemeralProps).toEqual([]);
+    } finally {
+      unsub();
+      store.dispose();
+    }
+  });
+
+  it('does NOT duplicate delivery when hitl.requested arrives after t >= 0.58 and purges suspended deliveries on new run / dispose', () => {
+    const { adapter, emit } = createControlledAdapter();
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      initialPreset: 'lshape',
+      initialSquad: ['ara', 'zoe', 'kai', 'leo'],
+      adapter,
+    });
+
+    const receiptFxIds = new Set<number>();
+    const unsub = store.subscribe(() => {
+      for (const fx of store.getState().floatingFx) {
+        if (fx.text === 'DOSSIER RECEIVED' && fx.agentId === 'kai') {
+          receiptFxIds.add(fx.id);
+        }
+      }
+    });
+
+    try {
+      store.actions.submitCommandPrompt();
+      const run1 = store.getState().activeLiveThreadId!;
+
+      emit({
+        ts: '2026-12-05T09:42:02Z',
+        eventId: 'r2_relay_post',
+        lifecycle: 'completed',
+        runId: run1,
+        event: 'dossier.relayed',
+        from: 'zoe',
+        to: 'kai',
+        agentId: 'kai',
+        role: 'creator',
+        outputKind: 'design_kit',
+        title: 'Post-Receipt Kit',
+      });
+
+      // Step past t = 0.58 while Zoe is mid-return (54 / 60 = 0.90s -> t = 0.643)
+      stepFrames(store, 54, 1 / 60);
+      expect(store.getState().threadEntries.find((e) => e.eventId === 'r2_relay_post')?.delivered).toBe(true);
+      expect(receiptFxIds.size).toBe(1);
+
+      emit({
+        ts: '2026-12-05T09:42:04Z',
+        eventId: 'r2_gate_post',
+        lifecycle: 'completed',
+        runId: run1,
+        event: 'hitl.requested',
+        from: 'kai',
+        to: 'owner',
+        agentId: 'kai',
+        role: 'builder',
+        gateId: 'gate_post_1',
+        gateKind: 'spec_signoff',
+        interactiveGate: true,
+        title: 'Post-Receipt Gate',
+      });
+
+      expect(store.getState().agents.zoe.status).not.toBe('RELAYING DOSSIER');
+      expect(store.getState().agents.zoe.status).not.toBe('HANDOFF');
+      expect(store.getState().agents.zoe.pose).not.toBe('walk');
+
+      store.actions.approvePendingGate();
+      stepFrames(store, 95, 1 / 60);
+      expect(receiptFxIds.size).toBe(1);
+
+      // Verify suspended deliveries are purged when a new run starts before Gate resolves
+      emit({
+        ts: '2026-12-05T09:42:10Z',
+        eventId: 'r2_relay_purged',
+        lifecycle: 'completed',
+        runId: run1,
+        event: 'dossier.relayed',
+        from: 'zoe',
+        to: 'kai',
+        agentId: 'kai',
+        role: 'creator',
+        outputKind: 'design_kit',
+        title: 'Superseded Pending Kit',
+      });
+      stepFrames(store, 15, 1 / 60);
+      emit({
+        ts: '2026-12-05T09:42:11Z',
+        eventId: 'r2_gate_purged',
+        lifecycle: 'completed',
+        runId: run1,
+        event: 'hitl.requested',
+        from: 'kai',
+        to: 'owner',
+        agentId: 'kai',
+        role: 'builder',
+        gateId: 'gate_purge_1',
+        interactiveGate: true,
+        title: 'Gate Before Run Switch',
+      });
+
+      // Start fresh run before Gate resolves, then check stale resolved gate does not trigger run1 receipt
+      store.actions.setCommandPrompt('Start Run 2');
+      store.actions.submitCommandPrompt();
+      const run2 = store.getState().activeLiveThreadId!;
+      expect(run2).not.toBe(run1);
+
+      emit({
+        ts: '2026-12-05T09:42:15Z',
+        eventId: 'r2_run2_gate',
+        lifecycle: 'completed',
+        runId: run2,
+        event: 'hitl.requested',
+        from: 'kai',
+        to: 'owner',
+        agentId: 'kai',
+        role: 'builder',
+        gateId: 'gate_run2',
+        interactiveGate: true,
+        title: 'Run 2 Gate',
+      });
+      store.actions.approvePendingGate();
+      stepFrames(store, 90, 1 / 60);
+      expect(receiptFxIds.size).toBe(1);
+
+      store.dispose();
+      expect(store.stepSimulation(1 / 60)).toBe(false);
+    } finally {
+      unsub();
+    }
+  });
+
+  it('aligns live task.assigned & tool.invoked with physical-first whiteboard routing, transient override, MCP fx & seat reservations', () => {
+    const { adapter, emit } = createControlledAdapter();
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      initialPreset: 'lshape',
+      initialSquad: ['ara', 'zoe', 'luna', 'kai'],
+      adapter,
+    });
+
+    try {
+      store.actions.submitCommandPrompt();
+      const runId = store.getState().activeLiveThreadId!;
+      const initialSlide = store.getState().propState.whiteboardSlide;
+
+      // 1. Live task.assigned on Zoe with outputKind: design_kit & omitted ev.station -> Pitch Whiteboard
+      emit({
+        ts: '2026-12-05T09:42:01Z',
+        eventId: 'r2_task_zoe_board',
+        lifecycle: 'completed',
+        startedAt: '2026-12-05T09:42:00Z',
+        endedAt: '2026-12-05T09:42:01Z',
+        durationMs: 1000,
+        runId,
+        event: 'task.assigned',
+        from: 'ara',
+        to: 'zoe',
+        agentId: 'zoe',
+        role: 'creator',
+        outputKind: 'design_kit',
+        title: 'Sketch Wireframes at Whiteboard',
+      });
+
+      // Step to interact fraction >= 0.35 after arrival (~58 frames = 0.967s -> t = 0.69)
+      stepFrames(store, 58, 1 / 60);
+      const midTask = store.getState();
+      expect(midTask.liveEphemeralProps).toEqual([]);
+      expect(midTask.agents.zoe.stationKey).toBe('1_0_board_left');
+      expect(midTask.agents.zoe.pose).toBe('point_back');
+      expect(midTask.livePropPresentationOverrides).toContainEqual({
+        roomKey: '1_0',
+        placementKey: '1_0_board',
+        whiteboardSlide: (initialSlide + 1) % 3,
+      });
+      // Authoritative state.propState never mutated by composed override
+      expect(midTask.propState.whiteboardSlide).toBe(initialSlide);
+
+      // Step past t = 1 -> override clears cleanly
+      stepFrames(store, 40, 1 / 60);
+      expect(store.getState().livePropPresentationOverrides).toEqual([]);
+      expect(store.getState().propState.whiteboardSlide).toBe(initialSlide);
+      expect(store.getState().agents.zoe.status).toBe('EXECUTING');
+
+      // 2. Live tool.invoked on Zoe with mcp: mcp_search + design_kit -> preserves MCP fx + Whiteboard override
+      emit({
+        ts: '2026-12-05T09:42:03Z',
+        eventId: 'r2_tool_zoe_board',
+        lifecycle: 'completed',
+        startedAt: '2026-12-05T09:42:02Z',
+        endedAt: '2026-12-05T09:42:03Z',
+        durationMs: 1000,
+        runId,
+        event: 'tool.invoked',
+        from: 'zoe',
+        agentId: 'zoe',
+        role: 'creator',
+        mcp: 'mcp_search',
+        outputKind: 'design_kit',
+        title: 'Search Design Specs on Whiteboard',
+      });
+
+      const toolMid = store.getState();
+      expect(
+        toolMid.floatingFx.some((fx) => fx.agentId === 'zoe' && fx.text === MCP_MODULES.mcp_search.name),
+      ).toBe(true);
+      // Zoe already stands at 1_0_board_left (0 waypoints -> interactFrac = t >= 0.35 at frame 32)
+      stepFrames(store, 32, 1 / 60);
+      expect(store.getState().livePropPresentationOverrides).toContainEqual({
+        roomKey: '1_0',
+        placementKey: '1_0_board',
+        whiteboardSlide: (initialSlide + 1) % 3,
+      });
+      expect(store.getState().propState.whiteboardSlide).toBe(initialSlide);
+
+      stepFrames(store, 65, 1 / 60);
+      expect(store.getState().livePropPresentationOverrides).toEqual([]);
+      expect(store.getState().propState.whiteboardSlide).toBe(initialSlide);
+
+      // Verify Thread Replay alignment + 0 -> 50 -> 100 -> 50 -> 0 scrub hygiene
+      const toolEntry = store
+        .getState()
+        .threadEntries.find((e) => e.eventId === 'r2_tool_zoe_board')!;
+      store.actions.startThreadReplay(toolEntry.id);
+      store.actions.seekReplay(0);
+      const s0 = JSON.stringify(store.getState().replaySession!.workingStage);
+      store.actions.seekReplay(0.5);
+      const s50First = JSON.stringify(store.getState().replaySession!.workingStage);
+      expect(store.getState().replaySession!.workingStage.propPresentationOverrides).toContainEqual({
+        roomKey: '1_0',
+        placementKey: '1_0_board',
+        whiteboardSlide: (initialSlide + 1) % 3,
+      });
+      store.actions.seekReplay(1);
+      expect(store.getState().replaySession!.workingStage.propPresentationOverrides).toEqual([]);
+      store.actions.seekReplay(0.5);
+      expect(JSON.stringify(store.getState().replaySession!.workingStage)).toBe(s50First);
+      store.actions.seekReplay(0);
+      expect(JSON.stringify(store.getState().replaySession!.workingStage)).toBe(s0);
+      expect(store.getState().propState.whiteboardSlide).toBe(initialSlide);
+      store.actions.returnToLive();
+
+      // 3. Seat reservation conflict -> legacy routeWorkflowAgentMut fallback when two agents contend for the same composed Slot while walking
+      const { adapter: resAdapter, emit: resEmit } = createControlledAdapter();
+      const resStore = createWorkspaceStore({
+        autoAnimate: false,
+        initialPreset: 'lshape',
+        initialSquad: ['ara', 'zoe', 'luna', 'kai'],
+        adapter: resAdapter,
+      });
+      try {
+        resStore.actions.submitCommandPrompt();
+        const resRunId = resStore.getState().activeLiveThreadId!;
+        resEmit({
+          ts: '2026-12-05T09:42:06Z',
+          eventId: 'r2_conflict_zoe',
+          lifecycle: 'completed',
+          runId: resRunId,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'zoe',
+          agentId: 'zoe',
+          role: 'creator',
+          outputKind: 'design_kit',
+          title: 'Zoe Reserves Whiteboard While Walking',
+        });
+        // While Zoe is mid-walk (stationKey still null in snapshotBefore), dispatch Luna -> live reservation detects conflict and runs legacy fallback
+        resEmit({
+          ts: '2026-12-05T09:42:06Z',
+          eventId: 'r2_conflict_luna',
+          lifecycle: 'completed',
+          runId: resRunId,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'luna',
+          agentId: 'luna',
+          role: 'creator',
+          outputKind: 'design_kit',
+          title: 'Luna Falls Back Safely On Live Reservation Conflict',
+        });
+
+        const conflictState = resStore.getState();
+        expect(conflictState.lastCapabilityFallback).toMatchObject({
+          capability: 'workstation',
+          degraded: true,
+        });
+
+        stepFrames(resStore, 95, 1 / 60);
+        const settledConflict = resStore.getState();
+        expect(settledConflict.agents.zoe.stationKey).toBe('1_0_board_left');
+        expect(settledConflict.agents.luna.stationKey).not.toBe('1_0_board_left');
+        expect(settledConflict.liveEphemeralProps).toEqual([]);
+      } finally {
+        resStore.dispose();
+      }
+    } finally {
+      store.dispose();
     }
   });
 });

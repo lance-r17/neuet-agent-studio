@@ -58,6 +58,7 @@ import type {
   ThreadEntry,
   WorkflowRunStatus,
   WorldObstacleRect,
+  WorldUV,
 } from '../../engine/types';
 import { selectDisplayedThread, selectIsViewingAuthoritativeLiveRun } from './threadSlice';
 import type {
@@ -167,11 +168,13 @@ export interface RuntimeSliceDeps {
 type LiveActorBeat =
   | {
       kind: 'dossier_handoff';
+      runId: string;
       actorId: AgentId;
       recipientId: AgentId;
       label: string;
       threadEntryId: string;
       pairGroupId?: string;
+      sourceEvent: Extract<RuntimeEvent, { event: 'dossier.relayed' }>;
       act: ChoreographyAct;
       elapsedMs: number;
       durationMs: number;
@@ -200,6 +203,17 @@ type LiveActorBeat =
       elapsedMs: number;
       durationMs: number;
     };
+
+interface SuspendedDossierDelivery {
+  runId: string;
+  gateId: string;
+  gateOwner: AgentId;
+  threadEntryId: string;
+  fromAgentId: AgentId;
+  toAgentId: AgentId;
+  label: string;
+  sourceEvent: Extract<RuntimeEvent, { event: 'dossier.relayed' }>;
+}
 
 export function createRuntimeSlice({
   autoAnimate,
@@ -243,6 +257,7 @@ export function createRuntimeSlice({
   const relayThreadEntryMap = new Map<string, string>();
   const liveActorQueues = new Map<AgentId, LiveActorBeat[]>();
   const supersededOutboxSeals: Array<Extract<LiveActorBeat, { kind: 'outbox_seal' }>> = [];
+  const suspendedDossierDeliveries: SuspendedDossierDelivery[] = [];
   const stagedArchiveKeys = new Set<string>();
   const committedArchiveKeys = new Set<string>();
   const reservedOutputIds = new Set<string>();
@@ -540,6 +555,434 @@ export function createRuntimeSlice({
       }
     }
     return ids;
+  }
+
+  function collectReservedLiveStationState(
+    excludeActorId: AgentId,
+    activeIds: readonly AgentId[],
+    agentsMap: Record<AgentId, AgentRuntimeState>,
+  ): {
+    stationKeys: Set<string>;
+    chairSlots: Set<string>;
+    targetUVs: WorldUV[];
+  } {
+    const stationKeys = new Set<string>();
+    const chairSlots = new Set<string>();
+    const targetUVs: WorldUV[] = [];
+
+    for (const id of activeIds) {
+      if (id === excludeActorId) continue;
+      const ag = agentsMap[id];
+      if (!ag) continue;
+      if (ag.stationKey) stationKeys.add(ag.stationKey);
+      if (ag.chairSlot) chairSlots.add(ag.chairSlot);
+      if (ag.targetStation) {
+        if (ag.targetStation.chairSlot) chairSlots.add(ag.targetStation.chairSlot);
+        targetUVs.push({ u: ag.targetStation.u, v: ag.targetStation.v });
+      }
+    }
+
+    for (const [otherId, beats] of liveActorQueues.entries()) {
+      if (otherId === excludeActorId) continue;
+      for (const b of beats) {
+        if (b.act.endStationKey) stationKeys.add(b.act.endStationKey);
+        if (b.act.endChairSlot) chairSlots.add(b.act.endChairSlot);
+        targetUVs.push({ u: b.act.endUV.u, v: b.act.endUV.v });
+      }
+    }
+
+    return { stationKeys, chairSlots, targetUVs };
+  }
+
+  function hasLiveStationReservationConflict(
+    act: ChoreographyAct,
+    actorId: AgentId,
+    activeIds: readonly AgentId[],
+    agentsMap: Record<AgentId, AgentRuntimeState>,
+  ): boolean {
+    const reserved = collectReservedLiveStationState(actorId, activeIds, agentsMap);
+    if (act.endStationKey && reserved.stationKeys.has(act.endStationKey)) return true;
+    if (act.endChairSlot && reserved.chairSlots.has(act.endChairSlot)) return true;
+    if (
+      act.endStationKey &&
+      reserved.targetUVs.some(
+        (uv) => Math.hypot(uv.u - act.endUV.u, uv.v - act.endUV.v) < 0.12,
+      )
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  function resetAgentOutOfRelayingStateMut(
+    ag: AgentRuntimeState | undefined,
+    fallbackPose: AgentRuntimeState['pose'],
+    nextStatus: string,
+    nextActivity: string,
+  ) {
+    if (!ag || ag.status === 'NEEDS YOU' || ag.targetStation?.status === 'NEEDS YOU') return;
+    ag.path = [];
+    ag.targetStation = null;
+    ag.pose = fallbackPose !== 'walk' ? fallbackPose : 'stand_tablet';
+    ag.status = nextStatus;
+    ag.activity = nextActivity;
+  }
+
+  function scheduleLiveDossierHandoffMut(opts: {
+    runId: string;
+    entryId: string;
+    ev: Extract<RuntimeEvent, { event: 'dossier.relayed' }>;
+    compiledActs: readonly ChoreographyAct[];
+    fromAgentId: AgentId;
+    toAgentId: AgentId;
+    state: WorkspaceState;
+    nextActiveIds: AgentId[];
+    nextAgents: Record<AgentId, AgentRuntimeState>;
+    nextGate: PendingApprovalGate | null;
+    nextCarriedByAgent: Partial<Record<AgentId, AgentCarriedAttachment>>;
+    nextThread: ThreadEntry[];
+    nextRetained: Record<string, ThreadEntry[]>;
+    nextLiveEphemeralProps: EphemeralStageProp[];
+  }): {
+    nextThread: ThreadEntry[];
+    nextRetained: Record<string, ThreadEntry[]>;
+    nextLiveEphemeralProps: EphemeralStageProp[];
+    fxToSpawn: { agentId: AgentId; payload: FloatingFxPayload } | null;
+  } {
+    const {
+      runId,
+      entryId,
+      ev,
+      compiledActs,
+      fromAgentId,
+      toAgentId,
+      state,
+      nextActiveIds,
+      nextAgents,
+      nextGate,
+      nextCarriedByAgent,
+    } = opts;
+    let nextThread = opts.nextThread;
+    let nextRetained = opts.nextRetained;
+    let nextLiveEphemeralProps = opts.nextLiveEphemeralProps;
+    let fxToSpawn: { agentId: AgentId; payload: FloatingFxPayload } | null = null;
+
+    spatial.ensureAgentActiveMut(fromAgentId, nextActiveIds, nextAgents);
+    spatial.ensureAgentActiveMut(toAgentId, nextActiveIds, nextAgents);
+    const senderAg = nextAgents[fromAgentId];
+    const tAg = nextAgents[toAgentId];
+    if (!senderAg || !tAg) {
+      return { nextThread, nextRetained, nextLiveEphemeralProps, fxToSpawn };
+    }
+
+    const handoffAct = compiledActs.find((a) => a.kind === 'dossier_handoff');
+    const recipientApproachAct = compiledActs.find(
+      (a) => a.actorId === toAgentId && a.kind === 'approach_walk',
+    );
+    const existingObs = collectActiveLiveRigObstacles(nextLiveEphemeralProps);
+    const rigConflicts = Boolean(
+      handoffAct?.ephemeralRigPlan &&
+        existingObs.some((obs) =>
+          doesRectsOverlap(obs, handoffAct.ephemeralRigPlan!.footprint, 0),
+        ),
+    );
+    const effectiveHandoffAct =
+      handoffAct && rigConflicts ? { ...handoffAct, ephemeralRigPlan: undefined } : handoffAct;
+    const canScheduleRecipientApproach =
+      recipientApproachAct !== undefined &&
+      !recipientApproachAct.degradedInPlace &&
+      !rigConflicts;
+    const senderAwaitingGate =
+      nextGate?.agentId === fromAgentId ||
+      senderAg.status === 'NEEDS YOU' ||
+      senderAg.targetStation?.status === 'NEEDS YOU';
+    const recipientAwaitingGate =
+      nextGate?.agentId === toAgentId ||
+      tAg.status === 'NEEDS YOU' ||
+      tAg.targetStation?.status === 'NEEDS YOU';
+    const shouldWalkPhysically =
+      !instantChoreographySnap &&
+      !state.freeze &&
+      effectiveHandoffAct !== undefined &&
+      !effectiveHandoffAct.degradedInPlace &&
+      !senderAwaitingGate &&
+      !recipientAwaitingGate &&
+      fromAgentId !== toAgentId &&
+      (effectiveHandoffAct.waypoints.length >= 2 ||
+        (canScheduleRecipientApproach && recipientApproachAct.waypoints.length >= 2) ||
+        Boolean(effectiveHandoffAct.ephemeralRigPlan));
+
+    if (shouldWalkPhysically && effectiveHandoffAct) {
+      const firstPt = effectiveHandoffAct.waypoints[0];
+      senderAg.chairSlot = null;
+      senderAg.path = [];
+      senderAg.targetStation = null;
+      senderAg.status = 'RELAYING DOSSIER';
+      senderAg.activity = `Delivering ${ev.title ?? 'Dossier'} to ${AGENT_ROSTER[toAgentId].name}`;
+      if (effectiveHandoffAct.waypoints.length >= 2) {
+        senderAg.pose = 'walk';
+        senderAg.walkPhase = 0;
+        if (firstPt) {
+          senderAg.facing = facingFromDelta(firstPt.u - senderAg.u, firstPt.v - senderAg.v);
+        }
+      } else {
+        senderAg.pose = 'stand_tablet';
+        senderAg.facing = facingFromDelta(tAg.u - senderAg.u, tAg.v - senderAg.v);
+      }
+      nextCarriedByAgent[fromAgentId] = effectiveHandoffAct.carriedProp
+        ? {
+            ...effectiveHandoffAct.carriedProp,
+            ...(effectiveHandoffAct.carriedProp.carrierKind ? { carrierPhase: 'carry' } : {}),
+          }
+        : { kind: 'dossier_relay' };
+      nextThread = nextThread.map((item) =>
+        item.id === entryId ? { ...item, delivered: false } : item,
+      );
+      nextRetained = { ...nextRetained, [runId]: nextThread };
+      replaceSupersededChoreoBeats(fromAgentId, nextCarriedByAgent);
+      enqueueActorBeat(fromAgentId, {
+        kind: 'dossier_handoff',
+        runId,
+        actorId: fromAgentId,
+        recipientId: toAgentId,
+        label: ev.title ?? 'Workflow Dossier',
+        threadEntryId: entryId,
+        pairGroupId: entryId,
+        sourceEvent: ev,
+        act: effectiveHandoffAct,
+        elapsedMs: 0,
+        durationMs: 1400,
+        handoffDelivered: false,
+      });
+
+      if (canScheduleRecipientApproach) {
+        replaceSupersededChoreoBeats(toAgentId, nextCarriedByAgent);
+        tAg.chairSlot = null;
+        tAg.path = [];
+        tAg.targetStation = null;
+        if (recipientApproachAct.waypoints.length >= 2) {
+          const recNext = recipientApproachAct.waypoints[1] ?? recipientApproachAct.waypoints[0];
+          tAg.pose = 'walk';
+          tAg.walkPhase = 0;
+          tAg.status = 'WALKING';
+          tAg.activity = recipientApproachAct.endActivity ?? 'Approaching collaboration spot';
+          if (recNext) {
+            tAg.facing = facingFromDelta(recNext.u - tAg.u, recNext.v - tAg.v);
+          }
+        } else if (recipientApproachAct.endFacing) {
+          tAg.facing = recipientApproachAct.endFacing;
+        }
+        enqueueActorBeat(toAgentId, {
+          kind: 'choreo_beat',
+          actorId: toAgentId,
+          pairGroupId: entryId,
+          walkFraction: recipientApproachAct.waypoints.length >= 2 ? 0.52 : 0,
+          protectPartnerReceipt: true,
+          act: recipientApproachAct,
+          elapsedMs: 0,
+          durationMs: 1400,
+        });
+      }
+
+      if (effectiveHandoffAct.ephemeralRigPlan) {
+        if (
+          !nextLiveEphemeralProps.some(
+            (p) => p.id === effectiveHandoffAct.ephemeralRigPlan!.id,
+          )
+        ) {
+          nextLiveEphemeralProps = [
+            ...nextLiveEphemeralProps,
+            buildInitialLiveRigProp(effectiveHandoffAct.ephemeralRigPlan),
+          ];
+        }
+        replanThirdPartyPathsAroundRigMut(
+          state.rooms,
+          nextActiveIds,
+          nextAgents,
+          effectiveHandoffAct.ephemeralRigPlan.footprint,
+          effectiveHandoffAct.ephemeralRigPlan.participantAgentIds,
+          existingObs,
+        );
+      }
+      ensureAnimationLoop();
+      return { nextThread, nextRetained, nextLiveEphemeralProps, fxToSpawn };
+    }
+
+    const applied = applyDossierReceiptMut(
+      tAg,
+      fromAgentId,
+      ev.title ?? 'Dossier',
+      nextGate,
+    );
+    delete nextCarriedByAgent[fromAgentId];
+    if (senderAg.status === 'RELAYING DOSSIER' || senderAg.status === 'HANDOFF') {
+      resetAgentOutOfRelayingStateMut(
+        senderAg,
+        effectiveHandoffAct?.endPose ?? 'stand_tablet',
+        effectiveHandoffAct?.endStatus &&
+          effectiveHandoffAct.endStatus !== 'RELAYING DOSSIER' &&
+          effectiveHandoffAct.endStatus !== 'HANDOFF'
+          ? effectiveHandoffAct.endStatus
+          : 'READY',
+        effectiveHandoffAct?.endActivity ?? `Delivered ${ev.title ?? 'Dossier'}`,
+      );
+    }
+    if (applied) {
+      nextThread = nextThread.map((item) =>
+        item.id === entryId ? { ...item, delivered: true } : item,
+      );
+      nextRetained = { ...nextRetained, [runId]: nextThread };
+      if (!silentChoreography && !instantChoreographySnap) {
+        fxToSpawn = {
+          agentId: toAgentId,
+          payload: { icon: 'proto_handoff', text: 'DOSSIER RECEIVED' },
+        };
+      }
+    }
+    return { nextThread, nextRetained, nextLiveEphemeralProps, fxToSpawn };
+  }
+
+  function tryScheduleLiveComposedStationActMut(opts: {
+    actorId: AgentId;
+    compiledActs: readonly ChoreographyAct[];
+    isCompletedTaskUpdate: boolean;
+    evTitle?: string;
+    state: WorkspaceState;
+    nextActiveIds: AgentId[];
+    nextAgents: Record<AgentId, AgentRuntimeState>;
+    nextGate: PendingApprovalGate | null;
+    nextCarriedByAgent: Partial<Record<AgentId, AgentCarriedAttachment>>;
+    nextLiveEphemeralProps: EphemeralStageProp[];
+  }): { handled: boolean; nextLiveEphemeralProps: EphemeralStageProp[] } {
+    const {
+      actorId,
+      compiledActs,
+      isCompletedTaskUpdate,
+      evTitle,
+      state,
+      nextActiveIds,
+      nextAgents,
+      nextGate,
+      nextCarriedByAgent,
+    } = opts;
+    let nextLiveEphemeralProps = opts.nextLiveEphemeralProps;
+
+    if (instantChoreographySnap || state.freeze) {
+      return { handled: false, nextLiveEphemeralProps };
+    }
+
+    const interactAct = compiledActs.find(
+      (a) => a.actorId === actorId && a.kind === 'station_interact',
+    );
+    const walkAct = compiledActs.find(
+      (a) => a.actorId === actorId && a.kind === 'approach_walk',
+    );
+    if (!interactAct || interactAct.degradedInPlace) {
+      return { handled: false, nextLiveEphemeralProps };
+    }
+
+    const existingActor = nextAgents[actorId];
+    const actorAwaitingGate =
+      nextGate?.agentId === actorId ||
+      existingActor?.status === 'NEEDS YOU' ||
+      existingActor?.targetStation?.status === 'NEEDS YOU';
+    if (actorAwaitingGate) {
+      return { handled: true, nextLiveEphemeralProps };
+    }
+
+    const existingObs = collectActiveLiveRigObstacles(nextLiveEphemeralProps);
+    if (interactAct.ephemeralRigPlan) {
+      if (
+        existingObs.some((obs) => doesRectsOverlap(obs, interactAct.ephemeralRigPlan!.footprint, 0))
+      ) {
+        return { handled: false, nextLiveEphemeralProps };
+      }
+    } else {
+      if (hasLiveStationReservationConflict(interactAct, actorId, nextActiveIds, nextAgents)) {
+        return { handled: false, nextLiveEphemeralProps };
+      }
+      if (
+        walkAct &&
+        walkAct.waypoints.length >= 2 &&
+        existingObs.length > 0 &&
+        doesPathIntersectObstacles(walkAct.waypoints, walkAct.waypoints[0], existingObs)
+      ) {
+        return { handled: false, nextLiveEphemeralProps };
+      }
+    }
+
+    spatial.ensureAgentActiveMut(actorId, nextActiveIds, nextAgents);
+    const ag = nextAgents[actorId];
+    const combinedWaypoints =
+      walkAct && walkAct.waypoints.length > 0 ? walkAct.waypoints : interactAct.waypoints;
+    const composedAct: ChoreographyAct = {
+      ...interactAct,
+      waypoints: combinedWaypoints,
+      ...(isCompletedTaskUpdate
+        ? {
+            endStatus: 'COMPLETED TASK',
+            endActivity: evTitle ?? interactAct.endActivity,
+          }
+        : {}),
+    };
+
+    replaceSupersededChoreoBeats(actorId, nextCarriedByAgent);
+    if (ag) {
+      ag.chairSlot = null;
+      ag.path = [];
+      ag.targetStation = null;
+      ag.bubble = null;
+      if (composedAct.waypoints.length >= 2) {
+        const nextPt = composedAct.waypoints[1] ?? composedAct.waypoints[0];
+        ag.pose = 'walk';
+        ag.walkPhase = 0;
+        ag.stationKey = null;
+        ag.groupKey = null;
+        ag.status = 'WALKING';
+        ag.activity = walkAct?.endActivity ?? `Moving to ${composedAct.station.label}`;
+        if (nextPt) {
+          ag.facing = facingFromDelta(nextPt.u - ag.u, nextPt.v - ag.v);
+        }
+      } else {
+        ag.pose = composedAct.endPose;
+        if (composedAct.endFacing) ag.facing = composedAct.endFacing;
+        ag.stationKey = composedAct.endStationKey ?? null;
+        ag.groupKey = composedAct.endGroupKey ?? null;
+        ag.chairSlot = composedAct.endChairSlot ?? null;
+        if (composedAct.endStatus) ag.status = composedAct.endStatus;
+        if (composedAct.endActivity) ag.activity = composedAct.endActivity;
+        if (composedAct.endBubble !== undefined) ag.bubble = composedAct.endBubble;
+      }
+    }
+
+    enqueueActorBeat(actorId, {
+      kind: 'choreo_beat',
+      actorId,
+      walkFraction: composedAct.waypoints.length >= 2 ? 0.45 : 0,
+      act: composedAct,
+      elapsedMs: 0,
+      durationMs: 1400,
+    });
+
+    if (composedAct.ephemeralRigPlan) {
+      if (!nextLiveEphemeralProps.some((p) => p.id === composedAct.ephemeralRigPlan!.id)) {
+        nextLiveEphemeralProps = [
+          ...nextLiveEphemeralProps,
+          buildInitialLiveRigProp(composedAct.ephemeralRigPlan),
+        ];
+      }
+      replanThirdPartyPathsAroundRigMut(
+        state.rooms,
+        nextActiveIds,
+        nextAgents,
+        composedAct.ephemeralRigPlan.footprint,
+        composedAct.ephemeralRigPlan.participantAgentIds,
+        existingObs,
+      );
+    }
+
+    ensureAnimationLoop();
+    return { handled: true, nextLiveEphemeralProps };
   }
 
   function enqueueActorBeat(actorId: AgentId, beat: LiveActorBeat) {
@@ -1003,6 +1446,7 @@ export function createRuntimeSlice({
         };
       }
       clearNonSealingActorBeats();
+      suspendedDossierDeliveries.length = 0;
       for (const key of Array.from(unarchivedApprovedGatesByRunAuthor.keys())) {
         if (key.startsWith(`${runId}::`)) {
           unarchivedApprovedGatesByRunAuthor.delete(key);
@@ -1222,43 +1666,23 @@ export function createRuntimeSlice({
       case 'task.assigned': {
         nextStatus = 'running';
         const assignee = toAgentId ?? ev.agentId;
-        const rigAct = compiledActs.find((a) => a.resolvedViaFallbackRig && a.ephemeralRigPlan);
         if (assignee) {
           nextAuditProbes = nextAuditProbes.filter((p) => p.targetId !== assignee);
-          if (rigAct?.ephemeralRigPlan && !instantChoreographySnap && !state.freeze) {
-            const existingObs = collectActiveLiveRigObstacles(nextLiveEphemeralProps);
-            if (!existingObs.some((obs) => doesRectsOverlap(obs, rigAct.ephemeralRigPlan!.footprint, 0))) {
-              const walkAct = compiledActs.find(
-                (a) => a.actorId === assignee && a.kind === 'approach_walk',
-              );
-              replaceSupersededChoreoBeats(assignee, nextCarriedByAgent);
-              enqueueActorBeat(assignee, {
-                kind: 'choreo_beat',
-                actorId: assignee,
-                act: {
-                  ...rigAct,
-                  waypoints: walkAct?.waypoints ?? rigAct.waypoints,
-                },
-                elapsedMs: 0,
-                durationMs: 1400,
-              });
-              if (!nextLiveEphemeralProps.some((p) => p.id === rigAct.ephemeralRigPlan!.id)) {
-                nextLiveEphemeralProps = [
-                  ...nextLiveEphemeralProps,
-                  buildInitialLiveRigProp(rigAct.ephemeralRigPlan),
-                ];
-              }
-              replanThirdPartyPathsAroundRigMut(
-                state.rooms,
-                nextActiveIds,
-                nextAgents,
-                rigAct.ephemeralRigPlan.footprint,
-                rigAct.ephemeralRigPlan.participantAgentIds,
-                existingObs,
-              );
-              ensureAnimationLoop();
-              break;
-            }
+          const scheduled = tryScheduleLiveComposedStationActMut({
+            actorId: assignee,
+            compiledActs,
+            isCompletedTaskUpdate: Boolean(matchedEntry && !isStartLifecycle),
+            evTitle: ev.title,
+            state,
+            nextActiveIds,
+            nextAgents,
+            nextGate,
+            nextCarriedByAgent,
+            nextLiveEphemeralProps,
+          });
+          nextLiveEphemeralProps = scheduled.nextLiveEphemeralProps;
+          if (scheduled.handled) {
+            break;
           }
           const fb = spatial.routeWorkflowAgentMut(
             assignee,
@@ -1284,42 +1708,29 @@ export function createRuntimeSlice({
 
       case 'tool.invoked': {
         const actor = ev.agentId ?? fromAgentId;
-        const rigAct = compiledActs.find((a) => a.resolvedViaFallbackRig && a.ephemeralRigPlan);
         if (actor) {
-          if (rigAct?.ephemeralRigPlan && !instantChoreographySnap && !state.freeze) {
-            const existingObs = collectActiveLiveRigObstacles(nextLiveEphemeralProps);
-            if (!existingObs.some((obs) => doesRectsOverlap(obs, rigAct.ephemeralRigPlan!.footprint, 0))) {
-              const walkAct = compiledActs.find(
-                (a) => a.actorId === actor && a.kind === 'approach_walk',
-              );
-              replaceSupersededChoreoBeats(actor, nextCarriedByAgent);
-              enqueueActorBeat(actor, {
-                kind: 'choreo_beat',
-                actorId: actor,
-                act: {
-                  ...rigAct,
-                  waypoints: walkAct?.waypoints ?? rigAct.waypoints,
-                },
-                elapsedMs: 0,
-                durationMs: 1400,
-              });
-              if (!nextLiveEphemeralProps.some((p) => p.id === rigAct.ephemeralRigPlan!.id)) {
-                nextLiveEphemeralProps = [
-                  ...nextLiveEphemeralProps,
-                  buildInitialLiveRigProp(rigAct.ephemeralRigPlan),
-                ];
-              }
-              replanThirdPartyPathsAroundRigMut(
-                state.rooms,
-                nextActiveIds,
-                nextAgents,
-                rigAct.ephemeralRigPlan.footprint,
-                rigAct.ephemeralRigPlan.participantAgentIds,
-                existingObs,
-              );
-              ensureAnimationLoop();
-              break;
-            }
+          if (ev.mcp && !silentChoreography && !instantChoreographySnap) {
+            const modSpec = MCP_MODULES[ev.mcp];
+            fxToSpawn = {
+              agentId: actor,
+              payload: { icon: modSpec.icon, text: modSpec.name },
+            };
+          }
+          const scheduled = tryScheduleLiveComposedStationActMut({
+            actorId: actor,
+            compiledActs,
+            isCompletedTaskUpdate: false,
+            evTitle: ev.title,
+            state,
+            nextActiveIds,
+            nextAgents,
+            nextGate,
+            nextCarriedByAgent,
+            nextLiveEphemeralProps,
+          });
+          nextLiveEphemeralProps = scheduled.nextLiveEphemeralProps;
+          if (scheduled.handled) {
+            break;
           }
           const fb = spatial.routeWorkflowAgentMut(
             actor,
@@ -1331,13 +1742,6 @@ export function createRuntimeSlice({
             instantChoreographySnap,
           );
           if (fb) nextFallback = fb;
-          if (ev.mcp && !silentChoreography && !instantChoreographySnap) {
-            const modSpec = MCP_MODULES[ev.mcp];
-            fxToSpawn = {
-              agentId: actor,
-              payload: { icon: modSpec.icon, text: modSpec.name },
-            };
-          }
         }
         break;
       }
@@ -1346,148 +1750,27 @@ export function createRuntimeSlice({
         if (fromAgentId) spatial.ensureAgentActiveMut(fromAgentId, nextActiveIds, nextAgents);
         if (toAgentId) spatial.ensureAgentActiveMut(toAgentId, nextActiveIds, nextAgents);
         if (fromAgentId && toAgentId && nextAgents[fromAgentId] && nextAgents[toAgentId]) {
-          const tAg = nextAgents[toAgentId];
-          const handoffAct = compiledActs.find((a) => a.kind === 'dossier_handoff');
-          const recipientApproachAct = compiledActs.find(
-            (a) => a.actorId === toAgentId && a.kind === 'approach_walk',
-          );
-          const existingObs = collectActiveLiveRigObstacles(nextLiveEphemeralProps);
-          const rigConflicts = Boolean(
-            handoffAct?.ephemeralRigPlan &&
-              existingObs.some((obs) =>
-                doesRectsOverlap(obs, handoffAct.ephemeralRigPlan!.footprint, 0),
-              ),
-          );
-          const effectiveHandoffAct =
-            handoffAct && rigConflicts
-              ? { ...handoffAct, ephemeralRigPlan: undefined }
-              : handoffAct;
-          const canScheduleRecipientApproach =
-            recipientApproachAct !== undefined &&
-            !recipientApproachAct.degradedInPlace &&
-            !rigConflicts;
-          const shouldWalkPhysically =
-            !instantChoreographySnap &&
-            !state.freeze &&
-            effectiveHandoffAct !== undefined &&
-            !effectiveHandoffAct.degradedInPlace &&
-            fromAgentId !== toAgentId &&
-            (effectiveHandoffAct.waypoints.length >= 2 ||
-              (canScheduleRecipientApproach && recipientApproachAct.waypoints.length >= 2) ||
-              Boolean(effectiveHandoffAct.ephemeralRigPlan));
-
-          if (shouldWalkPhysically && effectiveHandoffAct) {
-            // Runtime workflow handoff uses physical walking + CarriedDossierFolio (no dashed floor trail)
-            const firstPt = effectiveHandoffAct.waypoints[0];
-            const senderAg = nextAgents[fromAgentId];
-            if (senderAg) {
-              senderAg.chairSlot = null;
-              senderAg.path = [];
-              senderAg.targetStation = null;
-              senderAg.status = 'RELAYING DOSSIER';
-              senderAg.activity = `Delivering ${ev.title ?? 'Dossier'} to ${AGENT_ROSTER[toAgentId].name}`;
-              if (effectiveHandoffAct.waypoints.length >= 2) {
-                senderAg.pose = 'walk';
-                senderAg.walkPhase = 0;
-                if (firstPt) {
-                  senderAg.facing = facingFromDelta(firstPt.u - senderAg.u, firstPt.v - senderAg.v);
-                }
-              } else {
-                senderAg.pose = 'stand_tablet';
-                senderAg.facing = facingFromDelta(tAg.u - senderAg.u, tAg.v - senderAg.v);
-              }
-            }
-            nextCarriedByAgent[fromAgentId] = effectiveHandoffAct.carriedProp
-              ? {
-                  ...effectiveHandoffAct.carriedProp,
-                  ...(effectiveHandoffAct.carriedProp.carrierKind ? { carrierPhase: 'carry' } : {}),
-                }
-              : { kind: 'dossier_relay' };
-            nextThread = nextThread.map((item) =>
-              item.id === entryId ? { ...item, delivered: false } : item,
-            );
-            nextRetained = { ...nextRetained, [runId]: nextThread };
-            replaceSupersededChoreoBeats(fromAgentId, nextCarriedByAgent);
-            enqueueActorBeat(fromAgentId, {
-              kind: 'dossier_handoff',
-              actorId: fromAgentId,
-              recipientId: toAgentId,
-              label: ev.title ?? 'Workflow Dossier',
-              threadEntryId: entryId,
-              pairGroupId: entryId,
-              act: effectiveHandoffAct,
-              elapsedMs: 0,
-              durationMs: 1400,
-              handoffDelivered: false,
-            });
-
-            const recipientAwaitingGate =
-              nextGate?.agentId === toAgentId ||
-              tAg.status === 'NEEDS YOU' ||
-              tAg.targetStation?.status === 'NEEDS YOU';
-            if (canScheduleRecipientApproach && !recipientAwaitingGate) {
-              replaceSupersededChoreoBeats(toAgentId, nextCarriedByAgent);
-              tAg.chairSlot = null;
-              tAg.path = [];
-              tAg.targetStation = null;
-              if (recipientApproachAct.waypoints.length >= 2) {
-                const recNext = recipientApproachAct.waypoints[1] ?? recipientApproachAct.waypoints[0];
-                tAg.pose = 'walk';
-                tAg.walkPhase = 0;
-                tAg.status = 'WALKING';
-                tAg.activity = recipientApproachAct.endActivity ?? 'Approaching collaboration spot';
-                if (recNext) {
-                  tAg.facing = facingFromDelta(recNext.u - tAg.u, recNext.v - tAg.v);
-                }
-              } else if (recipientApproachAct.endFacing) {
-                tAg.facing = recipientApproachAct.endFacing;
-              }
-              enqueueActorBeat(toAgentId, {
-                kind: 'choreo_beat',
-                actorId: toAgentId,
-                pairGroupId: entryId,
-                walkFraction: recipientApproachAct.waypoints.length >= 2 ? 0.52 : 0,
-                protectPartnerReceipt: true,
-                act: recipientApproachAct,
-                elapsedMs: 0,
-                durationMs: 1400,
-              });
-            }
-
-            if (effectiveHandoffAct.ephemeralRigPlan) {
-              if (
-                !nextLiveEphemeralProps.some(
-                  (p) => p.id === effectiveHandoffAct.ephemeralRigPlan!.id,
-                )
-              ) {
-                nextLiveEphemeralProps = [
-                  ...nextLiveEphemeralProps,
-                  buildInitialLiveRigProp(effectiveHandoffAct.ephemeralRigPlan),
-                ];
-              }
-              replanThirdPartyPathsAroundRigMut(
-                state.rooms,
-                nextActiveIds,
-                nextAgents,
-                effectiveHandoffAct.ephemeralRigPlan.footprint,
-                effectiveHandoffAct.ephemeralRigPlan.participantAgentIds,
-                existingObs,
-              );
-            }
-            ensureAnimationLoop();
-          } else {
-            const applied = applyDossierReceiptMut(
-              tAg,
-              fromAgentId,
-              ev.title ?? 'Dossier',
-              nextGate,
-            );
-            if (applied && !silentChoreography && !instantChoreographySnap) {
-              fxToSpawn = {
-                agentId: toAgentId,
-                payload: { icon: 'proto_handoff', text: 'DOSSIER RECEIVED' },
-              };
-            }
+          const relayRes = scheduleLiveDossierHandoffMut({
+            runId,
+            entryId,
+            ev,
+            compiledActs,
+            fromAgentId,
+            toAgentId,
+            state,
+            nextActiveIds,
+            nextAgents,
+            nextGate,
+            nextCarriedByAgent,
+            nextThread,
+            nextRetained,
+            nextLiveEphemeralProps,
+          });
+          nextThread = relayRes.nextThread;
+          nextRetained = relayRes.nextRetained;
+          nextLiveEphemeralProps = relayRes.nextLiveEphemeralProps;
+          if (relayRes.fxToSpawn) {
+            fxToSpawn = relayRes.fxToSpawn;
           }
         }
         break;
@@ -1694,8 +1977,87 @@ export function createRuntimeSlice({
 
       case 'hitl.requested': {
         const gateOwner = ev.agentId ?? fromAgentId ?? 'miro';
+        const resolvedGateId = ev.gateId ?? `${runId}_gate`;
         const isInteractive = ev.interactiveGate !== false;
         if (isInteractive) {
+          // Preserve undelivered live dossier handoffs interrupted by this Gate & reset stranded senders
+          for (const [senderId, beats] of Array.from(liveActorQueues.entries())) {
+            let queueChanged = false;
+            const keptBeats: LiveActorBeat[] = [];
+            for (const b of beats) {
+              if (
+                b.kind === 'dossier_handoff' &&
+                (b.recipientId === gateOwner || b.actorId === gateOwner)
+              ) {
+                queueChanged = true;
+                const entryDelivered = nextThread.some(
+                  (item) => item.id === b.threadEntryId && item.delivered === true,
+                );
+                const alreadyDelivered = b.handoffDelivered || entryDelivered;
+                if (
+                  !alreadyDelivered &&
+                  !suspendedDossierDeliveries.some(
+                    (s) => s.threadEntryId === b.threadEntryId && s.runId === b.runId,
+                  )
+                ) {
+                  suspendedDossierDeliveries.push({
+                    runId: b.runId,
+                    gateId: resolvedGateId,
+                    gateOwner,
+                    threadEntryId: b.threadEntryId,
+                    fromAgentId: b.actorId,
+                    toAgentId: b.recipientId,
+                    label: b.label,
+                    sourceEvent: b.sourceEvent,
+                  });
+                }
+                if (b.pairGroupId) {
+                  cancelPairedBeatsForGroup(
+                    b.pairGroupId,
+                    senderId,
+                    nextCarriedByAgent,
+                    nextAgents,
+                  );
+                }
+                delete nextCarriedByAgent[b.actorId];
+                delete nextLiveAgentPresentation[b.actorId];
+                if (b.actorId !== gateOwner) {
+                  resetAgentOutOfRelayingStateMut(
+                    nextAgents[b.actorId],
+                    b.act.endPose,
+                    !alreadyDelivered
+                      ? 'READY'
+                      : b.act.endStatus &&
+                          b.act.endStatus !== 'RELAYING DOSSIER' &&
+                          b.act.endStatus !== 'HANDOFF'
+                        ? b.act.endStatus
+                        : 'READY',
+                    !alreadyDelivered
+                      ? `Paused handoff of ${b.label} for ${AGENT_ROSTER[gateOwner].name}`
+                      : b.act.endActivity ?? `Delivered ${b.label}`,
+                  );
+                } else if (b.recipientId !== gateOwner) {
+                  delete nextLiveAgentPresentation[b.recipientId];
+                  resetAgentOutOfRelayingStateMut(
+                    nextAgents[b.recipientId],
+                    'stand_tablet',
+                    'READY',
+                    nextAgents[b.recipientId]?.activity ?? 'Standing by',
+                  );
+                }
+              } else {
+                keptBeats.push(b);
+              }
+            }
+            if (queueChanged) {
+              if (keptBeats.length === 0) {
+                liveActorQueues.delete(senderId);
+              } else {
+                liveActorQueues.set(senderId, keptBeats);
+              }
+            }
+          }
+
           // Gate arrival preempts queued walk acts; synchronously commit any in-flight Outbox seals first
           const clearedOwnerBeats = liveActorQueues.get(gateOwner) ?? [];
           const preemptedSeals = takeActorOutboxSealsAndClearQueue(gateOwner);
@@ -1779,7 +2141,7 @@ export function createRuntimeSlice({
         const gateKind = ev.gateKind ?? normalizeGateKind(ev.gate);
         nextStatus = 'awaiting_approval';
         nextGate = {
-          gateId: ev.gateId ?? `${runId}_gate`,
+          gateId: resolvedGateId,
           runId,
           agentId: gateOwner,
           role: ev.role ?? state.agentLoadouts[gateOwner]?.role ?? 'creator',
@@ -1832,22 +2194,100 @@ export function createRuntimeSlice({
             unarchivedApprovedGatesByRunAuthor.set(runAuthorKey, approvedQueue);
           }
           if (resolvedAgent && nextAgents[resolvedAgent] && gateMatchesActive) {
-            nextAgents[resolvedAgent].status = 'APPROVED';
+            const resAg = nextAgents[resolvedAgent];
+            resAg.status = 'APPROVED';
+            if (resAg.targetStation) {
+              resAg.targetStation = {
+                ...resAg.targetStation,
+                status: 'APPROVED',
+              };
+            }
             nextCarriedByAgent[resolvedAgent] = { kind: 'output_case' };
             nextPostureRings = [
               ...nextPostureRings.filter((r) => r.agentId !== resolvedAgent),
               {
                 agentId: resolvedAgent,
                 tone: 'approved_seal',
-                u: nextAgents[resolvedAgent].u,
-                v: nextAgents[resolvedAgent].v,
+                u: resAg.u,
+                v: resAg.v,
               },
             ];
           }
         } else if (resolvedAgent && nextAgents[resolvedAgent] && gateMatchesActive) {
-          nextAgents[resolvedAgent].status = 'REVISING DRAFT';
+          const resAg = nextAgents[resolvedAgent];
+          resAg.status = 'REVISING DRAFT';
+          if (resAg.targetStation) {
+            resAg.targetStation = {
+              ...resAg.targetStation,
+              status: 'REVISING DRAFT',
+            };
+          }
           delete nextCarriedByAgent[resolvedAgent];
           nextAuditProbes = nextAuditProbes.filter((p) => p.targetId !== resolvedAgent);
+        }
+
+        if (gateMatchesActive && nextGate === null) {
+          const toResume: SuspendedDossierDelivery[] = [];
+          for (let i = suspendedDossierDeliveries.length - 1; i >= 0; i--) {
+            const p = suspendedDossierDeliveries[i];
+            const matchesGate =
+              p.runId === runId &&
+              (p.gateId === resolvedActiveGateId ||
+                (!ev.gateId && p.gateOwner === resolvedAgent));
+            if (matchesGate) {
+              suspendedDossierDeliveries.splice(i, 1);
+              toResume.unshift(p);
+            }
+          }
+          for (const pending of toResume) {
+            const entryStillPending = nextThread.some(
+              (item) => item.id === pending.threadEntryId && item.delivered !== true,
+            );
+            if (!entryStillPending) continue;
+            const resumeSnapshot = buildStageWorldSnapshot({
+              rooms: state.rooms,
+              activeAgentIds: nextActiveIds,
+              agentLoadouts: state.agentLoadouts,
+              agents: nextAgents,
+              propState: nextPropState,
+              archivedOutputCount: nextOutputCount,
+              activeDossierRelay: nextRelay,
+              carriedByAgent: nextCarriedByAgent,
+              postureRings: nextPostureRings,
+              auditProbes: nextAuditProbes,
+              ephemeralProps: nextLiveEphemeralProps,
+              propPresentationOverrides: nextLivePropOverrides,
+              agentPresentation: nextLiveAgentPresentation,
+              camera: {
+                camX: state.camX,
+                camY: state.camY,
+                camZoom: state.camZoom,
+              },
+            });
+            const resumedActs = compileChoreography(pending.sourceEvent, resumeSnapshot);
+            const resumedRes = scheduleLiveDossierHandoffMut({
+              runId: pending.runId,
+              entryId: pending.threadEntryId,
+              ev: pending.sourceEvent,
+              compiledActs: resumedActs,
+              fromAgentId: pending.fromAgentId,
+              toAgentId: pending.toAgentId,
+              state,
+              nextActiveIds,
+              nextAgents,
+              nextGate,
+              nextCarriedByAgent,
+              nextThread,
+              nextRetained,
+              nextLiveEphemeralProps,
+            });
+            nextThread = resumedRes.nextThread;
+            nextRetained = resumedRes.nextRetained;
+            nextLiveEphemeralProps = resumedRes.nextLiveEphemeralProps;
+            if (resumedRes.fxToSpawn) {
+              fxToSpawn = resumedRes.fxToSpawn;
+            }
+          }
         }
         break;
       }
@@ -2333,6 +2773,9 @@ export function createRuntimeSlice({
 
       if (t < 1 && beat.act.propPresentationOverride) {
         const ov = beat.act.propPresentationOverride;
+        const beatWalkFrac = beat.kind === 'choreo_beat'
+          ? (beat.walkFraction ?? (beat.act.waypoints.length >= 2 ? 0.55 : 0))
+          : 0;
         const interactFrac =
           beat.kind === 'dossier_handoff'
             ? t >= 0.58
@@ -2342,7 +2785,11 @@ export function createRuntimeSlice({
               ? t >= 0.38
                 ? (t - 0.38) / 0.62
                 : 0
-              : t;
+              : beatWalkFrac > 0
+                ? t >= beatWalkFrac
+                  ? (t - beatWalkFrac) / (1 - beatWalkFrac)
+                  : 0
+                : t;
         if (interactFrac >= ov.minInteractFraction) {
           nextPropOverrides.push({
             roomKey: ov.roomKey,
@@ -2387,27 +2834,27 @@ export function createRuntimeSlice({
           mutated = true;
         } else {
           if (!beat.handoffDelivered) {
-            beat.handoffDelivered = true;
             const recAg = nextAgents[beat.recipientId];
-            if (
-              applyDossierReceiptMut(
-                recAg,
-                actorId,
-                beat.label,
-                state.pendingApprovalGate,
-              ) &&
-              !silentChoreography
-            ) {
-              fxToSpawn.push({
-                agentId: beat.recipientId,
-                payload: { icon: 'proto_handoff', text: 'DOSSIER RECEIVED' },
-              });
-            }
-            nextThread = nextThread.map((item) =>
-              item.id === beat.threadEntryId ? { ...item, delivered: true } : item,
+            const deliveredOk = applyDossierReceiptMut(
+              recAg,
+              actorId,
+              beat.label,
+              state.pendingApprovalGate,
             );
-            if (activeRunId) {
-              nextRetained = { ...nextRetained, [activeRunId]: nextThread };
+            if (deliveredOk) {
+              beat.handoffDelivered = true;
+              if (!silentChoreography) {
+                fxToSpawn.push({
+                  agentId: beat.recipientId,
+                  payload: { icon: 'proto_handoff', text: 'DOSSIER RECEIVED' },
+                });
+              }
+              nextThread = nextThread.map((item) =>
+                item.id === beat.threadEntryId ? { ...item, delivered: true } : item,
+              );
+              if (activeRunId) {
+                nextRetained = { ...nextRetained, [activeRunId]: nextThread };
+              }
             }
           }
 
@@ -2607,6 +3054,10 @@ export function createRuntimeSlice({
                 actorAg.status = act.endStatus ?? 'QA PASS';
                 if (act.endActivity) actorAg.activity = act.endActivity;
                 actorAg.bubble = null;
+              } else if (act.kind === 'station_interact') {
+                if (act.endStatus) actorAg.status = act.endStatus;
+                if (act.endActivity) actorAg.activity = act.endActivity;
+                if (act.endBubble !== undefined) actorAg.bubble = act.endBubble;
               }
             }
             if (act.kind === 'qa_over_shoulder') {
@@ -2740,6 +3191,7 @@ export function createRuntimeSlice({
   }
 
   function initializeHarnessScenario(scenario: HarnessScenarioParam) {
+    suspendedDossierDeliveries.length = 0;
     instantChoreographySnap = true;
     silentChoreography = true;
     try {
@@ -2895,6 +3347,7 @@ export function createRuntimeSlice({
     highestReservedOutputNumber = 0;
     liveActorQueues.clear();
     supersededOutboxSeals.length = 0;
+    suspendedDossierDeliveries.length = 0;
     stagedArchiveKeys.clear();
     committedArchiveKeys.clear();
     reservedOutputIds.clear();
@@ -2953,6 +3406,7 @@ export function createRuntimeSlice({
         displayedCamera: null,
       });
 
+      suspendedDossierDeliveries.length = 0;
       startAdapterRunWithChoreography(() => {
         const fresh = stateAccess.getState();
         adapter.startRun({
@@ -2994,6 +3448,7 @@ export function createRuntimeSlice({
         displayedCamera: null,
       });
 
+      suspendedDossierDeliveries.length = 0;
       startAdapterRunWithChoreography(() => {
         const fresh = stateAccess.getState();
         adapter.startRun({
@@ -3062,6 +3517,7 @@ export function createRuntimeSlice({
         displayedCamera: null,
       });
 
+      suspendedDossierDeliveries.length = 0;
       startAdapterRunWithChoreography(() => {
         const current = stateAccess.getState();
         adapter.startRun({
