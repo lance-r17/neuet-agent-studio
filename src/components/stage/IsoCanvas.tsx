@@ -58,6 +58,12 @@ import {
   StagePosturePulseRing,
 } from './ChoreographyGlyphs';
 import {
+  EphemeralHoloRigSvg,
+  type EphemeralHoloRigSvgProps,
+  type HoloRigPhase,
+  type HoloRigVerdict,
+} from './EphemeralHoloRigSvg';
+import {
   ArcadeFuzzReadoutBadge,
   AuditorScanOverlay,
   BridgeLockStageBadge,
@@ -927,6 +933,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
           agents: effectiveAgents,
           archivedOutputCount: effectiveArchivedCount,
           activeDossierRelay: effectiveRelay,
+          propPresentationOverrides: displayedStage?.propPresentationOverrides,
         },
       );
       if (isSpotlightActive) {
@@ -958,6 +965,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   }, [
     T,
     center,
+    displayedStage?.propPresentationOverrides,
     effectiveActiveAgentIds,
     effectiveAgents,
     effectiveArchivedCount,
@@ -978,7 +986,48 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   const showAllLabels = labelsMode === 'all';
 
   const depthSortedAll = useMemo(() => {
-    const combined: DepthItem[] = [...wallAndFurnitureQueue];
+    interface SortedDepthEntry extends DepthItem {
+      layerRank: number;
+      rigId: string;
+      seqIdx: number;
+    }
+    const combined: SortedDepthEntry[] = wallAndFurnitureQueue.map((item, idx) => ({
+      ...item,
+      layerRank: 0,
+      rigId: '',
+      seqIdx: idx,
+    }));
+
+    const ephemeralRigs = displayedStage?.ephemeralProps ?? [];
+    for (let i = 0; i < ephemeralRigs.length; i++) {
+      const rig = ephemeralRigs[i];
+      const pt = wPt(rig.u, rig.v, 0, center);
+      const firstApproach = rig.approaches[0];
+      const rigFacing: 1 | -1 = firstApproach && firstApproach.uv.u < rig.u ? -1 : 1;
+      const rigProps: EphemeralHoloRigSvgProps = {
+        x: pt.x,
+        y: pt.y,
+        kind: rig.kind,
+        phase: rig.phase as HoloRigPhase,
+        phaseProgress: rig.phaseProgress,
+        facing: rigFacing,
+        scale: 1,
+        verdict: rig.verdict as HoloRigVerdict | undefined,
+        rigId: rig.id,
+        theme: T.id,
+        T,
+        reducedMotion,
+      };
+      combined.push({
+        key: `rig_${rig.id}`,
+        depth: rig.u + rig.v,
+        layerRank: 1,
+        rigId: rig.id,
+        seqIdx: combined.length,
+        node: <EphemeralHoloRigSvg {...rigProps} />,
+      });
+    }
+
     for (const id of effectiveActiveAgentIds) {
       const ag = effectiveAgents[id];
       if (!ag) continue;
@@ -988,6 +1037,9 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       combined.push({
         key: `agent_${id}`,
         depth: getAgentDepth(ag),
+        layerRank: 2,
+        rigId: '',
+        seqIdx: combined.length,
         node: (
           <AgentSprite
             ag={ag}
@@ -1007,18 +1059,30 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
               ag.status === 'NEEDS YOU'
             }
             carriedAttachment={displayedStage?.carriedByAgent[id] ?? null}
+            choreoPresentation={displayedStage?.agentPresentation?.[id]}
+            reducedMotion={reducedMotion}
             opacity={isParticipant ? undefined : STAGE_REPLAY_DIMMED_OPACITY}
             replayDimmed={!isParticipant}
           />
         ),
       });
     }
-    combined.sort((a, b) => a.depth - b.depth);
+
+    combined.sort((a, b) => {
+      if (a.depth !== b.depth) return a.depth - b.depth;
+      if (a.layerRank !== b.layerRank) return a.layerRank - b.layerRank;
+      if (a.layerRank === 1 && b.layerRank === 1 && a.rigId !== b.rigId) {
+        return a.rigId < b.rigId ? -1 : 1;
+      }
+      return a.seqIdx - b.seqIdx;
+    });
     return combined;
   }, [
     T,
     center,
+    displayedStage?.agentPresentation,
     displayedStage?.carriedByAgent,
+    displayedStage?.ephemeralProps,
     effectiveActiveAgentIds,
     effectiveAgents,
     effectiveLoadouts,
@@ -1029,6 +1093,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     isSpotlightActive,
     participantSet,
     pendingApprovalGate?.agentId,
+    reducedMotion,
     selectedAgentId,
     showAllLabels,
     wallAndFurnitureQueue,

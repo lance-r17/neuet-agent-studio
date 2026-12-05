@@ -149,6 +149,56 @@ function parseViewportSpec(spec) {
   };
 }
 
+function parseCropSpec(spec) {
+  const eqIdx = spec.indexOf('=');
+  if (eqIdx <= 0) {
+    throw new Error(`Invalid --crop "${spec}" (expected <name>=<file>,<x>,<y>,<w>,<h>)`);
+  }
+  const name = spec.slice(0, eqIdx).trim().replace(/[^a-zA-Z0-9_-]/g, '-');
+  const rest = spec.slice(eqIdx + 1).split(',');
+  if (rest.length !== 5) {
+    throw new Error(`Invalid --crop "${spec}" (expected <name>=<file>,<x>,<y>,<w>,<h>)`);
+  }
+  const file = path.basename(rest[0].trim());
+  const x = Number.parseInt(rest[1].trim(), 10);
+  const y = Number.parseInt(rest[2].trim(), 10);
+  const w = Number.parseInt(rest[3].trim(), 10);
+  const h = Number.parseInt(rest[4].trim(), 10);
+  if (!file || ![x, y, w, h].every((n) => Number.isFinite(n)) || w <= 0 || h <= 0) {
+    throw new Error(`Invalid --crop coordinates in "${spec}"`);
+  }
+  return { name, file, x, y, w, h };
+}
+
+function writeUpscaledPngCrop(srcPath, dstPath, rect) {
+  const src = PNG.sync.read(fs.readFileSync(srcPath));
+  const sx = Math.max(0, Math.min(src.width - 1, rect.x));
+  const sy = Math.max(0, Math.min(src.height - 1, rect.y));
+  const cw = Math.max(1, Math.min(src.width - sx, rect.w));
+  const ch = Math.max(1, Math.min(src.height - sy, rect.h));
+  const out = new PNG({ width: cw * 2, height: ch * 2 });
+
+  for (let row = 0; row < ch; row++) {
+    for (let col = 0; col < cw; col++) {
+      const si = ((sy + row) * src.width + (sx + col)) * 4;
+      const r = src.data[si];
+      const g = src.data[si + 1];
+      const b = src.data[si + 2];
+      const a = src.data[si + 3];
+      for (let dy = 0; dy < 2; dy++) {
+        for (let dx = 0; dx < 2; dx++) {
+          const di = ((row * 2 + dy) * out.width + (col * 2 + dx)) * 4;
+          out.data[di] = r;
+          out.data[di + 1] = g;
+          out.data[di + 2] = b;
+          out.data[di + 3] = a;
+        }
+      }
+    }
+  }
+  fs.writeFileSync(dstPath, PNG.sync.write(out));
+}
+
 function parseCliArgs(argv) {
   const opts = {
     baseRef: 'origin/main',
@@ -159,6 +209,7 @@ function parseCliArgs(argv) {
     customScenes: [],
     extraViewports: [],
     targetedShots: [],
+    crops: [],
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -200,6 +251,8 @@ function parseCliArgs(argv) {
       } else {
         opts.extraViewports.push(parsed.viewport);
       }
+    } else if (arg === '--crop' && argv[i + 1]) {
+      opts.crops.push(parseCropSpec(argv[++i]));
     }
   }
 
@@ -464,6 +517,10 @@ function publishToOrphanBranch({ outDir, prNumber, headSha, remoteUrl }) {
     fs.cpSync(path.join(outDir, 'before'), path.join(shaDir, 'before'), { recursive: true });
     fs.cpSync(path.join(outDir, 'after'), path.join(shaDir, 'after'), { recursive: true });
     fs.cpSync(path.join(outDir, 'diff'), path.join(shaDir, 'diff'), { recursive: true });
+    const cropsDir = path.join(outDir, 'crops');
+    if (fs.existsSync(cropsDir)) {
+      fs.cpSync(cropsDir, path.join(shaDir, 'crops'), { recursive: true });
+    }
     fs.copyFileSync(path.join(outDir, 'index.html'), path.join(shaDir, 'index.html'));
     fs.copyFileSync(path.join(outDir, 'index.html'), path.join(tmpPubDir, 'index.html'));
     fs.copyFileSync(path.join(outDir, 'summary.md'), path.join(tmpPubDir, 'summary.md'));
@@ -646,6 +703,27 @@ async function main() {
       });
     }
 
+    const generatedCrops = [];
+    if (opts.crops.length > 0) {
+      const cropsDir = path.join(opts.outDir, 'crops');
+      fs.mkdirSync(cropsDir, { recursive: true });
+      for (const crop of opts.crops) {
+        const afterSrc = path.join(opts.outDir, 'after', crop.file);
+        if (!fs.existsSync(afterSrc)) {
+          throw new Error(`--crop source file not found: ${afterSrc}`);
+        }
+        const afterCropName = `${crop.name}-after.png`;
+        writeUpscaledPngCrop(afterSrc, path.join(cropsDir, afterCropName), crop);
+        let beforeCropName = null;
+        const beforeSrc = path.join(opts.outDir, 'before', crop.file);
+        if (fs.existsSync(beforeSrc)) {
+          beforeCropName = `${crop.name}-before.png`;
+          writeUpscaledPngCrop(beforeSrc, path.join(cropsDir, beforeCropName), crop);
+        }
+        generatedCrops.push({ name: crop.name, beforeCropName, afterCropName });
+      }
+    }
+
     const htmlReport = renderHtmlReport({
       baseRef: opts.baseRef,
       baseSha,
@@ -685,6 +763,15 @@ async function main() {
         `\n[ui:evidence] Published ${rows.length} shots to orphan branch ${branchName} (${orphanSha}):\n`,
       );
       console.log(publishedMarkdown);
+      if (generatedCrops.length > 0) {
+        console.log('\n[ui:evidence] Published 2x crops:');
+        for (const c of generatedCrops) {
+          if (c.beforeCropName) {
+            console.log(`  - ${c.name} before: ${rawBaseUrl}/crops/${c.beforeCropName}`);
+          }
+          console.log(`  - ${c.name} after:  ${rawBaseUrl}/crops/${c.afterCropName}`);
+        }
+      }
     } else {
       console.log(`\n[ui:evidence] Wrote ${rows.length} shots to ${opts.outDir}/index.html\n`);
       console.log(localMarkdown);
