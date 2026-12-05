@@ -434,7 +434,9 @@ function getAgentCurrentUV(ag: AgentRuntimeState | undefined, rooms: readonly Ro
     };
   }
   const r = rooms[0] ?? { ru: 0, rv: 0, kind: 'cmd' as const };
-  return { u: r.ru * ROOM_S + 2.75, v: r.rv * ROOM_S + 2.75 };
+  const centerU = r.ru * ROOM_S + 2.75;
+  const centerV = r.rv * ROOM_S + 2.75;
+  return findNearestWalkableUV([...rooms], centerU, centerV) ?? { u: centerU, v: centerV };
 }
 
 function findGroupSlotByKey(
@@ -3697,13 +3699,15 @@ function applyActSliceToWorking(
       actorAg.activity = act.endActivity ?? 'Completed QA verification';
       actorAg.bubble = null;
 
-      working.auditProbes.push({
-        auditorId: act.actorId,
-        targetId: act.targetAgentId ?? act.actorId,
-        verdict: act.verdict ?? 'PASS',
-        fromUV: { u: actorAg.u, v: actorAg.v },
-        toUV: { ...act.station.uv },
-      });
+      if (act.ephemeralRigPlan?.kind !== 'audit_spec_grid') {
+        working.auditProbes.push({
+          auditorId: act.actorId,
+          targetId: act.targetAgentId ?? act.actorId,
+          verdict: act.verdict ?? 'PASS',
+          fromUV: { u: actorAg.u, v: actorAg.v },
+          toUV: { ...act.station.uv },
+        });
+      }
       if (
         isCurrentAct &&
         act.propPresentationOverride &&

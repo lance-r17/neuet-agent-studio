@@ -1120,26 +1120,38 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     [effectiveActiveAgentIds, effectiveAgents, effectiveLoadouts, effectiveRooms],
   );
 
-  const auditorScanBeams = useMemo(
-    () =>
-      isReplaying
-        ? []
-        : deriveAuditorScanBeams(
-            effectiveRooms,
-            stationGroups,
-            effectiveActiveAgentIds,
-            effectiveAgents,
-            effectiveLoadouts,
-          ),
-    [
+  const activeAuditRigs = useMemo(
+    () => (displayedStage?.ephemeralProps ?? []).filter((rig) => rig.kind === 'audit_spec_grid'),
+    [displayedStage?.ephemeralProps],
+  );
+
+  const auditorScanBeams = useMemo(() => {
+    if (isReplaying) return [];
+    const beams = deriveAuditorScanBeams(
+      effectiveRooms,
+      stationGroups,
       effectiveActiveAgentIds,
       effectiveAgents,
       effectiveLoadouts,
-      effectiveRooms,
-      isReplaying,
-      stationGroups,
-    ],
-  );
+    );
+    if (activeAuditRigs.length === 0) return beams;
+    return beams.filter(
+      (beam) =>
+        !activeAuditRigs.some(
+          (rig) =>
+            rig.participantAgentIds.includes(beam.auditorId) ||
+            rig.participantAgentIds.includes(beam.targetId),
+        ),
+    );
+  }, [
+    activeAuditRigs,
+    effectiveActiveAgentIds,
+    effectiveAgents,
+    effectiveLoadouts,
+    effectiveRooms,
+    isReplaying,
+    stationGroups,
+  ]);
 
   const relayTrailPoints = useMemo(
     () =>
@@ -1878,23 +1890,32 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
 
           {/* Choreography Diagnostic Audit Probes */}
           <g id="choreoAuditProbeLayer">
-            {(displayedStage?.auditProbes ?? []).map((probe) => {
-              const fromPt = wPt(probe.fromUV.u, probe.fromUV.v, 36, center);
-              const toPt = wPt(probe.toUV.u, probe.toUV.v, 22, center);
-              return (
-                <DiagnosticAuditProbe
-                  key={`probe_${probe.auditorId}_${probe.targetId}`}
-                  theme={T.id}
-                  T={T}
-                  verdict={probe.verdict}
-                  x={fromPt.x}
-                  y={fromPt.y}
-                  targetDx={toPt.x - fromPt.x}
-                  targetDy={toPt.y - fromPt.y}
-                  reducedMotion={reducedMotion}
-                />
-              );
-            })}
+            {(displayedStage?.auditProbes ?? [])
+              .filter(
+                (probe) =>
+                  !activeAuditRigs.some(
+                    (rig) =>
+                      rig.participantAgentIds.includes(probe.auditorId) ||
+                      rig.participantAgentIds.includes(probe.targetId),
+                  ),
+              )
+              .map((probe) => {
+                const fromPt = wPt(probe.fromUV.u, probe.fromUV.v, 36, center);
+                const toPt = wPt(probe.toUV.u, probe.toUV.v, 22, center);
+                return (
+                  <DiagnosticAuditProbe
+                    key={`probe_${probe.auditorId}_${probe.targetId}`}
+                    theme={T.id}
+                    T={T}
+                    verdict={probe.verdict}
+                    x={fromPt.x}
+                    y={fromPt.y}
+                    targetDx={toPt.x - fromPt.x}
+                    targetDy={toPt.y - fromPt.y}
+                    reducedMotion={reducedMotion}
+                  />
+                );
+              })}
           </g>
 
           {/* Floating Cross-Room Dossier Relay Token Badge (z = 28) */}

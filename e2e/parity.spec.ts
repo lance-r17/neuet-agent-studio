@@ -2428,6 +2428,10 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(
       page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="audit_spec_grid"][data-rig-verdict="REVISE"]'),
     ).toBeVisible();
+    await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(0);
+    await expect(page.locator('#auditorScanLayer > *')).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 choreo-audit REVISE');
+
     await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-audit&replay=2');
     await expect(
       page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="citation_pinboard"][data-rig-phase="active"]'),
@@ -2435,10 +2439,19 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(
       page.locator('#depthSortedLayer [data-testid="glyph-context-carrier"][data-carrier-kind="spec_dossier"]'),
     ).toBeVisible();
+
     await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-audit&replay=3');
     await expect(
       page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="audit_spec_grid"][data-rig-verdict="PASS"]'),
     ).toBeVisible();
+    await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(0);
+    await expect(page.locator('#auditorScanLayer > *')).toHaveCount(0);
+
+    // Physical-Station QA on factory-14 (turn 12: qa.completed REVISE) retains legacy foreground DiagnosticAuditProbe without audit_spec_grid
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=12');
+    await expect(page.getByTestId('ephemeral-holo-rig')).toHaveCount(0);
+    await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(1);
+    await expect(page.getByTestId('glyph-audit-probe')).toBeVisible();
 
     await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-outbox&replay=1');
     await expect(page.getByTestId('ephemeral-holo-rig')).toHaveCount(0);
@@ -2458,13 +2471,25 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     ).toBeVisible();
     await assertZeroDesktopSurfaceOverlap(page, '1024x664 + 59px insets choreo-easel');
 
-    // 5. Mobile 390x844 and simulated 669x547 WKWebView visualViewport containment & rig visibility
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-audit&replay=1');
+    await page.addStyleTag({
+      content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
+    });
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="audit_spec_grid"][data-rig-verdict="REVISE"]'),
+    ).toBeVisible();
+    await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 + 59px insets choreo-audit REVISE');
+
+    // 5. Mobile 390x844 and simulated 669x547 WKWebView visualViewport containment & unobstructed rig visibility
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-audit&replay=1');
     await expect(page.locator('#stageViewport')).toHaveAttribute('data-viewport-mode', 'mobile');
     await expect(
       page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="audit_spec_grid"]'),
     ).toBeVisible();
+    await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(0);
+    await expect(page.locator('#auditorScanLayer > *')).toHaveCount(0);
 
     await installSimulatedVisualViewport(page, {
       width: 669,
@@ -2478,6 +2503,12 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(
       page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="holo_easel"]'),
     ).toBeVisible();
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-audit&replay=1');
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="audit_spec_grid"]'),
+    ).toBeVisible();
+    await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(0);
+    await expect(page.locator('#auditorScanLayer > *')).toHaveCount(0);
     const overflow669 = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     );

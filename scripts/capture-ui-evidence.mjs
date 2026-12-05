@@ -512,19 +512,6 @@ function publishToOrphanBranch({ outDir, prNumber, headSha, remoteUrl }) {
   const branchName = `ui-evidence/pr-${prNumber}`;
   const tmpPubDir = fs.mkdtempSync(path.join(os.tmpdir(), `nas-ui-pub-pr-${prNumber}-`));
   try {
-    const shaDir = path.join(tmpPubDir, headSha);
-    fs.mkdirSync(shaDir, { recursive: true });
-    fs.cpSync(path.join(outDir, 'before'), path.join(shaDir, 'before'), { recursive: true });
-    fs.cpSync(path.join(outDir, 'after'), path.join(shaDir, 'after'), { recursive: true });
-    fs.cpSync(path.join(outDir, 'diff'), path.join(shaDir, 'diff'), { recursive: true });
-    const cropsDir = path.join(outDir, 'crops');
-    if (fs.existsSync(cropsDir)) {
-      fs.cpSync(cropsDir, path.join(shaDir, 'crops'), { recursive: true });
-    }
-    fs.copyFileSync(path.join(outDir, 'index.html'), path.join(shaDir, 'index.html'));
-    fs.copyFileSync(path.join(outDir, 'index.html'), path.join(tmpPubDir, 'index.html'));
-    fs.copyFileSync(path.join(outDir, 'summary.md'), path.join(tmpPubDir, 'summary.md'));
-
     let gitName = 'NAS Builder (Kai)';
     let gitEmail = 'kai-builder@neuet.local';
     try {
@@ -537,7 +524,34 @@ function publishToOrphanBranch({ outDir, prNumber, headSha, remoteUrl }) {
     execFileSync('git', ['init', '-b', branchName], { cwd: tmpPubDir, stdio: 'ignore' });
     execFileSync('git', ['config', 'user.name', gitName], { cwd: tmpPubDir, stdio: 'ignore' });
     execFileSync('git', ['config', 'user.email', gitEmail], { cwd: tmpPubDir, stdio: 'ignore' });
-    execFileSync('git', ['add', '.'], { cwd: tmpPubDir, stdio: 'ignore' });
+    try {
+      execFileSync('git', ['fetch', '--depth=1', remoteUrl, `refs/heads/${branchName}`], {
+        cwd: tmpPubDir,
+        stdio: 'ignore',
+      });
+      execFileSync('git', ['checkout', 'FETCH_HEAD', '--', '.'], {
+        cwd: tmpPubDir,
+        stdio: 'ignore',
+      });
+    } catch {
+      // First publish for this PR branch
+    }
+
+    const shaDir = path.join(tmpPubDir, headSha);
+    fs.rmSync(shaDir, { recursive: true, force: true });
+    fs.mkdirSync(shaDir, { recursive: true });
+    fs.cpSync(path.join(outDir, 'before'), path.join(shaDir, 'before'), { recursive: true });
+    fs.cpSync(path.join(outDir, 'after'), path.join(shaDir, 'after'), { recursive: true });
+    fs.cpSync(path.join(outDir, 'diff'), path.join(shaDir, 'diff'), { recursive: true });
+    const cropsDir = path.join(outDir, 'crops');
+    if (fs.existsSync(cropsDir)) {
+      fs.cpSync(cropsDir, path.join(shaDir, 'crops'), { recursive: true });
+    }
+    fs.copyFileSync(path.join(outDir, 'index.html'), path.join(shaDir, 'index.html'));
+    fs.copyFileSync(path.join(outDir, 'index.html'), path.join(tmpPubDir, 'index.html'));
+    fs.copyFileSync(path.join(outDir, 'summary.md'), path.join(tmpPubDir, 'summary.md'));
+
+    execFileSync('git', ['add', '-A'], { cwd: tmpPubDir, stdio: 'ignore' });
     execFileSync(
       'git',
       ['commit', '-m', `chore(ui-evidence): publish PR #${prNumber} screenshots (${headSha})`],

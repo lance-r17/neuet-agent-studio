@@ -20,7 +20,14 @@ import { collectStationGroups } from '../../engine/coordination';
 import { buildChoreoHarnessBundle } from '../../engine/fixtures/choreoHarnessFixtures';
 import type { ToastIcon } from '../../engine/icons';
 import { MockScenarioAdapter } from '../../engine/mockScenarioAdapter';
-import { doesRectsOverlap, facingFromDelta } from '../../engine/pathfinding';
+import {
+  computeAStarPath,
+  doesPathIntersectObstacles,
+  doesRectsOverlap,
+  facingFromDelta,
+  findNearestWalkableUV,
+  isPointWalkable,
+} from '../../engine/pathfinding';
 import { MCP_MODULES, ROLES_SPEC } from '../../engine/roles';
 import { interpolateRelayPoint, resolveStationByCapability } from '../../engine/spatialLoops';
 import type {
@@ -34,6 +41,7 @@ import type {
   ChoreographyAct,
   DossierRelayState,
   EphemeralStageProp,
+  EphemeralStagePropPlan,
   FloatingFxPayload,
   HarnessScenarioParam,
   OutputKind,
@@ -49,6 +57,7 @@ import type {
   TeamId,
   ThreadEntry,
   WorkflowRunStatus,
+  WorldObstacleRect,
 } from '../../engine/types';
 import { selectDisplayedThread, selectIsViewingAuthoritativeLiveRun } from './threadSlice';
 import type {
@@ -162,6 +171,7 @@ type LiveActorBeat =
       recipientId: AgentId;
       label: string;
       threadEntryId: string;
+      pairGroupId?: string;
       act: ChoreographyAct;
       elapsedMs: number;
       durationMs: number;
@@ -183,6 +193,9 @@ type LiveActorBeat =
   | {
       kind: 'choreo_beat';
       actorId: AgentId;
+      pairGroupId?: string;
+      walkFraction?: number;
+      protectPartnerReceipt?: boolean;
       act: ChoreographyAct;
       elapsedMs: number;
       durationMs: number;
@@ -443,10 +456,155 @@ export function createRuntimeSlice({
     return { record, outNum, outId, destLabel, sealAct };
   }
 
+  function collectActiveLiveRigObstacles(
+    liveProps: readonly EphemeralStageProp[],
+  ): WorldObstacleRect[] {
+    const rects = [...getObstacleRectsFromEphemeralProps(liveProps)];
+    const seenIds = new Set(liveProps.map((prop) => prop.id));
+    for (const beats of liveActorQueues.values()) {
+      for (const b of beats) {
+        const plan = b.act.ephemeralRigPlan;
+        if (plan && !seenIds.has(plan.id)) {
+          seenIds.add(plan.id);
+          rects.push(plan.footprint);
+        }
+      }
+    }
+    return rects;
+  }
+
+  function buildInitialLiveRigProp(plan: EphemeralStagePropPlan): EphemeralStageProp {
+    return {
+      id: plan.id,
+      kind: plan.kind,
+      u: plan.u,
+      v: plan.v,
+      roomKey: plan.roomKey,
+      participantAgentIds: [...plan.participantAgentIds],
+      footprint: { ...plan.footprint },
+      approaches: plan.approaches.map((a) => ({ agentId: a.agentId, uv: { ...a.uv } })),
+      phase: 'materialize',
+      phaseProgress: 0.01,
+      ...(plan.verdict ? { verdict: plan.verdict } : {}),
+    };
+  }
+
+  function replanThirdPartyPathsAroundRigMut(
+    rooms: RoomModuleInstance[],
+    activeIds: readonly AgentId[],
+    agentsMap: Record<AgentId, AgentRuntimeState>,
+    newFootprint: WorldObstacleRect,
+    participantIds: readonly AgentId[],
+    existingObstacles: readonly WorldObstacleRect[],
+  ) {
+    const combinedObstacles = [...existingObstacles, newFootprint];
+    for (const id of activeIds) {
+      if (participantIds.includes(id)) continue;
+      const ag = agentsMap[id];
+      if (!ag || !ag.path || ag.path.length === 0) continue;
+      if (!doesPathIntersectObstacles(ag.path, { u: ag.u, v: ag.v }, combinedObstacles)) {
+        continue;
+      }
+      const finalWp = ag.path[ag.path.length - 1];
+      const safeGoal = isPointWalkable(rooms, finalWp.u, finalWp.v, combinedObstacles)
+        ? finalWp
+        : ag.targetStation
+          ? findNearestWalkableUV(
+              rooms,
+              ag.targetStation.walkU,
+              ag.targetStation.walkV,
+              combinedObstacles,
+            )
+          : findNearestWalkableUV(rooms, finalWp.u, finalWp.v, combinedObstacles);
+      const replanned = safeGoal
+        ? computeAStarPath(rooms, ag.u, ag.v, safeGoal.u, safeGoal.v, combinedObstacles)
+        : [];
+      if (
+        replanned.length > 0 &&
+        !doesPathIntersectObstacles(replanned, { u: ag.u, v: ag.v }, combinedObstacles)
+      ) {
+        ag.path = replanned;
+      } else {
+        ag.pose = 'stand_mug';
+      }
+    }
+  }
+
+  function collectActiveRigIdsFromQueues(): Set<string> {
+    const ids = new Set<string>();
+    for (const beats of liveActorQueues.values()) {
+      for (const b of beats) {
+        if (b.act.ephemeralRigPlan) {
+          ids.add(b.act.ephemeralRigPlan.id);
+        }
+      }
+    }
+    return ids;
+  }
+
   function enqueueActorBeat(actorId: AgentId, beat: LiveActorBeat) {
     const queue = liveActorQueues.get(actorId) ?? [];
     queue.push(beat);
     liveActorQueues.set(actorId, queue);
+  }
+
+  function cancelPairedBeatsForGroup(
+    pairGroupId: string,
+    excludeActorId: AgentId | undefined,
+    carriedByAgent?: Partial<Record<AgentId, AgentCarriedAttachment>>,
+    agentsMap?: Record<AgentId, AgentRuntimeState>,
+  ) {
+    for (const [otherId, beats] of Array.from(liveActorQueues.entries())) {
+      if (otherId === excludeActorId) continue;
+      let stoppedPairedBeat = false;
+      const kept = beats.filter((b) => {
+        const matches =
+          b.kind !== 'outbox_seal' && b.pairGroupId !== undefined && b.pairGroupId === pairGroupId;
+        if (matches) {
+          stoppedPairedBeat = true;
+          if (b.kind === 'dossier_handoff' && carriedByAgent) {
+            delete carriedByAgent[otherId];
+          }
+        }
+        return !matches;
+      });
+      if (stoppedPairedBeat && agentsMap?.[otherId]) {
+        const otherAg = agentsMap[otherId];
+        if (otherAg.pose === 'walk' && otherAg.status !== 'NEEDS YOU') {
+          otherAg.pose = 'stand_tablet';
+          otherAg.path = [];
+        }
+      }
+      if (kept.length === 0) {
+        liveActorQueues.delete(otherId);
+      } else if (kept.length !== beats.length) {
+        liveActorQueues.set(otherId, kept);
+      }
+    }
+  }
+
+  function replaceSupersededChoreoBeats(
+    actorId: AgentId,
+    carriedByAgent?: Partial<Record<AgentId, AgentCarriedAttachment>>,
+  ) {
+    const existing = liveActorQueues.get(actorId);
+    if (!existing) return;
+    const droppedGroups = new Set<string>();
+    const kept = existing.filter((b) => {
+      if (b.kind === 'choreo_beat') {
+        if (b.pairGroupId) droppedGroups.add(b.pairGroupId);
+        return false;
+      }
+      return true;
+    });
+    if (kept.length === 0) {
+      liveActorQueues.delete(actorId);
+    } else {
+      liveActorQueues.set(actorId, kept);
+    }
+    for (const groupId of droppedGroups) {
+      cancelPairedBeatsForGroup(groupId, actorId, carriedByAgent);
+    }
   }
 
   function takeActorOutboxSealsAndClearQueue(
@@ -1068,11 +1226,12 @@ export function createRuntimeSlice({
         if (assignee) {
           nextAuditProbes = nextAuditProbes.filter((p) => p.targetId !== assignee);
           if (rigAct?.ephemeralRigPlan && !instantChoreographySnap && !state.freeze) {
-            const existingObs = getObstacleRectsFromEphemeralProps(nextLiveEphemeralProps);
+            const existingObs = collectActiveLiveRigObstacles(nextLiveEphemeralProps);
             if (!existingObs.some((obs) => doesRectsOverlap(obs, rigAct.ephemeralRigPlan!.footprint, 0))) {
               const walkAct = compiledActs.find(
                 (a) => a.actorId === assignee && a.kind === 'approach_walk',
               );
+              replaceSupersededChoreoBeats(assignee, nextCarriedByAgent);
               enqueueActorBeat(assignee, {
                 kind: 'choreo_beat',
                 actorId: assignee,
@@ -1083,6 +1242,20 @@ export function createRuntimeSlice({
                 elapsedMs: 0,
                 durationMs: 1400,
               });
+              if (!nextLiveEphemeralProps.some((p) => p.id === rigAct.ephemeralRigPlan!.id)) {
+                nextLiveEphemeralProps = [
+                  ...nextLiveEphemeralProps,
+                  buildInitialLiveRigProp(rigAct.ephemeralRigPlan),
+                ];
+              }
+              replanThirdPartyPathsAroundRigMut(
+                state.rooms,
+                nextActiveIds,
+                nextAgents,
+                rigAct.ephemeralRigPlan.footprint,
+                rigAct.ephemeralRigPlan.participantAgentIds,
+                existingObs,
+              );
               ensureAnimationLoop();
               break;
             }
@@ -1114,11 +1287,12 @@ export function createRuntimeSlice({
         const rigAct = compiledActs.find((a) => a.resolvedViaFallbackRig && a.ephemeralRigPlan);
         if (actor) {
           if (rigAct?.ephemeralRigPlan && !instantChoreographySnap && !state.freeze) {
-            const existingObs = getObstacleRectsFromEphemeralProps(nextLiveEphemeralProps);
+            const existingObs = collectActiveLiveRigObstacles(nextLiveEphemeralProps);
             if (!existingObs.some((obs) => doesRectsOverlap(obs, rigAct.ephemeralRigPlan!.footprint, 0))) {
               const walkAct = compiledActs.find(
                 (a) => a.actorId === actor && a.kind === 'approach_walk',
               );
+              replaceSupersededChoreoBeats(actor, nextCarriedByAgent);
               enqueueActorBeat(actor, {
                 kind: 'choreo_beat',
                 actorId: actor,
@@ -1129,6 +1303,20 @@ export function createRuntimeSlice({
                 elapsedMs: 0,
                 durationMs: 1400,
               });
+              if (!nextLiveEphemeralProps.some((p) => p.id === rigAct.ephemeralRigPlan!.id)) {
+                nextLiveEphemeralProps = [
+                  ...nextLiveEphemeralProps,
+                  buildInitialLiveRigProp(rigAct.ephemeralRigPlan),
+                ];
+              }
+              replanThirdPartyPathsAroundRigMut(
+                state.rooms,
+                nextActiveIds,
+                nextAgents,
+                rigAct.ephemeralRigPlan.footprint,
+                rigAct.ephemeralRigPlan.participantAgentIds,
+                existingObs,
+              );
               ensureAnimationLoop();
               break;
             }
@@ -1160,51 +1348,132 @@ export function createRuntimeSlice({
         if (fromAgentId && toAgentId && nextAgents[fromAgentId] && nextAgents[toAgentId]) {
           const tAg = nextAgents[toAgentId];
           const handoffAct = compiledActs.find((a) => a.kind === 'dossier_handoff');
+          const recipientApproachAct = compiledActs.find(
+            (a) => a.actorId === toAgentId && a.kind === 'approach_walk',
+          );
+          const existingObs = collectActiveLiveRigObstacles(nextLiveEphemeralProps);
+          const rigConflicts = Boolean(
+            handoffAct?.ephemeralRigPlan &&
+              existingObs.some((obs) =>
+                doesRectsOverlap(obs, handoffAct.ephemeralRigPlan!.footprint, 0),
+              ),
+          );
+          const effectiveHandoffAct =
+            handoffAct && rigConflicts
+              ? { ...handoffAct, ephemeralRigPlan: undefined }
+              : handoffAct;
+          const canScheduleRecipientApproach =
+            recipientApproachAct !== undefined &&
+            !recipientApproachAct.degradedInPlace &&
+            !rigConflicts;
           const shouldWalkPhysically =
             !instantChoreographySnap &&
             !state.freeze &&
-            handoffAct !== undefined &&
-            !handoffAct.degradedInPlace &&
-            handoffAct.waypoints.length >= 2 &&
-            fromAgentId !== toAgentId;
+            effectiveHandoffAct !== undefined &&
+            !effectiveHandoffAct.degradedInPlace &&
+            fromAgentId !== toAgentId &&
+            (effectiveHandoffAct.waypoints.length >= 2 ||
+              (canScheduleRecipientApproach && recipientApproachAct.waypoints.length >= 2) ||
+              Boolean(effectiveHandoffAct.ephemeralRigPlan));
 
-          if (shouldWalkPhysically && handoffAct) {
+          if (shouldWalkPhysically && effectiveHandoffAct) {
             // Runtime workflow handoff uses physical walking + CarriedDossierFolio (no dashed floor trail)
-            const firstPt = handoffAct.waypoints[0];
+            const firstPt = effectiveHandoffAct.waypoints[0];
             const senderAg = nextAgents[fromAgentId];
             if (senderAg) {
-              senderAg.pose = 'walk';
-              senderAg.walkPhase = 0;
               senderAg.chairSlot = null;
               senderAg.path = [];
               senderAg.targetStation = null;
               senderAg.status = 'RELAYING DOSSIER';
               senderAg.activity = `Delivering ${ev.title ?? 'Dossier'} to ${AGENT_ROSTER[toAgentId].name}`;
-              if (firstPt) {
-                senderAg.facing = facingFromDelta(firstPt.u - senderAg.u, firstPt.v - senderAg.v);
+              if (effectiveHandoffAct.waypoints.length >= 2) {
+                senderAg.pose = 'walk';
+                senderAg.walkPhase = 0;
+                if (firstPt) {
+                  senderAg.facing = facingFromDelta(firstPt.u - senderAg.u, firstPt.v - senderAg.v);
+                }
+              } else {
+                senderAg.pose = 'stand_tablet';
+                senderAg.facing = facingFromDelta(tAg.u - senderAg.u, tAg.v - senderAg.v);
               }
             }
-            nextCarriedByAgent[fromAgentId] = handoffAct.carriedProp
+            nextCarriedByAgent[fromAgentId] = effectiveHandoffAct.carriedProp
               ? {
-                  ...handoffAct.carriedProp,
-                  ...(handoffAct.carriedProp.carrierKind ? { carrierPhase: 'carry' } : {}),
+                  ...effectiveHandoffAct.carriedProp,
+                  ...(effectiveHandoffAct.carriedProp.carrierKind ? { carrierPhase: 'carry' } : {}),
                 }
               : { kind: 'dossier_relay' };
             nextThread = nextThread.map((item) =>
               item.id === entryId ? { ...item, delivered: false } : item,
             );
             nextRetained = { ...nextRetained, [runId]: nextThread };
+            replaceSupersededChoreoBeats(fromAgentId, nextCarriedByAgent);
             enqueueActorBeat(fromAgentId, {
               kind: 'dossier_handoff',
               actorId: fromAgentId,
               recipientId: toAgentId,
               label: ev.title ?? 'Workflow Dossier',
               threadEntryId: entryId,
-              act: handoffAct,
+              pairGroupId: entryId,
+              act: effectiveHandoffAct,
               elapsedMs: 0,
               durationMs: 1400,
               handoffDelivered: false,
             });
+
+            const recipientAwaitingGate =
+              nextGate?.agentId === toAgentId ||
+              tAg.status === 'NEEDS YOU' ||
+              tAg.targetStation?.status === 'NEEDS YOU';
+            if (canScheduleRecipientApproach && !recipientAwaitingGate) {
+              replaceSupersededChoreoBeats(toAgentId, nextCarriedByAgent);
+              tAg.chairSlot = null;
+              tAg.path = [];
+              tAg.targetStation = null;
+              if (recipientApproachAct.waypoints.length >= 2) {
+                const recNext = recipientApproachAct.waypoints[1] ?? recipientApproachAct.waypoints[0];
+                tAg.pose = 'walk';
+                tAg.walkPhase = 0;
+                tAg.status = 'WALKING';
+                tAg.activity = recipientApproachAct.endActivity ?? 'Approaching collaboration spot';
+                if (recNext) {
+                  tAg.facing = facingFromDelta(recNext.u - tAg.u, recNext.v - tAg.v);
+                }
+              } else if (recipientApproachAct.endFacing) {
+                tAg.facing = recipientApproachAct.endFacing;
+              }
+              enqueueActorBeat(toAgentId, {
+                kind: 'choreo_beat',
+                actorId: toAgentId,
+                pairGroupId: entryId,
+                walkFraction: recipientApproachAct.waypoints.length >= 2 ? 0.52 : 0,
+                protectPartnerReceipt: true,
+                act: recipientApproachAct,
+                elapsedMs: 0,
+                durationMs: 1400,
+              });
+            }
+
+            if (effectiveHandoffAct.ephemeralRigPlan) {
+              if (
+                !nextLiveEphemeralProps.some(
+                  (p) => p.id === effectiveHandoffAct.ephemeralRigPlan!.id,
+                )
+              ) {
+                nextLiveEphemeralProps = [
+                  ...nextLiveEphemeralProps,
+                  buildInitialLiveRigProp(effectiveHandoffAct.ephemeralRigPlan),
+                ];
+              }
+              replanThirdPartyPathsAroundRigMut(
+                state.rooms,
+                nextActiveIds,
+                nextAgents,
+                effectiveHandoffAct.ephemeralRigPlan.footprint,
+                effectiveHandoffAct.ephemeralRigPlan.participantAgentIds,
+                existingObs,
+              );
+            }
             ensureAnimationLoop();
           } else {
             const applied = applyDossierReceiptMut(
@@ -1228,6 +1497,156 @@ export function createRuntimeSlice({
         const auditor = ev.agentId ?? fromAgentId;
         const target = ev.targetAgentId ?? (toAgentId !== 'ara' ? toAgentId : undefined);
         if (auditor) {
+          const qaStatus = ev.verdict === 'REVISE' ? 'QA REVISE' : 'QA PASS';
+          const qaActivity =
+            ev.verdict === 'REVISE'
+              ? 'Flagged revision notes during over-the-shoulder scan'
+              : 'Stamped QA PASS after over-the-shoulder verification';
+          const qaAct =
+            compiledActs.find((a) => a.actorId === auditor && a.kind === 'qa_over_shoulder') ??
+            compiledActs[0];
+          const partnerAct =
+            target && target !== auditor
+              ? compiledActs.find((a) => a.actorId === target && a.kind === 'approach_walk')
+              : undefined;
+          const existingObs = collectActiveLiveRigObstacles(nextLiveEphemeralProps);
+          const rigConflicts = Boolean(
+            qaAct?.ephemeralRigPlan &&
+              existingObs.some((obs) =>
+                doesRectsOverlap(obs, qaAct.ephemeralRigPlan!.footprint, 0),
+              ),
+          );
+
+          if (
+            !instantChoreographySnap &&
+            !state.freeze &&
+            qaAct &&
+            !qaAct.degradedInPlace &&
+            !rigConflicts
+          ) {
+            spatial.ensureAgentActiveMut(auditor, nextActiveIds, nextAgents);
+            if (target) {
+              spatial.ensureAgentActiveMut(target, nextActiveIds, nextAgents);
+            }
+            nextAuditProbes = nextAuditProbes.filter((p) => p.auditorId !== auditor);
+
+            const audAg = nextAgents[auditor];
+            const auditorAwaitingGate =
+              nextGate?.agentId === auditor ||
+              audAg?.status === 'NEEDS YOU' ||
+              audAg?.targetStation?.status === 'NEEDS YOU';
+            if (audAg && !auditorAwaitingGate) {
+              replaceSupersededChoreoBeats(auditor, nextCarriedByAgent);
+              audAg.chairSlot = null;
+              audAg.path = [];
+              audAg.targetStation = null;
+              audAg.bubble = null;
+              if (qaAct.waypoints.length >= 2) {
+                const firstPt = qaAct.waypoints[1] ?? qaAct.waypoints[0];
+                audAg.pose = 'walk';
+                audAg.walkPhase = 0;
+                audAg.status = 'WALKING';
+                audAg.activity = 'Moving into QA verification position';
+                if (firstPt) {
+                  audAg.facing = facingFromDelta(firstPt.u - audAg.u, firstPt.v - audAg.v);
+                }
+              } else {
+                audAg.pose = 'stand_tablet';
+                audAg.facing = qaAct.endFacing ?? audAg.facing;
+                audAg.status = qaAct.endStatus ?? qaStatus;
+                audAg.activity = qaAct.endActivity ?? qaActivity;
+                if (qaAct.ephemeralRigPlan?.kind !== 'audit_spec_grid') {
+                  nextAuditProbes = [
+                    ...nextAuditProbes,
+                    {
+                      auditorId: auditor,
+                      targetId: target ?? auditor,
+                      verdict: ev.verdict,
+                      fromUV: { ...qaAct.endUV },
+                      toUV: { ...qaAct.station.uv },
+                    },
+                  ];
+                }
+              }
+              enqueueActorBeat(auditor, {
+                kind: 'choreo_beat',
+                actorId: auditor,
+                pairGroupId: entryId,
+                walkFraction: qaAct.waypoints.length >= 2 ? 0.38 : 0,
+                act: qaAct,
+                elapsedMs: 0,
+                durationMs: 1400,
+              });
+            }
+
+            if (
+              partnerAct &&
+              !partnerAct.degradedInPlace &&
+              target &&
+              target !== auditor &&
+              nextAgents[target]
+            ) {
+              const targetAg = nextAgents[target];
+              const targetAwaitingGate =
+                nextGate?.agentId === target ||
+                targetAg.status === 'NEEDS YOU' ||
+                targetAg.targetStation?.status === 'NEEDS YOU';
+              if (!targetAwaitingGate) {
+                replaceSupersededChoreoBeats(target, nextCarriedByAgent);
+                targetAg.chairSlot = null;
+                targetAg.path = [];
+                targetAg.targetStation = null;
+                targetAg.bubble = null;
+                if (partnerAct.waypoints.length >= 2) {
+                  const firstTargetPt = partnerAct.waypoints[1] ?? partnerAct.waypoints[0];
+                  targetAg.pose = 'walk';
+                  targetAg.walkPhase = 0;
+                  targetAg.status = 'WALKING';
+                  targetAg.activity =
+                    partnerAct.endActivity ?? 'Moving to collaborate on QA review';
+                  if (firstTargetPt) {
+                    targetAg.facing = facingFromDelta(
+                      firstTargetPt.u - targetAg.u,
+                      firstTargetPt.v - targetAg.v,
+                    );
+                  }
+                } else {
+                  targetAg.pose = partnerAct.endPose;
+                  if (partnerAct.endFacing) targetAg.facing = partnerAct.endFacing;
+                }
+                enqueueActorBeat(target, {
+                  kind: 'choreo_beat',
+                  actorId: target,
+                  pairGroupId: entryId,
+                  walkFraction: partnerAct.waypoints.length >= 2 ? 0.38 : 0,
+                  act: partnerAct,
+                  elapsedMs: 0,
+                  durationMs: 1400,
+                });
+              }
+            }
+
+            if (qaAct.ephemeralRigPlan) {
+              if (!nextLiveEphemeralProps.some((p) => p.id === qaAct.ephemeralRigPlan!.id)) {
+                nextLiveEphemeralProps = [
+                  ...nextLiveEphemeralProps,
+                  buildInitialLiveRigProp(qaAct.ephemeralRigPlan),
+                ];
+              }
+              replanThirdPartyPathsAroundRigMut(
+                state.rooms,
+                nextActiveIds,
+                nextAgents,
+                qaAct.ephemeralRigPlan.footprint,
+                qaAct.ephemeralRigPlan.participantAgentIds,
+                existingObs,
+              );
+            }
+
+            ensureAnimationLoop();
+            break;
+          }
+
           const fb = spatial.routeWorkflowAgentMut(
             auditor,
             'qa_review',
@@ -1240,11 +1659,6 @@ export function createRuntimeSlice({
           if (fb) nextFallback = fb;
           const audAg = nextAgents[auditor];
           if (audAg) {
-            const qaStatus = ev.verdict === 'REVISE' ? 'QA REVISE' : 'QA PASS';
-            const qaActivity =
-              ev.verdict === 'REVISE'
-                ? 'Flagged revision notes during over-the-shoulder scan'
-                : 'Stamped QA PASS after over-the-shoulder verification';
             if (audAg.targetStation) {
               audAg.targetStation = {
                 ...audAg.targetStation,
@@ -1260,8 +1674,7 @@ export function createRuntimeSlice({
               audAg.bubble = null;
             }
           }
-          const qaAct = compiledActs[0];
-          if (qaAct) {
+          if (qaAct && (rigConflicts || qaAct.ephemeralRigPlan?.kind !== 'audit_spec_grid')) {
             nextAuditProbes = [
               ...nextAuditProbes.filter((p) => p.auditorId !== auditor),
               {
@@ -1272,6 +1685,8 @@ export function createRuntimeSlice({
                 toUV: { ...qaAct.station.uv },
               },
             ];
+          } else {
+            nextAuditProbes = nextAuditProbes.filter((p) => p.auditorId !== auditor);
           }
         }
         break;
@@ -1282,7 +1697,28 @@ export function createRuntimeSlice({
         const isInteractive = ev.interactiveGate !== false;
         if (isInteractive) {
           // Gate arrival preempts queued walk acts; synchronously commit any in-flight Outbox seals first
+          const clearedOwnerBeats = liveActorQueues.get(gateOwner) ?? [];
           const preemptedSeals = takeActorOutboxSealsAndClearQueue(gateOwner);
+          for (const clearedBeat of clearedOwnerBeats) {
+            if (clearedBeat.kind !== 'outbox_seal' && clearedBeat.pairGroupId) {
+              cancelPairedBeatsForGroup(
+                clearedBeat.pairGroupId,
+                gateOwner,
+                nextCarriedByAgent,
+                nextAgents,
+              );
+            }
+          }
+          const remainingRigIds = collectActiveRigIdsFromQueues();
+          nextLiveEphemeralProps = nextLiveEphemeralProps.filter((prop) =>
+            remainingRigIds.has(prop.id),
+          );
+          if (liveActorQueues.size === 0) {
+            nextLivePropOverrides = [];
+            nextLiveAgentPresentation = {};
+          } else {
+            delete nextLiveAgentPresentation[gateOwner];
+          }
           for (const sealBeat of preemptedSeals) {
             if (!committedArchiveKeys.has(sealBeat.archiveIdentityKey)) {
               markArchiveKeysCommitted(sealBeat.archiveKeys);
@@ -1821,6 +2257,7 @@ export function createRuntimeSlice({
     let nextPropState = state.propState;
     const nextCarried = { ...state.liveCarriedByAgent };
     let nextPostureRings = state.livePostureRings;
+    let nextAuditProbes = state.liveAuditProbes;
     const nextEphemeralProps: EphemeralStageProp[] = [];
     const nextPropOverrides: PropPresentationOverride[] = [];
     const nextAgentPresentation: Partial<Record<AgentId, AgentChoreographyPresentation>> = {};
@@ -1901,7 +2338,11 @@ export function createRuntimeSlice({
             ? t >= 0.58
               ? (t - 0.58) / 0.2
               : 0
-            : t;
+            : beat.act.kind === 'qa_over_shoulder'
+              ? t >= 0.38
+                ? (t - 0.38) / 0.62
+                : 0
+              : t;
         if (interactFrac >= ov.minInteractFraction) {
           nextPropOverrides.push({
             roomKey: ov.roomKey,
@@ -1929,6 +2370,10 @@ export function createRuntimeSlice({
             actorAg.walkPhase = (actorAg.walkPhase || 0) + dtSec * 11;
             actorAg.chairSlot = null;
             actorAg.path = [];
+          } else if (actorAg) {
+            actorAg.pose = 'stand_tablet';
+            actorAg.status = 'RELAYING DOSSIER';
+            actorAg.facing = facingFromDelta(act.station.uv.u - actorAg.u, act.station.uv.v - actorAg.v);
           }
           const carried = act.carriedProp;
           nextCarried[actorId] = carried
@@ -1968,14 +2413,17 @@ export function createRuntimeSlice({
 
           delete nextCarried[actorId];
           if (t < 0.78) {
-            if (actorAg && act.waypoints.length > 0) {
-              const hp = act.waypoints[act.waypoints.length - 1];
-              actorAg.u = hp.u;
-              actorAg.v = hp.v;
-              actorAg.walkOriginU = hp.u;
-              actorAg.walkOriginV = hp.v;
+            if (actorAg) {
+              if (act.waypoints.length > 0) {
+                const hp = act.waypoints[act.waypoints.length - 1];
+                actorAg.u = hp.u;
+                actorAg.v = hp.v;
+                actorAg.walkOriginU = hp.u;
+                actorAg.walkOriginV = hp.v;
+              }
               actorAg.pose = 'stand_tablet';
               actorAg.status = 'HANDOFF';
+              actorAg.facing = facingFromDelta(act.station.uv.u - actorAg.u, act.station.uv.v - actorAg.v);
             }
             mutated = true;
           } else if (t < 1) {
@@ -2116,9 +2564,17 @@ export function createRuntimeSlice({
         }
       } else if (beat.kind === 'choreo_beat') {
         const { act } = beat;
-        if (t < 1) {
-          const walkFrac = act.waypoints.length >= 2 ? 0.55 : 0;
-          if (walkFrac > 0 && t < walkFrac) {
+        const actorAwaitingGate =
+          state.pendingApprovalGate?.agentId === actorId ||
+          actorAg?.status === 'NEEDS YOU' ||
+          actorAg?.targetStation?.status === 'NEEDS YOU';
+        if (actorAwaitingGate) {
+          queue.shift();
+          if (queue.length === 0) liveActorQueues.delete(actorId);
+          mutated = true;
+        } else if (t < 1) {
+          const walkFrac = beat.walkFraction ?? (act.waypoints.length >= 2 ? 0.55 : 0);
+          if (walkFrac > 0 && t < walkFrac && act.waypoints.length >= 2) {
             const walkT = t / walkFrac;
             if (actorAg) {
               const pt = interpolateRelayPoint(act.waypoints, walkT);
@@ -2132,15 +2588,43 @@ export function createRuntimeSlice({
               actorAg.walkPhase = (actorAg.walkPhase || 0) + dtSec * 11;
               actorAg.chairSlot = null;
               actorAg.path = [];
+              actorAg.targetStation = null;
             }
-          } else if (actorAg) {
-            actorAg.u = act.endUV.u;
-            actorAg.v = act.endUV.v;
-            actorAg.walkOriginU = act.endWalkOriginUV?.u ?? act.endUV.u;
-            actorAg.walkOriginV = act.endWalkOriginUV?.v ?? act.endUV.v;
-            actorAg.pose = act.endPose;
-            if (act.endFacing) actorAg.facing = act.endFacing;
-            actorAg.path = [];
+          } else {
+            if (actorAg) {
+              actorAg.u = act.endUV.u;
+              actorAg.v = act.endUV.v;
+              actorAg.walkOriginU = act.endWalkOriginUV?.u ?? act.endUV.u;
+              actorAg.walkOriginV = act.endWalkOriginUV?.v ?? act.endUV.v;
+              actorAg.pose = act.endPose;
+              if (act.endFacing) actorAg.facing = act.endFacing;
+              actorAg.stationKey = act.endStationKey ?? null;
+              actorAg.groupKey = act.endGroupKey ?? null;
+              actorAg.chairSlot = act.endChairSlot ?? null;
+              actorAg.path = [];
+              actorAg.targetStation = null;
+              if (act.kind === 'qa_over_shoulder') {
+                actorAg.status = act.endStatus ?? 'QA PASS';
+                if (act.endActivity) actorAg.activity = act.endActivity;
+                actorAg.bubble = null;
+              }
+            }
+            if (act.kind === 'qa_over_shoulder') {
+              if (act.ephemeralRigPlan?.kind !== 'audit_spec_grid') {
+                nextAuditProbes = [
+                  ...nextAuditProbes.filter((p) => p.auditorId !== actorId),
+                  {
+                    auditorId: actorId,
+                    targetId: act.targetAgentId ?? actorId,
+                    verdict: act.verdict ?? 'PASS',
+                    fromUV: { ...act.endUV },
+                    toUV: { ...act.station.uv },
+                  },
+                ];
+              } else {
+                nextAuditProbes = nextAuditProbes.filter((p) => p.auditorId !== actorId);
+              }
+            }
           }
           mutated = true;
         } else {
@@ -2155,8 +2639,31 @@ export function createRuntimeSlice({
             actorAg.groupKey = act.endGroupKey ?? null;
             actorAg.chairSlot = act.endChairSlot ?? null;
             actorAg.path = [];
-            if (act.endStatus) actorAg.status = act.endStatus;
-            if (act.endActivity) actorAg.activity = act.endActivity;
+            actorAg.targetStation = null;
+            const preserveReceipt =
+              Boolean(beat.protectPartnerReceipt) &&
+              (actorAg.status === 'RECEIVED DOSSIER' || actorAg.bubble === 'bulb');
+            if (!preserveReceipt) {
+              if (act.endStatus) actorAg.status = act.endStatus;
+              if (act.endActivity) actorAg.activity = act.endActivity;
+              if (act.endBubble !== undefined) actorAg.bubble = act.endBubble;
+            }
+          }
+          if (act.kind === 'qa_over_shoulder') {
+            if (act.ephemeralRigPlan?.kind !== 'audit_spec_grid') {
+              nextAuditProbes = [
+                ...nextAuditProbes.filter((p) => p.auditorId !== actorId),
+                {
+                  auditorId: actorId,
+                  targetId: act.targetAgentId ?? actorId,
+                  verdict: act.verdict ?? 'PASS',
+                  fromUV: { ...act.endUV },
+                  toUV: { ...act.station.uv },
+                },
+              ];
+            } else {
+              nextAuditProbes = nextAuditProbes.filter((p) => p.auditorId !== actorId);
+            }
           }
           queue.shift();
           if (queue.length === 0) liveActorQueues.delete(actorId);
@@ -2196,6 +2703,7 @@ export function createRuntimeSlice({
         propState: nextPropState,
         liveCarriedByAgent: nextCarried,
         livePostureRings: nextPostureRings,
+        liveAuditProbes: nextAuditProbes,
         liveEphemeralProps: nextEphemeralProps,
         livePropPresentationOverrides: nextPropOverrides,
         liveAgentPresentation: nextAgentPresentation,
