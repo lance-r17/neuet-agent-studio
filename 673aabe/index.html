@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neuet Agent Studio - UI Visual Evidence (673aabe)</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; }
+    body { margin: 0; padding: 20px; background: #0f172a; color: #f1f5f9; }
+    header.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .filters { display: flex; gap: 8px; }
+    .filters button { padding: 6px 12px; border-radius: 999px; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; cursor: pointer; font-weight: 600; font-size: 12px; }
+    .filters button[aria-pressed="true"] { background: #06b6d4; color: #090814; border-color: #06b6d4; }
+    .shot-card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 14px; margin-bottom: 16px; }
+    .shot-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; }
+    .vp-pill, .diff-pill { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #334155; margin-left: 6px; }
+    .diff-pill { background: rgba(6, 182, 212, 0.18); color: #22d3ee; }
+    code { font-size: 11px; color: #94a3b8; margin-left: 8px; }
+    .shot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    figure { margin: 0; background: #0f172a; border-radius: 12px; padding: 8px; border: 1px solid #1e293b; }
+    figcaption { font-size: 11px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; }
+    img { width: 100%; height: auto; border-radius: 8px; display: block; }
+    .na { padding: 36px 12px; text-align: center; color: #64748b; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1 style="margin:0;font-size:18px;">UI Visual Evidence Comparison</h1>
+      <p style="margin:4px 0 0;font-size:12px;color:#94a3b8;">
+        Before: <code>origin/main (b12a463)</code> vs After: <code>HEAD (673aabe)</code>
+      </p>
+    </div>
+    <div class="filters">
+      <button type="button" data-filter="all" aria-pressed="true">All (40)</button>
+      <button type="button" data-filter="desktop" aria-pressed="false">Desktop</button>
+      <button type="button" data-filter="mobile" aria-pressed="false">Mobile</button>
+    </div>
+  </header>
+  <main id="cards">
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>stage-daylight</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/stage-daylight-desktop.png" alt="Before stage-daylight desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/stage-daylight-desktop.png" alt="After stage-daylight desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/stage-daylight-desktop.png" alt="Diff stage-daylight desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>stage-daylight</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/stage-daylight-mobile.png" alt="Before stage-daylight mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/stage-daylight-mobile.png" alt="After stage-daylight mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/stage-daylight-mobile.png" alt="Diff stage-daylight mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>inspector-cyber</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?theme=cyber&amp;agent=kai&amp;tab=agent&amp;detent=half&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/inspector-cyber-desktop.png" alt="Before inspector-cyber desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/inspector-cyber-desktop.png" alt="After inspector-cyber desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/inspector-cyber-desktop.png" alt="Diff inspector-cyber desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>inspector-cyber</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?theme=cyber&amp;agent=kai&amp;tab=agent&amp;detent=half&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/inspector-cyber-mobile.png" alt="Before inspector-cyber mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/inspector-cyber-mobile.png" alt="After inspector-cyber mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/inspector-cyber-mobile.png" alt="Diff inspector-cyber mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>space-edit-watercolor</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?theme=watercolor&amp;splice=1&amp;tab=build&amp;detent=half&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/space-edit-watercolor-desktop.png" alt="Before space-edit-watercolor desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/space-edit-watercolor-desktop.png" alt="After space-edit-watercolor desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/space-edit-watercolor-desktop.png" alt="Diff space-edit-watercolor desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>space-edit-watercolor</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?theme=watercolor&amp;splice=1&amp;tab=build&amp;detent=half&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/space-edit-watercolor-mobile.png" alt="Before space-edit-watercolor mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/space-edit-watercolor-mobile.png" alt="After space-edit-watercolor mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/space-edit-watercolor-mobile.png" alt="Diff space-edit-watercolor mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>role-codex</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?theme=daylight&amp;tab=dex&amp;detent=half&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/role-codex-desktop.png" alt="Before role-codex desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/role-codex-desktop.png" alt="After role-codex desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/role-codex-desktop.png" alt="Diff role-codex desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>role-codex</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?theme=daylight&amp;tab=dex&amp;detent=half&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/role-codex-mobile.png" alt="Before role-codex mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/role-codex-mobile.png" alt="After role-codex mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/role-codex-mobile.png" alt="Diff role-codex mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-easel-daylight</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?scenario=choreo-easel&amp;replay=1&amp;theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">18.63% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-easel-daylight-desktop.png" alt="Before choreo-easel-daylight desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-easel-daylight-desktop.png" alt="After choreo-easel-daylight desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-easel-daylight-desktop.png" alt="Diff choreo-easel-daylight desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-easel-daylight</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?scenario=choreo-easel&amp;replay=1&amp;theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">9.67% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-easel-daylight-mobile.png" alt="Before choreo-easel-daylight mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-easel-daylight-mobile.png" alt="After choreo-easel-daylight mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-easel-daylight-mobile.png" alt="Diff choreo-easel-daylight mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-easel-cyber</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?scenario=choreo-easel&amp;replay=1&amp;theme=cyber&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">6.34% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-easel-cyber-desktop.png" alt="Before choreo-easel-cyber desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-easel-cyber-desktop.png" alt="After choreo-easel-cyber desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-easel-cyber-desktop.png" alt="Diff choreo-easel-cyber desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-easel-cyber</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?scenario=choreo-easel&amp;replay=1&amp;theme=cyber&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">4.97% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-easel-cyber-mobile.png" alt="Before choreo-easel-cyber mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-easel-cyber-mobile.png" alt="After choreo-easel-cyber mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-easel-cyber-mobile.png" alt="Diff choreo-easel-cyber mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-easel-watercolor</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?scenario=choreo-easel&amp;replay=1&amp;theme=watercolor&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">17.88% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-easel-watercolor-desktop.png" alt="Before choreo-easel-watercolor desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-easel-watercolor-desktop.png" alt="After choreo-easel-watercolor desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-easel-watercolor-desktop.png" alt="Diff choreo-easel-watercolor desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-easel-watercolor</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?scenario=choreo-easel&amp;replay=1&amp;theme=watercolor&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">9.51% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-easel-watercolor-mobile.png" alt="Before choreo-easel-watercolor mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-easel-watercolor-mobile.png" alt="After choreo-easel-watercolor mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-easel-watercolor-mobile.png" alt="Diff choreo-easel-watercolor mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-diff-daylight</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?scenario=choreo-diff&amp;replay=1&amp;theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">19.95% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-diff-daylight-desktop.png" alt="Before choreo-diff-daylight desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-diff-daylight-desktop.png" alt="After choreo-diff-daylight desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-diff-daylight-desktop.png" alt="Diff choreo-diff-daylight desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-diff-daylight</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?scenario=choreo-diff&amp;replay=1&amp;theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">7.16% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-diff-daylight-mobile.png" alt="Before choreo-diff-daylight mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-diff-daylight-mobile.png" alt="After choreo-diff-daylight mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-diff-daylight-mobile.png" alt="Diff choreo-diff-daylight mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-diff-cyber</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?scenario=choreo-diff&amp;replay=1&amp;theme=cyber&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">4.48% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-diff-cyber-desktop.png" alt="Before choreo-diff-cyber desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-diff-cyber-desktop.png" alt="After choreo-diff-cyber desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-diff-cyber-desktop.png" alt="Diff choreo-diff-cyber desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-diff-cyber</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?scenario=choreo-diff&amp;replay=1&amp;theme=cyber&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">1.71% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-diff-cyber-mobile.png" alt="Before choreo-diff-cyber mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-diff-cyber-mobile.png" alt="After choreo-diff-cyber mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-diff-cyber-mobile.png" alt="Diff choreo-diff-cyber mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-diff-watercolor</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?scenario=choreo-diff&amp;replay=1&amp;theme=watercolor&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">18.45% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-diff-watercolor-desktop.png" alt="Before choreo-diff-watercolor desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-diff-watercolor-desktop.png" alt="After choreo-diff-watercolor desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-diff-watercolor-desktop.png" alt="Diff choreo-diff-watercolor desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-diff-watercolor</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?scenario=choreo-diff&amp;replay=1&amp;theme=watercolor&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">6.90% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-diff-watercolor-mobile.png" alt="Before choreo-diff-watercolor mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-diff-watercolor-mobile.png" alt="After choreo-diff-watercolor mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-diff-watercolor-mobile.png" alt="Diff choreo-diff-watercolor mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-audit-daylight</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?scenario=choreo-audit&amp;replay=1&amp;theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">20.91% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-audit-daylight-desktop.png" alt="Before choreo-audit-daylight desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-audit-daylight-desktop.png" alt="After choreo-audit-daylight desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-audit-daylight-desktop.png" alt="Diff choreo-audit-daylight desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-audit-daylight</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?scenario=choreo-audit&amp;replay=1&amp;theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">10.61% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-audit-daylight-mobile.png" alt="Before choreo-audit-daylight mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-audit-daylight-mobile.png" alt="After choreo-audit-daylight mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-audit-daylight-mobile.png" alt="Diff choreo-audit-daylight mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-audit-cyber</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?scenario=choreo-audit&amp;replay=1&amp;theme=cyber&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">6.44% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-audit-cyber-desktop.png" alt="Before choreo-audit-cyber desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-audit-cyber-desktop.png" alt="After choreo-audit-cyber desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-audit-cyber-desktop.png" alt="Diff choreo-audit-cyber desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-audit-cyber</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?scenario=choreo-audit&amp;replay=1&amp;theme=cyber&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">5.15% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-audit-cyber-mobile.png" alt="Before choreo-audit-cyber mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-audit-cyber-mobile.png" alt="After choreo-audit-cyber mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-audit-cyber-mobile.png" alt="Diff choreo-audit-cyber mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-audit-watercolor</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?scenario=choreo-audit&amp;replay=1&amp;theme=watercolor&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">19.98% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-audit-watercolor-desktop.png" alt="Before choreo-audit-watercolor desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-audit-watercolor-desktop.png" alt="After choreo-audit-watercolor desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-audit-watercolor-desktop.png" alt="Diff choreo-audit-watercolor desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-audit-watercolor</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?scenario=choreo-audit&amp;replay=1&amp;theme=watercolor&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">10.46% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-audit-watercolor-mobile.png" alt="Before choreo-audit-watercolor mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-audit-watercolor-mobile.png" alt="After choreo-audit-watercolor mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-audit-watercolor-mobile.png" alt="Diff choreo-audit-watercolor mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-outbox-daylight</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?scenario=choreo-outbox&amp;replay=1&amp;theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">22.90% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-outbox-daylight-desktop.png" alt="Before choreo-outbox-daylight desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-outbox-daylight-desktop.png" alt="After choreo-outbox-daylight desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-outbox-daylight-desktop.png" alt="Diff choreo-outbox-daylight desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-outbox-daylight</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?scenario=choreo-outbox&amp;replay=1&amp;theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">8.59% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-outbox-daylight-mobile.png" alt="Before choreo-outbox-daylight mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-outbox-daylight-mobile.png" alt="After choreo-outbox-daylight mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-outbox-daylight-mobile.png" alt="Diff choreo-outbox-daylight mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-outbox-cyber</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?scenario=choreo-outbox&amp;replay=1&amp;theme=cyber&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">5.64% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-outbox-cyber-desktop.png" alt="Before choreo-outbox-cyber desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-outbox-cyber-desktop.png" alt="After choreo-outbox-cyber desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-outbox-cyber-desktop.png" alt="Diff choreo-outbox-cyber desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-outbox-cyber</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?scenario=choreo-outbox&amp;replay=1&amp;theme=cyber&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">2.35% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-outbox-cyber-mobile.png" alt="Before choreo-outbox-cyber mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-outbox-cyber-mobile.png" alt="After choreo-outbox-cyber mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-outbox-cyber-mobile.png" alt="Diff choreo-outbox-cyber mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-outbox-watercolor</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?scenario=choreo-outbox&amp;replay=1&amp;theme=watercolor&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">21.44% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-outbox-watercolor-desktop.png" alt="Before choreo-outbox-watercolor desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-outbox-watercolor-desktop.png" alt="After choreo-outbox-watercolor desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-outbox-watercolor-desktop.png" alt="Diff choreo-outbox-watercolor desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-outbox-watercolor</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?scenario=choreo-outbox&amp;replay=1&amp;theme=watercolor&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">8.43% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-outbox-watercolor-mobile.png" alt="Before choreo-outbox-watercolor mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-outbox-watercolor-mobile.png" alt="After choreo-outbox-watercolor mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-outbox-watercolor-mobile.png" alt="Diff choreo-outbox-watercolor mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-audit-pinboard</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?scenario=choreo-audit&amp;replay=2&amp;theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">17.58% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-audit-pinboard-desktop.png" alt="Before choreo-audit-pinboard desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-audit-pinboard-desktop.png" alt="After choreo-audit-pinboard desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-audit-pinboard-desktop.png" alt="Diff choreo-audit-pinboard desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-audit-pinboard</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?scenario=choreo-audit&amp;replay=2&amp;theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">10.05% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-audit-pinboard-mobile.png" alt="Before choreo-audit-pinboard mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-audit-pinboard-mobile.png" alt="After choreo-audit-pinboard mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-audit-pinboard-mobile.png" alt="Diff choreo-audit-pinboard mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-audit-pass</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?scenario=choreo-audit&amp;replay=3&amp;theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">17.42% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-audit-pass-desktop.png" alt="Before choreo-audit-pass desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-audit-pass-desktop.png" alt="After choreo-audit-pass desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-audit-pass-desktop.png" alt="Diff choreo-audit-pass desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-audit-pass</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?scenario=choreo-audit&amp;replay=3&amp;theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">10.83% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-audit-pass-mobile.png" alt="Before choreo-audit-pass mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-audit-pass-mobile.png" alt="After choreo-audit-pass mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-audit-pass-mobile.png" alt="Diff choreo-audit-pass mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>physical-first-factory14</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?thread=factory-14&amp;replay=3&amp;theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">24.53% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/physical-first-factory14-desktop.png" alt="Before physical-first-factory14 desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/physical-first-factory14-desktop.png" alt="After physical-first-factory14 desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/physical-first-factory14-desktop.png" alt="Diff physical-first-factory14 desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>physical-first-factory14</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?thread=factory-14&amp;replay=3&amp;theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">9.38% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/physical-first-factory14-mobile.png" alt="Before physical-first-factory14 mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/physical-first-factory14-mobile.png" alt="After physical-first-factory14 mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/physical-first-factory14-mobile.png" alt="Diff physical-first-factory14 mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-easel-compact</strong>
+            <span class="vp-pill">Desktop (1024x664, inset 59px)</span>
+            <code>?scenario=choreo-easel&amp;replay=1&amp;theme=cyber&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">5.52% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-easel-compact-desktop-1024-inset.png" alt="Before choreo-easel-compact desktop-1024-inset" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-easel-compact-desktop-1024-inset.png" alt="After choreo-easel-compact desktop-1024-inset" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-easel-compact-desktop-1024-inset.png" alt="Diff choreo-easel-compact desktop-1024-inset" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>choreo-easel-wkwebview</strong>
+            <span class="vp-pill">Mobile (669x547, vv 669x547)</span>
+            <code>?scenario=choreo-easel&amp;replay=1&amp;theme=watercolor&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">15.04% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ b12a463)</figcaption>
+            <img src="before/choreo-easel-wkwebview-wkwebview-669.png" alt="Before choreo-easel-wkwebview wkwebview-669" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 673aabe)</figcaption>
+            <img src="after/choreo-easel-wkwebview-wkwebview-669.png" alt="After choreo-easel-wkwebview wkwebview-669" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/choreo-easel-wkwebview-wkwebview-669.png" alt="Diff choreo-easel-wkwebview wkwebview-669" loading="lazy" />
+          </figure>
+        </div>
+      </article></main>
+  <script>
+    document.querySelectorAll('[data-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const f = btn.getAttribute('data-filter');
+        document.querySelectorAll('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        document.querySelectorAll('.shot-card').forEach((card) => {
+          card.style.display = f === 'all' || card.getAttribute('data-viewport') === f ? '' : 'none';
+        });
+      });
+    });
+  </script>
+</body>
+</html>
