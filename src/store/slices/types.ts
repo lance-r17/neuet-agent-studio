@@ -2,6 +2,7 @@ import type { AgentRuntimeAdapter } from '../../engine/agentRuntime';
 import type { ToastIcon } from '../../engine/icons';
 import type {
   AgentCarriedAttachment,
+  AgentChoreographyPresentation,
   AgentId,
   AgentLoadout,
   AgentRuntimeState,
@@ -13,6 +14,7 @@ import type {
   DossierRelayKind,
   DossierRelayState,
   EditableLoadoutSlotId,
+  EphemeralStageProp,
   FloatingFx,
   FloatingFxPayload,
   MobileAgentSubTab,
@@ -22,6 +24,7 @@ import type {
   PresetId,
   PropInteractionState,
   PropKey,
+  PropPresentationOverride,
   ReplaySessionState,
   RoleId,
   RoomModuleInstance,
@@ -109,6 +112,9 @@ export interface WorkspaceState {
   liveCarriedByAgent: Partial<Record<AgentId, AgentCarriedAttachment>>;
   livePostureRings: StagePostureRingState[];
   liveAuditProbes: StageAuditProbeOverlay[];
+  liveEphemeralProps: EphemeralStageProp[];
+  livePropPresentationOverrides: PropPresentationOverride[];
+  liveAgentPresentation: Partial<Record<AgentId, AgentChoreographyPresentation>>;
   exitDisplayCamera: CameraPose | null;
 
   threadsById: Record<string, StudioThread>;

@@ -108,6 +108,7 @@ export const CommandDesk: React.FC<CommandDeskProps> = ({
       data-sub="cmd"
       data-screen-mode={docking.screenMode}
       data-side-dock={docking.sideDock}
+      data-prop-slide={cmdScreenSlide}
       filter="url(#softDrop)"
       {...events}
     >

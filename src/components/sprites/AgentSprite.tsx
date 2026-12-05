@@ -13,6 +13,7 @@ import {
 } from '../../engine/seatGeometry';
 import type {
   AgentCarriedAttachment,
+  AgentChoreographyPresentation,
   AgentId,
   AgentLoadout,
   AgentRuntimeState,
@@ -23,7 +24,14 @@ import type {
   ThemePalette,
 } from '../../engine/types';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
-import { CarriedDossierFolio, CarriedOutputCase } from '../stage/ChoreographyGlyphs';
+import {
+  CarriedDossierFolio,
+  CarriedOutputCase,
+  type ContextCarrierKind,
+  type ContextCarrierPhase,
+  ContextDeliveryCarrier,
+  type ContextDeliveryCarrierProps,
+} from '../stage/ChoreographyGlyphs';
 import { CharacterHead, HairBehindBody } from './CharacterHead';
 import {
   McpWornLayer,
@@ -46,6 +54,8 @@ export interface AgentSpriteProps {
   suppressBubble?: boolean;
   theme?: ThemeId;
   carriedAttachment?: AgentCarriedAttachment | null;
+  choreoPresentation?: AgentChoreographyPresentation;
+  reducedMotion?: boolean;
   opacity?: number;
   replayDimmed?: boolean;
 }
@@ -482,6 +492,8 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
   suppressBubble = false,
   theme,
   carriedAttachment = null,
+  choreoPresentation,
+  reducedMotion = false,
   opacity,
   replayDimmed = false,
 }) => {
@@ -534,8 +546,38 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
       />
     ) : null;
 
+  const presEnv = choreoPresentation?.envelope ?? 0;
+  const gripYOff =
+    presEnv > 0 && choreoPresentation
+      ? +(choreoPresentation.localYOffsetPx * presEnv).toFixed(2)
+      : 0;
+  const strideFreq =
+    presEnv > 0 && choreoPresentation
+      ? 1 + (choreoPresentation.strideMultiplier - 1) * presEnv
+      : 1;
+  const effectiveWalkPhase = (ag.walkPhase || 0) * strideFreq;
+  const carrierFacing: 1 | -1 = facing === 'SW' || facing === 'NW' ? -1 : 1;
+
   const renderCarriedProp = (gx: number, gy: number) => {
     if (!carriedAttachment) return null;
+    const adjY = +(gy + gripYOff).toFixed(2);
+    if (carriedAttachment.carrierKind) {
+      const carrierProps: ContextDeliveryCarrierProps = {
+        kind: carriedAttachment.carrierKind as ContextCarrierKind,
+        phase: (carriedAttachment.carrierPhase ??
+          (carriedAttachment.kind === 'output_case' ? 'seal' : 'carry')) as ContextCarrierPhase,
+        theme: resolvedTheme,
+        T,
+        x: gx,
+        y: adjY,
+        scale: 0.94,
+        facing: carrierFacing,
+        verdict: carriedAttachment.verdict,
+        outputNumber: carriedAttachment.outputNumber,
+        reducedMotion,
+      };
+      return <ContextDeliveryCarrier {...carrierProps} />;
+    }
     if (carriedAttachment.kind === 'output_case') {
       return (
         <CarriedOutputCase
@@ -543,7 +585,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
           T={T}
           outputNumber={carriedAttachment.outputNumber}
           x={gx}
-          y={gy}
+          y={adjY}
           scale={0.94}
         />
       );
@@ -554,7 +596,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
         T={T}
         variant={carriedAttachment.kind === 'dossier_review' ? 'review' : 'relay'}
         x={gx}
-        y={gy}
+        y={adjY}
         scale={0.94}
       />
     );
@@ -933,8 +975,8 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
 
   const isBack = facing === 'NE' || facing === 'NW';
   const flipX = facing === 'SW' || facing === 'NW' ? -1 : 1;
-  const stride = isWalking ? Math.sin(ag.walkPhase || 0) : 0;
-  const walkBounce = isWalking ? -Math.abs(Math.sin(ag.walkPhase || 0)) * 2.2 : 0;
+  const stride = isWalking ? Math.sin(effectiveWalkPhase) : 0;
+  const walkBounce = isWalking ? -Math.abs(Math.sin(effectiveWalkPhase)) * 2.2 : 0;
   const isPointing = !isWalking && (pose === 'point_back' || pose === 'point_front');
   const isHoldingProp = !isWalking && !isPointing;
   const isOnCoffeeBreak =
@@ -948,9 +990,9 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
     const lFootY = isWalking ? stride * 2.5 : -3.5;
 
     const rArmEndX = isPointing ? 20 : isWalking ? -stride * 7.5 : 6;
-    const rArmEndY = isPointing ? -58 : isWalking ? -33 + stride * 3 : -32;
+    const rArmEndY = (isPointing ? -58 : isWalking ? -33 + stride * 3 : -32) + gripYOff;
     const lArmEndX = isWalking ? stride * 7.5 : -10.5;
-    const lArmEndY = isWalking ? -35 - stride * 3 : -33;
+    const lArmEndY = (isWalking ? -35 - stride * 3 : -33) + gripYOff;
 
     charGraphic = (
       <g transform={`translate(0, ${walkBounce.toFixed(2)}) scale(${flipX}, 1)`}>
@@ -1087,9 +1129,10 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
     const nearFootX = isWalking ? stride * 7.2 : isHoldingProp ? -4 : 2;
     const farFootX = isWalking ? -stride * 7.2 : isHoldingProp ? 4.5 : -3.5;
     const farArmX = isPointing ? 21 : isWalking ? stride * 8.5 : isHoldingProp ? 11.5 : 11;
-    const farArmY = isPointing ? -58 : isWalking ? -34 : isHoldingProp ? -38 : -32;
+    const farArmY =
+      (isPointing ? -58 : isWalking ? -34 : isHoldingProp ? -38 : -32) + gripYOff;
     const nearArmX = isWalking ? -stride * 8.5 : -10.5;
-    const nearArmY = isWalking ? -33 : -32;
+    const nearArmY = (isWalking ? -33 : -32) + gripYOff;
 
     charGraphic = (
       <g transform={`translate(0, ${walkBounce.toFixed(2)}) scale(${flipX}, 1)`}>

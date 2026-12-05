@@ -1,35 +1,57 @@
 import { FACTORY_SPRINT_LOADOUTS } from './agentRuntime';
-import { AGENT_ORDER, AGENT_ROSTER, createDefaultLoadout, MODULE_CATALOG, PRESET_LAYOUTS } from './catalog';
+import { ROOM_BLUEPRINTS } from './blueprints/roomBlueprints';
+import {
+  AGENT_ORDER,
+  AGENT_ROSTER,
+  type AgentMetadata,
+  createDefaultLoadout,
+  MODULE_CATALOG,
+  PRESET_LAYOUTS,
+} from './catalog';
 import { assignAgentsToRooms, collectStationGroups, coordinateGroupArrivalMut } from './coordination';
 import type { RecordedFactoryThreadSeed, RecordedFactoryTurn } from './fixtures/nasFactoryThreads';
 import { getRoomsCenterUV, hasRoom, ROOM_S, wPt } from './isometric';
 import {
   computeAStarPath,
+  doesPathIntersectObstacles,
+  doesRectsOverlap,
   facingFromDelta,
   findNearestWalkableUV,
+  isPointWalkable,
 } from './pathfinding';
 import { computePortraitCamera } from './portraitFraming';
 import { ROLES_SPEC } from './roles';
 import { interpolateRelayPoint, resolveStationByCapability } from './spatialLoops';
 import type {
   AgentCarriedAttachment,
+  AgentChoreographyPresentation,
   AgentId,
   AgentLoadout,
   AgentPose,
   AgentRuntimeState,
+  AgentWorkstyle,
   ArchivedOutputEntry,
   AuditVerdict,
   CameraPose,
   ChoreographyAct,
   ChoreographyTargetStationRef,
+  ContextCarrierKind,
+  ContextCarrierPhase,
+  EphemeralHoloRigKind,
+  EphemeralStageProp,
+  EphemeralStagePropPlan,
   Facing,
+  HoloRigPhase,
   McpModuleId,
   OutputKind,
+  PreferredCollabProp,
   PropInteractionState,
+  PropPresentationOverride,
   ReplaySpeed,
   RoleId,
   RoomModuleInstance,
   RuntimeEvent,
+  SceneIntent,
   StageAuditProbeOverlay,
   StageFootstepTrail,
   StagePostureRingState,
@@ -40,6 +62,7 @@ import type {
   StationSlot,
   StudioThread,
   ThreadEntry,
+  WorldObstacleRect,
   WorldUV,
 } from './types';
 
@@ -117,6 +140,25 @@ function cloneLoadoutsMap(
   return copy;
 }
 
+function cloneEphemeralProp(rig: EphemeralStageProp): EphemeralStageProp {
+  return {
+    ...rig,
+    participantAgentIds: [...rig.participantAgentIds],
+    footprint: { ...rig.footprint },
+    approaches: rig.approaches.map((a) => ({
+      agentId: a.agentId,
+      uv: { ...a.uv },
+    })),
+  };
+}
+
+export function getObstacleRectsFromEphemeralProps(
+  props?: readonly EphemeralStageProp[] | null,
+): WorldObstacleRect[] {
+  if (!props || props.length === 0) return [];
+  return props.map((rig) => ({ ...rig.footprint }));
+}
+
 function cloneStageWorldSnapshot(
   snapshot: StageWorldSnapshot,
 ): StageWorldSnapshot {
@@ -124,6 +166,14 @@ function cloneStageWorldSnapshot(
   for (const key of Object.keys(snapshot.carriedByAgent) as AgentId[]) {
     const item = snapshot.carriedByAgent[key];
     if (item) carriedCopy[key] = { ...item };
+  }
+
+  const presentationCopy: Partial<Record<AgentId, AgentChoreographyPresentation>> = {};
+  if (snapshot.agentPresentation) {
+    for (const key of Object.keys(snapshot.agentPresentation) as AgentId[]) {
+      const pres = snapshot.agentPresentation[key];
+      if (pres) presentationCopy[key] = { ...pres };
+    }
   }
 
   return {
@@ -158,6 +208,11 @@ function cloneStageWorldSnapshot(
           targetStationKeys: [...snapshot.spotlight.targetStationKeys],
         }
       : null,
+    ephemeralProps: (snapshot.ephemeralProps ?? []).map(cloneEphemeralProp),
+    propPresentationOverrides: snapshot.propPresentationOverrides
+      ? snapshot.propPresentationOverrides.map((o) => ({ ...o }))
+      : [],
+    agentPresentation: presentationCopy,
     camera: { ...snapshot.camera },
   };
 }
@@ -175,6 +230,9 @@ export function buildStageWorldSnapshot(input: {
   auditProbes?: readonly StageAuditProbeOverlay[];
   footstepTrails?: readonly StageFootstepTrail[];
   spotlight?: StageSpotlightState | null;
+  ephemeralProps?: readonly EphemeralStageProp[];
+  propPresentationOverrides?: readonly PropPresentationOverride[];
+  agentPresentation?: Partial<Record<AgentId, AgentChoreographyPresentation>>;
   camera: CameraPose;
 }): StageWorldSnapshot {
   return cloneStageWorldSnapshot({
@@ -190,6 +248,11 @@ export function buildStageWorldSnapshot(input: {
     auditProbes: input.auditProbes ? [...input.auditProbes] : [],
     footstepTrails: input.footstepTrails ? [...input.footstepTrails] : [],
     spotlight: input.spotlight ?? null,
+    ephemeralProps: input.ephemeralProps ? input.ephemeralProps.map(cloneEphemeralProp) : [],
+    propPresentationOverrides: input.propPresentationOverrides
+      ? input.propPresentationOverrides.map((o) => ({ ...o }))
+      : [],
+    agentPresentation: input.agentPresentation ? { ...input.agentPresentation } : {},
     camera: input.camera,
   });
 }
@@ -371,7 +434,9 @@ function getAgentCurrentUV(ag: AgentRuntimeState | undefined, rooms: readonly Ro
     };
   }
   const r = rooms[0] ?? { ru: 0, rv: 0, kind: 'cmd' as const };
-  return { u: r.ru * ROOM_S + 2.75, v: r.rv * ROOM_S + 2.75 };
+  const centerU = r.ru * ROOM_S + 2.75;
+  const centerV = r.rv * ROOM_S + 2.75;
+  return findNearestWalkableUV([...rooms], centerU, centerV) ?? { u: centerU, v: centerV };
 }
 
 function findGroupSlotByKey(
@@ -466,16 +531,404 @@ function resolvePartnerSlotNearAgent(
   };
 }
 
+export function evaluateEphemeralRigPhase(
+  normalizedProgress: number,
+): { phase: HoloRigPhase; phaseProgress: number } | null {
+  if (
+    !Number.isFinite(normalizedProgress) ||
+    normalizedProgress <= 0 ||
+    normalizedProgress >= 1
+  ) {
+    return null;
+  }
+  if (normalizedProgress < 0.15) {
+    return {
+      phase: 'materialize',
+      phaseProgress: clampUnitProgress(normalizedProgress / 0.15),
+    };
+  }
+  if (normalizedProgress < 0.88) {
+    return {
+      phase: 'active',
+      phaseProgress: clampUnitProgress((normalizedProgress - 0.15) / (0.88 - 0.15)),
+    };
+  }
+  return {
+    phase: 'dissolve',
+    phaseProgress: clampUnitProgress((normalizedProgress - 0.88) / (1 - 0.88)),
+  };
+}
+
+export function computeSilhouettePresentation(
+  profile: AgentMetadata,
+  localT: number,
+): AgentChoreographyPresentation {
+  const clamped = clampUnitProgress(localT);
+  const rawEnvelope = clamped <= 0.001 || clamped >= 0.999 ? 0 : Math.sin(clamped * Math.PI);
+  const envelope = rawEnvelope <= 1e-6 ? 0 : +rawEnvelope.toFixed(4);
+  return {
+    silhouette: profile.silhouette,
+    localYOffsetPx: profile.silhouette === 'feminine' ? -1 : 1,
+    strideMultiplier: profile.silhouette === 'feminine' ? 1.04 : 0.96,
+    envelope,
+  };
+}
+
+interface SceneIntentResolution {
+  intent: SceneIntent;
+  isFuzz: boolean;
+  requiredProp: PreferredCollabProp | null;
+}
+
+const VALID_OUTPUT_KIND_TO_INTENT: Record<OutputKind, SceneIntent> = {
+  design_kit: 'design',
+  code_pr: 'code',
+  audit_verdict: 'audit',
+  spec_dossier: 'spec',
+};
+
+const INTENT_TO_OUTPUT_KIND: Partial<Record<SceneIntent, OutputKind>> = {
+  design: 'design_kit',
+  code: 'code_pr',
+  audit: 'audit_verdict',
+  spec: 'spec_dossier',
+};
+
+const VALID_WORKSTYLE_TO_INTENT: Record<AgentWorkstyle, SceneIntent> = {
+  sketcher: 'design',
+  systems_hacker: 'code',
+  precision_auditor: 'audit',
+  archivist: 'spec',
+  conductor: 'briefing',
+};
+
+function intentFromRoleValue(role?: RoleId | null): SceneIntent | null {
+  switch (role) {
+    case 'creator':
+      return 'design';
+    case 'builder':
+      return 'code';
+    case 'auditor':
+      return 'audit';
+    case 'strategist':
+      return 'spec';
+    case 'orchestrator':
+      return 'briefing';
+    default:
+      return null;
+  }
+}
+
+function rigKindForIntent(intent: SceneIntent): EphemeralHoloRigKind | null {
+  switch (intent) {
+    case 'design':
+      return 'holo_easel';
+    case 'code':
+      return 'fold_diff_rig';
+    case 'audit':
+      return 'audit_spec_grid';
+    case 'spec':
+      return 'citation_pinboard';
+    case 'briefing':
+      return null;
+  }
+}
+
+function candidatePropsForIntent(intent: SceneIntent, isFuzz: boolean): PreferredCollabProp[] {
+  switch (intent) {
+    case 'design':
+      return ['whiteboard'];
+    case 'code':
+      return isFuzz ? ['arcade', 'collab_desk', 'cmd_desk'] : ['collab_desk', 'cmd_desk'];
+    case 'audit':
+      return ['collab_desk', 'cmd_desk'];
+    case 'spec':
+      return ['holo_table', 'cmd_desk'];
+    case 'briefing':
+      return ['cmd_desk', 'holo_table'];
+  }
+}
+
+export function resolveSceneIntent(
+  event: RuntimeEvent,
+  actorProfile?: AgentMetadata,
+  partnerProfile?: AgentMetadata,
+  actorLoadout?: AgentLoadout,
+  partnerLoadout?: AgentLoadout,
+  opts: { isDispatchAssignment?: boolean } = {},
+): SceneIntentResolution {
+  const verdict = 'verdict' in event ? event.verdict : undefined;
+  const isFuzzTopic = Boolean(
+    event.fuzzIntent ||
+      event.requiredProp === 'arcade' ||
+      event.station === 'fuzz_rig' ||
+      event.station === 'arcade' ||
+      ('mcp' in event && event.mcp === 'mcp_redteam') ||
+      ('tool' in event && (event.tool === 'fuzz' || event.tool === 'redteam')),
+  );
+  const rawRequiredProp: PreferredCollabProp | null =
+    event.requiredProp ??
+    (event.station === 'pitch_board' || event.station === 'board'
+      ? 'whiteboard'
+      : event.station === 'roundtable' || event.station === 'holo'
+        ? 'holo_table'
+        : event.station === 'fuzz_rig' || event.station === 'arcade'
+          ? 'arcade'
+          : null);
+
+  // 1. QA event or explicit audit verdict context -> audit
+  if (event.event === 'qa.completed' || verdict === 'PASS' || verdict === 'REVISE') {
+    const compatReq =
+      rawRequiredProp === 'collab_desk' || rawRequiredProp === 'cmd_desk'
+        ? rawRequiredProp
+        : null;
+    return {
+      intent: 'audit',
+      isFuzz: false,
+      requiredProp: compatReq,
+    };
+  }
+
+  // 2. Explicit validated intentHint or outputKind
+  if (event.intentHint) {
+    const allowed = candidatePropsForIntent(event.intentHint, isFuzzTopic);
+    const compatReq = rawRequiredProp && allowed.includes(rawRequiredProp) ? rawRequiredProp : null;
+    return {
+      intent: event.intentHint,
+      isFuzz: event.intentHint === 'code' && isFuzzTopic,
+      requiredProp: compatReq,
+    };
+  }
+  if (event.outputKind && event.outputKind in VALID_OUTPUT_KIND_TO_INTENT) {
+    const intent = VALID_OUTPUT_KIND_TO_INTENT[event.outputKind];
+    const allowed = candidatePropsForIntent(intent, isFuzzTopic);
+    const compatReq = rawRequiredProp && allowed.includes(rawRequiredProp) ? rawRequiredProp : null;
+    return {
+      intent,
+      isFuzz: intent === 'code' && isFuzzTopic,
+      requiredProp: compatReq,
+    };
+  }
+
+  // 3. Typed mcp / Station / requiredProp topic
+  if (isFuzzTopic) {
+    return {
+      intent: 'code',
+      isFuzz: true,
+      requiredProp:
+        event.requiredProp ??
+        (event.station === 'fuzz_rig' || event.station === 'arcade' ? 'arcade' : null),
+    };
+  }
+  if (
+    rawRequiredProp === 'whiteboard' ||
+    ('mcp' in event && (event.mcp === 'mcp_brand' || event.mcp === 'mcp_stylus_bridge'))
+  ) {
+    return {
+      intent: 'design',
+      isFuzz: false,
+      requiredProp: rawRequiredProp,
+    };
+  }
+  if (
+    rawRequiredProp === 'holo_table' ||
+    ('mcp' in event && (event.mcp === 'mcp_memory' || event.mcp === 'mcp_search'))
+  ) {
+    return {
+      intent: 'spec',
+      isFuzz: false,
+      requiredProp: rawRequiredProp,
+    };
+  }
+  if (
+    event.requiredProp === 'collab_desk' ||
+    event.station === 'workstation' ||
+    event.station === 'desk' ||
+    ('mcp' in event && (event.mcp === 'mcp_sandbox' || event.mcp === 'mcp_api'))
+  ) {
+    return {
+      intent: 'code',
+      isFuzz: false,
+      requiredProp: event.requiredProp ?? null,
+    };
+  }
+  if (event.station === 'qa_review') {
+    return {
+      intent: 'audit',
+      isFuzz: false,
+      requiredProp: null,
+    };
+  }
+  if (event.requiredProp === 'cmd_desk') {
+    return {
+      intent: 'briefing',
+      isFuzz: false,
+      requiredProp: 'cmd_desk',
+    };
+  }
+
+  // 4. Effective Role on meaningful work (for Orchestrator discussion use partner Role when present)
+  const effectiveActorRole: RoleId | undefined = opts.isDispatchAssignment
+    ? event.role && event.role !== 'orchestrator'
+      ? event.role
+      : actorLoadout?.role
+    : event.role ?? actorLoadout?.role;
+
+  if (effectiveActorRole === 'orchestrator') {
+    const partnerIntent = intentFromRoleValue(partnerLoadout?.role);
+    if (partnerIntent && partnerIntent !== 'briefing') {
+      return { intent: partnerIntent, isFuzz: false, requiredProp: null };
+    }
+    return { intent: 'briefing', isFuzz: false, requiredProp: null };
+  }
+
+  const actorRoleIntent = intentFromRoleValue(effectiveActorRole);
+  if (actorRoleIntent) {
+    return { intent: actorRoleIntent, isFuzz: false, requiredProp: null };
+  }
+
+  // 5. Missing Role falls back to actor workstyle (then partner workstyle for conductor)
+  if (actorProfile) {
+    const wsIntent = VALID_WORKSTYLE_TO_INTENT[actorProfile.workstyle];
+    if (wsIntent === 'briefing' && partnerProfile) {
+      const pWs = VALID_WORKSTYLE_TO_INTENT[partnerProfile.workstyle];
+      if (pWs !== 'briefing') {
+        return { intent: pWs, isFuzz: false, requiredProp: null };
+      }
+    }
+    return { intent: wsIntent, isFuzz: false, requiredProp: null };
+  }
+
+  return { intent: 'briefing', isFuzz: false, requiredProp: null };
+}
+
+function resolveCarrierAttachment(
+  event: RuntimeEvent,
+  baseKind: 'dossier_relay' | 'dossier_review' | 'output_case',
+  outputNumber: number | undefined,
+  actorProfile?: AgentMetadata,
+  partnerProfile?: AgentMetadata,
+  actorLoadout?: AgentLoadout,
+  partnerLoadout?: AgentLoadout,
+): AgentCarriedAttachment {
+  const verdict =
+    'verdict' in event && (event.verdict === 'PASS' || event.verdict === 'REVISE')
+      ? event.verdict
+      : undefined;
+  const defaultPhase: ContextCarrierPhase =
+    baseKind === 'output_case' ? 'seal' : 'carry';
+
+  const explicitOutputKind: OutputKind | undefined =
+    event.outputKind && event.outputKind in VALID_OUTPUT_KIND_TO_INTENT
+      ? event.outputKind
+      : event.event === 'output.archived' &&
+          event.priorOutputKind &&
+          event.priorOutputKind in VALID_OUTPUT_KIND_TO_INTENT
+        ? event.priorOutputKind
+        : undefined;
+
+  if (explicitOutputKind) {
+    return {
+      kind: baseKind,
+      ...(outputNumber !== undefined ? { outputNumber } : {}),
+      carrierKind: explicitOutputKind,
+      carrierPhase: defaultPhase,
+      ...(verdict ? { verdict } : {}),
+    };
+  }
+
+  if (verdict) {
+    return {
+      kind: baseKind,
+      ...(outputNumber !== undefined ? { outputNumber } : {}),
+      carrierKind: 'audit_verdict',
+      carrierPhase: defaultPhase,
+      verdict,
+    };
+  }
+
+  const hasPartner =
+    partnerProfile !== undefined && actorProfile?.id !== partnerProfile.id;
+  const resolved = resolveSceneIntent(
+    event,
+    actorProfile,
+    partnerProfile,
+    actorLoadout,
+    partnerLoadout,
+  );
+  let carrierKind: ContextCarrierKind | undefined =
+    INTENT_TO_OUTPUT_KIND[resolved.intent];
+
+  if (!carrierKind && event.event === 'dossier.relayed' && hasPartner) {
+    carrierKind = 'spec_dossier';
+  }
+
+  if (!carrierKind) {
+    return {
+      kind: baseKind,
+      ...(outputNumber !== undefined ? { outputNumber } : {}),
+    };
+  }
+
+  return {
+    kind: baseKind,
+    ...(outputNumber !== undefined ? { outputNumber } : {}),
+    carrierKind,
+    carrierPhase: defaultPhase,
+    ...(verdict ? { verdict } : {}),
+  };
+}
+
+interface PhysicalCollabCandidate {
+  propKind: PreferredCollabProp;
+  roomKey: string;
+  placementKey: string;
+  ru: number;
+  rv: number;
+  group: StationGroup | null;
+  actorSlot: StationSlot;
+  partnerSlot: StationSlot | null;
+  actorWaypoints: WorldUV[];
+  partnerWaypoints: WorldUV[];
+  totalPathLength: number;
+  contextualMatchRank: number;
+  candIndex: number;
+  actorPrefRank: number;
+  partnerPrefRank: number;
+  stableSortKey: string;
+  targetUV: WorldUV;
+  capability: StationCapability;
+}
+
+function measurePolylineLength(origin: WorldUV, waypoints: readonly WorldUV[]): number {
+  if (waypoints.length === 0) return 0;
+  let total = 0;
+  let prev = origin;
+  for (let i = 0; i < waypoints.length; i++) {
+    total += Math.hypot(waypoints[i].u - prev.u, waypoints[i].v - prev.v);
+    prev = waypoints[i];
+  }
+  return total;
+}
+
 function buildWalkWaypoints(
   rooms: RoomModuleInstance[],
   fromUV: WorldUV,
   toUV: WorldUV,
+  extraObstacles?: readonly WorldObstacleRect[],
 ): { waypoints: WorldUV[]; degradedInPlace: boolean } {
   const dist = Math.hypot(toUV.u - fromUV.u, toUV.v - fromUV.v);
   if (dist < 0.08) {
     return { waypoints: [], degradedInPlace: false };
   }
-  const astar = computeAStarPath(rooms, fromUV.u, fromUV.v, toUV.u, toUV.v);
+  const astar = computeAStarPath(
+    rooms,
+    fromUV.u,
+    fromUV.v,
+    toUV.u,
+    toUV.v,
+    extraObstacles,
+  );
   if (astar.length === 0) {
     return { waypoints: [], degradedInPlace: true };
   }
@@ -485,6 +938,748 @@ function buildWalkWaypoints(
     return { waypoints: astar, degradedInPlace: false };
   }
   return { waypoints: [start, ...astar], degradedInPlace: false };
+}
+
+function placementMatchesPropKind(
+  pl: (typeof ROOM_BLUEPRINTS)[keyof typeof ROOM_BLUEPRINTS]['placements'][number],
+  propKind: PreferredCollabProp,
+): boolean {
+  switch (propKind) {
+    case 'cmd_desk':
+      return pl.kind === 'command_desk';
+    case 'whiteboard':
+      return pl.kind === 'whiteboard';
+    case 'holo_table':
+      return pl.kind === 'round_table';
+    case 'arcade':
+      return pl.kind === 'arcade';
+    case 'collab_desk':
+      return pl.kind === 'standard_desk' && pl.propKey === 'collab_desk';
+  }
+}
+
+function capabilityForPropKind(propKind: PreferredCollabProp): StationCapability {
+  switch (propKind) {
+    case 'cmd_desk':
+      return 'command';
+    case 'whiteboard':
+      return 'pitch_board';
+    case 'holo_table':
+      return 'roundtable';
+    case 'arcade':
+      return 'fuzz_rig';
+    case 'collab_desk':
+      return 'workstation';
+  }
+}
+
+function buildStandaloneWorkSlot(
+  ru: number,
+  rv: number,
+  roomKey: string,
+  pl: (typeof ROOM_BLUEPRINTS)[keyof typeof ROOM_BLUEPRINTS]['placements'][number],
+  propKind: PreferredCollabProp,
+  rooms: RoomModuleInstance[],
+  obstacles: readonly WorldObstacleRect[],
+  offsetIdx: number,
+): StationSlot | null {
+  const u0 = ru * ROOM_S;
+  const v0 = rv * ROOM_S;
+  const targetU = u0 + pl.lu + (offsetIdx === 1 ? 0.55 : 0);
+  const targetV = v0 + pl.lv + (offsetIdx === 1 ? 0.35 : 0.55);
+  const walkable = findNearestWalkableUV(rooms, targetU, targetV, obstacles);
+  if (!walkable) return null;
+  return {
+    groupKey: '',
+    tag: propKind === 'whiteboard' ? 'board' : propKind === 'holo_table' ? 'holo' : 'desk',
+    ru,
+    rv,
+    subKey: 'subKey' in pl && pl.subKey ? pl.subKey : pl.keySuffix,
+    key: `${roomKey}_${pl.keySuffix}_work_${offsetIdx}`,
+    u: walkable.u,
+    v: walkable.v,
+    z: 0,
+    walkU: walkable.u,
+    walkV: walkable.v,
+    pose: propKind === 'whiteboard' ? 'point_back' : propKind === 'arcade' ? 'stand_gamepad' : 'stand_tablet',
+    facing: facingFromDelta(u0 + pl.lu - walkable.u, v0 + pl.lv - walkable.v),
+    chairSlot: null,
+    status: 'COLLABORATING',
+    activity: 'Collaborating at Station',
+    bubble: null,
+  };
+}
+
+function findBestPhysicalCandidate(opts: {
+  rooms: RoomModuleInstance[];
+  groups: readonly StationGroup[];
+  activeIds: readonly AgentId[];
+  agents: Readonly<Record<AgentId, AgentRuntimeState>>;
+  actorId: AgentId;
+  partnerId?: AgentId;
+  actorProfile?: AgentMetadata;
+  partnerProfile?: AgentMetadata;
+  intent: SceneIntent;
+  isFuzz: boolean;
+  requiredProp: PreferredCollabProp | null;
+  requirePartnerSlot: boolean;
+  preferPartnerSeatedHere?: boolean;
+  explicitContextualProp?: PreferredCollabProp | null;
+  obstacles: readonly WorldObstacleRect[];
+}): PhysicalCollabCandidate | null {
+  const {
+    rooms,
+    groups,
+    activeIds,
+    agents,
+    actorId,
+    partnerId,
+    actorProfile,
+    partnerProfile,
+    intent,
+    isFuzz,
+    requiredProp,
+    requirePartnerSlot,
+    preferPartnerSeatedHere,
+    explicitContextualProp,
+    obstacles,
+  } = opts;
+
+  const propOrder = candidatePropsForIntent(intent, isFuzz);
+  const allowedProps = requiredProp
+    ? propOrder.filter((p) => p === requiredProp)
+    : propOrder;
+  if (allowedProps.length === 0) return null;
+
+  const actorAg = agents[actorId];
+  const partnerAg = partnerId ? agents[partnerId] : undefined;
+  const actorOrigin = getAgentCurrentUV(actorAg, rooms);
+  const partnerOrigin = partnerId ? getAgentCurrentUV(partnerAg, rooms) : null;
+  const needsPair = Boolean(partnerId && partnerId !== actorId && partnerAg);
+
+  const isSlotOccupiedByThirdParty = (slotKey: string): boolean =>
+    activeIds.some(
+      (oid) =>
+        oid !== actorId &&
+        oid !== partnerId &&
+        agents[oid]?.stationKey === slotKey,
+    );
+
+  const isSlotWalkableClear = (slot: StationSlot): boolean =>
+    isPointWalkable(rooms, slot.walkU, slot.walkV, obstacles);
+
+  const candidates: PhysicalCollabCandidate[] = [];
+
+  for (const room of rooms) {
+    const bp = ROOM_BLUEPRINTS[room.kind];
+    if (!bp) continue;
+    const roomKey = `${room.ru}_${room.rv}`;
+
+    for (const pl of bp.placements) {
+      const matchedProp = allowedProps.find((p) => placementMatchesPropKind(pl, p));
+      if (!matchedProp) continue;
+
+      const placementKey = `${roomKey}_${pl.keySuffix}`;
+      const targetSubKey =
+        ('subKey' in pl ? pl.subKey : undefined) ??
+        (matchedProp === 'cmd_desk'
+          ? 'cmd'
+          : matchedProp === 'whiteboard'
+            ? 'board'
+            : matchedProp === 'holo_table'
+              ? 'holo'
+              : matchedProp === 'arcade'
+                ? 'arcade'
+                : pl.keySuffix);
+      const group =
+        groups.find(
+          (g) => g.ru === room.ru && g.rv === room.rv && g.subKey === targetSubKey,
+        ) ?? null;
+
+      let actorSlot: StationSlot | null = null;
+      let partnerSlot: StationSlot | null = null;
+      let targetUV: WorldUV = {
+        u: room.ru * ROOM_S + pl.lu,
+        v: room.rv * ROOM_S + pl.lv,
+      };
+
+      if (group) {
+        if (group.archetype === 'seat_with_partners') {
+          const primaryOccThird = isSlotOccupiedByThirdParty(group.primarySeat.key);
+          const freePartners = group.partnerSlots.filter(
+            (s) => !isSlotOccupiedByThirdParty(s.key) && isSlotWalkableClear(s),
+          );
+
+          if (needsPair || requirePartnerSlot) {
+            const partnerAtPrimary = partnerAg?.stationKey === group.primarySeat.key;
+            if (primaryOccThird || !isSlotWalkableClear(group.primarySeat)) {
+              continue;
+            }
+            if (freePartners.length === 0) {
+              continue;
+            }
+            if (preferPartnerSeatedHere || partnerAtPrimary) {
+              partnerSlot = group.primarySeat;
+              actorSlot = freePartners[0];
+            } else if (actorAg?.stationKey === group.primarySeat.key) {
+              actorSlot = group.primarySeat;
+              partnerSlot = freePartners[0];
+            } else if (requirePartnerSlot) {
+              partnerSlot = group.primarySeat;
+              actorSlot = freePartners[0];
+            } else {
+              actorSlot = group.primarySeat;
+              partnerSlot = freePartners[0];
+            }
+          } else {
+            if (primaryOccThird || !isSlotWalkableClear(group.primarySeat)) {
+              continue;
+            }
+            actorSlot = group.primarySeat;
+          }
+          targetUV = resolveDeskScreenUV(group);
+        } else if (group.archetype === 'formation') {
+          if (needsPair) {
+            const freeMulti = group.multiSlots.filter(
+              (s) => !isSlotOccupiedByThirdParty(s.key) && isSlotWalkableClear(s),
+            );
+            const fallbackSolo =
+              !isSlotOccupiedByThirdParty(group.soloSlot.key) &&
+              isSlotWalkableClear(group.soloSlot)
+                ? group.soloSlot
+                : null;
+            const pool =
+              freeMulti.length >= 2
+                ? freeMulti
+                : fallbackSolo && freeMulti.length >= 1
+                  ? [freeMulti[0], fallbackSolo]
+                  : [];
+            if (pool.length < 2) continue;
+            actorSlot = pool[0];
+            partnerSlot = pool[1];
+          } else {
+            const candidatesList = [group.soloSlot, ...group.multiSlots].filter(
+              (s) => !isSlotOccupiedByThirdParty(s.key) && isSlotWalkableClear(s),
+            );
+            if (candidatesList.length === 0) continue;
+            actorSlot = candidatesList[0];
+          }
+          targetUV = { u: group.centerU, v: group.centerV };
+        }
+      } else {
+        if (requirePartnerSlot && (matchedProp === 'collab_desk' || matchedProp === 'cmd_desk')) {
+          continue;
+        }
+        actorSlot = buildStandaloneWorkSlot(
+          room.ru,
+          room.rv,
+          roomKey,
+          pl,
+          matchedProp,
+          rooms,
+          obstacles,
+          0,
+        );
+        if (!actorSlot) continue;
+        if (needsPair) {
+          partnerSlot = buildStandaloneWorkSlot(
+            room.ru,
+            room.rv,
+            roomKey,
+            pl,
+            matchedProp,
+            rooms,
+            obstacles,
+            1,
+          );
+          if (
+            !partnerSlot ||
+            Math.hypot(partnerSlot.walkU - actorSlot.walkU, partnerSlot.walkV - actorSlot.walkV) <
+              0.3
+          ) {
+            continue;
+          }
+        }
+      }
+
+      if (!actorSlot) continue;
+
+      const actorRoute = buildWalkWaypoints(
+        rooms,
+        actorOrigin,
+        { u: actorSlot.walkU, v: actorSlot.walkV },
+        obstacles,
+      );
+      if (actorRoute.degradedInPlace) continue;
+
+      let partnerWaypoints: WorldUV[] = [];
+      let partnerDist = 0;
+      if (needsPair && partnerSlot && partnerOrigin) {
+        if (
+          partnerAg?.stationKey === partnerSlot.key &&
+          isPointWalkable(rooms, partnerSlot.walkU, partnerSlot.walkV, obstacles)
+        ) {
+          partnerWaypoints = [];
+          partnerDist = 0;
+        } else {
+          const pRoute = buildWalkWaypoints(
+            rooms,
+            partnerOrigin,
+            { u: partnerSlot.walkU, v: partnerSlot.walkV },
+            obstacles,
+          );
+          if (pRoute.degradedInPlace) continue;
+          partnerWaypoints = pRoute.waypoints;
+          partnerDist = measurePolylineLength(partnerOrigin, partnerWaypoints);
+        }
+      }
+
+      const actorDist = measurePolylineLength(actorOrigin, actorRoute.waypoints);
+      const candIndex = propOrder.indexOf(matchedProp);
+      const isContextual =
+        (requiredProp && matchedProp === requiredProp) ||
+        (explicitContextualProp && matchedProp === explicitContextualProp) ||
+        (requirePartnerSlot &&
+          partnerAg?.stationKey !== null &&
+          group !== null &&
+          partnerAg?.groupKey === group.groupKey);
+
+      candidates.push({
+        propKind: matchedProp,
+        roomKey,
+        placementKey,
+        ru: room.ru,
+        rv: room.rv,
+        group,
+        actorSlot,
+        partnerSlot,
+        actorWaypoints: actorRoute.waypoints,
+        partnerWaypoints,
+        totalPathLength: +(actorDist + partnerDist).toFixed(4),
+        contextualMatchRank: isContextual ? 0 : 1,
+        candIndex: candIndex >= 0 ? candIndex : 99,
+        actorPrefRank:
+          actorProfile && matchedProp === actorProfile.preferredCollabProp ? 0 : 1,
+        partnerPrefRank:
+          partnerProfile && matchedProp === partnerProfile.preferredCollabProp ? 0 : 1,
+        stableSortKey: `${group?.groupKey ?? ''}|${placementKey}|${actorSlot.key}|${partnerSlot?.key ?? ''}`,
+        targetUV,
+        capability: capabilityForPropKind(matchedProp),
+      });
+    }
+  }
+
+  if (candidates.length === 0) return null;
+
+  candidates.sort((a, b) => {
+    if (a.contextualMatchRank !== b.contextualMatchRank) {
+      return a.contextualMatchRank - b.contextualMatchRank;
+    }
+    if (a.candIndex !== b.candIndex) return a.candIndex - b.candIndex;
+    if (a.actorPrefRank !== b.actorPrefRank) return a.actorPrefRank - b.actorPrefRank;
+    if (a.partnerPrefRank !== b.partnerPrefRank) return a.partnerPrefRank - b.partnerPrefRank;
+    if (Math.abs(a.totalPathLength - b.totalPathLength) > 1e-4) {
+      return a.totalPathLength - b.totalPathLength;
+    }
+    if (a.ru !== b.ru) return a.ru - b.ru;
+    if (a.rv !== b.rv) return a.rv - b.rv;
+    return a.stableSortKey < b.stableSortKey ? -1 : a.stableSortKey > b.stableSortKey ? 1 : 0;
+  });
+
+  return candidates[0];
+}
+
+function sanitizeRigIdSegment(raw: string): string {
+  return raw.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'rig';
+}
+
+interface EphemeralRigResolution {
+  plan: EphemeralStagePropPlan;
+  actorWaypoints: WorldUV[];
+  partnerWaypoints: WorldUV[];
+  actorApproach: WorldUV;
+  partnerApproach: WorldUV | null;
+}
+
+function isRigCenterFree(
+  rooms: RoomModuleInstance[],
+  room: RoomModuleInstance,
+  u: number,
+  v: number,
+  footprint: WorldObstacleRect,
+  obstacles: readonly WorldObstacleRect[],
+  reservedPoints: readonly WorldUV[],
+): boolean {
+  const u0 = room.ru * ROOM_S;
+  const v0 = room.rv * ROOM_S;
+  const minLu = footprint.minU - u0;
+  const maxLu = footprint.maxU - u0;
+  const minLv = footprint.minV - v0;
+  const maxLv = footprint.maxV - v0;
+
+  // Center +- 0.40 must stay cleanly inside a single room clear of walls & doorway edges
+  if (minLu < 0.34 || maxLu > ROOM_S - 0.34 || minLv < 0.34 || maxLv > ROOM_S - 0.34) {
+    return false;
+  }
+
+  const bp = ROOM_BLUEPRINTS[room.kind];
+  if (!bp) return false;
+
+  for (const [lu1, lv1, lu2, lv2] of bp.obstacles) {
+    const obsRect: WorldObstacleRect = {
+      minU: u0 + lu1,
+      minV: v0 + lv1,
+      maxU: u0 + lu2,
+      maxV: v0 + lv2,
+    };
+    if (doesRectsOverlap(footprint, obsRect, 0)) {
+      return false;
+    }
+  }
+
+  for (let i = 0; i < obstacles.length; i++) {
+    if (doesRectsOverlap(footprint, obstacles[i], 0)) {
+      return false;
+    }
+  }
+
+  for (let i = 0; i < reservedPoints.length; i++) {
+    const pt = reservedPoints[i];
+    if (
+      pt.u >= footprint.minU - 0.04 &&
+      pt.u <= footprint.maxU + 0.04 &&
+      pt.v >= footprint.minV - 0.04 &&
+      pt.v <= footprint.maxV + 0.04
+    ) {
+      return false;
+    }
+  }
+
+  return (
+    isPointWalkable(rooms, u, v, obstacles) &&
+    isPointWalkable(rooms, footprint.minU + 0.01, footprint.minV + 0.01, obstacles) &&
+    isPointWalkable(rooms, footprint.maxU - 0.01, footprint.minV + 0.01, obstacles) &&
+    isPointWalkable(rooms, footprint.minU + 0.01, footprint.maxV - 0.01, obstacles) &&
+    isPointWalkable(rooms, footprint.maxU - 0.01, footprint.maxV - 0.01, obstacles)
+  );
+}
+
+function findEphemeralRigPlan(opts: {
+  rooms: RoomModuleInstance[];
+  groups: readonly StationGroup[];
+  activeIds: readonly AgentId[];
+  agents: Readonly<Record<AgentId, AgentRuntimeState>>;
+  actorId: AgentId;
+  partnerId?: AgentId;
+  rigKind: EphemeralHoloRigKind;
+  rigId: string;
+  verdict?: AuditVerdict;
+  obstacles: readonly WorldObstacleRect[];
+}): EphemeralRigResolution | null {
+  const {
+    rooms,
+    groups,
+    activeIds,
+    agents,
+    actorId,
+    partnerId,
+    rigKind,
+    rigId,
+    verdict,
+    obstacles,
+  } = opts;
+
+  const actorAg = agents[actorId];
+  const partnerAg = partnerId && partnerId !== actorId ? agents[partnerId] : undefined;
+  const actorOrigin = getAgentCurrentUV(actorAg, rooms);
+  const partnerOrigin = partnerAg ? getAgentCurrentUV(partnerAg, rooms) : null;
+  const needsPair = Boolean(partnerAg && partnerOrigin);
+  const participantIds: AgentId[] = needsPair && partnerId ? [actorId, partnerId] : [actorId];
+
+  const midU = partnerOrigin ? (actorOrigin.u + partnerOrigin.u) / 2 : actorOrigin.u;
+  const midV = partnerOrigin ? (actorOrigin.v + partnerOrigin.v) / 2 : actorOrigin.v;
+
+  const reservedPoints: WorldUV[] = [actorOrigin];
+  if (partnerOrigin) reservedPoints.push(partnerOrigin);
+  for (const grp of groups) {
+    for (const slot of getSlotsOfStationGroup(grp)) {
+      reservedPoints.push({ u: slot.u, v: slot.v });
+      reservedPoints.push({ u: slot.walkU, v: slot.walkV });
+    }
+  }
+  for (const aid of activeIds) {
+    const ag = agents[aid];
+    if (ag) {
+      reservedPoints.push({ u: ag.u, v: ag.v });
+      if (ag.targetStation) {
+        reservedPoints.push({ u: ag.targetStation.u, v: ag.targetStation.v });
+        reservedPoints.push({ u: ag.targetStation.walkU, v: ag.targetStation.walkV });
+      }
+    }
+  }
+
+  const originRoomKeys = new Set<string>([getRoomKeyFromUV(actorOrigin)]);
+  if (partnerOrigin) originRoomKeys.add(getRoomKeyFromUV(partnerOrigin));
+
+  const sortedRooms = [...rooms].sort((a, b) => a.ru - b.ru || a.rv - b.rv);
+  const bucketRooms: RoomModuleInstance[][] = [
+    sortedRooms.filter((r) => originRoomKeys.has(`${r.ru}_${r.rv}`)),
+    sortedRooms.filter((r) => !originRoomKeys.has(`${r.ru}_${r.rv}`)),
+  ];
+
+  const thirdPartyPositions: WorldUV[] = activeIds
+    .filter((aid) => aid !== actorId && aid !== partnerId && agents[aid])
+    .map((aid) => ({ u: agents[aid].u, v: agents[aid].v }));
+
+  const approachOffsets: Array<{ du: number; dv: number }> = [];
+  for (let du = -1; du <= 1; du += 0.5) {
+    for (let dv = -1; dv <= 1; dv += 0.5) {
+      const dist = Math.hypot(du, dv);
+      if (dist >= 0.5 - 1e-6 && dist <= 1.0 + 1e-6) {
+        approachOffsets.push({ du, dv });
+      }
+    }
+  }
+  approachOffsets.sort((a, b) => a.du - b.du || a.dv - b.dv);
+
+  for (const roomsInBucket of bucketRooms) {
+    if (roomsInBucket.length === 0) continue;
+
+    interface RigCenterCandidate {
+      room: RoomModuleInstance;
+      roomKey: string;
+      u: number;
+      v: number;
+      footprint: WorldObstacleRect;
+      sqMid: number;
+      sumOrigin: number;
+    }
+
+    const freeCenters: RigCenterCandidate[] = [];
+    for (const room of roomsInBucket) {
+      const u0 = room.ru * ROOM_S;
+      const v0 = room.rv * ROOM_S;
+      const roomKey = `${room.ru}_${room.rv}`;
+      for (let lu = 0.75; lu <= ROOM_S - 0.75 + 1e-6; lu += 0.5) {
+        for (let lv = 0.75; lv <= ROOM_S - 0.75 + 1e-6; lv += 0.5) {
+          const u = +(u0 + lu).toFixed(2);
+          const v = +(v0 + lv).toFixed(2);
+          const footprint: WorldObstacleRect = {
+            minU: +(u - 0.4).toFixed(2),
+            maxU: +(u + 0.4).toFixed(2),
+            minV: +(v - 0.4).toFixed(2),
+            maxV: +(v + 0.4).toFixed(2),
+          };
+          if (!isRigCenterFree(rooms, room, u, v, footprint, obstacles, reservedPoints)) {
+            continue;
+          }
+          const sqMid = (u - midU) ** 2 + (v - midV) ** 2;
+          const sumOrigin =
+            Math.hypot(u - actorOrigin.u, v - actorOrigin.v) +
+            (partnerOrigin ? Math.hypot(u - partnerOrigin.u, v - partnerOrigin.v) : 0);
+          freeCenters.push({ room, roomKey, u, v, footprint, sqMid, sumOrigin });
+        }
+      }
+    }
+
+    freeCenters.sort((a, b) => {
+      if (Math.abs(a.sqMid - b.sqMid) > 1e-6) return a.sqMid - b.sqMid;
+      if (Math.abs(a.sumOrigin - b.sumOrigin) > 1e-6) return a.sumOrigin - b.sumOrigin;
+      if (a.room.ru !== b.room.ru) return a.room.ru - b.room.ru;
+      if (a.room.rv !== b.room.rv) return a.room.rv - b.room.rv;
+      if (a.u !== b.u) return a.u - b.u;
+      return a.v - b.v;
+    });
+
+    const cappedCenters = freeCenters.slice(0, 64);
+
+    for (const cand of cappedCenters) {
+      const obstaclesWithRig = [...obstacles, cand.footprint];
+      const validApproaches: WorldUV[] = [];
+
+      for (const off of approachOffsets) {
+        const au = +(cand.u + off.du).toFixed(2);
+        const av = +(cand.v + off.dv).toFixed(2);
+        const outsideBounds =
+          au < cand.footprint.minU - 1e-6 ||
+          au > cand.footprint.maxU + 1e-6 ||
+          av < cand.footprint.minV - 1e-6 ||
+          av > cand.footprint.maxV + 1e-6;
+        if (!outsideBounds) continue;
+        if (!isPointWalkable(rooms, au, av, obstaclesWithRig)) continue;
+        if (thirdPartyPositions.some((tp) => Math.hypot(tp.u - au, tp.v - av) < 0.25)) {
+          continue;
+        }
+        validApproaches.push({ u: au, v: av });
+      }
+
+      if (validApproaches.length < participantIds.length) continue;
+
+      const actorReachable: Array<{ uv: WorldUV; waypoints: WorldUV[]; len: number; idx: number }> =
+        [];
+      const partnerReachable: Array<{
+        uv: WorldUV;
+        waypoints: WorldUV[];
+        len: number;
+        idx: number;
+      }> = [];
+
+      for (let idx = 0; idx < validApproaches.length; idx++) {
+        const ap = validApproaches[idx];
+        const aRoute = buildWalkWaypoints(rooms, actorOrigin, ap, obstaclesWithRig);
+        if (
+          !aRoute.degradedInPlace &&
+          !doesPathIntersectObstacles(aRoute.waypoints, actorOrigin, obstaclesWithRig)
+        ) {
+          actorReachable.push({
+            uv: ap,
+            waypoints: aRoute.waypoints,
+            len: measurePolylineLength(actorOrigin, aRoute.waypoints),
+            idx,
+          });
+        }
+        if (needsPair && partnerOrigin) {
+          const pRoute = buildWalkWaypoints(rooms, partnerOrigin, ap, obstaclesWithRig);
+          if (
+            !pRoute.degradedInPlace &&
+            !doesPathIntersectObstacles(pRoute.waypoints, partnerOrigin, obstaclesWithRig)
+          ) {
+            partnerReachable.push({
+              uv: ap,
+              waypoints: pRoute.waypoints,
+              len: measurePolylineLength(partnerOrigin, pRoute.waypoints),
+              idx,
+            });
+          }
+        }
+      }
+
+      if (actorReachable.length === 0) continue;
+
+      if (!needsPair) {
+        actorReachable.sort((a, b) => {
+          if (Math.abs(a.len - b.len) > 1e-4) return a.len - b.len;
+          return a.idx - b.idx;
+        });
+        const bestA = actorReachable[0];
+        return {
+          plan: {
+            id: rigId,
+            kind: rigKind,
+            u: cand.u,
+            v: cand.v,
+            roomKey: cand.roomKey,
+            participantAgentIds: participantIds,
+            footprint: cand.footprint,
+            approaches: [{ agentId: actorId, uv: bestA.uv }],
+            ...(verdict ? { verdict } : {}),
+          },
+          actorWaypoints: bestA.waypoints,
+          partnerWaypoints: [],
+          actorApproach: bestA.uv,
+          partnerApproach: null,
+        };
+      }
+
+      let bestPair: {
+        a: (typeof actorReachable)[number];
+        p: (typeof partnerReachable)[number];
+        totalLen: number;
+      } | null = null;
+
+      for (const aOpt of actorReachable) {
+        for (const pOpt of partnerReachable) {
+          if (aOpt.idx === pOpt.idx) continue;
+          const totalLen = aOpt.len + pOpt.len;
+          if (
+            !bestPair ||
+            totalLen < bestPair.totalLen - 1e-4 ||
+            (Math.abs(totalLen - bestPair.totalLen) <= 1e-4 &&
+              (aOpt.idx < bestPair.a.idx ||
+                (aOpt.idx === bestPair.a.idx && pOpt.idx < bestPair.p.idx)))
+          ) {
+            bestPair = { a: aOpt, p: pOpt, totalLen };
+          }
+        }
+      }
+
+      if (bestPair && partnerId) {
+        return {
+          plan: {
+            id: rigId,
+            kind: rigKind,
+            u: cand.u,
+            v: cand.v,
+            roomKey: cand.roomKey,
+            participantAgentIds: participantIds,
+            footprint: cand.footprint,
+            approaches: [
+              { agentId: actorId, uv: bestPair.a.uv },
+              { agentId: partnerId, uv: bestPair.p.uv },
+            ],
+            ...(verdict ? { verdict } : {}),
+          },
+          actorWaypoints: bestPair.a.waypoints,
+          partnerWaypoints: bestPair.p.waypoints,
+          actorApproach: bestPair.a.uv,
+          partnerApproach: bestPair.p.uv,
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
+function propSlideFieldForKind(
+  propKind: PreferredCollabProp,
+): 'whiteboard' | 'holo_table' | 'cmd_desk' | null {
+  if (propKind === 'whiteboard' || propKind === 'holo_table' || propKind === 'cmd_desk') {
+    return propKind;
+  }
+  return null;
+}
+
+function buildTargetedPropOverride(
+  cand: PhysicalCollabCandidate,
+  propState: PropInteractionState,
+  minInteractFraction: number = 0.35,
+): ChoreographyAct['propPresentationOverride'] {
+  const field = propSlideFieldForKind(cand.propKind);
+  if (!field) return null;
+  const baseVal =
+    field === 'whiteboard'
+      ? propState.whiteboardSlide
+      : field === 'holo_table'
+        ? propState.holoProjectorMode
+        : propState.cmdScreenSlide;
+  return {
+    roomKey: cand.roomKey,
+    placementKey: cand.placementKey,
+    propKey: field,
+    minInteractFraction,
+    nextSlide: (baseVal + 1) % 3,
+  };
+}
+
+function buildPhysicalCmdOverride(
+  rooms: readonly RoomModuleInstance[],
+  group: StationGroup | null,
+  propState: PropInteractionState,
+): ChoreographyAct['propPresentationOverride'] {
+  if (!group) return null;
+  const room = rooms.find((r) => r.ru === group.ru && r.rv === group.rv);
+  const bp = room ? ROOM_BLUEPRINTS[room.kind] : undefined;
+  const cmdPl = bp?.placements.find((p) => p.kind === 'command_desk');
+  if (!room || !cmdPl) return null;
+  const roomKey = `${room.ru}_${room.rv}`;
+  return {
+    roomKey,
+    placementKey: `${roomKey}_${cmdPl.keySuffix}`,
+    propKey: 'cmd_desk',
+    minInteractFraction: 0.35,
+    nextSlide: (propState.cmdScreenSlide + 1) % 3,
+  };
 }
 
 function resolveDeskScreenUV(
@@ -506,26 +1701,58 @@ function resolveDeskScreenUV(
   }
 }
 
-export function compileChoreography(
+export interface ComposeSceneBeatsOptions {
+  extraObstacles?: readonly WorldObstacleRect[];
+}
+
+export function composeSceneBeats(
   event: RuntimeEvent,
+  actorProfile: AgentMetadata | undefined,
+  partnerProfile: AgentMetadata | undefined,
+  boundFloorplan: readonly RoomModuleInstance[],
   snapshotBefore: StageWorldSnapshot,
+  options: ComposeSceneBeatsOptions = {},
 ): readonly ChoreographyAct[] {
-  const rooms = snapshotBefore.rooms.map((r) => ({ ...r }));
+  const rooms = (
+    boundFloorplan.length > 0 ? boundFloorplan : snapshotBefore.rooms
+  ).map((r) => ({ ...r }));
   const groups = collectStationGroups(rooms);
   const agents = cloneAgentsMap(snapshotBefore.agents);
   const activeIds = [...snapshotBefore.activeAgentIds];
   const loadouts = cloneLoadoutsMap(snapshotBefore.agentLoadouts);
+  const activeObstacles =
+    options.extraObstacles ??
+    getObstacleRectsFromEphemeralProps(snapshotBefore.ephemeralProps);
 
   const fromId = isAgentId(event.from) ? event.from : undefined;
   const toId = isAgentId(event.to) ? event.to : undefined;
   const explicitAgentId = isAgentId(event.agentId) ? event.agentId : undefined;
   const fallbackActor: AgentId =
-    explicitActor(event, activeIds) ?? activeIds[0] ?? 'ara';
+    actorProfile?.id ?? explicitActor(event, activeIds) ?? activeIds[0] ?? 'ara';
+
+  const rigBaseId = sanitizeRigIdSegment(
+    `${event.runId ?? 'live'}_${event.eventId ?? event.event}_${fallbackActor}${partnerProfile ? `_${partnerProfile.id}` : ''}`,
+  );
 
   switch (event.event) {
     case 'run.started': {
       const actorId = fromId ?? explicitAgentId ?? fallbackActor;
       const actorAg = agents[actorId];
+      const aProfile = actorProfile ?? AGENT_ROSTER[actorId];
+      const partnerId =
+        partnerProfile?.id ??
+        (event.target && event.target !== 'squad' && isAgentId(event.target) && event.target !== actorId
+          ? event.target
+          : undefined);
+      const pProfile = partnerId ? AGENT_ROSTER[partnerId] : undefined;
+
+      const intentRes = resolveSceneIntent(
+        event,
+        aProfile,
+        pProfile,
+        loadouts[actorId],
+        partnerId ? loadouts[partnerId] : undefined,
+      );
       const cmdRes = resolveStationByCapability('command', rooms, groups, agents);
       const startUV = getAgentCurrentUV(actorAg, rooms);
       const stationRef = stationRefFromGroup(cmdRes.group, 'command', startUV, rooms);
@@ -533,24 +1760,26 @@ export function compileChoreography(
         cmdRes.group && cmdRes.group.archetype === 'seat_with_partners'
           ? cmdRes.group.primarySeat
           : null;
-      const targetUV = cmdSlot ? { u: cmdSlot.u, v: cmdSlot.v } : startUV;
       const walkUV = cmdSlot ? { u: cmdSlot.walkU, v: cmdSlot.walkV } : startUV;
-      const { waypoints, degradedInPlace } = buildWalkWaypoints(rooms, startUV, walkUV);
+      const cmdWalkSafe = cmdSlot
+        ? isPointWalkable(rooms, walkUV.u, walkUV.v, activeObstacles)
+        : false;
+      const { waypoints, degradedInPlace } =
+        cmdSlot && cmdWalkSafe
+          ? buildWalkWaypoints(rooms, startUV, walkUV, activeObstacles)
+          : { waypoints: [], degradedInPlace: true };
+      const targetUV = !degradedInPlace && cmdSlot ? { u: cmdSlot.u, v: cmdSlot.v } : startUV;
       const participants: AgentId[] =
-        event.target && event.target !== 'squad' && isAgentId(event.target) && event.target !== actorId
-          ? [actorId, event.target]
-          : [actorId];
+        partnerId && partnerId !== actorId ? [actorId, partnerId] : [actorId];
 
+      // Ordinary dispatch never spawns an ephemeral rig if Command Desk is missing
       return [
         {
           id: `act_run_started_${actorId}`,
           kind: 'command_briefing',
           eventType: 'run.started',
           actorId,
-          targetAgentId:
-            event.target && event.target !== 'squad' && isAgentId(event.target)
-              ? event.target
-              : undefined,
+          targetAgentId: partnerId,
           participants,
           station: stationRef,
           waypoints: degradedInPlace ? [] : waypoints,
@@ -561,15 +1790,18 @@ export function compileChoreography(
           endFacing: cmdSlot?.facing ?? actorAg?.facing ?? 'NW',
           endUV: degradedInPlace ? startUV : targetUV,
           endWalkOriginUV: degradedInPlace ? startUV : walkUV,
-          endStationKey: cmdSlot?.key ?? actorAg?.stationKey ?? null,
-          endGroupKey: cmdRes.group?.groupKey ?? actorAg?.groupKey ?? null,
-          endChairSlot: cmdSlot?.chairSlot ?? null,
+          endStationKey: !degradedInPlace ? cmdSlot?.key ?? actorAg?.stationKey ?? null : actorAg?.stationKey ?? null,
+          endGroupKey: !degradedInPlace ? cmdRes.group?.groupKey ?? actorAg?.groupKey ?? null : actorAg?.groupKey ?? null,
+          endChairSlot: !degradedInPlace ? cmdSlot?.chairSlot ?? null : actorAg?.chairSlot ?? null,
           endStatus: 'DISPATCHING',
           endActivity: event.title ?? 'Decomposing workflow across Squad',
           endBubble: 'bulb',
-          propPatch: {
-            cmdScreenSlide: (snapshotBefore.propState.cmdScreenSlide + 1) % 3,
-          },
+          propPresentationOverride:
+            !degradedInPlace
+              ? buildPhysicalCmdOverride(rooms, cmdRes.group, snapshotBefore.propState)
+              : null,
+          sceneIntent: intentRes.intent,
+          useSilhouettePresentation: true,
           degradedInPlace,
         },
       ];
@@ -579,59 +1811,117 @@ export function compileChoreography(
       const dispatcherId = fromId && agents[fromId] ? fromId : undefined;
       const assigneeId = toId ?? explicitAgentId ?? dispatcherId ?? fallbackActor;
       const assigneeAg = agents[assigneeId];
-      const role = event.role ?? loadouts[assigneeId]?.role;
-      const capability = resolveCapabilityFromEvent(
-        event.station,
-        event.mcp,
-        role,
-        'task.assigned',
-      );
-      const targetGroupRes = resolveStationByCapability(capability, rooms, groups, agents);
-      let chosenGroup = targetGroupRes.group;
+      const assigneeProfile = actorProfile?.id === assigneeId ? actorProfile : AGENT_ROSTER[assigneeId];
+      const dispProfile = dispatcherId && dispatcherId !== assigneeId ? AGENT_ROSTER[dispatcherId] : undefined;
+      const isDispatch = Boolean(dispatcherId && dispatcherId !== assigneeId);
 
-      if (capability === 'workstation') {
-        const collabDesks = groups.filter(
-          (g): g is Extract<StationGroup, { archetype: 'seat_with_partners' }> =>
-            g.archetype === 'seat_with_partners' &&
-            (g.subKey === 'col1' || g.subKey === 'col2'),
-        );
-        if (collabDesks.length > 0) {
-          const already = collabDesks.find(
-            (g) => assigneeAg?.stationKey === g.primarySeat.key,
-          );
-          const free = collabDesks.find(
-            (g) =>
-              !activeIds.some(
-                (oid) => oid !== assigneeId && agents[oid]?.stationKey === g.primarySeat.key,
-              ),
-          );
-          chosenGroup = already ?? free ?? collabDesks[0];
-        }
-      }
+      const intentRes = resolveSceneIntent(
+        event,
+        assigneeProfile,
+        dispProfile,
+        loadouts[assigneeId],
+        dispatcherId ? loadouts[dispatcherId] : undefined,
+        { isDispatchAssignment: isDispatch },
+      );
 
       const startUV = getAgentCurrentUV(assigneeAg, rooms);
-      const targetSlot = resolveStationTargetSlot(
-        rooms,
-        activeIds,
-        agents,
-        assigneeId,
-        chosenGroup,
-        loadouts,
-      );
-      const stationRef = stationRefFromGroup(chosenGroup, capability, startUV, rooms);
-      if (targetSlot) {
-        stationRef.slotKey = targetSlot.key;
-        stationRef.uv = { u: targetSlot.u, v: targetSlot.v };
-      }
-      const walkTarget = targetSlot ? { u: targetSlot.walkU, v: targetSlot.walkV } : startUV;
-      const { waypoints, degradedInPlace } = buildWalkWaypoints(rooms, startUV, walkTarget);
-      const endUV =
-        !degradedInPlace && targetSlot ? { u: targetSlot.u, v: targetSlot.v } : startUV;
-      const endWalkUV = !degradedInPlace && targetSlot ? walkTarget : startUV;
       const participants: AgentId[] =
         dispatcherId && dispatcherId !== assigneeId
           ? [dispatcherId, assigneeId]
           : [assigneeId];
+
+      const physCand = findBestPhysicalCandidate({
+        rooms,
+        groups,
+        activeIds,
+        agents,
+        actorId: assigneeId,
+        actorProfile: assigneeProfile,
+        intent: intentRes.intent,
+        isFuzz: intentRes.isFuzz,
+        requiredProp: intentRes.requiredProp,
+        requirePartnerSlot: false,
+        obstacles: activeObstacles,
+      });
+
+      const rigKind = !physCand ? rigKindForIntent(intentRes.intent) : null;
+      const rigRes =
+        !physCand && rigKind
+          ? findEphemeralRigPlan({
+              rooms,
+              groups,
+              activeIds,
+              agents,
+              actorId: assigneeId,
+              rigKind,
+              rigId: `rig_${rigBaseId}`,
+              obstacles: activeObstacles,
+            })
+          : null;
+
+      let targetSlot: StationSlot | null = physCand ? physCand.actorSlot : null;
+      let stationRef: ChoreographyTargetStationRef;
+      let waypoints: WorldUV[] = [];
+      let degradedInPlace = false;
+      let walkTarget = startUV;
+      let endUV = startUV;
+      let endPose: AgentPose = assigneeAg?.pose ?? 'sit_desk';
+      let endFacing: Facing = assigneeAg?.facing ?? 'NE';
+      let endStationKey: string | null = assigneeAg?.stationKey ?? null;
+      let endGroupKey: string | null = assigneeAg?.groupKey ?? null;
+      let endChairSlot: string | null = assigneeAg?.chairSlot ?? null;
+      let endActivity = event.title ?? 'Executing assigned workflow task';
+      let endBubble = assigneeAg?.bubble ?? null;
+
+      if (physCand && targetSlot) {
+        stationRef = stationRefFromGroup(
+          physCand.group,
+          physCand.capability,
+          physCand.targetUV,
+          rooms,
+        );
+        stationRef.slotKey = targetSlot.key;
+        stationRef.uv = { u: targetSlot.u, v: targetSlot.v };
+        waypoints = physCand.actorWaypoints;
+        walkTarget = { u: targetSlot.walkU, v: targetSlot.walkV };
+        endUV = { u: targetSlot.u, v: targetSlot.v };
+        endPose =
+          physCand.propKind === 'whiteboard'
+            ? 'point_back'
+            : physCand.propKind === 'arcade'
+              ? 'stand_gamepad'
+              : physCand.propKind === 'holo_table'
+                ? 'stand_tablet'
+                : targetSlot.pose;
+        endFacing = targetSlot.facing;
+        endStationKey = targetSlot.key;
+        endGroupKey = targetSlot.groupKey || null;
+        endChairSlot = targetSlot.chairSlot;
+        endActivity = event.title ?? targetSlot.activity;
+        endBubble = targetSlot.bubble;
+      } else if (rigRes) {
+        const approach = rigRes.actorApproach;
+        stationRef = {
+          groupKey: null,
+          slotKey: null,
+          roomKey: rigRes.plan.roomKey,
+          subKey: null,
+          capability: null,
+          label: 'Holo Rig Station',
+          uv: { u: rigRes.plan.u, v: rigRes.plan.v },
+        };
+        waypoints = rigRes.actorWaypoints;
+        walkTarget = approach;
+        endUV = approach;
+        endPose = rigKind === 'holo_easel' ? 'point_back' : 'stand_tablet';
+        endFacing = facingFromDelta(rigRes.plan.u - approach.u, rigRes.plan.v - approach.v);
+        endStationKey = null;
+        endGroupKey = null;
+        endChairSlot = null;
+      } else {
+        degradedInPlace = true;
+        stationRef = stationRefFromGroup(null, null, startUV, rooms);
+      }
 
       const acts: ChoreographyAct[] = [];
       let cursorMs = 0;
@@ -666,12 +1956,14 @@ export function compileChoreography(
           endStatus: 'DISPATCHING',
           endActivity: `Assigning task to ${AGENT_ROSTER[assigneeId]?.name ?? assigneeId}`,
           endBubble: null,
+          sceneIntent: intentRes.intent,
+          useSilhouettePresentation: true,
         });
         cursorMs = 650;
       }
 
       if (waypoints.length > 0 && !degradedInPlace) {
-        const walkDur = cursorMs > 0 ? 1700 : 2100;
+        const walkDur = cursorMs > 0 ? 1100 : 1400;
         acts.push({
           id: `act_task_walk_${assigneeId}`,
           kind: 'approach_walk',
@@ -683,16 +1975,18 @@ export function compileChoreography(
           offsetMs: cursorMs,
           durationMs: walkDur,
           startPose: 'walk',
-          endPose: targetSlot?.pose ?? 'sit_desk',
-          endFacing: targetSlot?.facing ?? facingFromDelta(endUV.u - startUV.u, endUV.v - startUV.v),
+          endPose,
+          endFacing,
           endUV,
-          endWalkOriginUV: endWalkUV,
-          endStationKey: targetSlot?.key ?? assigneeAg?.stationKey ?? null,
-          endGroupKey: targetSlot?.groupKey ?? chosenGroup?.groupKey ?? null,
-          endChairSlot: targetSlot?.chairSlot ?? null,
+          endWalkOriginUV: walkTarget,
+          endStationKey,
+          endGroupKey,
+          endChairSlot,
           endStatus: 'WALKING',
           endActivity: `Moving to ${stationRef.label}`,
           endBubble: null,
+          sceneIntent: intentRes.intent,
+          useSilhouettePresentation: true,
         });
         cursorMs += walkDur;
       }
@@ -707,17 +2001,24 @@ export function compileChoreography(
         waypoints: [],
         offsetMs: cursorMs,
         durationMs: Math.max(600, 3000 - cursorMs),
-        startPose: targetSlot?.pose ?? assigneeAg?.pose ?? 'sit_desk',
-        endPose: targetSlot?.pose ?? assigneeAg?.pose ?? 'sit_desk',
-        endFacing: targetSlot?.facing ?? assigneeAg?.facing ?? 'NE',
+        startPose: endPose,
+        endPose,
+        endFacing,
         endUV,
-        endWalkOriginUV: endWalkUV,
-        endStationKey: targetSlot?.key ?? assigneeAg?.stationKey ?? null,
-        endGroupKey: targetSlot?.groupKey ?? chosenGroup?.groupKey ?? null,
-        endChairSlot: targetSlot?.chairSlot ?? null,
+        endWalkOriginUV: walkTarget,
+        endStationKey,
+        endGroupKey,
+        endChairSlot,
         endStatus: 'EXECUTING',
-        endActivity: event.title ?? targetSlot?.activity ?? 'Executing assigned workflow task',
-        endBubble: targetSlot?.bubble ?? null,
+        endActivity,
+        endBubble,
+        sceneIntent: intentRes.intent,
+        ephemeralRigPlan: rigRes ? rigRes.plan : null,
+        propPresentationOverride: physCand
+          ? buildTargetedPropOverride(physCand, snapshotBefore.propState, 0.35)
+          : null,
+        useSilhouettePresentation: true,
+        resolvedViaFallbackRig: Boolean(rigRes),
         degradedInPlace,
       });
 
@@ -729,7 +2030,19 @@ export function compileChoreography(
       const recipientId = toId ?? explicitAgentId ?? senderId;
       const senderAg = agents[senderId];
       const recipientAg = agents[recipientId];
+      const senderProfile = AGENT_ROSTER[senderId];
+      const recipientProfile = AGENT_ROSTER[recipientId];
       const senderStartUV = getAgentCurrentUV(senderAg, rooms);
+
+      const carriedProp = resolveCarrierAttachment(
+        event,
+        'dossier_relay',
+        undefined,
+        senderProfile,
+        recipientProfile,
+        loadouts[senderId],
+        loadouts[recipientId],
+      );
 
       if (senderId === recipientId || !senderAg || !recipientAg) {
         return [
@@ -761,30 +2074,63 @@ export function compileChoreography(
             endStatus: senderAg?.status ?? 'READY',
             endActivity: event.title ?? 'Dossier handoff',
             endBubble: senderAg?.bubble ?? null,
-            carriedProp: { kind: 'dossier_relay' },
+            carriedProp,
+            useSilhouettePresentation: true,
             degradedInPlace: true,
           },
         ];
       }
 
-      const partnerTarget = resolvePartnerSlotNearAgent(
-        rooms,
-        groups,
-        agents,
-        recipientId,
-        senderId,
-      );
-      const { waypoints: outWaypoints, degradedInPlace } = buildWalkWaypoints(
-        rooms,
-        senderStartUV,
-        partnerTarget.walkUV,
+      const intentRes = resolveSceneIntent(
+        event,
+        senderProfile,
+        recipientProfile,
+        loadouts[senderId],
+        loadouts[recipientId],
       );
 
-      // Compute safe return slot: prefer sender's original Slot if still free & valid in rooms
+      const physCand = findBestPhysicalCandidate({
+        rooms,
+        groups,
+        activeIds,
+        agents,
+        actorId: senderId,
+        partnerId: recipientId,
+        actorProfile: senderProfile,
+        partnerProfile: recipientProfile,
+        intent: intentRes.intent,
+        isFuzz: intentRes.isFuzz,
+        requiredProp: intentRes.requiredProp,
+        requirePartnerSlot: false,
+        preferPartnerSeatedHere: true,
+        obstacles: activeObstacles,
+      });
+
+      const rigKind = !physCand ? rigKindForIntent(intentRes.intent) : null;
+      const rigRes =
+        !physCand && rigKind
+          ? findEphemeralRigPlan({
+              rooms,
+              groups,
+              activeIds,
+              agents,
+              actorId: senderId,
+              partnerId: recipientId,
+              rigKind,
+              rigId: `rig_${rigBaseId}`,
+              verdict:
+                'verdict' in event && (event.verdict === 'PASS' || event.verdict === 'REVISE')
+                  ? event.verdict
+                  : undefined,
+              obstacles: activeObstacles,
+            })
+          : null;
+
       const origSlot = findGroupSlotByKey(groups, senderAg.stationKey);
       const origStillAvailable =
         origSlot !== null &&
         hasRoom(rooms, origSlot.ru, origSlot.rv) &&
+        isPointWalkable(rooms, origSlot.walkU, origSlot.walkV, activeObstacles) &&
         !activeIds.some(
           (oid) => oid !== senderId && agents[oid]?.stationKey === origSlot.key,
         );
@@ -826,7 +2172,7 @@ export function compileChoreography(
         const safeSlot = safeGrp
           ? resolveStationTargetSlot(rooms, activeIds, tempAgents, senderId, safeGrp, loadouts)
           : null;
-        if (safeSlot) {
+        if (safeSlot && isPointWalkable(rooms, safeSlot.walkU, safeSlot.walkV, activeObstacles)) {
           returnUV = { u: safeSlot.u, v: safeSlot.v };
           returnWalkUV = { u: safeSlot.walkU, v: safeSlot.walkV };
           returnPose = safeSlot.pose;
@@ -838,7 +2184,9 @@ export function compileChoreography(
           returnActivity = safeSlot.activity;
           returnBubble = safeSlot.bubble;
         } else {
-          const near = findNearestWalkableUV(rooms, senderStartUV.u, senderStartUV.v) ?? senderStartUV;
+          const near =
+            findNearestWalkableUV(rooms, senderStartUV.u, senderStartUV.v, activeObstacles) ??
+            senderStartUV;
           returnUV = near;
           returnWalkUV = near;
           returnPose = 'stand_mug';
@@ -848,10 +2196,209 @@ export function compileChoreography(
         }
       }
 
+      if (physCand) {
+        const senderTarget = { u: physCand.actorSlot.walkU, v: physCand.actorSlot.walkV };
+        const partnerTarget = physCand.partnerSlot ?? physCand.actorSlot;
+        const outWaypoints = physCand.actorWaypoints;
+        const degradedInPlace =
+          Math.hypot(senderTarget.u - senderStartUV.u, senderTarget.v - senderStartUV.v) >= 0.08 &&
+          outWaypoints.length === 0;
+        const handoffPoint = degradedInPlace ? senderStartUV : senderTarget;
+        const { waypoints: returnWaypoints } = degradedInPlace
+          ? { waypoints: [] }
+          : buildWalkWaypoints(rooms, handoffPoint, returnWalkUV, activeObstacles);
+
+        const stationRef = stationRefFromGroup(
+          physCand.group,
+          physCand.capability,
+          physCand.targetUV,
+          rooms,
+        );
+        stationRef.slotKey = physCand.actorSlot.key;
+
+        const partnerUV = { u: partnerTarget.u, v: partnerTarget.v };
+        const acts: ChoreographyAct[] = [
+          {
+            id: `act_relay_${senderId}_${recipientId}`,
+            kind: 'dossier_handoff',
+            eventType: 'dossier.relayed',
+            actorId: senderId,
+            targetAgentId: recipientId,
+            participants: [senderId, recipientId],
+            station: stationRef,
+            waypoints: degradedInPlace ? [] : outWaypoints,
+            returnWaypoints,
+            offsetMs: 0,
+            durationMs: 3000,
+            startPose: 'stand_tablet',
+            endPose: returnPose,
+            endFacing: returnFacing,
+            endUV: degradedInPlace ? senderStartUV : returnUV,
+            endWalkOriginUV: degradedInPlace ? senderStartUV : returnWalkUV,
+            endStationKey: returnStationKey,
+            endGroupKey: returnGroupKey,
+            endChairSlot: returnChairSlot,
+            endStatus: returnStatus,
+            endActivity: returnActivity,
+            endBubble: returnBubble,
+            carriedProp,
+            propPresentationOverride: buildTargetedPropOverride(
+              physCand,
+              snapshotBefore.propState,
+              0.35,
+            ),
+            targetFacingOverride: facingFromDelta(
+              handoffPoint.u - partnerUV.u,
+              handoffPoint.v - partnerUV.v,
+            ),
+            targetStatusOverride: 'RECEIVED DOSSIER',
+            targetActivityOverride: `Received ${event.title ?? 'Dossier'} from ${AGENT_ROSTER[senderId]?.name ?? senderId}`,
+            targetBubbleOverride: 'bulb',
+            sceneIntent: intentRes.intent,
+            useSilhouettePresentation: true,
+            degradedInPlace,
+          },
+        ];
+        if (physCand.partnerWaypoints.length > 0 && partnerTarget) {
+          acts.push({
+            id: `act_relay_partner_walk_${recipientId}`,
+            kind: 'approach_walk',
+            eventType: 'dossier.relayed',
+            actorId: recipientId,
+            participants: [senderId, recipientId],
+            station: stationRef,
+            waypoints: physCand.partnerWaypoints,
+            offsetMs: 0,
+            durationMs: 1100,
+            startPose: 'walk',
+            endPose: partnerTarget.pose,
+            endFacing: facingFromDelta(
+              handoffPoint.u - partnerTarget.u,
+              handoffPoint.v - partnerTarget.v,
+            ),
+            endUV: { u: partnerTarget.u, v: partnerTarget.v },
+            endWalkOriginUV: { u: partnerTarget.walkU, v: partnerTarget.walkV },
+            endStationKey: partnerTarget.key,
+            endGroupKey: partnerTarget.groupKey || null,
+            endChairSlot: partnerTarget.chairSlot,
+            endStatus: partnerTarget.status,
+            endActivity: partnerTarget.activity,
+            endBubble: 'dots',
+            sceneIntent: intentRes.intent,
+            useSilhouettePresentation: true,
+          });
+        }
+        return acts;
+      }
+
+      if (rigRes) {
+        const senderApproach = rigRes.actorApproach;
+        const recipientApproach = rigRes.partnerApproach ?? senderApproach;
+        const obstaclesWithRig = [...activeObstacles, rigRes.plan.footprint];
+        const returnCheck = buildWalkWaypoints(
+          rooms,
+          senderApproach,
+          returnWalkUV,
+          obstaclesWithRig,
+        );
+        const returnWaypoints = returnCheck.degradedInPlace ? [] : returnCheck.waypoints;
+        const rigStationRef: ChoreographyTargetStationRef = {
+          groupKey: null,
+          slotKey: null,
+          roomKey: rigRes.plan.roomKey,
+          subKey: null,
+          capability: null,
+          label: 'Holo Rig Station',
+          uv: { u: rigRes.plan.u, v: rigRes.plan.v },
+        };
+
+        const acts: ChoreographyAct[] = [
+          {
+            id: `act_relay_rig_${senderId}_${recipientId}`,
+            kind: 'dossier_handoff',
+            eventType: 'dossier.relayed',
+            actorId: senderId,
+            targetAgentId: recipientId,
+            participants: [senderId, recipientId],
+            station: rigStationRef,
+            waypoints: rigRes.actorWaypoints,
+            returnWaypoints,
+            offsetMs: 0,
+            durationMs: 3000,
+            startPose: 'stand_tablet',
+            endPose: returnPose,
+            endFacing: returnFacing,
+            endUV: returnUV,
+            endWalkOriginUV: returnWalkUV,
+            endStationKey: returnStationKey,
+            endGroupKey: returnGroupKey,
+            endChairSlot: returnChairSlot,
+            endStatus: returnStatus,
+            endActivity: returnActivity,
+            endBubble: returnBubble,
+            carriedProp,
+            targetFacingOverride: facingFromDelta(
+              rigRes.plan.u - recipientApproach.u,
+              rigRes.plan.v - recipientApproach.v,
+            ),
+            targetStatusOverride: 'RECEIVED DOSSIER',
+            targetActivityOverride: `Received ${event.title ?? 'Dossier'} from ${senderProfile.name}`,
+            targetBubbleOverride: 'bulb',
+            sceneIntent: intentRes.intent,
+            ephemeralRigPlan: rigRes.plan,
+            useSilhouettePresentation: true,
+            resolvedViaFallbackRig: true,
+          },
+        ];
+        if (rigRes.partnerWaypoints.length > 0 && rigRes.partnerApproach) {
+          acts.push({
+            id: `act_relay_rig_partner_${recipientId}`,
+            kind: 'approach_walk',
+            eventType: 'dossier.relayed',
+            actorId: recipientId,
+            participants: [senderId, recipientId],
+            station: rigStationRef,
+            waypoints: rigRes.partnerWaypoints,
+            offsetMs: 0,
+            durationMs: 1100,
+            startPose: 'walk',
+            endPose: 'stand_tablet',
+            endFacing: facingFromDelta(
+              rigRes.plan.u - rigRes.partnerApproach.u,
+              rigRes.plan.v - rigRes.partnerApproach.v,
+            ),
+            endUV: rigRes.partnerApproach,
+            endWalkOriginUV: rigRes.partnerApproach,
+            endStationKey: null,
+            endGroupKey: null,
+            endChairSlot: null,
+            endStatus: 'COLLABORATING',
+            endActivity: `Collaborating with ${senderProfile.name} at Holo-Rig`,
+            endBubble: 'dots',
+            sceneIntent: intentRes.intent,
+            useSilhouettePresentation: true,
+          });
+        }
+        return acts;
+      }
+
+      const partnerTarget = resolvePartnerSlotNearAgent(
+        rooms,
+        groups,
+        agents,
+        recipientId,
+        senderId,
+      );
+      const partnerSafe =
+        !rigKind &&
+        isPointWalkable(rooms, partnerTarget.walkUV.u, partnerTarget.walkUV.v, activeObstacles);
+      const { waypoints: fallbackOut, degradedInPlace } = partnerSafe
+        ? buildWalkWaypoints(rooms, senderStartUV, partnerTarget.walkUV, activeObstacles)
+        : { waypoints: [], degradedInPlace: true };
       const handoffPoint = degradedInPlace ? senderStartUV : partnerTarget.walkUV;
-      const { waypoints: returnWaypoints } = degradedInPlace
+      const { waypoints: fallbackReturn } = degradedInPlace
         ? { waypoints: [] }
-        : buildWalkWaypoints(rooms, handoffPoint, returnWalkUV);
+        : buildWalkWaypoints(rooms, handoffPoint, returnWalkUV, activeObstacles);
       const recipientUV = getAgentCurrentUV(recipientAg, rooms);
 
       return [
@@ -863,29 +2410,31 @@ export function compileChoreography(
           targetAgentId: recipientId,
           participants: [senderId, recipientId],
           station: partnerTarget.stationRef,
-          waypoints: degradedInPlace ? [] : outWaypoints,
-          returnWaypoints,
+          waypoints: degradedInPlace ? [] : fallbackOut,
+          returnWaypoints: fallbackReturn,
           offsetMs: 0,
           durationMs: 3000,
           startPose: 'stand_tablet',
-          endPose: returnPose,
-          endFacing: returnFacing,
+          endPose: degradedInPlace ? senderAg.pose : returnPose,
+          endFacing: degradedInPlace ? senderAg.facing : returnFacing,
           endUV: degradedInPlace ? senderStartUV : returnUV,
           endWalkOriginUV: degradedInPlace ? senderStartUV : returnWalkUV,
-          endStationKey: returnStationKey,
-          endGroupKey: returnGroupKey,
-          endChairSlot: returnChairSlot,
-          endStatus: returnStatus,
-          endActivity: returnActivity,
-          endBubble: returnBubble,
-          carriedProp: { kind: 'dossier_relay' },
+          endStationKey: degradedInPlace ? senderAg.stationKey : returnStationKey,
+          endGroupKey: degradedInPlace ? senderAg.groupKey : returnGroupKey,
+          endChairSlot: degradedInPlace ? senderAg.chairSlot : returnChairSlot,
+          endStatus: degradedInPlace ? senderAg.status : returnStatus,
+          endActivity: degradedInPlace ? senderAg.activity : returnActivity,
+          endBubble: degradedInPlace ? senderAg.bubble : returnBubble,
+          carriedProp,
           targetFacingOverride: facingFromDelta(
             handoffPoint.u - recipientUV.u,
             handoffPoint.v - recipientUV.v,
           ),
           targetStatusOverride: 'RECEIVED DOSSIER',
-          targetActivityOverride: `Received ${event.title ?? 'Dossier'} from ${AGENT_ROSTER[senderId]?.name ?? senderId}`,
+          targetActivityOverride: `Received ${event.title ?? 'Dossier'} from ${senderProfile.name}`,
           targetBubbleOverride: 'bulb',
+          sceneIntent: intentRes.intent,
+          useSilhouettePresentation: true,
           degradedInPlace,
         },
       ];
@@ -894,71 +2443,211 @@ export function compileChoreography(
     case 'tool.invoked': {
       const actorId = explicitAgentId ?? fromId ?? fallbackActor;
       const actorAg = agents[actorId];
-      const role = event.role ?? loadouts[actorId]?.role;
-      const capability = resolveCapabilityFromEvent(
-        event.station,
-        event.mcp,
-        role,
-        'tool.invoked',
-      );
-      const capRes = resolveStationByCapability(capability, rooms, groups, agents);
+      const aProfile = actorProfile ?? AGENT_ROSTER[actorId];
       const startUV = getAgentCurrentUV(actorAg, rooms);
-      const targetSlot = resolveStationTargetSlot(
+      const explicitNonCollabStation =
+        !event.outputKind &&
+        !event.requiredProp &&
+        (event.station === 'deep_focus' ||
+          event.station === 'focus' ||
+          event.station === 'compaction_lounge' ||
+          event.station === 'coffee' ||
+          event.station === 'sofa');
+
+      if (explicitNonCollabStation) {
+        const cap = resolveCapabilityFromEvent(
+          event.station,
+          event.mcp,
+          event.role ?? loadouts[actorId]?.role,
+          'tool.invoked',
+        );
+        const capRes = resolveStationByCapability(cap, rooms, groups, agents);
+        const targetSlot = resolveStationTargetSlot(
+          rooms,
+          activeIds,
+          agents,
+          actorId,
+          capRes.group,
+          loadouts,
+        );
+        const stationRef = stationRefFromGroup(capRes.group, cap, startUV, rooms);
+        if (targetSlot) {
+          stationRef.slotKey = targetSlot.key;
+          stationRef.uv = { u: targetSlot.u, v: targetSlot.v };
+        }
+        const walkTarget = targetSlot ? { u: targetSlot.walkU, v: targetSlot.walkV } : startUV;
+        const slotWalkable = targetSlot
+          ? isPointWalkable(rooms, walkTarget.u, walkTarget.v, activeObstacles)
+          : false;
+        const { waypoints, degradedInPlace } = slotWalkable
+          ? buildWalkWaypoints(rooms, startUV, walkTarget, activeObstacles)
+          : { waypoints: [], degradedInPlace: true };
+        const endUV = !degradedInPlace && targetSlot ? { u: targetSlot.u, v: targetSlot.v } : startUV;
+        const endWalkUV = !degradedInPlace && targetSlot ? walkTarget : startUV;
+        const endPose: AgentPose =
+          cap === 'deep_focus' ? 'sit_desk' : cap === 'compaction_lounge' ? 'sit_sofa' : targetSlot?.pose ?? 'sit_desk';
+        const propPatch: Partial<PropInteractionState> =
+          cap === 'deep_focus' ? { execApprovedSeal: true } : { coffeeSteaming: true };
+
+        const acts: ChoreographyAct[] = [];
+        let cursorMs = 0;
+        if (waypoints.length > 0 && !degradedInPlace) {
+          acts.push({
+            id: `act_tool_walk_${actorId}`,
+            kind: 'approach_walk',
+            eventType: 'tool.invoked',
+            actorId,
+            participants: [actorId],
+            station: stationRef,
+            waypoints,
+            offsetMs: 0,
+            durationMs: 1400,
+            startPose: 'walk',
+            endPose,
+            endFacing: targetSlot?.facing ?? actorAg?.facing ?? 'NE',
+            endUV,
+            endWalkOriginUV: endWalkUV,
+            endStationKey: targetSlot?.key ?? actorAg?.stationKey ?? null,
+            endGroupKey: targetSlot?.groupKey ?? capRes.group?.groupKey ?? null,
+            endChairSlot: targetSlot?.chairSlot ?? null,
+            endStatus: 'WALKING',
+            endActivity: `Moving to ${stationRef.label}`,
+            endBubble: null,
+            useSilhouettePresentation: true,
+          });
+          cursorMs = 1400;
+        }
+        acts.push({
+          id: `act_tool_use_${actorId}`,
+          kind: 'station_interact',
+          eventType: 'tool.invoked',
+          actorId,
+          participants: [actorId],
+          station: stationRef,
+          waypoints: [],
+          offsetMs: cursorMs,
+          durationMs: 3000 - cursorMs,
+          startPose: endPose,
+          endPose,
+          endFacing: targetSlot?.facing ?? actorAg?.facing ?? 'NE',
+          endUV,
+          endWalkOriginUV: endWalkUV,
+          endStationKey: targetSlot?.key ?? actorAg?.stationKey ?? null,
+          endGroupKey: targetSlot?.groupKey ?? capRes.group?.groupKey ?? null,
+          endChairSlot: targetSlot?.chairSlot ?? null,
+          endStatus: 'TOOL ACTIVE',
+          endActivity: event.title ?? targetSlot?.activity ?? 'Executing MCP Module operation',
+          endBubble: targetSlot?.bubble ?? null,
+          propPatch,
+          useSilhouettePresentation: true,
+          degradedInPlace,
+        });
+        return acts;
+      }
+
+      const intentRes = resolveSceneIntent(
+        event,
+        aProfile,
+        partnerProfile,
+        loadouts[actorId],
+        partnerProfile ? loadouts[partnerProfile.id] : undefined,
+      );
+
+      const physCand = findBestPhysicalCandidate({
         rooms,
+        groups,
         activeIds,
         agents,
         actorId,
-        capRes.group,
-        loadouts,
-      );
-      const stationRef = stationRefFromGroup(capRes.group, capability, startUV, rooms);
-      if (targetSlot) {
-        stationRef.slotKey = targetSlot.key;
-        stationRef.uv = { u: targetSlot.u, v: targetSlot.v };
-      }
+        actorProfile: aProfile,
+        intent: intentRes.intent,
+        isFuzz: intentRes.isFuzz,
+        requiredProp: intentRes.requiredProp,
+        requirePartnerSlot: false,
+        obstacles: activeObstacles,
+      });
 
-      const walkTarget = targetSlot ? { u: targetSlot.walkU, v: targetSlot.walkV } : startUV;
-      const { waypoints, degradedInPlace } = buildWalkWaypoints(rooms, startUV, walkTarget);
-      const endUV = !degradedInPlace && targetSlot ? { u: targetSlot.u, v: targetSlot.v } : startUV;
-      const endWalkUV = !degradedInPlace && targetSlot ? walkTarget : startUV;
+      const rigKind = !physCand ? rigKindForIntent(intentRes.intent) : null;
+      const rigRes =
+        !physCand && rigKind
+          ? findEphemeralRigPlan({
+              rooms,
+              groups,
+              activeIds,
+              agents,
+              actorId,
+              rigKind,
+              rigId: `rig_${rigBaseId}`,
+              obstacles: activeObstacles,
+            })
+          : null;
 
-      let endPose: AgentPose = targetSlot?.pose ?? actorAg?.pose ?? 'sit_desk';
+      let stationRef: ChoreographyTargetStationRef;
+      let waypoints: WorldUV[] = [];
+      let degradedInPlace = false;
+      let walkTarget = startUV;
+      let endUV = startUV;
+      let endPose: AgentPose = actorAg?.pose ?? 'sit_desk';
+      let endFacing: Facing = actorAg?.facing ?? 'NE';
+      let endStationKey: string | null = actorAg?.stationKey ?? null;
+      let endGroupKey: string | null = actorAg?.groupKey ?? null;
+      let endChairSlot: string | null = actorAg?.chairSlot ?? null;
+      let endActivity = event.title ?? 'Executing MCP Module operation';
+      let endBubble = actorAg?.bubble ?? null;
       let propPatch: Partial<PropInteractionState> | undefined;
 
-      switch (capability) {
-        case 'pitch_board':
-          endPose = 'point_back';
-          propPatch = {
-            whiteboardSlide: (snapshotBefore.propState.whiteboardSlide + 1) % 3,
-          };
-          break;
-        case 'fuzz_rig':
-          endPose = 'stand_gamepad';
+      if (physCand) {
+        const targetSlot = physCand.actorSlot;
+        stationRef = stationRefFromGroup(
+          physCand.group,
+          physCand.capability,
+          physCand.targetUV,
+          rooms,
+        );
+        stationRef.slotKey = targetSlot.key;
+        stationRef.uv = { u: targetSlot.u, v: targetSlot.v };
+        waypoints = physCand.actorWaypoints;
+        walkTarget = { u: targetSlot.walkU, v: targetSlot.walkV };
+        endUV = { u: targetSlot.u, v: targetSlot.v };
+        endPose =
+          physCand.propKind === 'whiteboard'
+            ? 'point_back'
+            : physCand.propKind === 'arcade'
+              ? 'stand_gamepad'
+              : physCand.propKind === 'holo_table'
+                ? 'stand_tablet'
+                : 'sit_desk';
+        endFacing = targetSlot.facing;
+        endStationKey = targetSlot.key;
+        endGroupKey = targetSlot.groupKey || null;
+        endChairSlot = targetSlot.chairSlot;
+        endActivity = event.title ?? targetSlot.activity;
+        endBubble = targetSlot.bubble;
+        if (physCand.propKind === 'arcade') {
           propPatch = { arcadeScreen: 2 };
-          break;
-        case 'roundtable':
-          endPose = 'stand_tablet';
-          propPatch = {
-            holoProjectorMode: (snapshotBefore.propState.holoProjectorMode + 1) % 3,
-          };
-          break;
-        case 'deep_focus':
-          endPose = 'sit_desk';
-          propPatch = { execApprovedSeal: true };
-          break;
-        case 'compaction_lounge':
-          endPose = 'sit_sofa';
-          propPatch = { coffeeSteaming: true };
-          break;
-        case 'command':
-          endPose = 'sit_desk';
-          propPatch = {
-            cmdScreenSlide: (snapshotBefore.propState.cmdScreenSlide + 1) % 3,
-          };
-          break;
-        default:
-          endPose = targetSlot?.pose ?? 'sit_desk';
-          break;
+        }
+      } else if (rigRes) {
+        const approach = rigRes.actorApproach;
+        stationRef = {
+          groupKey: null,
+          slotKey: null,
+          roomKey: rigRes.plan.roomKey,
+          subKey: null,
+          capability: null,
+          label: 'Holo Rig Station',
+          uv: { u: rigRes.plan.u, v: rigRes.plan.v },
+        };
+        waypoints = rigRes.actorWaypoints;
+        walkTarget = approach;
+        endUV = approach;
+        endPose = rigKind === 'holo_easel' ? 'point_back' : 'stand_tablet';
+        endFacing = facingFromDelta(rigRes.plan.u - approach.u, rigRes.plan.v - approach.v);
+        endStationKey = null;
+        endGroupKey = null;
+        endChairSlot = null;
+      } else {
+        degradedInPlace = true;
+        stationRef = stationRefFromGroup(null, null, startUV, rooms);
       }
 
       const acts: ChoreographyAct[] = [];
@@ -976,15 +2665,17 @@ export function compileChoreography(
           durationMs: 1400,
           startPose: 'walk',
           endPose,
-          endFacing: targetSlot?.facing ?? actorAg?.facing ?? 'NE',
+          endFacing,
           endUV,
-          endWalkOriginUV: endWalkUV,
-          endStationKey: targetSlot?.key ?? actorAg?.stationKey ?? null,
-          endGroupKey: targetSlot?.groupKey ?? capRes.group?.groupKey ?? null,
-          endChairSlot: targetSlot?.chairSlot ?? null,
+          endWalkOriginUV: walkTarget,
+          endStationKey,
+          endGroupKey,
+          endChairSlot,
           endStatus: 'WALKING',
           endActivity: `Moving to ${stationRef.label}`,
           endBubble: null,
+          sceneIntent: intentRes.intent,
+          useSilhouettePresentation: true,
         });
         cursorMs = 1400;
       }
@@ -1001,16 +2692,23 @@ export function compileChoreography(
         durationMs: 3000 - cursorMs,
         startPose: endPose,
         endPose,
-        endFacing: targetSlot?.facing ?? actorAg?.facing ?? 'NE',
+        endFacing,
         endUV,
-        endWalkOriginUV: endWalkUV,
-        endStationKey: targetSlot?.key ?? actorAg?.stationKey ?? null,
-        endGroupKey: targetSlot?.groupKey ?? capRes.group?.groupKey ?? null,
-        endChairSlot: targetSlot?.chairSlot ?? null,
+        endWalkOriginUV: walkTarget,
+        endStationKey,
+        endGroupKey,
+        endChairSlot,
         endStatus: 'TOOL ACTIVE',
-        endActivity: event.title ?? targetSlot?.activity ?? 'Executing MCP Module operation',
-        endBubble: targetSlot?.bubble ?? null,
+        endActivity,
+        endBubble,
         propPatch,
+        propPresentationOverride: physCand
+          ? buildTargetedPropOverride(physCand, snapshotBefore.propState, 0.35)
+          : null,
+        ephemeralRigPlan: rigRes ? rigRes.plan : null,
+        sceneIntent: intentRes.intent,
+        useSilhouettePresentation: true,
+        resolvedViaFallbackRig: Boolean(rigRes),
         degradedInPlace,
       });
       return acts;
@@ -1019,59 +2717,219 @@ export function compileChoreography(
     case 'qa.completed': {
       const auditorId = explicitAgentId ?? fromId ?? (agents.leo ? 'leo' : fallbackActor);
       const targetAgentId =
-        isAgentId(event.targetAgentId)
+        partnerProfile?.id ??
+        (isAgentId(event.targetAgentId)
           ? event.targetAgentId
-          : toId && toId !== auditorId && toId !== 'ara'
+          : toId && toId !== auditorId
             ? toId
-            : toId;
+            : toId);
       const auditorAg = agents[auditorId];
       const startUV = getAgentCurrentUV(auditorAg, rooms);
-
-      const targetAg = targetAgentId ? agents[targetAgentId] : undefined;
-      let targetDeskGroup = targetAg
-        ? groups.find(
-            (g): g is Extract<StationGroup, { archetype: 'seat_with_partners' }> =>
-              g.archetype === 'seat_with_partners' &&
-              g.tag === 'desk' &&
-              (g.groupKey === targetAg.groupKey || g.primarySeat.key === targetAg.stationKey),
-          )
-        : undefined;
-
-      if (!targetDeskGroup) {
-        const qaRes = resolveStationByCapability('qa_review', rooms, groups, agents);
-        if (qaRes.group && qaRes.group.archetype === 'seat_with_partners') {
-          targetDeskGroup = qaRes.group;
-        }
-      }
-
-      const partnerSlot = targetDeskGroup?.partnerSlots[0] ?? null;
-      const stationRef = stationRefFromGroup(targetDeskGroup ?? null, 'qa_review', startUV, rooms);
-      if (partnerSlot) {
-        stationRef.slotKey = partnerSlot.key;
-        stationRef.uv = targetDeskGroup
-          ? resolveDeskScreenUV(targetDeskGroup)
-          : { u: partnerSlot.u, v: partnerSlot.v };
-      } else if (targetAg) {
-        stationRef.uv = getAgentCurrentUV(targetAg, rooms);
-      }
-
-      const walkGoal = partnerSlot
-        ? { u: partnerSlot.walkU, v: partnerSlot.walkV }
-        : targetAg
-          ? getAgentCurrentUV(targetAg, rooms)
-          : startUV;
-      const { waypoints, degradedInPlace } = buildWalkWaypoints(rooms, startUV, walkGoal);
-      const endUV = !degradedInPlace
-        ? partnerSlot
-          ? { u: partnerSlot.u, v: partnerSlot.v }
-          : walkGoal
-        : startUV;
       const verdict: AuditVerdict = event.verdict === 'REVISE' ? 'REVISE' : 'PASS';
       const participants: AgentId[] =
         targetAgentId && targetAgentId !== auditorId
           ? [auditorId, targetAgentId]
           : [auditorId];
 
+      const physCand = findBestPhysicalCandidate({
+        rooms,
+        groups,
+        activeIds,
+        agents,
+        actorId: auditorId,
+        partnerId: targetAgentId,
+        actorProfile: AGENT_ROSTER[auditorId],
+        partnerProfile: targetAgentId ? AGENT_ROSTER[targetAgentId] : undefined,
+        intent: 'audit',
+        isFuzz: false,
+        requiredProp: event.requiredProp ?? null,
+        requirePartnerSlot: true,
+        preferPartnerSeatedHere: true,
+        obstacles: activeObstacles,
+      });
+
+      const rigRes = !physCand
+        ? findEphemeralRigPlan({
+            rooms,
+            groups,
+            activeIds,
+            agents,
+            actorId: auditorId,
+            partnerId: targetAgentId,
+            rigKind: 'audit_spec_grid',
+            rigId: `rig_${rigBaseId}`,
+            verdict,
+            obstacles: activeObstacles,
+          })
+        : null;
+
+      if (physCand) {
+        const partnerSlot = physCand.actorSlot;
+        const stationRef = stationRefFromGroup(
+          physCand.group,
+          'qa_review',
+          physCand.targetUV,
+          rooms,
+        );
+        stationRef.slotKey = partnerSlot.key;
+        stationRef.uv =
+          physCand.group && physCand.group.archetype === 'seat_with_partners'
+            ? resolveDeskScreenUV(physCand.group)
+            : physCand.targetUV;
+        const walkGoal = { u: partnerSlot.walkU, v: partnerSlot.walkV };
+        const endUV = { u: partnerSlot.u, v: partnerSlot.v };
+        const targetDeskSlot = physCand.partnerSlot;
+
+        const acts: ChoreographyAct[] = [
+          {
+            id: `act_qa_${auditorId}_${targetAgentId ?? 'station'}`,
+            kind: 'qa_over_shoulder',
+            eventType: 'qa.completed',
+            actorId: auditorId,
+            targetAgentId,
+            participants,
+            station: stationRef,
+            waypoints: physCand.actorWaypoints,
+            offsetMs: 0,
+            durationMs: 3000,
+            startPose: 'walk',
+            endPose: 'stand_tablet',
+            endFacing:
+              partnerSlot.facing ??
+              facingFromDelta(stationRef.uv.u - endUV.u, stationRef.uv.v - endUV.v),
+            endUV,
+            endWalkOriginUV: walkGoal,
+            endStationKey: partnerSlot.key,
+            endGroupKey: physCand.group?.groupKey ?? auditorAg?.groupKey ?? null,
+            endChairSlot: null,
+            endStatus: verdict === 'REVISE' ? 'QA REVISE' : 'QA PASS',
+            endActivity:
+              verdict === 'REVISE'
+                ? 'Flagged revision notes during over-the-shoulder scan'
+                : 'Stamped QA PASS after over-the-shoulder verification',
+            endBubble: null,
+            verdict,
+            propPresentationOverride: buildTargetedPropOverride(
+              physCand,
+              snapshotBefore.propState,
+              0.35,
+            ),
+            sceneIntent: 'audit',
+            useSilhouettePresentation: true,
+            degradedInPlace: false,
+          },
+        ];
+        if (
+          targetAgentId &&
+          targetAgentId !== auditorId &&
+          targetDeskSlot &&
+          physCand.partnerWaypoints.length > 0
+        ) {
+          acts.push({
+            id: `act_qa_partner_walk_${targetAgentId}`,
+            kind: 'approach_walk',
+            eventType: 'qa.completed',
+            actorId: targetAgentId,
+            participants,
+            station: stationRef,
+            waypoints: physCand.partnerWaypoints,
+            offsetMs: 0,
+            durationMs: 1100,
+            startPose: 'walk',
+            endPose: targetDeskSlot.pose,
+            endFacing: targetDeskSlot.facing,
+            endUV: { u: targetDeskSlot.u, v: targetDeskSlot.v },
+            endWalkOriginUV: { u: targetDeskSlot.walkU, v: targetDeskSlot.walkV },
+            endStationKey: targetDeskSlot.key,
+            endGroupKey: targetDeskSlot.groupKey || null,
+            endChairSlot: targetDeskSlot.chairSlot,
+            endStatus: targetDeskSlot.status,
+            endActivity: targetDeskSlot.activity,
+            endBubble: null,
+            sceneIntent: 'audit',
+            useSilhouettePresentation: true,
+          });
+        }
+        return acts;
+      }
+
+      if (rigRes) {
+        const approach = rigRes.actorApproach;
+        const rigStationRef: ChoreographyTargetStationRef = {
+          groupKey: null,
+          slotKey: null,
+          roomKey: rigRes.plan.roomKey,
+          subKey: null,
+          capability: 'qa_review',
+          label: 'Audit Spec Grid',
+          uv: { u: rigRes.plan.u, v: rigRes.plan.v },
+        };
+        const acts: ChoreographyAct[] = [
+          {
+            id: `act_qa_rig_${auditorId}_${targetAgentId ?? 'station'}`,
+            kind: 'qa_over_shoulder',
+            eventType: 'qa.completed',
+            actorId: auditorId,
+            targetAgentId,
+            participants,
+            station: rigStationRef,
+            waypoints: rigRes.actorWaypoints,
+            offsetMs: 0,
+            durationMs: 3000,
+            startPose: rigRes.actorWaypoints.length > 0 ? 'walk' : 'stand_tablet',
+            endPose: 'stand_tablet',
+            endFacing: facingFromDelta(rigRes.plan.u - approach.u, rigRes.plan.v - approach.v),
+            endUV: approach,
+            endWalkOriginUV: approach,
+            endStationKey: null,
+            endGroupKey: null,
+            endChairSlot: null,
+            endStatus: verdict === 'REVISE' ? 'QA REVISE' : 'QA PASS',
+            endActivity:
+              verdict === 'REVISE'
+                ? 'Flagged revision notes at Audit Spec Grid'
+                : 'Stamped QA PASS at Audit Spec Grid',
+            endBubble: null,
+            verdict,
+            ephemeralRigPlan: rigRes.plan,
+            sceneIntent: 'audit',
+            useSilhouettePresentation: true,
+            resolvedViaFallbackRig: true,
+          },
+        ];
+        if (targetAgentId && targetAgentId !== auditorId && rigRes.partnerApproach) {
+          acts.push({
+            id: `act_qa_rig_partner_${targetAgentId}`,
+            kind: 'approach_walk',
+            eventType: 'qa.completed',
+            actorId: targetAgentId,
+            participants,
+            station: rigStationRef,
+            waypoints: rigRes.partnerWaypoints,
+            offsetMs: 0,
+            durationMs: 1100,
+            startPose: rigRes.partnerWaypoints.length > 0 ? 'walk' : 'stand_tablet',
+            endPose: 'stand_tablet',
+            endFacing: facingFromDelta(
+              rigRes.plan.u - rigRes.partnerApproach.u,
+              rigRes.plan.v - rigRes.partnerApproach.v,
+            ),
+            endUV: rigRes.partnerApproach,
+            endWalkOriginUV: rigRes.partnerApproach,
+            endStationKey: null,
+            endGroupKey: null,
+            endChairSlot: null,
+            endStatus: 'QA REVIEWED',
+            endActivity: 'Reviewing Audit Spec Grid findings',
+            endBubble: null,
+            sceneIntent: 'audit',
+            useSilhouettePresentation: true,
+          });
+        }
+        return acts;
+      }
+
+      const fallbackStation = stationRefFromGroup(null, 'qa_review', startUV, rooms);
       return [
         {
           id: `act_qa_${auditorId}_${targetAgentId ?? 'station'}`,
@@ -1080,26 +2938,28 @@ export function compileChoreography(
           actorId: auditorId,
           targetAgentId,
           participants,
-          station: stationRef,
-          waypoints: degradedInPlace ? [] : waypoints,
+          station: fallbackStation,
+          waypoints: [],
           offsetMs: 0,
           durationMs: 3000,
-          startPose: 'walk',
+          startPose: 'stand_tablet',
           endPose: 'stand_tablet',
-          endFacing: partnerSlot?.facing ?? facingFromDelta(stationRef.uv.u - endUV.u, stationRef.uv.v - endUV.v),
-          endUV,
-          endWalkOriginUV: degradedInPlace ? startUV : walkGoal,
-          endStationKey: partnerSlot?.key ?? auditorAg?.stationKey ?? null,
-          endGroupKey: targetDeskGroup?.groupKey ?? auditorAg?.groupKey ?? null,
-          endChairSlot: null,
+          endFacing: auditorAg?.facing ?? 'SE',
+          endUV: startUV,
+          endWalkOriginUV: startUV,
+          endStationKey: auditorAg?.stationKey ?? null,
+          endGroupKey: auditorAg?.groupKey ?? null,
+          endChairSlot: auditorAg?.chairSlot ?? null,
           endStatus: verdict === 'REVISE' ? 'QA REVISE' : 'QA PASS',
           endActivity:
             verdict === 'REVISE'
-              ? 'Flagged revision notes during over-the-shoulder scan'
-              : 'Stamped QA PASS after over-the-shoulder verification',
+              ? 'Flagged revision notes during QA verification'
+              : 'Stamped QA PASS after verification',
           endBubble: null,
           verdict,
-          degradedInPlace,
+          sceneIntent: 'audit',
+          useSilhouettePresentation: true,
+          degradedInPlace: true,
         },
       ];
     }
@@ -1117,8 +2977,18 @@ export function compileChoreography(
             agents,
           ).group;
       const stepForwardGoal =
-        findNearestWalkableUV(rooms, startUV.u + 0.35, startUV.v + 0.35) ?? startUV;
-      const { waypoints, degradedInPlace } = buildWalkWaypoints(rooms, startUV, stepForwardGoal);
+        findNearestWalkableUV(
+          rooms,
+          startUV.u + 0.35,
+          startUV.v + 0.35,
+          activeObstacles,
+        ) ?? startUV;
+      const { waypoints, degradedInPlace } = buildWalkWaypoints(
+        rooms,
+        startUV,
+        stepForwardGoal,
+        activeObstacles,
+      );
       const endUV = degradedInPlace ? startUV : stepForwardGoal;
 
       return [
@@ -1145,6 +3015,7 @@ export function compileChoreography(
           endBubble: null,
           carriedProp: { kind: 'dossier_review' },
           postureRingTone: 'needs_you',
+          useSilhouettePresentation: true,
           degradedInPlace,
         },
       ];
@@ -1166,6 +3037,19 @@ export function compileChoreography(
       );
 
       if (approved) {
+        const sealedProp: AgentCarriedAttachment =
+          event.outputKind || event.priorOutputKind
+            ? resolveCarrierAttachment(
+                event,
+                'output_case',
+                undefined,
+                AGENT_ROSTER[actorId],
+                partnerProfile,
+                loadouts[actorId],
+                partnerProfile ? loadouts[partnerProfile.id] : undefined,
+              )
+            : { kind: 'output_case' };
+
         return [
           {
             id: `act_hitl_approved_${actorId}`,
@@ -1188,8 +3072,9 @@ export function compileChoreography(
             endStatus: 'APPROVED',
             endActivity: 'Human approved release for Output archival',
             endBubble: null,
-            carriedProp: { kind: 'output_case' },
+            carriedProp: sealedProp,
             postureRingTone: 'approved_seal',
+            useSilhouettePresentation: true,
           },
         ];
       }
@@ -1203,7 +3088,12 @@ export function compileChoreography(
         loadouts,
       );
       const pivotWalkTarget = targetSlot ? { u: targetSlot.walkU, v: targetSlot.walkV } : startUV;
-      const { waypoints, degradedInPlace } = buildWalkWaypoints(rooms, startUV, pivotWalkTarget);
+      const pivotWalkSafe = targetSlot
+        ? isPointWalkable(rooms, pivotWalkTarget.u, pivotWalkTarget.v, activeObstacles)
+        : false;
+      const { waypoints, degradedInPlace } = pivotWalkSafe
+        ? buildWalkWaypoints(rooms, startUV, pivotWalkTarget, activeObstacles)
+        : { waypoints: [], degradedInPlace: true };
       const endUV = !degradedInPlace && targetSlot ? { u: targetSlot.u, v: targetSlot.v } : startUV;
 
       return [
@@ -1231,6 +3121,7 @@ export function compileChoreography(
             : 'Returning to Station for revisions',
           endBubble: 'dots',
           carriedProp: null,
+          useSilhouettePresentation: true,
           degradedInPlace,
         },
       ];
@@ -1249,13 +3140,30 @@ export function compileChoreography(
             : outRes.group.soloSlot
         : null;
       const walkTarget = outSlot ? { u: outSlot.walkU, v: outSlot.walkV } : startUV;
-      const { waypoints, degradedInPlace } = buildWalkWaypoints(rooms, startUV, walkTarget);
+      const outWalkSafe = outSlot
+        ? isPointWalkable(rooms, walkTarget.u, walkTarget.v, activeObstacles)
+        : false;
+      const { waypoints, degradedInPlace } = outWalkSafe
+        ? buildWalkWaypoints(rooms, startUV, walkTarget, activeObstacles)
+        : { waypoints: [], degradedInPlace: true };
       const endUV = !degradedInPlace && outSlot ? { u: outSlot.u, v: outSlot.v } : startUV;
       const stationRef = stationRefFromGroup(outRes.group, 'outbox', endUV, rooms);
       if (outSlot) {
         stationRef.slotKey = outSlot.key;
       }
       const outputNum = event.outputNumber;
+      const carriedProp: AgentCarriedAttachment =
+        event.outputKind || event.priorOutputKind
+          ? resolveCarrierAttachment(
+              event,
+              'output_case',
+              outputNum,
+              AGENT_ROSTER[authorId],
+              undefined,
+              loadouts[authorId],
+              undefined,
+            )
+          : { kind: 'output_case', outputNumber: outputNum };
 
       return [
         {
@@ -1281,18 +3189,71 @@ export function compileChoreography(
             ? `Sealed OUTPUT #${outputNum} at ${stationRef.label}`
             : `Sealed Output at ${stationRef.label}`,
           endBubble: null,
-          carriedProp: { kind: 'output_case', outputNumber: outputNum },
+          carriedProp,
           postureRingTone: 'approved_seal',
           outputNumber: outputNum,
           propPatch: {
             boxesUnpacked: false,
             execApprovedSeal: true,
           },
+          useSilhouettePresentation: true,
           degradedInPlace,
         },
       ];
     }
   }
+}
+
+export function compileChoreography(
+  event: RuntimeEvent,
+  snapshotBefore: StageWorldSnapshot,
+): readonly ChoreographyAct[] {
+  const fromId = isAgentId(event.from) ? event.from : undefined;
+  const toId = isAgentId(event.to) ? event.to : undefined;
+  const explicitAgentId = isAgentId(event.agentId) ? event.agentId : undefined;
+  const targetAgentField =
+    'targetAgentId' in event && isAgentId(event.targetAgentId)
+      ? event.targetAgentId
+      : undefined;
+  const runTargetId =
+    event.event === 'run.started' && event.target && event.target !== 'squad' && isAgentId(event.target)
+      ? event.target
+      : undefined;
+
+  let actorId: AgentId;
+  let partnerId: AgentId | undefined;
+
+  if (event.event === 'task.assigned') {
+    actorId = toId ?? explicitAgentId ?? fromId ?? snapshotBefore.activeAgentIds[0] ?? 'ara';
+    partnerId = fromId && fromId !== actorId ? fromId : undefined;
+  } else if (event.event === 'dossier.relayed') {
+    actorId = fromId ?? explicitAgentId ?? snapshotBefore.activeAgentIds[0] ?? 'ara';
+    partnerId = toId && toId !== actorId ? toId : undefined;
+  } else if (event.event === 'qa.completed') {
+    actorId =
+      explicitAgentId ??
+      fromId ??
+      (snapshotBefore.agents.leo ? 'leo' : snapshotBefore.activeAgentIds[0] ?? 'ara');
+    partnerId = targetAgentField ?? (toId && toId !== actorId ? toId : undefined);
+  } else {
+    actorId =
+      fromId ??
+      explicitAgentId ??
+      explicitActor(event, snapshotBefore.activeAgentIds) ??
+      snapshotBefore.activeAgentIds[0] ??
+      'ara';
+    partnerId =
+      runTargetId ??
+      (toId && toId !== actorId ? toId : undefined);
+  }
+
+  return composeSceneBeats(
+    event,
+    AGENT_ROSTER[actorId],
+    partnerId ? AGENT_ROSTER[partnerId] : undefined,
+    snapshotBefore.rooms,
+    snapshotBefore,
+  );
 }
 
 function explicitActor(
@@ -1378,6 +3339,36 @@ function isAgentAwaitingGate(ag: AgentRuntimeState | undefined): boolean {
   return ag.status === 'NEEDS YOU' || ag.targetStation?.status === 'NEEDS YOU';
 }
 
+function appendTargetedOverride(
+  existing: readonly PropPresentationOverride[] | undefined,
+  ov: NonNullable<ChoreographyAct['propPresentationOverride']>,
+): PropPresentationOverride[] {
+  const nextEntry: PropPresentationOverride = {
+    roomKey: ov.roomKey,
+    placementKey: ov.placementKey,
+    ...(ov.propKey === 'whiteboard' ? { whiteboardSlide: ov.nextSlide } : {}),
+    ...(ov.propKey === 'holo_table' ? { holoProjectorMode: ov.nextSlide } : {}),
+    ...(ov.propKey === 'cmd_desk' ? { cmdScreenSlide: ov.nextSlide } : {}),
+  };
+  const filtered = (existing ?? []).filter(
+    (entry) => !(entry.roomKey === ov.roomKey && entry.placementKey === ov.placementKey),
+  );
+  return [...filtered, nextEntry];
+}
+
+function applySilhouetteIfActive(
+  working: StageWorldSnapshot,
+  agentId: AgentId,
+  localT: number,
+): void {
+  const pres = computeSilhouettePresentation(AGENT_ROSTER[agentId], localT);
+  if (pres.envelope <= 0) return;
+  if (!working.agentPresentation) {
+    working.agentPresentation = {};
+  }
+  working.agentPresentation[agentId] = pres;
+}
+
 function applyActSliceToWorking(
   working: StageWorldSnapshot,
   act: ChoreographyAct,
@@ -1389,6 +3380,10 @@ function applyActSliceToWorking(
   const actorAg = ensureAgentPresentInWorking(working, act.actorId);
   const clampedT = clampUnitProgress(localT);
   const isComplete = clampedT >= 1;
+
+  if (isCurrentAct && act.useSilhouettePresentation && clampedT > 0.001 && clampedT < 0.999) {
+    applySilhouetteIfActive(working, act.actorId, clampedT);
+  }
 
   if (act.kind === 'command_briefing') {
     if (act.waypoints.length >= 2 && clampedT < 0.72) {
@@ -1435,6 +3430,17 @@ function applyActSliceToWorking(
           act.station.uv.v - other.v,
         );
       }
+      if (
+        isCurrentAct &&
+        act.propPresentationOverride &&
+        clampedT >= act.propPresentationOverride.minInteractFraction &&
+        clampedT < 1
+      ) {
+        working.propPresentationOverrides = appendTargetedOverride(
+          working.propPresentationOverrides,
+          act.propPresentationOverride,
+        );
+      }
       if (clampedT >= 0.35 && act.propPatch) {
         working.propState = { ...working.propState, ...act.propPatch };
       }
@@ -1443,6 +3449,10 @@ function applyActSliceToWorking(
   }
 
   if (act.kind === 'approach_walk') {
+    if (act.id.includes('_partner_') && isAgentAwaitingGate(actorAg)) {
+      actorAg.bubble = null;
+      return;
+    }
     if (act.waypoints.length >= 2 && !isComplete) {
       const pt = interpolateRelayPoint(act.waypoints, clampedT);
       const nextPt = interpolateRelayPoint(act.waypoints, Math.min(1, clampedT + 0.05));
@@ -1496,6 +3506,17 @@ function applyActSliceToWorking(
     if (act.propPatch && clampedT >= 0.35) {
       working.propState = { ...working.propState, ...act.propPatch };
     }
+    if (
+      isCurrentAct &&
+      act.propPresentationOverride &&
+      clampedT >= act.propPresentationOverride.minInteractFraction &&
+      clampedT < 1
+    ) {
+      working.propPresentationOverrides = appendTargetedOverride(
+        working.propPresentationOverrides,
+        act.propPresentationOverride,
+      );
+    }
     return;
   }
 
@@ -1527,8 +3548,17 @@ function applyActSliceToWorking(
         actorAg.pose = 'stand_tablet';
         actorAg.status = 'RELAYING DOSSIER';
       }
+      if (act.ephemeralRigPlan && recipientAg && recipientAg.path.length === 0) {
+        recipientAg.facing = facingFromDelta(
+          act.ephemeralRigPlan.u - recipientAg.u,
+          act.ephemeralRigPlan.v - recipientAg.v,
+        );
+      }
       if (act.carriedProp) {
-        working.carriedByAgent[act.actorId] = { ...act.carriedProp };
+        working.carriedByAgent[act.actorId] = {
+          ...act.carriedProp,
+          ...(act.carriedProp.carrierKind ? { carrierPhase: 'carry' } : {}),
+        };
       }
       return;
     }
@@ -1546,19 +3576,38 @@ function applyActSliceToWorking(
       actorAg.path = [];
       actorAg.chairSlot = null;
       if (recipientAg) {
-        actorAg.facing = facingFromDelta(recipientAg.u - handoffUV.u, recipientAg.v - handoffUV.v);
+        actorAg.facing = act.ephemeralRigPlan
+          ? facingFromDelta(act.ephemeralRigPlan.u - handoffUV.u, act.ephemeralRigPlan.v - handoffUV.v)
+          : facingFromDelta(recipientAg.u - handoffUV.u, recipientAg.v - handoffUV.v);
         if (!isAgentAwaitingGate(recipientAg)) {
           if (act.targetFacingOverride) recipientAg.facing = act.targetFacingOverride;
           if (act.targetStatusOverride) recipientAg.status = act.targetStatusOverride;
           if (act.targetActivityOverride) recipientAg.activity = act.targetActivityOverride;
           if (act.targetBubbleOverride !== undefined) recipientAg.bubble = act.targetBubbleOverride;
+          if (isCurrentAct && act.useSilhouettePresentation && act.targetAgentId) {
+            applySilhouetteIfActive(working, act.targetAgentId, (clampedT - 0.58) / 0.2);
+          }
         } else {
           recipientAg.bubble = null;
         }
       }
       actorAg.status = 'HANDOFF';
       if (act.carriedProp) {
-        working.carriedByAgent[act.actorId] = { ...act.carriedProp };
+        working.carriedByAgent[act.actorId] = {
+          ...act.carriedProp,
+          ...(act.carriedProp.carrierKind ? { carrierPhase: 'handoff' } : {}),
+        };
+      }
+      const handoffT = (clampedT - 0.58) / 0.2;
+      if (
+        isCurrentAct &&
+        act.propPresentationOverride &&
+        handoffT >= act.propPresentationOverride.minInteractFraction
+      ) {
+        working.propPresentationOverrides = appendTargetedOverride(
+          working.propPresentationOverrides,
+          act.propPresentationOverride,
+        );
       }
       return;
     }
@@ -1650,13 +3699,29 @@ function applyActSliceToWorking(
       actorAg.activity = act.endActivity ?? 'Completed QA verification';
       actorAg.bubble = null;
 
-      working.auditProbes.push({
-        auditorId: act.actorId,
-        targetId: act.targetAgentId ?? act.actorId,
-        verdict: act.verdict ?? 'PASS',
-        fromUV: { u: actorAg.u, v: actorAg.v },
-        toUV: { ...act.station.uv },
-      });
+      if (act.ephemeralRigPlan?.kind !== 'audit_spec_grid') {
+        working.auditProbes.push({
+          auditorId: act.actorId,
+          targetId: act.targetAgentId ?? act.actorId,
+          verdict: act.verdict ?? 'PASS',
+          fromUV: { u: actorAg.u, v: actorAg.v },
+          toUV: { ...act.station.uv },
+        });
+      }
+      if (
+        isCurrentAct &&
+        act.propPresentationOverride &&
+        clampedT < 1 &&
+        (clampedT - 0.38) / 0.62 >= act.propPresentationOverride.minInteractFraction
+      ) {
+        working.propPresentationOverrides = appendTargetedOverride(
+          working.propPresentationOverrides,
+          act.propPresentationOverride,
+        );
+      }
+      if (isCurrentAct && act.useSilhouettePresentation && act.targetAgentId && clampedT < 0.999) {
+        applySilhouetteIfActive(working, act.targetAgentId, (clampedT - 0.38) / 0.62);
+      }
     }
     return;
   }
@@ -1773,7 +3838,10 @@ function applyActSliceToWorking(
       actorAg.path = [act.endUV];
       actorAg.status = 'CARRYING OUTPUT';
       if (act.carriedProp) {
-        working.carriedByAgent[act.actorId] = { ...act.carriedProp };
+        working.carriedByAgent[act.actorId] = {
+          ...act.carriedProp,
+          ...(act.carriedProp.carrierKind ? { carrierPhase: 'carry' } : {}),
+        };
       }
       if (isReplay) {
         const trail = buildFootstepsAlongWaypoints(act.actorId, act.waypoints, walkT, center);
@@ -1798,7 +3866,10 @@ function applyActSliceToWorking(
     actorAg.bubble = null;
 
     if (clampedT < 0.9 && act.carriedProp) {
-      working.carriedByAgent[act.actorId] = { ...act.carriedProp };
+      working.carriedByAgent[act.actorId] = {
+        ...act.carriedProp,
+        ...(act.carriedProp.carrierKind ? { carrierPhase: 'seal' } : {}),
+      };
     } else {
       delete working.carriedByAgent[act.actorId];
     }
@@ -1848,6 +3919,12 @@ function computeFocusCameraForSnapshot(
     const ag = working.agents[pid];
     if (ag) {
       targetPoints.push({ u: ag.u, v: ag.v });
+    }
+  }
+  for (const rig of working.ephemeralProps) {
+    targetPoints.push({ u: rig.u, v: rig.v });
+    for (const ap of rig.approaches) {
+      targetPoints.push({ u: ap.uv.u, v: ap.uv.v });
     }
   }
 
@@ -1916,6 +3993,9 @@ export function evaluateChoreographyAtProgress(
   working.footstepTrails = [];
   working.postureRings = [];
   working.auditProbes = [];
+  working.ephemeralProps = [];
+  working.propPresentationOverrides = [];
+  working.agentPresentation = {};
 
   const totalDurationMs = acts.reduce(
     (maxEnd, act) => Math.max(maxEnd, act.offsetMs + Math.max(1, act.durationMs)),
@@ -1943,6 +4023,29 @@ export function evaluateChoreographyAtProgress(
         : timeMs >= act.offsetMs && timeMs <= act.offsetMs + dur;
 
     applyActSliceToWorking(working, act, localT, isCurrentAct, opts.isReplay, center);
+  }
+
+  const rigPhaseInfo = evaluateEphemeralRigPhase(progress);
+  if (rigPhaseInfo) {
+    const seenRigIds = new Set<string>();
+    for (const { act } of orderedActs) {
+      const plan = act.ephemeralRigPlan;
+      if (!plan || seenRigIds.has(plan.id)) continue;
+      seenRigIds.add(plan.id);
+      working.ephemeralProps.push({
+        id: plan.id,
+        kind: plan.kind,
+        u: plan.u,
+        v: plan.v,
+        roomKey: plan.roomKey,
+        participantAgentIds: [...plan.participantAgentIds],
+        footprint: { ...plan.footprint },
+        approaches: plan.approaches.map((a) => ({ agentId: a.agentId, uv: { ...a.uv } })),
+        phase: rigPhaseInfo.phase,
+        phaseProgress: rigPhaseInfo.phaseProgress,
+        ...(plan.verdict ? { verdict: plan.verdict } : {}),
+      });
+    }
   }
 
   if (opts.isReplay) {
@@ -2007,7 +4110,18 @@ export function buildReplayRouteLabels(
     title?: string;
   },
 ): { actorLabel: string; targetLabel?: string } {
-  const primaryAct = acts[acts.length - 1] ?? acts[0];
+  const primaryAct =
+    acts.find(
+      (a) =>
+        a.kind === 'dossier_handoff' ||
+        a.kind === 'qa_over_shoulder' ||
+        a.kind === 'outbox_seal' ||
+        a.kind === 'gate_posture' ||
+        a.kind === 'gate_resolution' ||
+        a.kind === 'station_interact',
+    ) ??
+    acts[acts.length - 1] ??
+    acts[0];
   const actorId = primaryAct?.actorId ?? fallback?.fromAgentId ?? 'ara';
   const actorLabel = AGENT_ROSTER[actorId]?.name ?? 'Agent';
 
@@ -2388,10 +4502,25 @@ export function projectCastFilteredSnapshot(
     };
   }
 
+  const filteredPresentation: Partial<Record<AgentId, AgentChoreographyPresentation>> = {};
+  if (snapshot.agentPresentation) {
+    for (const id of orderedCast) {
+      const pres = snapshot.agentPresentation[id];
+      if (pres) filteredPresentation[id] = { ...pres };
+    }
+  }
+
   return {
     ...snapshot,
     agents: nextAgents,
     activeAgentIds: orderedCast,
+    ephemeralProps: (snapshot.ephemeralProps ?? [])
+      .map(cloneEphemeralProp)
+      .filter((rig) => rig.participantAgentIds.some((id) => castSet.has(id))),
+    propPresentationOverrides: snapshot.propPresentationOverrides
+      ? snapshot.propPresentationOverrides.map((o) => ({ ...o }))
+      : [],
+    agentPresentation: filteredPresentation,
     spotlight: snapshot.spotlight
       ? {
           ...snapshot.spotlight,
@@ -2434,6 +4563,7 @@ export function getChronologicalReplayableEntries(
 function buildRuntimeEventFromSeedTurn(
   seed: RecordedFactoryThreadSeed,
   turn: RecordedFactoryTurn,
+  priorOutputKind?: OutputKind,
 ): RuntimeEvent {
   const base = {
     eventId: turn.turnId,
@@ -2452,6 +4582,8 @@ function buildRuntimeEventFromSeedTurn(
     station: turn.station,
     title: turn.headline,
     summary: turn.detail,
+    ...(turn.outputKind ? { outputKind: turn.outputKind } : {}),
+    ...(priorOutputKind ? { priorOutputKind } : {}),
   };
 
   switch (turn.eventType) {
@@ -2584,11 +4716,15 @@ export function compileRecordedFactoryThread(
 
   const entries: ThreadEntry[] = [];
   const archivedOutputs: ArchivedOutputEntry[] = [];
+  let lastOutputKind: OutputKind | undefined;
 
   for (const turn of seed.turns) {
-    const event = buildRuntimeEventFromSeedTurn(seed, turn);
+    const event = buildRuntimeEventFromSeedTurn(seed, turn, lastOutputKind);
     const snapshotBefore = projectCastFilteredSnapshot(workingSnapshot, castOrder);
     const actScript = compileChoreography(event, snapshotBefore);
+    if (turn.outputKind && turn.outputKind !== 'audit_verdict') {
+      lastOutputKind = turn.outputKind;
+    }
     const { workingStage } = evaluateChoreographyAtProgress(
       snapshotBefore,
       actScript,

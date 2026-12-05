@@ -82,7 +82,11 @@ describe('Pure Choreography Compiler & Evaluator (C2)', () => {
     expect(relayActs[0].kind).toBe('dossier_handoff');
     expect(relayActs[0].waypoints.length).toBeGreaterThanOrEqual(2);
     const relayMid = evaluateChoreographyAtProgress(baseSnapshot, relayActs, 0.3, { isReplay: true });
-    expect(relayMid.workingStage.carriedByAgent.remi).toEqual({ kind: 'dossier_relay' });
+    expect(relayMid.workingStage.carriedByAgent.remi).toMatchObject({
+      kind: 'dossier_relay',
+      carrierKind: 'spec_dossier',
+      carrierPhase: 'carry',
+    });
     expect(relayMid.workingStage.footstepTrails.length).toBeGreaterThan(0);
 
     const pausedSnap = makeQuadSnapshot();
