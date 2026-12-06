@@ -1689,7 +1689,7 @@ function buildCausalEdges(blocks, spec) {
   const kickoff = parsed.find((p) => p.block.phase === 'kickoff') ?? parsed[0];
   let prevAraSpine = kickoff;
 
-  // 1. Ara Governance Spine + Dispatches + Gates + Outbox Seal
+  // 1. Corroborated Hub-and-Spoke Ara Coordinator Spine (Ara -> Specialist, Specialist -> Ara, Ara -> Ara)
   for (const item of parsed) {
     const b = item.block;
     if (b.blockId === kickoff?.block.blockId) continue;
@@ -1706,6 +1706,9 @@ function buildCausalEdges(blocks, spec) {
       if (dispatchedTarget) {
         addEdge(item, dispatchedTarget, 'dispatch', 'holo_call');
       }
+      prevAraSpine = item;
+    } else if (b.phase === 'dossier_receipt' && b.trackAgentId === 'ara') {
+      addEdge(prevAraSpine ?? kickoff, item, 'dossier', 'co_room');
       prevAraSpine = item;
     } else if (b.phase === 'gate' && b.eventType === 'hitl.requested') {
       const lastPassAudit = [...parsed]
@@ -1724,66 +1727,74 @@ function buildCausalEdges(blocks, spec) {
         .reverse()
         .find((cand) => cand.startMs <= item.startMs && cand.block.eventType === 'hitl.resolved');
       addEdge(gateRes ?? prevAraSpine ?? kickoff, item, 'seal', 'co_room');
-      prevAraSpine = item;
+      if (b.trackAgentId === 'ara') {
+        prevAraSpine = item;
+      }
     } else if (b.phase === 'outbox_seal') {
       addEdge(prevAraSpine ?? kickoff, item, 'seal', 'drone');
       prevAraSpine = item;
     }
-  }
 
-  // 2. Direct Specialist-to-Specialist Handoffs & QA Feedback Loops
-  const firstMiro = parsed.find((p) => p.block.trackAgentId === 'miro' && p.block.phase !== 'teardown');
-  const firstZoe = parsed.find((p) => p.block.trackAgentId === 'zoe' && p.block.phase !== 'teardown');
-  const firstKaiAfterMiro = parsed.find(
-    (p) =>
-      p.block.trackAgentId === 'kai' &&
-      p.block.phase !== 'teardown' &&
-      (!firstMiro || p.startMs >= firstMiro.startMs),
-  );
-  const firstKaiAfterZoe = parsed.find(
-    (p) =>
-      p.block.trackAgentId === 'kai' &&
-      p.block.phase !== 'teardown' &&
-      (!firstZoe || p.startMs >= firstZoe.startMs),
-  );
-
-  if (firstMiro && firstZoe && firstZoe.startMs >= firstMiro.startMs) {
-    addEdge(firstMiro, firstZoe, 'dossier', 'portal');
-  } else if (firstMiro && firstKaiAfterMiro && firstKaiAfterMiro.startMs >= firstMiro.startMs) {
-    addEdge(firstMiro, firstKaiAfterMiro, 'dossier', 'portal');
-  }
-  if (firstZoe && firstKaiAfterZoe && firstKaiAfterZoe.startMs >= firstZoe.startMs) {
-    addEdge(firstZoe, firstKaiAfterZoe, 'dossier', 'portal');
-  }
-
-  // Kai/Zoe -> Leo (handoff to audit) and Leo REVISE -> Kai (qa_feedback)
-  for (let i = 0; i < parsed.length; i++) {
-    const item = parsed[i];
-    if (item.block.phase === 'audit') {
-      const priorBuilderOrCreator = [...parsed.slice(0, i)]
-        .reverse()
-        .find(
-          (p) =>
-            (p.block.trackAgentId === 'kai' || p.block.trackAgentId === 'zoe') &&
-            p.startMs <= item.startMs &&
-            p.block.phase !== 'teardown',
-        );
-      if (priorBuilderOrCreator && priorBuilderOrCreator.block.trackAgentId !== item.block.trackAgentId) {
-        addEdge(priorBuilderOrCreator, item, 'dossier', 'drone');
-      }
-      if (item.block.verdict === 'REVISE') {
-        const nextBuilderWork = parsed
-          .slice(i + 1)
-          .find(
-            (p) =>
-              p.block.trackAgentId === 'kai' &&
-              p.startMs >= item.startMs &&
-              p.block.phase !== 'teardown',
+    if (b.trackAgentId !== 'ara') {
+      const explicitRecipient = b.toAgentId ?? b.targetAgentId;
+      if (explicitRecipient === 'ara') {
+        const nextAra =
+          parsed.find(
+            (cand) =>
+              cand.startMs >= item.startMs &&
+              cand.block.blockId !== b.blockId &&
+              cand.block.trackAgentId === 'ara' &&
+              (b.phase === 'teardown' ? true : cand.block.phase !== 'outbox_seal'),
+          ) ??
+          parsed.find(
+            (cand) =>
+              cand.startMs >= item.startMs &&
+              cand.block.blockId !== b.blockId &&
+              cand.block.trackAgentId === 'ara',
           );
-        if (nextBuilderWork) {
-          addEdge(item, nextBuilderWork, 'qa_feedback', 'co_room');
+        if (nextAra) {
+          if (b.phase === 'audit' && nextAra.block.phase === 'gate') {
+            addEdge(item, nextAra, 'gate_approval', 'holo_call');
+          } else if (b.phase === 'audit' && b.verdict === 'REVISE') {
+            addEdge(item, nextAra, 'qa_feedback', 'co_room');
+          } else if (b.phase === 'audit') {
+            addEdge(item, nextAra, 'dossier', 'drone');
+          } else if (b.phase === 'teardown') {
+            addEdge(item, nextAra, 'seal', 'co_room');
+          } else {
+            addEdge(item, nextAra, 'dossier', 'portal');
+          }
         }
       }
+    }
+  }
+
+  // 2. Strictly Corroborated Direct Specialist-to-Specialist Handoffs ONLY
+  //    Emitted ONLY when source block explicitly names a non-Ara specialist recipient
+  //    (from a matched direct bot_requests handoff or explicit trace from -> to).
+  for (const item of parsed) {
+    const b = item.block;
+    const fromAgent = b.trackAgentId;
+    const explicitRecipient = b.toAgentId ?? b.targetAgentId;
+    if (
+      fromAgent === 'ara' ||
+      !explicitRecipient ||
+      explicitRecipient === 'ara' ||
+      explicitRecipient === fromAgent
+    ) {
+      continue;
+    }
+    const targetItem = parsed.find(
+      (cand) =>
+        cand.startMs >= item.startMs &&
+        cand.block.blockId !== b.blockId &&
+        cand.block.trackAgentId === explicitRecipient &&
+        cand.block.phase !== 'teardown',
+    );
+    if (targetItem) {
+      const kind = b.phase === 'audit' && b.verdict === 'REVISE' ? 'qa_feedback' : 'dossier';
+      const transferMode = kind === 'qa_feedback' ? 'co_room' : 'portal';
+      addEdge(item, targetItem, kind, transferMode);
     }
   }
 
@@ -1838,6 +1849,19 @@ function selectBoundedSpineTurns(candidates, spec, repoContext, piToolCalls, ite
   pickLast((c) => c.phase === 'gate' && c.eventType === 'hitl.resolved');
   pickFirst((c) => c.phase === 'teardown');
   pickLast((c) => c.phase === 'outbox_seal');
+
+  for (let i = 0; i < deduped.length; i++) {
+    const c = deduped[i];
+    if (
+      c.fromAgentId &&
+      c.toAgentId &&
+      c.fromAgentId !== 'ara' &&
+      c.toAgentId !== 'ara' &&
+      c.fromAgentId !== c.toAgentId
+    ) {
+      requiredIndices.add(i);
+    }
+  }
 
   const allActors = new Set();
   for (const c of deduped) {
@@ -2369,7 +2393,7 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
         station: AGENT_META[req.fromAgent]?.defaultStation ?? 'roundtable',
         startedAtMs: req.startMs,
         endedAtMs: req.endMs,
-        priority: 4,
+        priority: 2,
         ...(reqOutcome ? { sourceOutcome: reqOutcome } : {}),
       });
     }
@@ -2858,12 +2882,7 @@ export function validateSprintSeed(seed, glossaryMatcher = null) {
     }
 
     if (Array.isArray(seed.causalEdges)) {
-      const specialistEdges = seed.causalEdges.filter(
-        (e) => e.fromAgentId !== 'ara' && e.toAgentId !== 'ara',
-      );
-      if (specialistEdges.length === 0) {
-        gaps.push(`Missing specialist-to-specialist causal edges for Issue #${seed.issueNumber}`);
-      }
+      const turnById = new Map((seed.turns ?? []).map((t) => [t.turnId, t]));
       for (const edge of seed.causalEdges) {
         const fb = blockById.get(edge.fromBlockId);
         const tb = blockById.get(edge.toBlockId);
@@ -2873,6 +2892,20 @@ export function validateSprintSeed(seed, glossaryMatcher = null) {
         }
         if (fb.trackAgentId !== edge.fromAgentId || tb.trackAgentId !== edge.toAgentId) {
           gaps.push(`Causal edge actor mismatch on ${edge.edgeId}`);
+        }
+        if (
+          edge.fromAgentId !== 'ara' &&
+          edge.toAgentId !== 'ara' &&
+          edge.fromAgentId !== edge.toAgentId
+        ) {
+          const blockRecipient = fb.toAgentId ?? fb.targetAgentId;
+          const ft = turnById.get(fb.blockId);
+          const turnRecipient = ft ? (ft.toAgentId ?? ft.targetAgentId) : undefined;
+          if (blockRecipient !== edge.toAgentId || (ft && turnRecipient !== edge.toAgentId)) {
+            gaps.push(
+              `Uncorroborated direct specialist causal edge ${edge.edgeId} (${edge.fromAgentId} -> ${edge.toAgentId}) lacks matching specialist recipient metadata on ${fb.blockId}`,
+            );
+          }
         }
         const fsMs = parseUtcMs(fb.startedAt);
         const tsMs = parseUtcMs(tb.startedAt);

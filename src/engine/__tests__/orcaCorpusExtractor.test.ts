@@ -51,6 +51,7 @@ async function buildSyntheticOrcaDir(opts: {
   omitFirstAuditVerdictForIssue?: number;
   conflictFirstAuditVerdictForIssue?: number;
   nullOutcomeForMiroHandoffIssue?: number;
+  directSpecialistHandoffForIssue?: { issueNumber: number; from: 'zoe'; to: 'kai' };
 } = {}): Promise<string> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nas-extractor-test-'));
   TEMP_DIRS.push(dir);
@@ -262,6 +263,14 @@ async function buildSyntheticOrcaDir(opts: {
           { from: araBot, to: zoeBot, offset: 118_000, dur: 10_000 },
           { from: zoeBot, to: araBot, offset: 185_000, dur: 10_000 },
         );
+      }
+      if (opts.directSpecialistHandoffForIssue?.issueNumber === spec.issueNumber) {
+        handoffPairs.push({
+          from: zoeBot,
+          to: kaiBot,
+          offset: 188_000,
+          dur: 10_000,
+        });
       }
 
       handoffPairs.forEach((pair, reqIdx) => {
@@ -644,6 +653,101 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
     expect(assertCleanVisibleCopy('Issue #14 Dossier routed cleanly to Stage Outbox', matcher)).toEqual([]);
   });
 
+  it('emits zero direct specialist-to-specialist causal edges on hub-and-spoke sprints and rejects uncorroborated direct specialist edges in validateSprintSeed', async () => {
+    const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
+    const dir = await buildSyntheticOrcaDir();
+
+    const res = await extractOrcaCorpusFromDir(dir, glossaryMarkdown, {
+      repoRoot: null,
+      piSessionsDir: null,
+    });
+    expect(res.ok).toBe(true);
+    const seedsList = (res.seeds ?? []) as unknown as typeof NAS_FACTORY_THREAD_SEEDS;
+
+    for (const seed of seedsList) {
+      expect(seed.causalEdges?.length).toBeGreaterThan(0);
+      const directSpecialistEdges = (seed.causalEdges ?? []).filter(
+        (e) => e.fromAgentId !== 'ara' && e.toAgentId !== 'ara',
+      );
+      expect(directSpecialistEdges).toEqual([]);
+      expect((seed.causalEdges ?? []).some((e) => e.fromAgentId === 'ara' && e.toAgentId === 'kai')).toBe(true);
+      expect((seed.causalEdges ?? []).some((e) => e.fromAgentId === 'miro' && e.toAgentId === 'ara')).toBe(true);
+      expect((seed.causalEdges ?? []).some((e) => e.fromAgentId === 'leo' && e.toAgentId === 'ara')).toBe(true);
+    }
+
+    const f31Syn = seedsList.find((s) => s.threadId === 'factory-31')!;
+    expect((f31Syn.causalEdges ?? []).some((e) => e.fromAgentId === 'zoe' && e.toAgentId === 'ara')).toBe(true);
+    expect((f31Syn.causalEdges ?? []).some((e) => e.fromAgentId === 'zoe' && e.toAgentId === 'kai')).toBe(false);
+
+    // Mutated uncorroborated direct Zoe -> Kai edge on published factory-31 must fail closed in validateSprintSeed
+    const publishedF31 = structuredClone(
+      NAS_FACTORY_THREAD_SEEDS.find((s) => s.threadId === 'factory-31')!,
+    );
+    const zoeBlock = publishedF31.blocks!.find((b) => b.blockId === 'factory-31-05')!;
+    const kaiBlock = publishedF31.blocks!.find(
+      (b) => b.trackAgentId === 'kai' && Date.parse(b.startedAt) >= Date.parse(zoeBlock.startedAt),
+    )!;
+    const mutatedF31 = {
+      ...publishedF31,
+      causalEdges: [
+        ...(publishedF31.causalEdges ?? []),
+        {
+          edgeId: 'factory-31-edge-fabricated',
+          fromBlockId: zoeBlock.blockId,
+          fromAgentId: 'zoe' as const,
+          toBlockId: kaiBlock.blockId,
+          toAgentId: 'kai' as const,
+          kind: 'dossier' as const,
+          transferMode: 'portal' as const,
+          timestampMs: Date.parse(kaiBlock.startedAt),
+        },
+      ],
+    };
+    const gaps = validateSprintSeed(mutatedF31);
+    expect(gaps.some((g: string) => g.includes('Uncorroborated direct specialist causal edge'))).toBe(true);
+  });
+
+  it('emits corroborated direct specialist-to-specialist causal edges when bot_requests records an explicit direct specialist handoff', async () => {
+    const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
+    const dir = await buildSyntheticOrcaDir({
+      directSpecialistHandoffForIssue: { issueNumber: 31, from: 'zoe', to: 'kai' },
+    });
+
+    const res = await extractOrcaCorpusFromDir(dir, glossaryMarkdown, {
+      repoRoot: null,
+      piSessionsDir: null,
+    });
+    expect(res.ok).toBe(true);
+    const seedsList = (res.seeds ?? []) as unknown as typeof NAS_FACTORY_THREAD_SEEDS;
+
+    const f31 = seedsList.find((s) => s.threadId === 'factory-31')!;
+    expect(validateSprintSeed(f31)).toEqual([]);
+
+    const directEdges = (f31.causalEdges ?? []).filter(
+      (e) => e.fromAgentId !== 'ara' && e.toAgentId !== 'ara',
+    );
+    expect(directEdges).toHaveLength(1);
+    expect(directEdges[0]).toMatchObject({
+      fromAgentId: 'zoe',
+      toAgentId: 'kai',
+      kind: 'dossier',
+      transferMode: 'portal',
+    });
+
+    const sourceBlock = f31.blocks!.find((b) => b.blockId === directEdges[0].fromBlockId)!;
+    expect(sourceBlock).toBeDefined();
+    expect(sourceBlock.fromAgentId).toBe('zoe');
+    expect(sourceBlock.toAgentId).toBe('kai');
+    expect(sourceBlock.targetAgentId).toBe('kai');
+
+    for (const other of seedsList) {
+      if (other.threadId === 'factory-31') continue;
+      expect(
+        (other.causalEdges ?? []).filter((e) => e.fromAgentId !== 'ara' && e.toAgentId !== 'ara'),
+      ).toEqual([]);
+    }
+  });
+
   it('commits six validated Ara-anchored NAS Factory Thread fixtures passing clean byte scan, grounded verdicts, logs, dialogue, and causal edges', () => {
     const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
     const matcher = createGlossaryMatcher(glossaryMarkdown);
@@ -695,6 +799,15 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
     expect(f14MiroStage1.logs!.filter((l) => l.kind === 'test_check')).toEqual([]);
     expect(f14MiroStage1.logs!.some((l) => /readiness/i.test(l.summary))).toBe(false);
 
+    // Explicit factory-31 regression: factory-31-05 (Zoe, targetAgentId: 'ara') must route
+    // strictly hub-and-spoke via Ara with zero fabricated Zoe -> Kai direct edge.
+    const f31 = byId['factory-31'];
+    const f31Edges = f31.causalEdges ?? [];
+    expect(f31Edges.some((e) => e.fromBlockId === 'factory-31-05' && e.toAgentId === 'kai')).toBe(false);
+    expect(f31Edges.some((e) => e.fromBlockId === 'factory-31-05' && e.toAgentId === 'ara')).toBe(true);
+    expect(f31Edges.some((e) => e.fromAgentId === 'ara' && e.toAgentId === 'zoe')).toBe(true);
+    expect(f31Edges.some((e) => e.fromAgentId === 'ara' && e.toAgentId === 'kai')).toBe(true);
+
     for (const seed of NAS_FACTORY_THREAD_SEEDS) {
       expect(seed.squadId).toBe('factory');
       expect(seed.layoutPreset).toBe('mega');
@@ -716,7 +829,7 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
       const specialistEdges = (seed.causalEdges ?? []).filter(
         (e) => e.fromAgentId !== 'ara' && e.toAgentId !== 'ara',
       );
-      expect(specialistEdges.length).toBeGreaterThan(0);
+      expect(specialistEdges).toEqual([]);
 
       for (const blk of seed.blocks ?? []) {
         expect(blk.logCursor).toBeUndefined();

@@ -2194,6 +2194,16 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
       },
       {
         "edgeId": "factory-14-edge-03",
+        "fromBlockId": "factory-14-03",
+        "fromAgentId": "miro",
+        "toBlockId": "factory-14-04",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796108535000
+      },
+      {
+        "edgeId": "factory-14-edge-04",
         "fromBlockId": "factory-14-02",
         "fromAgentId": "ara",
         "toBlockId": "factory-14-04",
@@ -2203,7 +2213,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796108535000
       },
       {
-        "edgeId": "factory-14-edge-04",
+        "edgeId": "factory-14-edge-05",
         "fromBlockId": "factory-14-04",
         "fromAgentId": "ara",
         "toBlockId": "factory-14-06",
@@ -2213,8 +2223,48 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796109535000
       },
       {
-        "edgeId": "factory-14-edge-05",
+        "edgeId": "factory-14-edge-06",
         "fromBlockId": "factory-14-04",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-14-05",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796108543528
+      },
+      {
+        "edgeId": "factory-14-edge-07",
+        "fromBlockId": "factory-14-06",
+        "fromAgentId": "zoe",
+        "toBlockId": "factory-14-08",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796111950392
+      },
+      {
+        "edgeId": "factory-14-edge-08",
+        "fromBlockId": "factory-14-07",
+        "fromAgentId": "zoe",
+        "toBlockId": "factory-14-08",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796111950392
+      },
+      {
+        "edgeId": "factory-14-edge-09",
+        "fromBlockId": "factory-14-05",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-14-08",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796111950392
+      },
+      {
+        "edgeId": "factory-14-edge-10",
+        "fromBlockId": "factory-14-08",
         "fromAgentId": "ara",
         "toBlockId": "factory-14-09",
         "toAgentId": "ara",
@@ -2223,7 +2273,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796112044000
       },
       {
-        "edgeId": "factory-14-edge-06",
+        "edgeId": "factory-14-edge-11",
         "fromBlockId": "factory-14-09",
         "fromAgentId": "ara",
         "toBlockId": "factory-14-10",
@@ -2233,7 +2283,27 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796112394000
       },
       {
-        "edgeId": "factory-14-edge-07",
+        "edgeId": "factory-14-edge-12",
+        "fromBlockId": "factory-14-10",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-14-12",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796122158000
+      },
+      {
+        "edgeId": "factory-14-edge-13",
+        "fromBlockId": "factory-14-11",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-14-12",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796122158000
+      },
+      {
+        "edgeId": "factory-14-edge-14",
         "fromBlockId": "factory-14-09",
         "fromAgentId": "ara",
         "toBlockId": "factory-14-12",
@@ -2243,7 +2313,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796122158000
       },
       {
-        "edgeId": "factory-14-edge-08",
+        "edgeId": "factory-14-edge-15",
         "fromBlockId": "factory-14-12",
         "fromAgentId": "ara",
         "toBlockId": "factory-14-13",
@@ -2253,8 +2323,28 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796122519000
       },
       {
-        "edgeId": "factory-14-edge-09",
+        "edgeId": "factory-14-edge-16",
+        "fromBlockId": "factory-14-13",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-14-14",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "drone",
+        "timestampMs": 1796122519894
+      },
+      {
+        "edgeId": "factory-14-edge-17",
         "fromBlockId": "factory-14-12",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-14-14",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796122519894
+      },
+      {
+        "edgeId": "factory-14-edge-18",
+        "fromBlockId": "factory-14-14",
         "fromAgentId": "ara",
         "toBlockId": "factory-14-15",
         "toAgentId": "ara",
@@ -2263,7 +2353,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796123704000
       },
       {
-        "edgeId": "factory-14-edge-10",
+        "edgeId": "factory-14-edge-19",
         "fromBlockId": "factory-14-15",
         "fromAgentId": "ara",
         "toBlockId": "factory-14-20",
@@ -2273,8 +2363,58 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796127038000
       },
       {
-        "edgeId": "factory-14-edge-11",
+        "edgeId": "factory-14-edge-20",
         "fromBlockId": "factory-14-15",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-14-16",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796125254076
+      },
+      {
+        "edgeId": "factory-14-edge-21",
+        "fromBlockId": "factory-14-16",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-14-17",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796125328542
+      },
+      {
+        "edgeId": "factory-14-edge-22",
+        "fromBlockId": "factory-14-17",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-14-18",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796125593767
+      },
+      {
+        "edgeId": "factory-14-edge-23",
+        "fromBlockId": "factory-14-18",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-14-19",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796126617699
+      },
+      {
+        "edgeId": "factory-14-edge-24",
+        "fromBlockId": "factory-14-20",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-14-21",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796127695000
+      },
+      {
+        "edgeId": "factory-14-edge-25",
+        "fromBlockId": "factory-14-19",
         "fromAgentId": "ara",
         "toBlockId": "factory-14-21",
         "toAgentId": "ara",
@@ -2283,7 +2423,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796127695000
       },
       {
-        "edgeId": "factory-14-edge-12",
+        "edgeId": "factory-14-edge-26",
         "fromBlockId": "factory-14-21",
         "fromAgentId": "ara",
         "toBlockId": "factory-14-22",
@@ -2293,7 +2433,27 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796127811000
       },
       {
-        "edgeId": "factory-14-edge-13",
+        "edgeId": "factory-14-edge-27",
+        "fromBlockId": "factory-14-22",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-14-23",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "drone",
+        "timestampMs": 1796127811803
+      },
+      {
+        "edgeId": "factory-14-edge-28",
+        "fromBlockId": "factory-14-21",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-14-23",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796127811803
+      },
+      {
+        "edgeId": "factory-14-edge-29",
         "fromBlockId": "factory-14-22",
         "fromAgentId": "leo",
         "toBlockId": "factory-14-24",
@@ -2303,7 +2463,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796127825460
       },
       {
-        "edgeId": "factory-14-edge-14",
+        "edgeId": "factory-14-edge-30",
         "fromBlockId": "factory-14-24",
         "fromAgentId": "ara",
         "toBlockId": "factory-14-25",
@@ -2313,7 +2473,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796129987791
       },
       {
-        "edgeId": "factory-14-edge-15",
+        "edgeId": "factory-14-edge-31",
         "fromBlockId": "factory-14-25",
         "fromAgentId": "ara",
         "toBlockId": "factory-14-26",
@@ -2323,7 +2483,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796129987941
       },
       {
-        "edgeId": "factory-14-edge-16",
+        "edgeId": "factory-14-edge-32",
         "fromBlockId": "factory-14-25",
         "fromAgentId": "ara",
         "toBlockId": "factory-14-27",
@@ -2333,54 +2493,24 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796130270000
       },
       {
-        "edgeId": "factory-14-edge-17",
+        "edgeId": "factory-14-edge-33",
         "fromBlockId": "factory-14-27",
         "fromAgentId": "leo",
         "toBlockId": "factory-14-28",
         "toAgentId": "ara",
         "kind": "seal",
-        "transferMode": "drone",
+        "transferMode": "co_room",
         "timestampMs": 1796130403909
       },
       {
-        "edgeId": "factory-14-edge-18",
-        "fromBlockId": "factory-14-03",
-        "fromAgentId": "miro",
-        "toBlockId": "factory-14-06",
-        "toAgentId": "zoe",
-        "kind": "dossier",
-        "transferMode": "portal",
-        "timestampMs": 1796109535000
-      },
-      {
-        "edgeId": "factory-14-edge-19",
-        "fromBlockId": "factory-14-06",
-        "fromAgentId": "zoe",
-        "toBlockId": "factory-14-10",
-        "toAgentId": "kai",
-        "kind": "dossier",
-        "transferMode": "portal",
-        "timestampMs": 1796112394000
-      },
-      {
-        "edgeId": "factory-14-edge-20",
-        "fromBlockId": "factory-14-11",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-14-13",
-        "toAgentId": "leo",
-        "kind": "dossier",
+        "edgeId": "factory-14-edge-34",
+        "fromBlockId": "factory-14-26",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-14-28",
+        "toAgentId": "ara",
+        "kind": "seal",
         "transferMode": "drone",
-        "timestampMs": 1796122519000
-      },
-      {
-        "edgeId": "factory-14-edge-21",
-        "fromBlockId": "factory-14-20",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-14-22",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796127811000
+        "timestampMs": 1796130403909
       }
     ]
   },
@@ -4974,6 +5104,16 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
       },
       {
         "edgeId": "factory-18-edge-03",
+        "fromBlockId": "factory-18-03",
+        "fromAgentId": "miro",
+        "toBlockId": "factory-18-04",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796138434000
+      },
+      {
+        "edgeId": "factory-18-edge-04",
         "fromBlockId": "factory-18-02",
         "fromAgentId": "ara",
         "toBlockId": "factory-18-04",
@@ -4983,7 +5123,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796138434000
       },
       {
-        "edgeId": "factory-18-edge-04",
+        "edgeId": "factory-18-edge-05",
         "fromBlockId": "factory-18-04",
         "fromAgentId": "ara",
         "toBlockId": "factory-18-06",
@@ -4993,8 +5133,58 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796138588000
       },
       {
-        "edgeId": "factory-18-edge-05",
+        "edgeId": "factory-18-edge-06",
         "fromBlockId": "factory-18-04",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-18-05",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796138446558
+      },
+      {
+        "edgeId": "factory-18-edge-07",
+        "fromBlockId": "factory-18-06",
+        "fromAgentId": "zoe",
+        "toBlockId": "factory-18-07",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796140618385
+      },
+      {
+        "edgeId": "factory-18-edge-08",
+        "fromBlockId": "factory-18-05",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-18-07",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796140618385
+      },
+      {
+        "edgeId": "factory-18-edge-09",
+        "fromBlockId": "factory-18-08",
+        "fromAgentId": "zoe",
+        "toBlockId": "factory-18-09",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796140674492
+      },
+      {
+        "edgeId": "factory-18-edge-10",
+        "fromBlockId": "factory-18-07",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-18-09",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796140674492
+      },
+      {
+        "edgeId": "factory-18-edge-11",
+        "fromBlockId": "factory-18-09",
         "fromAgentId": "ara",
         "toBlockId": "factory-18-10",
         "toAgentId": "ara",
@@ -5003,7 +5193,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796140753000
       },
       {
-        "edgeId": "factory-18-edge-06",
+        "edgeId": "factory-18-edge-12",
         "fromBlockId": "factory-18-10",
         "fromAgentId": "ara",
         "toBlockId": "factory-18-11",
@@ -5013,8 +5203,58 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796140893000
       },
       {
-        "edgeId": "factory-18-edge-07",
+        "edgeId": "factory-18-edge-13",
+        "fromBlockId": "factory-18-11",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-18-12",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796140893812
+      },
+      {
+        "edgeId": "factory-18-edge-14",
         "fromBlockId": "factory-18-10",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-18-12",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796140893812
+      },
+      {
+        "edgeId": "factory-18-edge-15",
+        "fromBlockId": "factory-18-12",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-18-13",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796142232872
+      },
+      {
+        "edgeId": "factory-18-edge-16",
+        "fromBlockId": "factory-18-14",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-18-15",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796142250839
+      },
+      {
+        "edgeId": "factory-18-edge-17",
+        "fromBlockId": "factory-18-13",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-18-15",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796142250839
+      },
+      {
+        "edgeId": "factory-18-edge-18",
+        "fromBlockId": "factory-18-15",
         "fromAgentId": "ara",
         "toBlockId": "factory-18-16",
         "toAgentId": "ara",
@@ -5023,7 +5263,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796142306000
       },
       {
-        "edgeId": "factory-18-edge-08",
+        "edgeId": "factory-18-edge-19",
         "fromBlockId": "factory-18-16",
         "fromAgentId": "ara",
         "toBlockId": "factory-18-20",
@@ -5033,8 +5273,68 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796142730000
       },
       {
-        "edgeId": "factory-18-edge-09",
+        "edgeId": "factory-18-edge-20",
         "fromBlockId": "factory-18-16",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-18-17",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796142315595
+      },
+      {
+        "edgeId": "factory-18-edge-21",
+        "fromBlockId": "factory-18-17",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-18-18",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796142378194
+      },
+      {
+        "edgeId": "factory-18-edge-22",
+        "fromBlockId": "factory-18-18",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-18-19",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796142672023
+      },
+      {
+        "edgeId": "factory-18-edge-23",
+        "fromBlockId": "factory-18-20",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-18-21",
+        "toAgentId": "ara",
+        "kind": "qa_feedback",
+        "transferMode": "co_room",
+        "timestampMs": 1796142730000
+      },
+      {
+        "edgeId": "factory-18-edge-24",
+        "fromBlockId": "factory-18-19",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-18-21",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796142730000
+      },
+      {
+        "edgeId": "factory-18-edge-25",
+        "fromBlockId": "factory-18-21",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-18-22",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796143769970
+      },
+      {
+        "edgeId": "factory-18-edge-26",
+        "fromBlockId": "factory-18-22",
         "fromAgentId": "ara",
         "toBlockId": "factory-18-23",
         "toAgentId": "ara",
@@ -5043,7 +5343,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796143828000
       },
       {
-        "edgeId": "factory-18-edge-10",
+        "edgeId": "factory-18-edge-27",
         "fromBlockId": "factory-18-23",
         "fromAgentId": "ara",
         "toBlockId": "factory-18-24",
@@ -5053,7 +5353,77 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796143890000
       },
       {
-        "edgeId": "factory-18-edge-11",
+        "edgeId": "factory-18-edge-28",
+        "fromBlockId": "factory-18-24",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-18-26",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796144630848
+      },
+      {
+        "edgeId": "factory-18-edge-29",
+        "fromBlockId": "factory-18-25",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-18-26",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796144630848
+      },
+      {
+        "edgeId": "factory-18-edge-30",
+        "fromBlockId": "factory-18-23",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-18-26",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796144630848
+      },
+      {
+        "edgeId": "factory-18-edge-31",
+        "fromBlockId": "factory-18-27",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-18-28",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "drone",
+        "timestampMs": 1796144688000
+      },
+      {
+        "edgeId": "factory-18-edge-32",
+        "fromBlockId": "factory-18-26",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-18-28",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796144688000
+      },
+      {
+        "edgeId": "factory-18-edge-33",
+        "fromBlockId": "factory-18-28",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-18-29",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796144699047
+      },
+      {
+        "edgeId": "factory-18-edge-34",
+        "fromBlockId": "factory-18-29",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-18-30",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796144903788
+      },
+      {
+        "edgeId": "factory-18-edge-35",
         "fromBlockId": "factory-18-27",
         "fromAgentId": "leo",
         "toBlockId": "factory-18-31",
@@ -5063,7 +5433,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796144903788
       },
       {
-        "edgeId": "factory-18-edge-12",
+        "edgeId": "factory-18-edge-36",
         "fromBlockId": "factory-18-31",
         "fromAgentId": "ara",
         "toBlockId": "factory-18-32",
@@ -5073,7 +5443,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796146237640
       },
       {
-        "edgeId": "factory-18-edge-13",
+        "edgeId": "factory-18-edge-37",
         "fromBlockId": "factory-18-32",
         "fromAgentId": "ara",
         "toBlockId": "factory-18-33",
@@ -5083,7 +5453,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796146237729
       },
       {
-        "edgeId": "factory-18-edge-14",
+        "edgeId": "factory-18-edge-38",
         "fromBlockId": "factory-18-32",
         "fromAgentId": "ara",
         "toBlockId": "factory-18-34",
@@ -5093,7 +5463,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796146495000
       },
       {
-        "edgeId": "factory-18-edge-15",
+        "edgeId": "factory-18-edge-39",
         "fromBlockId": "factory-18-34",
         "fromAgentId": "ara",
         "toBlockId": "factory-18-35",
@@ -5101,56 +5471,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "kind": "seal",
         "transferMode": "drone",
         "timestampMs": 1796146667993
-      },
-      {
-        "edgeId": "factory-18-edge-16",
-        "fromBlockId": "factory-18-03",
-        "fromAgentId": "miro",
-        "toBlockId": "factory-18-06",
-        "toAgentId": "zoe",
-        "kind": "dossier",
-        "transferMode": "portal",
-        "timestampMs": 1796138588000
-      },
-      {
-        "edgeId": "factory-18-edge-17",
-        "fromBlockId": "factory-18-06",
-        "fromAgentId": "zoe",
-        "toBlockId": "factory-18-11",
-        "toAgentId": "kai",
-        "kind": "dossier",
-        "transferMode": "portal",
-        "timestampMs": 1796140893000
-      },
-      {
-        "edgeId": "factory-18-edge-18",
-        "fromBlockId": "factory-18-14",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-18-20",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796142730000
-      },
-      {
-        "edgeId": "factory-18-edge-19",
-        "fromBlockId": "factory-18-20",
-        "fromAgentId": "leo",
-        "toBlockId": "factory-18-24",
-        "toAgentId": "kai",
-        "kind": "qa_feedback",
-        "transferMode": "co_room",
-        "timestampMs": 1796143890000
-      },
-      {
-        "edgeId": "factory-18-edge-20",
-        "fromBlockId": "factory-18-25",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-18-27",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796144688000
       }
     ]
   },
@@ -7191,6 +7511,26 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "edgeId": "factory-23-edge-03",
         "fromBlockId": "factory-23-02",
         "fromAgentId": "ara",
+        "toBlockId": "factory-23-03",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796187982502
+      },
+      {
+        "edgeId": "factory-23-edge-04",
+        "fromBlockId": "factory-23-03",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-23-04",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796190775812
+      },
+      {
+        "edgeId": "factory-23-edge-05",
+        "fromBlockId": "factory-23-04",
+        "fromAgentId": "ara",
         "toBlockId": "factory-23-05",
         "toAgentId": "ara",
         "kind": "dispatch",
@@ -7198,7 +7538,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796190802000
       },
       {
-        "edgeId": "factory-23-edge-04",
+        "edgeId": "factory-23-edge-06",
         "fromBlockId": "factory-23-05",
         "fromAgentId": "ara",
         "toBlockId": "factory-23-06",
@@ -7208,8 +7548,28 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796191246000
       },
       {
-        "edgeId": "factory-23-edge-05",
+        "edgeId": "factory-23-edge-07",
+        "fromBlockId": "factory-23-06",
+        "fromAgentId": "miro",
+        "toBlockId": "factory-23-07",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796191246875
+      },
+      {
+        "edgeId": "factory-23-edge-08",
         "fromBlockId": "factory-23-05",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-23-07",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796191246875
+      },
+      {
+        "edgeId": "factory-23-edge-09",
+        "fromBlockId": "factory-23-07",
         "fromAgentId": "ara",
         "toBlockId": "factory-23-08",
         "toAgentId": "ara",
@@ -7218,7 +7578,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796191316000
       },
       {
-        "edgeId": "factory-23-edge-06",
+        "edgeId": "factory-23-edge-10",
         "fromBlockId": "factory-23-08",
         "fromAgentId": "ara",
         "toBlockId": "factory-23-09",
@@ -7228,7 +7588,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796194229000
       },
       {
-        "edgeId": "factory-23-edge-07",
+        "edgeId": "factory-23-edge-11",
+        "fromBlockId": "factory-23-09",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-23-10",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796194330000
+      },
+      {
+        "edgeId": "factory-23-edge-12",
         "fromBlockId": "factory-23-08",
         "fromAgentId": "ara",
         "toBlockId": "factory-23-10",
@@ -7238,7 +7608,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796194330000
       },
       {
-        "edgeId": "factory-23-edge-08",
+        "edgeId": "factory-23-edge-13",
         "fromBlockId": "factory-23-10",
         "fromAgentId": "ara",
         "toBlockId": "factory-23-11",
@@ -7248,7 +7618,147 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796194533000
       },
       {
-        "edgeId": "factory-23-edge-09",
+        "edgeId": "factory-23-edge-14",
+        "fromBlockId": "factory-23-11",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-23-12",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "drone",
+        "timestampMs": 1796194533339
+      },
+      {
+        "edgeId": "factory-23-edge-15",
+        "fromBlockId": "factory-23-10",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-23-12",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796194533339
+      },
+      {
+        "edgeId": "factory-23-edge-16",
+        "fromBlockId": "factory-23-13",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-23-14",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796196902987
+      },
+      {
+        "edgeId": "factory-23-edge-17",
+        "fromBlockId": "factory-23-12",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-23-14",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796196902987
+      },
+      {
+        "edgeId": "factory-23-edge-18",
+        "fromBlockId": "factory-23-14",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-23-15",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796199725248
+      },
+      {
+        "edgeId": "factory-23-edge-19",
+        "fromBlockId": "factory-23-16",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-23-17",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796201409762
+      },
+      {
+        "edgeId": "factory-23-edge-20",
+        "fromBlockId": "factory-23-15",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-23-17",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796201409762
+      },
+      {
+        "edgeId": "factory-23-edge-21",
+        "fromBlockId": "factory-23-17",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-23-18",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796202650575
+      },
+      {
+        "edgeId": "factory-23-edge-22",
+        "fromBlockId": "factory-23-18",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-23-19",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796203129673
+      },
+      {
+        "edgeId": "factory-23-edge-23",
+        "fromBlockId": "factory-23-19",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-23-20",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796203466571
+      },
+      {
+        "edgeId": "factory-23-edge-24",
+        "fromBlockId": "factory-23-20",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-23-21",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796203765649
+      },
+      {
+        "edgeId": "factory-23-edge-25",
+        "fromBlockId": "factory-23-21",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-23-22",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796204703778
+      },
+      {
+        "edgeId": "factory-23-edge-26",
+        "fromBlockId": "factory-23-23",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-23-24",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "drone",
+        "timestampMs": 1796205023176
+      },
+      {
+        "edgeId": "factory-23-edge-27",
+        "fromBlockId": "factory-23-22",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-23-24",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796205023176
+      },
+      {
+        "edgeId": "factory-23-edge-28",
         "fromBlockId": "factory-23-23",
         "fromAgentId": "leo",
         "toBlockId": "factory-23-25",
@@ -7258,7 +7768,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796205495956
       },
       {
-        "edgeId": "factory-23-edge-10",
+        "edgeId": "factory-23-edge-29",
         "fromBlockId": "factory-23-25",
         "fromAgentId": "ara",
         "toBlockId": "factory-23-26",
@@ -7268,7 +7778,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796205736316
       },
       {
-        "edgeId": "factory-23-edge-11",
+        "edgeId": "factory-23-edge-30",
         "fromBlockId": "factory-23-26",
         "fromAgentId": "ara",
         "toBlockId": "factory-23-27",
@@ -7278,7 +7788,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796205736338
       },
       {
-        "edgeId": "factory-23-edge-12",
+        "edgeId": "factory-23-edge-31",
         "fromBlockId": "factory-23-27",
         "fromAgentId": "ara",
         "toBlockId": "factory-23-28",
@@ -7286,36 +7796,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "kind": "seal",
         "transferMode": "drone",
         "timestampMs": 1796206163706
-      },
-      {
-        "edgeId": "factory-23-edge-13",
-        "fromBlockId": "factory-23-06",
-        "fromAgentId": "miro",
-        "toBlockId": "factory-23-09",
-        "toAgentId": "kai",
-        "kind": "dossier",
-        "transferMode": "portal",
-        "timestampMs": 1796194229000
-      },
-      {
-        "edgeId": "factory-23-edge-14",
-        "fromBlockId": "factory-23-09",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-23-11",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796194533000
-      },
-      {
-        "edgeId": "factory-23-edge-15",
-        "fromBlockId": "factory-23-16",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-23-23",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796204943000
       }
     ]
   },
@@ -9522,6 +10002,16 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "edgeId": "factory-28-edge-03",
         "fromBlockId": "factory-28-02",
         "fromAgentId": "ara",
+        "toBlockId": "factory-28-03",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796274380116
+      },
+      {
+        "edgeId": "factory-28-edge-04",
+        "fromBlockId": "factory-28-03",
+        "fromAgentId": "ara",
         "toBlockId": "factory-28-04",
         "toAgentId": "ara",
         "kind": "dispatch",
@@ -9529,7 +10019,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796274726000
       },
       {
-        "edgeId": "factory-28-edge-04",
+        "edgeId": "factory-28-edge-05",
         "fromBlockId": "factory-28-04",
         "fromAgentId": "ara",
         "toBlockId": "factory-28-05",
@@ -9539,8 +10029,28 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796274837000
       },
       {
-        "edgeId": "factory-28-edge-05",
+        "edgeId": "factory-28-edge-06",
+        "fromBlockId": "factory-28-05",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-28-06",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796274837164
+      },
+      {
+        "edgeId": "factory-28-edge-07",
         "fromBlockId": "factory-28-04",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-28-06",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796274837164
+      },
+      {
+        "edgeId": "factory-28-edge-08",
+        "fromBlockId": "factory-28-06",
         "fromAgentId": "ara",
         "toBlockId": "factory-28-07",
         "toAgentId": "ara",
@@ -9549,7 +10059,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796276950000
       },
       {
-        "edgeId": "factory-28-edge-06",
+        "edgeId": "factory-28-edge-09",
         "fromBlockId": "factory-28-07",
         "fromAgentId": "ara",
         "toBlockId": "factory-28-08",
@@ -9559,7 +10069,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796276991000
       },
       {
-        "edgeId": "factory-28-edge-07",
+        "edgeId": "factory-28-edge-10",
+        "fromBlockId": "factory-28-08",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-28-09",
+        "toAgentId": "ara",
+        "kind": "qa_feedback",
+        "transferMode": "co_room",
+        "timestampMs": 1796277628000
+      },
+      {
+        "edgeId": "factory-28-edge-11",
         "fromBlockId": "factory-28-07",
         "fromAgentId": "ara",
         "toBlockId": "factory-28-09",
@@ -9569,7 +10089,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796277628000
       },
       {
-        "edgeId": "factory-28-edge-08",
+        "edgeId": "factory-28-edge-12",
         "fromBlockId": "factory-28-09",
         "fromAgentId": "ara",
         "toBlockId": "factory-28-10",
@@ -9579,7 +10099,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796277699000
       },
       {
-        "edgeId": "factory-28-edge-09",
+        "edgeId": "factory-28-edge-13",
+        "fromBlockId": "factory-28-10",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-28-11",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796279636000
+      },
+      {
+        "edgeId": "factory-28-edge-14",
         "fromBlockId": "factory-28-09",
         "fromAgentId": "ara",
         "toBlockId": "factory-28-11",
@@ -9589,7 +10119,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796279636000
       },
       {
-        "edgeId": "factory-28-edge-10",
+        "edgeId": "factory-28-edge-15",
         "fromBlockId": "factory-28-11",
         "fromAgentId": "ara",
         "toBlockId": "factory-28-12",
@@ -9599,8 +10129,88 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796283999000
       },
       {
-        "edgeId": "factory-28-edge-11",
+        "edgeId": "factory-28-edge-16",
+        "fromBlockId": "factory-28-12",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-28-14",
+        "toAgentId": "ara",
+        "kind": "qa_feedback",
+        "transferMode": "co_room",
+        "timestampMs": 1796287242135
+      },
+      {
+        "edgeId": "factory-28-edge-17",
+        "fromBlockId": "factory-28-13",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-28-14",
+        "toAgentId": "ara",
+        "kind": "qa_feedback",
+        "transferMode": "co_room",
+        "timestampMs": 1796287242135
+      },
+      {
+        "edgeId": "factory-28-edge-18",
         "fromBlockId": "factory-28-11",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-28-14",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796287242135
+      },
+      {
+        "edgeId": "factory-28-edge-19",
+        "fromBlockId": "factory-28-14",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-28-15",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796289682331
+      },
+      {
+        "edgeId": "factory-28-edge-20",
+        "fromBlockId": "factory-28-15",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-28-16",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796291521752
+      },
+      {
+        "edgeId": "factory-28-edge-21",
+        "fromBlockId": "factory-28-16",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-28-17",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796292903662
+      },
+      {
+        "edgeId": "factory-28-edge-22",
+        "fromBlockId": "factory-28-17",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-28-18",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796293981574
+      },
+      {
+        "edgeId": "factory-28-edge-23",
+        "fromBlockId": "factory-28-19",
+        "fromAgentId": "miro",
+        "toBlockId": "factory-28-20",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796295338000
+      },
+      {
+        "edgeId": "factory-28-edge-24",
+        "fromBlockId": "factory-28-18",
         "fromAgentId": "ara",
         "toBlockId": "factory-28-20",
         "toAgentId": "ara",
@@ -9609,7 +10219,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796295338000
       },
       {
-        "edgeId": "factory-28-edge-12",
+        "edgeId": "factory-28-edge-25",
         "fromBlockId": "factory-28-20",
         "fromAgentId": "ara",
         "toBlockId": "factory-28-21",
@@ -9619,7 +10229,27 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796296409000
       },
       {
-        "edgeId": "factory-28-edge-13",
+        "edgeId": "factory-28-edge-26",
+        "fromBlockId": "factory-28-21",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-28-22",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796298623865
+      },
+      {
+        "edgeId": "factory-28-edge-27",
+        "fromBlockId": "factory-28-22",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-28-23",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796300849795
+      },
+      {
+        "edgeId": "factory-28-edge-28",
         "fromBlockId": "factory-28-24",
         "fromAgentId": "leo",
         "toBlockId": "factory-28-25",
@@ -9629,7 +10259,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796302555846
       },
       {
-        "edgeId": "factory-28-edge-14",
+        "edgeId": "factory-28-edge-29",
         "fromBlockId": "factory-28-25",
         "fromAgentId": "ara",
         "toBlockId": "factory-28-26",
@@ -9639,7 +10269,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796302903076
       },
       {
-        "edgeId": "factory-28-edge-15",
+        "edgeId": "factory-28-edge-30",
         "fromBlockId": "factory-28-26",
         "fromAgentId": "ara",
         "toBlockId": "factory-28-27",
@@ -9649,7 +10279,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796302903201
       },
       {
-        "edgeId": "factory-28-edge-16",
+        "edgeId": "factory-28-edge-31",
         "fromBlockId": "factory-28-27",
         "fromAgentId": "ara",
         "toBlockId": "factory-28-28",
@@ -9657,56 +10287,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "kind": "seal",
         "transferMode": "drone",
         "timestampMs": 1796303971805
-      },
-      {
-        "edgeId": "factory-28-edge-17",
-        "fromBlockId": "factory-28-05",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-28-08",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796276991000
-      },
-      {
-        "edgeId": "factory-28-edge-18",
-        "fromBlockId": "factory-28-08",
-        "fromAgentId": "leo",
-        "toBlockId": "factory-28-10",
-        "toAgentId": "kai",
-        "kind": "qa_feedback",
-        "transferMode": "co_room",
-        "timestampMs": 1796277699000
-      },
-      {
-        "edgeId": "factory-28-edge-19",
-        "fromBlockId": "factory-28-10",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-28-12",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796283999000
-      },
-      {
-        "edgeId": "factory-28-edge-20",
-        "fromBlockId": "factory-28-10",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-28-13",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796285447000
-      },
-      {
-        "edgeId": "factory-28-edge-21",
-        "fromBlockId": "factory-28-10",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-28-24",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796301000000
       }
     ]
   },
@@ -11905,6 +12485,16 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "edgeId": "factory-31-edge-02",
         "fromBlockId": "factory-31-02",
         "fromAgentId": "ara",
+        "toBlockId": "factory-31-03",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796368731588
+      },
+      {
+        "edgeId": "factory-31-edge-03",
+        "fromBlockId": "factory-31-03",
+        "fromAgentId": "ara",
         "toBlockId": "factory-31-04",
         "toAgentId": "ara",
         "kind": "dispatch",
@@ -11912,7 +12502,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796368997000
       },
       {
-        "edgeId": "factory-31-edge-03",
+        "edgeId": "factory-31-edge-04",
         "fromBlockId": "factory-31-04",
         "fromAgentId": "ara",
         "toBlockId": "factory-31-05",
@@ -11922,8 +12512,38 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796369115000
       },
       {
-        "edgeId": "factory-31-edge-04",
+        "edgeId": "factory-31-edge-05",
+        "fromBlockId": "factory-31-05",
+        "fromAgentId": "zoe",
+        "toBlockId": "factory-31-07",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796369868090
+      },
+      {
+        "edgeId": "factory-31-edge-06",
+        "fromBlockId": "factory-31-06",
+        "fromAgentId": "zoe",
+        "toBlockId": "factory-31-07",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796369868090
+      },
+      {
+        "edgeId": "factory-31-edge-07",
         "fromBlockId": "factory-31-04",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-31-07",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796369868090
+      },
+      {
+        "edgeId": "factory-31-edge-08",
+        "fromBlockId": "factory-31-07",
         "fromAgentId": "ara",
         "toBlockId": "factory-31-08",
         "toAgentId": "ara",
@@ -11932,7 +12552,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796370021000
       },
       {
-        "edgeId": "factory-31-edge-05",
+        "edgeId": "factory-31-edge-09",
         "fromBlockId": "factory-31-08",
         "fromAgentId": "ara",
         "toBlockId": "factory-31-09",
@@ -11942,8 +12562,28 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796370155000
       },
       {
-        "edgeId": "factory-31-edge-06",
+        "edgeId": "factory-31-edge-10",
+        "fromBlockId": "factory-31-09",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-31-10",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796374230436
+      },
+      {
+        "edgeId": "factory-31-edge-11",
         "fromBlockId": "factory-31-08",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-31-10",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796374230436
+      },
+      {
+        "edgeId": "factory-31-edge-12",
+        "fromBlockId": "factory-31-10",
         "fromAgentId": "ara",
         "toBlockId": "factory-31-11",
         "toAgentId": "ara",
@@ -11952,7 +12592,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796374366000
       },
       {
-        "edgeId": "factory-31-edge-07",
+        "edgeId": "factory-31-edge-13",
         "fromBlockId": "factory-31-11",
         "fromAgentId": "ara",
         "toBlockId": "factory-31-12",
@@ -11962,8 +12602,38 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796374408000
       },
       {
-        "edgeId": "factory-31-edge-08",
+        "edgeId": "factory-31-edge-14",
+        "fromBlockId": "factory-31-12",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-31-14",
+        "toAgentId": "ara",
+        "kind": "qa_feedback",
+        "transferMode": "co_room",
+        "timestampMs": 1796374459300
+      },
+      {
+        "edgeId": "factory-31-edge-15",
+        "fromBlockId": "factory-31-13",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-31-14",
+        "toAgentId": "ara",
+        "kind": "qa_feedback",
+        "transferMode": "co_room",
+        "timestampMs": 1796374459300
+      },
+      {
+        "edgeId": "factory-31-edge-16",
         "fromBlockId": "factory-31-11",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-31-14",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796374459300
+      },
+      {
+        "edgeId": "factory-31-edge-17",
+        "fromBlockId": "factory-31-14",
         "fromAgentId": "ara",
         "toBlockId": "factory-31-15",
         "toAgentId": "ara",
@@ -11972,7 +12642,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796375252000
       },
       {
-        "edgeId": "factory-31-edge-09",
+        "edgeId": "factory-31-edge-18",
         "fromBlockId": "factory-31-15",
         "fromAgentId": "ara",
         "toBlockId": "factory-31-16",
@@ -11982,7 +12652,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796375301000
       },
       {
-        "edgeId": "factory-31-edge-10",
+        "edgeId": "factory-31-edge-19",
+        "fromBlockId": "factory-31-16",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-31-17",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796376539000
+      },
+      {
+        "edgeId": "factory-31-edge-20",
         "fromBlockId": "factory-31-15",
         "fromAgentId": "ara",
         "toBlockId": "factory-31-17",
@@ -11992,7 +12672,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796376539000
       },
       {
-        "edgeId": "factory-31-edge-11",
+        "edgeId": "factory-31-edge-21",
         "fromBlockId": "factory-31-17",
         "fromAgentId": "ara",
         "toBlockId": "factory-31-18",
@@ -12002,8 +12682,48 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796376643000
       },
       {
-        "edgeId": "factory-31-edge-12",
+        "edgeId": "factory-31-edge-22",
+        "fromBlockId": "factory-31-18",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-31-19",
+        "toAgentId": "ara",
+        "kind": "qa_feedback",
+        "transferMode": "co_room",
+        "timestampMs": 1796376747710
+      },
+      {
+        "edgeId": "factory-31-edge-23",
         "fromBlockId": "factory-31-17",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-31-19",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796376747710
+      },
+      {
+        "edgeId": "factory-31-edge-24",
+        "fromBlockId": "factory-31-19",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-31-20",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796377593937
+      },
+      {
+        "edgeId": "factory-31-edge-25",
+        "fromBlockId": "factory-31-21",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-31-22",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796378473000
+      },
+      {
+        "edgeId": "factory-31-edge-26",
+        "fromBlockId": "factory-31-20",
         "fromAgentId": "ara",
         "toBlockId": "factory-31-22",
         "toAgentId": "ara",
@@ -12012,7 +12732,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796378473000
       },
       {
-        "edgeId": "factory-31-edge-13",
+        "edgeId": "factory-31-edge-27",
         "fromBlockId": "factory-31-22",
         "fromAgentId": "ara",
         "toBlockId": "factory-31-23",
@@ -12022,7 +12742,27 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796378491000
       },
       {
-        "edgeId": "factory-31-edge-14",
+        "edgeId": "factory-31-edge-28",
+        "fromBlockId": "factory-31-23",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-31-24",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "drone",
+        "timestampMs": 1796378889484
+      },
+      {
+        "edgeId": "factory-31-edge-29",
+        "fromBlockId": "factory-31-22",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-31-24",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796378889484
+      },
+      {
+        "edgeId": "factory-31-edge-30",
         "fromBlockId": "factory-31-23",
         "fromAgentId": "leo",
         "toBlockId": "factory-31-25",
@@ -12032,7 +12772,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796378889484
       },
       {
-        "edgeId": "factory-31-edge-15",
+        "edgeId": "factory-31-edge-31",
         "fromBlockId": "factory-31-25",
         "fromAgentId": "ara",
         "toBlockId": "factory-31-26",
@@ -12042,7 +12782,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796379070957
       },
       {
-        "edgeId": "factory-31-edge-16",
+        "edgeId": "factory-31-edge-32",
         "fromBlockId": "factory-31-26",
         "fromAgentId": "ara",
         "toBlockId": "factory-31-27",
@@ -12052,7 +12792,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796379071118
       },
       {
-        "edgeId": "factory-31-edge-17",
+        "edgeId": "factory-31-edge-33",
         "fromBlockId": "factory-31-27",
         "fromAgentId": "ara",
         "toBlockId": "factory-31-28",
@@ -12060,86 +12800,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "kind": "seal",
         "transferMode": "drone",
         "timestampMs": 1796379707781
-      },
-      {
-        "edgeId": "factory-31-edge-18",
-        "fromBlockId": "factory-31-05",
-        "fromAgentId": "zoe",
-        "toBlockId": "factory-31-09",
-        "toAgentId": "kai",
-        "kind": "dossier",
-        "transferMode": "portal",
-        "timestampMs": 1796370155000
-      },
-      {
-        "edgeId": "factory-31-edge-19",
-        "fromBlockId": "factory-31-09",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-31-12",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796374408000
-      },
-      {
-        "edgeId": "factory-31-edge-20",
-        "fromBlockId": "factory-31-12",
-        "fromAgentId": "leo",
-        "toBlockId": "factory-31-16",
-        "toAgentId": "kai",
-        "kind": "qa_feedback",
-        "transferMode": "co_room",
-        "timestampMs": 1796375301000
-      },
-      {
-        "edgeId": "factory-31-edge-21",
-        "fromBlockId": "factory-31-09",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-31-13",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796374408000
-      },
-      {
-        "edgeId": "factory-31-edge-22",
-        "fromBlockId": "factory-31-13",
-        "fromAgentId": "leo",
-        "toBlockId": "factory-31-16",
-        "toAgentId": "kai",
-        "kind": "qa_feedback",
-        "transferMode": "co_room",
-        "timestampMs": 1796375301000
-      },
-      {
-        "edgeId": "factory-31-edge-23",
-        "fromBlockId": "factory-31-16",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-31-18",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796376643000
-      },
-      {
-        "edgeId": "factory-31-edge-24",
-        "fromBlockId": "factory-31-18",
-        "fromAgentId": "leo",
-        "toBlockId": "factory-31-21",
-        "toAgentId": "kai",
-        "kind": "qa_feedback",
-        "transferMode": "co_room",
-        "timestampMs": 1796377813000
-      },
-      {
-        "edgeId": "factory-31-edge-25",
-        "fromBlockId": "factory-31-21",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-31-23",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796378491000
       }
     ]
   },
@@ -13958,7 +14618,57 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
       },
       {
         "edgeId": "factory-32-edge-04",
+        "fromBlockId": "factory-32-04",
+        "fromAgentId": "kai",
+        "toBlockId": "factory-32-05",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "portal",
+        "timestampMs": 1796353169010
+      },
+      {
+        "edgeId": "factory-32-edge-05",
         "fromBlockId": "factory-32-03",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-32-05",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796353169010
+      },
+      {
+        "edgeId": "factory-32-edge-06",
+        "fromBlockId": "factory-32-05",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-32-06",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796353992586
+      },
+      {
+        "edgeId": "factory-32-edge-07",
+        "fromBlockId": "factory-32-06",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-32-07",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796355746320
+      },
+      {
+        "edgeId": "factory-32-edge-08",
+        "fromBlockId": "factory-32-07",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-32-08",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796355807631
+      },
+      {
+        "edgeId": "factory-32-edge-09",
+        "fromBlockId": "factory-32-08",
         "fromAgentId": "ara",
         "toBlockId": "factory-32-09",
         "toAgentId": "ara",
@@ -13967,7 +14677,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796355939000
       },
       {
-        "edgeId": "factory-32-edge-05",
+        "edgeId": "factory-32-edge-10",
         "fromBlockId": "factory-32-09",
         "fromAgentId": "ara",
         "toBlockId": "factory-32-10",
@@ -13977,7 +14687,97 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796355977000
       },
       {
-        "edgeId": "factory-32-edge-06",
+        "edgeId": "factory-32-edge-11",
+        "fromBlockId": "factory-32-10",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-32-12",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "drone",
+        "timestampMs": 1796355977987
+      },
+      {
+        "edgeId": "factory-32-edge-12",
+        "fromBlockId": "factory-32-11",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-32-12",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "drone",
+        "timestampMs": 1796355977987
+      },
+      {
+        "edgeId": "factory-32-edge-13",
+        "fromBlockId": "factory-32-09",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-32-12",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796355977987
+      },
+      {
+        "edgeId": "factory-32-edge-14",
+        "fromBlockId": "factory-32-13",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-32-15",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "drone",
+        "timestampMs": 1796356039884
+      },
+      {
+        "edgeId": "factory-32-edge-15",
+        "fromBlockId": "factory-32-14",
+        "fromAgentId": "leo",
+        "toBlockId": "factory-32-15",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "drone",
+        "timestampMs": 1796356039884
+      },
+      {
+        "edgeId": "factory-32-edge-16",
+        "fromBlockId": "factory-32-12",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-32-15",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796356039884
+      },
+      {
+        "edgeId": "factory-32-edge-17",
+        "fromBlockId": "factory-32-15",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-32-16",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796356063479
+      },
+      {
+        "edgeId": "factory-32-edge-18",
+        "fromBlockId": "factory-32-16",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-32-17",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796356087471
+      },
+      {
+        "edgeId": "factory-32-edge-19",
+        "fromBlockId": "factory-32-17",
+        "fromAgentId": "ara",
+        "toBlockId": "factory-32-18",
+        "toAgentId": "ara",
+        "kind": "dossier",
+        "transferMode": "co_room",
+        "timestampMs": 1796356351008
+      },
+      {
+        "edgeId": "factory-32-edge-20",
         "fromBlockId": "factory-32-14",
         "fromAgentId": "leo",
         "toBlockId": "factory-32-19",
@@ -13987,7 +14787,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796356351008
       },
       {
-        "edgeId": "factory-32-edge-07",
+        "edgeId": "factory-32-edge-21",
         "fromBlockId": "factory-32-19",
         "fromAgentId": "ara",
         "toBlockId": "factory-32-20",
@@ -13997,7 +14797,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796357265194
       },
       {
-        "edgeId": "factory-32-edge-08",
+        "edgeId": "factory-32-edge-22",
         "fromBlockId": "factory-32-20",
         "fromAgentId": "ara",
         "toBlockId": "factory-32-21",
@@ -14007,7 +14807,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796357265288
       },
       {
-        "edgeId": "factory-32-edge-09",
+        "edgeId": "factory-32-edge-23",
         "fromBlockId": "factory-32-20",
         "fromAgentId": "ara",
         "toBlockId": "factory-32-22",
@@ -14017,7 +14817,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "timestampMs": 1796357470000
       },
       {
-        "edgeId": "factory-32-edge-10",
+        "edgeId": "factory-32-edge-24",
         "fromBlockId": "factory-32-22",
         "fromAgentId": "ara",
         "toBlockId": "factory-32-23",
@@ -14025,46 +14825,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "kind": "seal",
         "transferMode": "drone",
         "timestampMs": 1796357634430
-      },
-      {
-        "edgeId": "factory-32-edge-11",
-        "fromBlockId": "factory-32-04",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-32-10",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796355977000
-      },
-      {
-        "edgeId": "factory-32-edge-12",
-        "fromBlockId": "factory-32-04",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-32-11",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796355977000
-      },
-      {
-        "edgeId": "factory-32-edge-13",
-        "fromBlockId": "factory-32-04",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-32-13",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796356014000
-      },
-      {
-        "edgeId": "factory-32-edge-14",
-        "fromBlockId": "factory-32-04",
-        "fromAgentId": "kai",
-        "toBlockId": "factory-32-14",
-        "toAgentId": "leo",
-        "kind": "dossier",
-        "transferMode": "drone",
-        "timestampMs": 1796356014000
       }
     ]
   }
