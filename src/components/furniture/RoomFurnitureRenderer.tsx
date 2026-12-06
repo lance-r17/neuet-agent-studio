@@ -9,6 +9,7 @@ import type {
   CenterUV,
   DossierRelayState,
   PropInteractionState,
+  PropPresentationOverride,
   RoomKind,
   RoomModuleInstance,
   ThemePalette,
@@ -49,6 +50,7 @@ export function buildRoomFurnitureEntries(
     agents?: Partial<Record<AgentId, AgentRuntimeState>>;
     archivedOutputCount?: number;
     activeDossierRelay?: DossierRelayState | null;
+    propPresentationOverrides?: readonly PropPresentationOverride[];
   },
 ): DepthItem[] {
   const { ru, rv, kind } = room;
@@ -65,6 +67,11 @@ export function buildRoomFurnitureEntries(
 
   for (const pl of bp.placements) {
     const key = `${rk}_${pl.keySuffix}`;
+    const propOverride = !isMiniPreview
+      ? spatialContext?.propPresentationOverrides?.find(
+          (ov) => ov.roomKey === rk && ov.placementKey === key,
+        )
+      : undefined;
     if (pl.kind === 'command_desk') {
       const chairKey = `${rk}_${pl.chairSlotSuffix}`;
       const occ = !isMiniPreview ? seatedByChairSlot.get(chairKey) || null : null;
@@ -77,7 +84,7 @@ export function buildRoomFurnitureEntries(
             v0={v0 + pl.lv}
             T={T}
             center={center}
-            cmdScreenSlide={propState.cmdScreenSlide}
+            cmdScreenSlide={propOverride?.cmdScreenSlide ?? propState.cmdScreenSlide}
             occupantAg={occ}
             occupantLoadout={occ ? agentLoadouts[occ.id] : null}
             roomAttr={roomAttr}
@@ -174,7 +181,7 @@ export function buildRoomFurnitureEntries(
             T={T}
             center={center}
             holoTableMode={propState.holoTableMode}
-            holoProjectorMode={propState.holoProjectorMode}
+            holoProjectorMode={propOverride?.holoProjectorMode ?? propState.holoProjectorMode}
             consensus={consensus}
             roomAttr={roomAttr}
             events={bindPropEvents(
@@ -200,7 +207,7 @@ export function buildRoomFurnitureEntries(
             v0={v0 + pl.lv}
             T={T}
             center={center}
-            whiteboardSlide={propState.whiteboardSlide}
+            whiteboardSlide={propOverride?.whiteboardSlide ?? propState.whiteboardSlide}
             roomAttr={roomAttr}
             events={bindPropEvents(
               'whiteboard',

@@ -396,6 +396,9 @@ export function selectBoundStageProjection(state: WorkspaceState): StageWorldSna
         auditProbes: [],
         footstepTrails: [],
         spotlight: null,
+        ephemeralProps: [],
+        propPresentationOverrides: [],
+        agentPresentation: {},
         camera: state.displayedCamera ?? { camX: 0, camY: 18, camZoom: 0.88 },
       };
     }
@@ -427,6 +430,9 @@ export function selectBoundStageProjection(state: WorkspaceState): StageWorldSna
     auditProbes: [],
     footstepTrails: [],
     spotlight: null,
+    ephemeralProps: [],
+    propPresentationOverrides: [],
+    agentPresentation: {},
     camera: state.displayedCamera ?? {
       camX: 0,
       camY: 18,

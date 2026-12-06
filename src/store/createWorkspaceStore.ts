@@ -78,6 +78,9 @@ export function selectDisplayedStage(state: WorkspaceState): StageWorldSnapshot 
     auditProbes: state.liveAuditProbes,
     footstepTrails: [],
     spotlight: null,
+    ephemeralProps: state.liveEphemeralProps,
+    propPresentationOverrides: state.livePropPresentationOverrides,
+    agentPresentation: state.liveAgentPresentation,
     camera: state.exitDisplayCamera ?? {
       camX: state.camX,
       camY: state.camY,
@@ -232,6 +235,9 @@ function buildInitialState(
     liveCarriedByAgent: {},
     livePostureRings: [],
     liveAuditProbes: [],
+    liveEphemeralProps: [],
+    livePropPresentationOverrides: [],
+    liveAgentPresentation: {},
     exitDisplayCamera: null,
     ...createInitialThreadEnvelopeState('mkt'),
   };

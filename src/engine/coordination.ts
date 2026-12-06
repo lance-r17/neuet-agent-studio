@@ -14,6 +14,7 @@ import type {
   RoomModuleInstance,
   StationGroup,
   StationSlot,
+  WorldObstacleRect,
   WorldUV,
 } from './types';
 
@@ -142,9 +143,10 @@ function findFreeWalkableSpotNear(
   targetU: number,
   targetV: number,
   excludeIds: AgentId[] = [],
+  extraObstacles?: readonly WorldObstacleRect[],
 ): WorldUV | null {
   if (
-    isPointWalkable(rooms, targetU, targetV) &&
+    isPointWalkable(rooms, targetU, targetV, extraObstacles) &&
     isSpotClearOfOtherAgents(activeAgentIds, agents, targetU, targetV, excludeIds)
   ) {
     return { u: targetU, v: targetV };
@@ -156,14 +158,14 @@ function findFreeWalkableSpotNear(
       const cu = +(targetU + Math.cos(ang) * rad).toFixed(2);
       const cv = +(targetV + Math.sin(ang) * rad).toFixed(2);
       if (
-        isPointWalkable(rooms, cu, cv) &&
+        isPointWalkable(rooms, cu, cv, extraObstacles) &&
         isSpotClearOfOtherAgents(activeAgentIds, agents, cu, cv, excludeIds)
       ) {
         return { u: cu, v: cv };
       }
     }
   }
-  return findNearestWalkableUV(rooms, targetU, targetV);
+  return findNearestWalkableUV(rooms, targetU, targetV, extraObstacles);
 }
 
 export function assignAgentsToRooms(
@@ -297,6 +299,7 @@ function sendAgentToStationMut(
   station: StationSlot,
   seqCounter: { current: number },
   isAdjustment: boolean = false,
+  extraObstacles?: readonly WorldObstacleRect[],
 ): boolean {
   const ag = agents[agentId];
   if (!ag || !station) return false;
@@ -314,7 +317,7 @@ function sendAgentToStationMut(
     return true;
   }
 
-  const path = computeAStarPath(rooms, startU, startV, station.walkU, station.walkV);
+  const path = computeAStarPath(rooms, startU, startV, station.walkU, station.walkV, extraObstacles);
   if (!path.length) return false;
 
   ag.u = startU;
@@ -343,10 +346,11 @@ export function sendAgentToFloorPointMut(
   targetV: number,
   seqCounter: { current: number },
   isInternalAdjust: boolean = false,
+  extraObstacles?: readonly WorldObstacleRect[],
 ): { moved: boolean; adjustedOtherName: string | null; goal: WorldUV | null } {
   const ag = agents[agentId];
   if (!ag) return { moved: false, adjustedOtherName: null, goal: null };
-  let goal = findNearestWalkableUV(rooms, targetU, targetV);
+  let goal = findNearestWalkableUV(rooms, targetU, targetV, extraObstacles);
   if (!goal) return { moved: false, adjustedOtherName: null, goal: null };
 
   let adjustedOtherName: string | null = null;
@@ -386,6 +390,7 @@ export function sendAgentToFloorPointMut(
           otherPos.u + du * 0.46,
           otherPos.v + dv * 0.46,
           [nearbyId, agentId],
+          extraObstacles,
         );
         const myGoal = findFreeWalkableSpotNear(
           rooms,
@@ -394,6 +399,7 @@ export function sendAgentToFloorPointMut(
           otherPos.u - du * 0.46,
           otherPos.v - dv * 0.46,
           [agentId, nearbyId],
+          extraObstacles,
         );
 
         if (otherNudge && myGoal) {
@@ -401,7 +407,14 @@ export function sendAgentToFloorPointMut(
             otherAg.path && otherAg.path.length > 0 ? otherAg.u : (otherAg.walkOriginU ?? otherAg.u);
           const otherStartV =
             otherAg.path && otherAg.path.length > 0 ? otherAg.v : (otherAg.walkOriginV ?? otherAg.v);
-          const otherPath = computeAStarPath(rooms, otherStartU, otherStartV, otherNudge.u, otherNudge.v);
+          const otherPath = computeAStarPath(
+            rooms,
+            otherStartU,
+            otherStartV,
+            otherNudge.u,
+            otherNudge.v,
+            extraObstacles,
+          );
           if (otherPath.length) {
             otherAg.u = otherStartU;
             otherAg.v = otherStartV;
@@ -429,17 +442,35 @@ export function sendAgentToFloorPointMut(
           goal = myGoal;
           faceTargetUV = otherNudge;
         } else {
-          goal = findFreeWalkableSpotNear(rooms, activeAgentIds, agents, goal.u, goal.v, [agentId]) || goal;
+          goal =
+            findFreeWalkableSpotNear(
+              rooms,
+              activeAgentIds,
+              agents,
+              goal.u,
+              goal.v,
+              [agentId],
+              extraObstacles,
+            ) || goal;
         }
       } else {
-        goal = findFreeWalkableSpotNear(rooms, activeAgentIds, agents, goal.u, goal.v, [agentId]) || goal;
+        goal =
+          findFreeWalkableSpotNear(
+            rooms,
+            activeAgentIds,
+            agents,
+            goal.u,
+            goal.v,
+            [agentId],
+            extraObstacles,
+          ) || goal;
       }
     }
   }
 
   const startU = ag.path && ag.path.length > 0 ? ag.u : (ag.walkOriginU ?? ag.u);
   const startV = ag.path && ag.path.length > 0 ? ag.v : (ag.walkOriginV ?? ag.v);
-  const path = computeAStarPath(rooms, startU, startV, goal.u, goal.v);
+  const path = computeAStarPath(rooms, startU, startV, goal.u, goal.v, extraObstacles);
   if (!path.length) return { moved: false, adjustedOtherName: null, goal: null };
 
   ag.u = startU;
@@ -480,6 +511,7 @@ function relocateEvictedAgentMut(
   preferRv: number,
   excludeGroupKeys: string[],
   seqCounter: { current: number },
+  extraObstacles?: readonly WorldObstacleRect[],
 ): void {
   const ag = agents[evictedId];
   if (!ag) return;
@@ -517,7 +549,7 @@ function relocateEvictedAgentMut(
       if (aSame !== bSame) return aSame - bSame;
       return Math.hypot(a.walkU - ag.u, a.walkV - ag.v) - Math.hypot(b.walkU - ag.u, b.walkV - ag.v);
     });
-    sendAgentToStationMut(rooms, agents, evictedId, candidates[0], seqCounter, true);
+    sendAgentToStationMut(rooms, agents, evictedId, candidates[0], seqCounter, true, extraObstacles);
     return;
   }
 
@@ -528,9 +560,20 @@ function relocateEvictedAgentMut(
     preferRu * ROOM_S + 3.0,
     preferRv * ROOM_S + 3.0,
     [evictedId],
+    extraObstacles,
   );
   if (freePt) {
-    sendAgentToFloorPointMut(rooms, activeAgentIds, agents, evictedId, freePt.u, freePt.v, seqCounter, true);
+    sendAgentToFloorPointMut(
+      rooms,
+      activeAgentIds,
+      agents,
+      evictedId,
+      freePt.u,
+      freePt.v,
+      seqCounter,
+      true,
+      extraObstacles,
+    );
   }
 }
 
@@ -546,11 +589,13 @@ export function coordinateGroupArrivalMut(
     clickV?: number;
     agentLoadouts?: Record<AgentId, AgentLoadout>;
     preferPartnerSlot?: boolean;
+    extraObstacles?: readonly WorldObstacleRect[];
   } = {},
 ): { moved: boolean; adjustedNames: string[]; targetActivity?: string } {
   const ag = agents[agentId];
   if (!ag || !group) return { moved: false, adjustedNames: [] };
 
+  const obs = opts.extraObstacles;
   const adjustedNames: string[] = [];
   const othersInGroup = activeAgentIds
     .filter((id) => id !== agentId && agents[id] && agents[id].groupKey === group.groupKey)
@@ -558,7 +603,7 @@ export function coordinateGroupArrivalMut(
 
   if (group.archetype === 'formation') {
     if (othersInGroup.length === 0) {
-      sendAgentToStationMut(rooms, agents, agentId, group.soloSlot, seqCounter);
+      sendAgentToStationMut(rooms, agents, agentId, group.soloSlot, seqCounter, false, obs);
       return { moved: true, adjustedNames, targetActivity: group.soloSlot.activity };
     }
 
@@ -568,14 +613,14 @@ export function coordinateGroupArrivalMut(
       const otherAg = agents[otherId];
       if (otherAg.stationKey === slots[0].key) {
         otherAg.bubble = otherAg.bubble || 'dots';
-        sendAgentToStationMut(rooms, agents, agentId, slots[1], seqCounter);
+        sendAgentToStationMut(rooms, agents, agentId, slots[1], seqCounter, false, obs);
       } else if (otherAg.stationKey === slots[1].key) {
         otherAg.bubble = otherAg.bubble || 'dots';
-        sendAgentToStationMut(rooms, agents, agentId, slots[0], seqCounter);
+        sendAgentToStationMut(rooms, agents, agentId, slots[0], seqCounter, false, obs);
       } else {
-        sendAgentToStationMut(rooms, agents, otherId, slots[0], seqCounter, true);
+        sendAgentToStationMut(rooms, agents, otherId, slots[0], seqCounter, true, obs);
         adjustedNames.push(AGENT_ROSTER[otherId].name);
-        sendAgentToStationMut(rooms, agents, agentId, slots[1], seqCounter);
+        sendAgentToStationMut(rooms, agents, agentId, slots[1], seqCounter, false, obs);
       }
       return { moved: true, adjustedNames, targetActivity: slots[1].activity };
     }
@@ -586,7 +631,7 @@ export function coordinateGroupArrivalMut(
         const taken = new Set(othersInGroup.map((x) => agents[x].stationKey));
         const openS = slots.find((s) => !taken.has(s.key));
         if (openS) {
-          sendAgentToStationMut(rooms, agents, oid, openS, seqCounter, true);
+          sendAgentToStationMut(rooms, agents, oid, openS, seqCounter, true, obs);
           adjustedNames.push(AGENT_ROSTER[oid].name);
         }
       }
@@ -595,16 +640,16 @@ export function coordinateGroupArrivalMut(
     const takenNow = new Set(othersInGroup.map((x) => agents[x].stationKey));
     const freeSlot = slots.find((s) => !takenNow.has(s.key));
     if (freeSlot) {
-      sendAgentToStationMut(rooms, agents, agentId, freeSlot, seqCounter);
+      sendAgentToStationMut(rooms, agents, agentId, freeSlot, seqCounter, false, obs);
       return { moved: true, adjustedNames, targetActivity: freeSlot.activity };
     }
 
     const evictedId = othersInGroup[0];
     const vacatedKey = agents[evictedId].stationKey;
     const vacatedSlot = slots.find((s) => s.key === vacatedKey) || slots[0];
-    relocateEvictedAgentMut(rooms, activeAgentIds, agents, evictedId, group.ru, group.rv, [group.groupKey], seqCounter);
+    relocateEvictedAgentMut(rooms, activeAgentIds, agents, evictedId, group.ru, group.rv, [group.groupKey], seqCounter, obs);
     adjustedNames.push(AGENT_ROSTER[evictedId].name);
-    sendAgentToStationMut(rooms, agents, agentId, vacatedSlot, seqCounter);
+    sendAgentToStationMut(rooms, agents, agentId, vacatedSlot, seqCounter, false, obs);
     return { moved: true, adjustedNames, targetActivity: vacatedSlot.activity };
   }
 
@@ -622,7 +667,7 @@ export function coordinateGroupArrivalMut(
     }
 
     if (seatedOthers.length === 0) {
-      sendAgentToStationMut(rooms, agents, agentId, preferredCushion, seqCounter);
+      sendAgentToStationMut(rooms, agents, agentId, preferredCushion, seqCounter, false, obs);
       return { moved: true, adjustedNames, targetActivity: preferredCushion.activity };
     }
 
@@ -632,14 +677,14 @@ export function coordinateGroupArrivalMut(
       const otherCushion = sitterAg.stationKey === c1.key ? c2 : c1;
 
       if (opts.clickV !== undefined && preferredCushion.key === sitterAg.stationKey) {
-        sendAgentToStationMut(rooms, agents, sitterId, otherCushion, seqCounter, true);
+        sendAgentToStationMut(rooms, agents, sitterId, otherCushion, seqCounter, true, obs);
         adjustedNames.push(AGENT_ROSTER[sitterId].name);
-        sendAgentToStationMut(rooms, agents, agentId, preferredCushion, seqCounter);
+        sendAgentToStationMut(rooms, agents, agentId, preferredCushion, seqCounter, false, obs);
         return { moved: true, adjustedNames, targetActivity: preferredCushion.activity };
       }
 
       sitterAg.bubble = sitterAg.bubble || 'dots';
-      sendAgentToStationMut(rooms, agents, agentId, otherCushion, seqCounter);
+      sendAgentToStationMut(rooms, agents, agentId, otherCushion, seqCounter, false, obs);
       return { moved: true, adjustedNames, targetActivity: otherCushion.activity };
     }
 
@@ -647,18 +692,18 @@ export function coordinateGroupArrivalMut(
     const vacatedCushion = agents[evictedId].stationKey === c1.key ? c1 : c2;
     const sideHolderId = othersInGroup.find((oid) => agents[oid].stationKey === group.sideSlot.key);
     if (sideHolderId) {
-      relocateEvictedAgentMut(rooms, activeAgentIds, agents, sideHolderId, group.ru, group.rv, [group.groupKey], seqCounter);
+      relocateEvictedAgentMut(rooms, activeAgentIds, agents, sideHolderId, group.ru, group.rv, [group.groupKey], seqCounter, obs);
     }
-    sendAgentToStationMut(rooms, agents, evictedId, group.sideSlot, seqCounter, true);
+    sendAgentToStationMut(rooms, agents, evictedId, group.sideSlot, seqCounter, true, obs);
     adjustedNames.push(AGENT_ROSTER[evictedId].name);
-    sendAgentToStationMut(rooms, agents, agentId, vacatedCushion, seqCounter);
+    sendAgentToStationMut(rooms, agents, agentId, vacatedCushion, seqCounter, false, obs);
     return { moved: true, adjustedNames, targetActivity: vacatedCushion.activity };
   }
 
   if (group.archetype === 'seat_with_partners') {
     const seatHolderId = othersInGroup.find((oid) => agents[oid].stationKey === group.primarySeat.key);
     if (!seatHolderId) {
-      sendAgentToStationMut(rooms, agents, agentId, group.primarySeat, seqCounter);
+      sendAgentToStationMut(rooms, agents, agentId, group.primarySeat, seqCounter, false, obs);
       return { moved: true, adjustedNames, targetActivity: group.primarySeat.activity };
     }
 
@@ -669,7 +714,7 @@ export function coordinateGroupArrivalMut(
       if (oldestPartnerId) {
         const freedKey = agents[oldestPartnerId].stationKey;
         freePartner = group.partnerSlots.find((s) => s.key === freedKey) || group.partnerSlots[0];
-        relocateEvictedAgentMut(rooms, activeAgentIds, agents, oldestPartnerId, group.ru, group.rv, [group.groupKey], seqCounter);
+        relocateEvictedAgentMut(rooms, activeAgentIds, agents, oldestPartnerId, group.ru, group.rv, [group.groupKey], seqCounter, obs);
         if (opts.preferPartnerSlot || opts.agentLoadouts?.[agentId]?.role === 'auditor') {
           adjustedNames.push(AGENT_ROSTER[oldestPartnerId].name);
         }
@@ -693,13 +738,13 @@ export function coordinateGroupArrivalMut(
             bubble: null,
           }
         : freePartner;
-      sendAgentToStationMut(rooms, agents, agentId, partnerTarget, seqCounter);
+      sendAgentToStationMut(rooms, agents, agentId, partnerTarget, seqCounter, false, obs);
       return { moved: true, adjustedNames, targetActivity: partnerTarget.activity };
     }
 
-    sendAgentToStationMut(rooms, agents, seatHolderId, freePartner, seqCounter, true);
+    sendAgentToStationMut(rooms, agents, seatHolderId, freePartner, seqCounter, true, obs);
     adjustedNames.push(AGENT_ROSTER[seatHolderId].name);
-    sendAgentToStationMut(rooms, agents, agentId, group.primarySeat, seqCounter);
+    sendAgentToStationMut(rooms, agents, agentId, group.primarySeat, seqCounter, false, obs);
     return { moved: true, adjustedNames, targetActivity: group.primarySeat.activity };
   }
 

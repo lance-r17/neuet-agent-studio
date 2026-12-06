@@ -2,6 +2,43 @@ import type { VectorIconId } from './icons';
 
 export type ThemeId = 'daylight' | 'cyber' | 'watercolor';
 
+export type AgentSilhouette = 'feminine' | 'masculine';
+
+export type AgentWorkstyle =
+  | 'conductor'
+  | 'sketcher'
+  | 'archivist'
+  | 'systems_hacker'
+  | 'precision_auditor';
+
+export type PreferredCollabProp =
+  | 'whiteboard'
+  | 'holo_table'
+  | 'collab_desk'
+  | 'cmd_desk'
+  | 'arcade';
+
+export type SceneIntent = 'design' | 'code' | 'audit' | 'spec' | 'briefing';
+
+export type EphemeralHoloRigKind =
+  | 'holo_easel'
+  | 'fold_diff_rig'
+  | 'audit_spec_grid'
+  | 'citation_pinboard';
+
+export type HoloRigPhase = 'materialize' | 'active' | 'dissolve';
+
+export type ContextCarrierKind = OutputKind;
+
+export type ContextCarrierPhase = 'carry' | 'handoff' | 'seal';
+
+export interface WorldObstacleRect {
+  minU: number;
+  maxU: number;
+  minV: number;
+  maxV: number;
+}
+
 export type MobileTabId = 'squads' | 'build' | 'stage' | 'agent' | 'dex';
 
 export type SheetDetent = 'collapsed' | 'peek' | 'half' | 'full';
@@ -421,7 +458,16 @@ export type ScenarioPresetId =
   | 'parallel'
   | FactoryReplayScenarioId;
 
-export type HarnessScenarioParam = 'hitl' | 'completed' | 'factory4' | 'factory2' | 'parallel';
+export type HarnessScenarioParam =
+  | 'hitl'
+  | 'completed'
+  | 'factory4'
+  | 'factory2'
+  | 'parallel'
+  | 'choreo-easel'
+  | 'choreo-diff'
+  | 'choreo-audit'
+  | 'choreo-outbox';
 
 export type HarnessReplayParam = number | 'output';
 
@@ -440,6 +486,50 @@ type CarriedPropKind = 'dossier_relay' | 'dossier_review' | 'output_case';
 export interface AgentCarriedAttachment {
   kind: CarriedPropKind;
   outputNumber?: number;
+  carrierKind?: ContextCarrierKind;
+  carrierPhase?: ContextCarrierPhase;
+  verdict?: AuditVerdict;
+}
+
+export interface EphemeralStageProp {
+  id: string;
+  kind: EphemeralHoloRigKind;
+  u: number;
+  v: number;
+  roomKey: string;
+  participantAgentIds: readonly AgentId[];
+  footprint: WorldObstacleRect;
+  approaches: readonly { agentId: AgentId; uv: WorldUV }[];
+  phase: HoloRigPhase;
+  phaseProgress: number;
+  verdict?: AuditVerdict;
+}
+
+export interface EphemeralStagePropPlan {
+  id: string;
+  kind: EphemeralHoloRigKind;
+  u: number;
+  v: number;
+  roomKey: string;
+  participantAgentIds: readonly AgentId[];
+  footprint: WorldObstacleRect;
+  approaches: readonly { agentId: AgentId; uv: WorldUV }[];
+  verdict?: AuditVerdict;
+}
+
+export interface PropPresentationOverride {
+  roomKey: string;
+  placementKey: string;
+  whiteboardSlide?: number;
+  holoProjectorMode?: number;
+  cmdScreenSlide?: number;
+}
+
+export interface AgentChoreographyPresentation {
+  silhouette: AgentSilhouette;
+  localYOffsetPx: number;
+  strideMultiplier: number;
+  envelope: number;
 }
 
 export interface StagePostureRingState {
@@ -487,6 +577,9 @@ export interface StageWorldSnapshot {
   auditProbes: StageAuditProbeOverlay[];
   footstepTrails: StageFootstepTrail[];
   spotlight: StageSpotlightState | null;
+  ephemeralProps: EphemeralStageProp[];
+  propPresentationOverrides?: readonly PropPresentationOverride[];
+  agentPresentation?: Partial<Record<AgentId, AgentChoreographyPresentation>>;
   camera: CameraPose;
 }
 
@@ -543,6 +636,17 @@ export interface ChoreographyAct {
   targetActivityOverride?: string;
   targetBubbleOverride?: BubbleKind;
   degradedInPlace?: boolean;
+  sceneIntent?: SceneIntent;
+  ephemeralRigPlan?: EphemeralStagePropPlan | null;
+  propPresentationOverride?: {
+    roomKey: string;
+    placementKey: string;
+    propKey: 'whiteboard' | 'holo_table' | 'cmd_desk';
+    minInteractFraction: number;
+    nextSlide: number;
+  } | null;
+  useSilhouettePresentation?: boolean;
+  resolvedViaFallbackRig?: boolean;
 }
 
 export interface PendingLiveGateAlert {
@@ -629,6 +733,11 @@ export interface RuntimeEventBase {
   pr?: number;
   branch?: string;
   commit?: string;
+  outputKind?: OutputKind;
+  priorOutputKind?: OutputKind;
+  requiredProp?: PreferredCollabProp;
+  intentHint?: SceneIntent;
+  fuzzIntent?: boolean;
 }
 
 export type RuntimeEvent =

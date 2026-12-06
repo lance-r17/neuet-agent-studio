@@ -1914,8 +1914,10 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(pill).toHaveAttribute('data-replay-speed', '3');
     await assertStageMemoryLensContainment(page, '1440x900 ?replay=4');
 
-    // Physical carried dossier + footstep chevrons + 42%/100% spotlight contrast
-    await expect(page.getByTestId('glyph-carried-dossier')).toBeVisible();
+    // Physical carried context carrier (Remi strategist -> spec_dossier) + footstep chevrons + 42%/100% spotlight contrast
+    await expect(
+      page.locator('[data-testid="glyph-context-carrier"][data-carrier-kind="spec_dossier"]'),
+    ).toBeVisible();
     await expect(page.getByTestId('glyph-replay-chevrons')).toBeVisible();
 
     const spotlightContrast = await page.evaluate(() => {
@@ -2384,6 +2386,136 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
 
     await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #41 Revision 2');
     await assertZeroCjkInRenderedDom(page, 'Desktop Issue #41 Revision 2');
+    expect(errors).toEqual([]);
+  });
+
+  test('Issue #42 Persona Choreography, Ephemeral Holo-Rigs, Context Carriers & Physical-First Selection across Desktop (1440x900, 1024x664+59px) and Mobile (390x844, 669x547)', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. Non-frozen choreo-* URL parameter is rejected safely
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?clock=09:42&theme=daylight&scenario=choreo-easel&replay=1');
+    await expect(page.getByTestId('ephemeral-holo-rig')).toHaveCount(0);
+
+    // 2. Physical-first precedence on factory-14 thread (no ephemeral rig when Pitch Whiteboard/Roundtable exist)
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=3');
+    await expect(page.locator('#depthSortedLayer')).toBeVisible();
+    await expect(page.getByTestId('ephemeral-holo-rig')).toHaveCount(0);
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="glyph-context-carrier"][data-carrier-kind="spec_dossier"]'),
+    ).toBeVisible();
+
+    // 3. All 4 frozen choreo-* scenarios + choreo-audit 1/2/3 at 1440x900
+    await page.goto('./?freeze=1&clock=09:42&theme=watercolor&scenario=choreo-easel&replay=1');
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="holo_easel"][data-rig-phase="active"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="glyph-context-carrier"][data-carrier-kind="design_kit"]'),
+    ).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 choreo-easel');
+
+    await page.goto('./?freeze=1&clock=09:42&theme=cyber&scenario=choreo-diff&replay=1');
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="fold_diff_rig"][data-rig-phase="active"]'),
+    ).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 choreo-diff');
+
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-audit&replay=1');
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="audit_spec_grid"][data-rig-verdict="REVISE"]'),
+    ).toBeVisible();
+    await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(0);
+    await expect(page.locator('#auditorScanLayer > *')).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 choreo-audit REVISE');
+
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-audit&replay=2');
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="citation_pinboard"][data-rig-phase="active"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="glyph-context-carrier"][data-carrier-kind="spec_dossier"]'),
+    ).toBeVisible();
+
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-audit&replay=3');
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="audit_spec_grid"][data-rig-verdict="PASS"]'),
+    ).toBeVisible();
+    await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(0);
+    await expect(page.locator('#auditorScanLayer > *')).toHaveCount(0);
+
+    // Physical-Station QA on factory-14 (turn 12: qa.completed REVISE) retains legacy foreground DiagnosticAuditProbe without audit_spec_grid
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=12');
+    await expect(page.getByTestId('ephemeral-holo-rig')).toHaveCount(0);
+    await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(1);
+    await expect(page.getByTestId('glyph-audit-probe')).toBeVisible();
+
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-outbox&replay=1');
+    await expect(page.getByTestId('ephemeral-holo-rig')).toHaveCount(0);
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="glyph-context-carrier"][data-carrier-kind="code_pr"][data-carrier-phase="carry"]'),
+    ).toBeVisible();
+
+    // 4. Compact Desktop 1024x664 + 59px insets zero overlap with active rig & Replay Pill
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await page.goto('./?freeze=1&clock=09:42&theme=cyber&scenario=choreo-easel&replay=1');
+    await page.addStyleTag({
+      content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
+    });
+    await expect(page.locator('#stageViewport')).toHaveAttribute('data-viewport-mode', 'desktop');
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="holo_easel"]'),
+    ).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 + 59px insets choreo-easel');
+
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-audit&replay=1');
+    await page.addStyleTag({
+      content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
+    });
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="audit_spec_grid"][data-rig-verdict="REVISE"]'),
+    ).toBeVisible();
+    await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 + 59px insets choreo-audit REVISE');
+
+    // 5. Mobile 390x844 and simulated 669x547 WKWebView visualViewport containment & unobstructed rig visibility
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-audit&replay=1');
+    await expect(page.locator('#stageViewport')).toHaveAttribute('data-viewport-mode', 'mobile');
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="audit_spec_grid"]'),
+    ).toBeVisible();
+    await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(0);
+    await expect(page.locator('#auditorScanLayer > *')).toHaveCount(0);
+
+    await installSimulatedVisualViewport(page, {
+      width: 669,
+      height: 547,
+      offsetLeft: 0,
+      offsetTop: 0,
+      scale: 1,
+    });
+    await page.setViewportSize({ width: 669, height: 547 });
+    await page.goto('./?freeze=1&clock=09:42&theme=watercolor&scenario=choreo-easel&replay=1');
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="holo_easel"]'),
+    ).toBeVisible();
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-audit&replay=1');
+    await expect(
+      page.locator('#depthSortedLayer [data-testid="ephemeral-holo-rig"][data-rig-kind="audit_spec_grid"]'),
+    ).toBeVisible();
+    await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(0);
+    await expect(page.locator('#auditorScanLayer > *')).toHaveCount(0);
+    const overflow669 = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflow669).toBe(false);
+
+    await assertZeroEmojiInRenderedDom(page, 'Issue #42 Choreography');
+    await assertZeroCjkInRenderedDom(page, 'Issue #42 Choreography');
     expect(errors).toEqual([]);
   });
 });

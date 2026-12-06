@@ -57,6 +57,7 @@ export const RoundMeetingTable: React.FC<RoundMeetingTableProps> = ({
       data-prop="holo_table"
       data-room={roomAttr}
       data-sub="holo"
+      data-prop-slide={holoProjectorMode}
       filter="url(#softDrop)"
       {...events}
     >
@@ -262,6 +263,7 @@ export const StandingWhiteboard: React.FC<StandingWhiteboardProps> = ({
       data-prop="whiteboard"
       data-room={roomAttr}
       data-sub="board"
+      data-prop-slide={whiteboardSlide}
       filter="url(#softDrop)"
       {...events}
     >

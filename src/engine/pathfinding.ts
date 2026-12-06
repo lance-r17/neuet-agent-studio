@@ -1,8 +1,93 @@
 import { ROOM_BLUEPRINTS } from './blueprints/roomBlueprints';
 import { hasRoom, ROOM_S } from './isometric';
-import type { Facing, RoomModuleInstance, WorldUV } from './types';
+import type {
+  Facing,
+  RoomModuleInstance,
+  WorldObstacleRect,
+  WorldUV,
+} from './types';
 
 const NAV_STEP = 0.5;
+const OBSTACLE_TOUCH_EPS = 1e-6;
+
+export function doesRectsOverlap(
+  a: WorldObstacleRect,
+  b: WorldObstacleRect,
+  eps: number = OBSTACLE_TOUCH_EPS,
+): boolean {
+  return (
+    a.minU < b.maxU - eps &&
+    a.maxU > b.minU + eps &&
+    a.minV < b.maxV - eps &&
+    a.maxV > b.minV + eps
+  );
+}
+
+export function doesSegmentIntersectRect(
+  u1: number,
+  v1: number,
+  u2: number,
+  v2: number,
+  rect: WorldObstacleRect,
+): boolean {
+  const du = u2 - u1;
+  const dv = v2 - v1;
+  if (Math.abs(du) < 1e-12 && Math.abs(dv) < 1e-12) {
+    return u1 >= rect.minU && u1 <= rect.maxU && v1 >= rect.minV && v1 <= rect.maxV;
+  }
+
+  let tMin = 0;
+  let tMax = 1;
+
+  if (Math.abs(du) < 1e-12) {
+    if (u1 < rect.minU || u1 > rect.maxU) return false;
+  } else {
+    const inv = 1 / du;
+    const tA = (rect.minU - u1) * inv;
+    const tB = (rect.maxU - u1) * inv;
+    tMin = Math.max(tMin, Math.min(tA, tB));
+    tMax = Math.min(tMax, Math.max(tA, tB));
+    if (tMin > tMax + 1e-9) return false;
+  }
+
+  if (Math.abs(dv) < 1e-12) {
+    if (v1 < rect.minV || v1 > rect.maxV) return false;
+  } else {
+    const inv = 1 / dv;
+    const tA = (rect.minV - v1) * inv;
+    const tB = (rect.maxV - v1) * inv;
+    tMin = Math.max(tMin, Math.min(tA, tB));
+    tMax = Math.min(tMax, Math.max(tA, tB));
+    if (tMin > tMax + 1e-9) return false;
+  }
+
+  return tMin <= tMax + 1e-9;
+}
+
+export function doesPathIntersectObstacles(
+  waypoints: readonly WorldUV[],
+  origin: WorldUV | null,
+  extraObstacles?: readonly WorldObstacleRect[],
+): boolean {
+  if (!extraObstacles || extraObstacles.length === 0 || waypoints.length === 0) {
+    return false;
+  }
+  let prev = origin;
+  for (let i = 0; i < waypoints.length; i++) {
+    const wp = waypoints[i];
+    for (let j = 0; j < extraObstacles.length; j++) {
+      const obs = extraObstacles[j];
+      if (wp.u >= obs.minU && wp.u <= obs.maxU && wp.v >= obs.minV && wp.v <= obs.maxV) {
+        return true;
+      }
+      if (prev && doesSegmentIntersectRect(prev.u, prev.v, wp.u, wp.v, obs)) {
+        return true;
+      }
+    }
+    prev = wp;
+  }
+  return false;
+}
 
 function toCell(val: number): number {
   return Math.round((val - 0.25) / NAV_STEP);
@@ -31,6 +116,7 @@ export function isPointWalkable(
   rooms: RoomModuleInstance[],
   u: number,
   v: number,
+  extraObstacles?: readonly WorldObstacleRect[],
 ): boolean {
   const ru = Math.floor(u / ROOM_S);
   const rv = Math.floor(v / ROOM_S);
@@ -50,6 +136,14 @@ export function isPointWalkable(
     const [u1, v1, u2, v2] = boxes[i];
     if (u >= u1 && u <= u2 && v >= v1 && v <= v2) return false;
   }
+  if (extraObstacles && extraObstacles.length > 0) {
+    for (let i = 0; i < extraObstacles.length; i++) {
+      const obs = extraObstacles[i];
+      if (u >= obs.minU && u <= obs.maxU && v >= obs.minV && v <= obs.maxV) {
+        return false;
+      }
+    }
+  }
   return true;
 }
 
@@ -57,8 +151,9 @@ export function findNearestWalkableUV(
   rooms: RoomModuleInstance[],
   targetU: number,
   targetV: number,
+  extraObstacles?: readonly WorldObstacleRect[],
 ): WorldUV | null {
-  if (isPointWalkable(rooms, targetU, targetV)) {
+  if (isPointWalkable(rooms, targetU, targetV, extraObstacles)) {
     return { u: targetU, v: targetV };
   }
   const cu = toCell(targetU);
@@ -68,26 +163,34 @@ export function findNearestWalkableUV(
       for (let dv = -r; dv <= r; dv++) {
         const u = toCoord(cu + du);
         const v = toCoord(cv + dv);
-        if (isPointWalkable(rooms, u, v)) return { u, v };
+        if (isPointWalkable(rooms, u, v, extraObstacles)) return { u, v };
       }
     }
   }
   return null;
 }
 
-function isSegmentWalkable(
+export function isSegmentWalkable(
   rooms: RoomModuleInstance[],
   u1: number,
   v1: number,
   u2: number,
   v2: number,
+  extraObstacles?: readonly WorldObstacleRect[],
 ): boolean {
   const dist = Math.hypot(u2 - u1, v2 - v1);
   if (dist > 2.1) return false;
+  if (extraObstacles && extraObstacles.length > 0) {
+    for (let i = 0; i < extraObstacles.length; i++) {
+      if (doesSegmentIntersectRect(u1, v1, u2, v2, extraObstacles[i])) {
+        return false;
+      }
+    }
+  }
   const steps = Math.max(4, Math.ceil(dist / 0.18));
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
-    if (!isPointWalkable(rooms, u1 + (u2 - u1) * t, v1 + (v2 - v1) * t)) {
+    if (!isPointWalkable(rooms, u1 + (u2 - u1) * t, v1 + (v2 - v1) * t, extraObstacles)) {
       return false;
     }
   }
@@ -100,12 +203,13 @@ export function computeAStarPath(
   startV: number,
   goalU: number,
   goalV: number,
+  extraObstacles?: readonly WorldObstacleRect[],
 ): WorldUV[] {
-  const sPt = findNearestWalkableUV(rooms, startU, startV);
-  const gPt = findNearestWalkableUV(rooms, goalU, goalV);
+  const sPt = findNearestWalkableUV(rooms, startU, startV, extraObstacles);
+  const gPt = findNearestWalkableUV(rooms, goalU, goalV, extraObstacles);
   if (!sPt || !gPt) return [];
 
-  if (isSegmentWalkable(rooms, sPt.u, sPt.v, gPt.u, gPt.v)) {
+  if (isSegmentWalkable(rooms, sPt.u, sPt.v, gPt.u, gPt.v, extraObstacles)) {
     return [{ u: gPt.u, v: gPt.v }];
   }
 
@@ -113,7 +217,16 @@ export function computeAStarPath(
   const sv = toCell(sPt.v);
   const gu = toCell(gPt.u);
   const gv = toCell(gPt.v);
-  if (su === gu && sv === gv) return [{ u: gPt.u, v: gPt.v }];
+  if (su === gu && sv === gv) {
+    if (
+      extraObstacles &&
+      extraObstacles.length > 0 &&
+      !isSegmentWalkable(rooms, sPt.u, sPt.v, gPt.u, gPt.v, extraObstacles)
+    ) {
+      return [];
+    }
+    return [{ u: gPt.u, v: gPt.v }];
+  }
 
   const key = (u: number, v: number) => `${u},${v}`;
   const open: Array<{ u: number; v: number; g: number; f: number }> = [
@@ -161,12 +274,23 @@ export function computeAStarPath(
       const nv = cur.v + dv;
       const nk = key(nu, nv);
       if (closed.has(nk)) continue;
-      if (!isPointWalkable(rooms, toCoord(nu), toCoord(nv))) continue;
+      if (!isPointWalkable(rooms, toCoord(nu), toCoord(nv), extraObstacles)) continue;
       if (du !== 0 && dv !== 0) {
         if (
-          !isPointWalkable(rooms, toCoord(cur.u + du), toCoord(cur.v)) ||
-          !isPointWalkable(rooms, toCoord(cur.u), toCoord(cur.v + dv))
+          !isPointWalkable(rooms, toCoord(cur.u + du), toCoord(cur.v), extraObstacles) ||
+          !isPointWalkable(rooms, toCoord(cur.u), toCoord(cur.v + dv), extraObstacles)
         ) {
+          continue;
+        }
+      }
+      if (extraObstacles && extraObstacles.length > 0) {
+        const fromPt =
+          cur.u === su && cur.v === sv && !cameFrom.has(ck)
+            ? sPt
+            : { u: toCoord(cur.u), v: toCoord(cur.v) };
+        const toPt =
+          nu === gu && nv === gv ? gPt : { u: toCoord(nu), v: toCoord(nv) };
+        if (!isSegmentWalkable(rooms, fromPt.u, fromPt.v, toPt.u, toPt.v, extraObstacles)) {
           continue;
         }
       }

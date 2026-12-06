@@ -76,6 +76,17 @@ const VALID_SCENARIOS: ReadonlySet<HarnessScenarioParam> = new Set([
   'factory4',
   'factory2',
   'parallel',
+  'choreo-easel',
+  'choreo-diff',
+  'choreo-audit',
+  'choreo-outbox',
+]);
+
+const FROZEN_ONLY_CHOREO_SCENARIOS: ReadonlySet<HarnessScenarioParam> = new Set([
+  'choreo-easel',
+  'choreo-diff',
+  'choreo-audit',
+  'choreo-outbox',
 ]);
 const VALID_PANELS: ReadonlySet<DesktopInspectorTab> = new Set([
   'inspector',
@@ -190,7 +201,11 @@ export function parseHarnessParams(search: string): HarnessParams {
   }
 
   const rawScenario = params.get('scenario')?.trim() as HarnessScenarioParam | undefined;
-  if (rawScenario && VALID_SCENARIOS.has(rawScenario)) {
+  if (
+    rawScenario &&
+    VALID_SCENARIOS.has(rawScenario) &&
+    (!FROZEN_ONLY_CHOREO_SCENARIOS.has(rawScenario) || result.freeze === true)
+  ) {
     result.scenario = rawScenario;
   }
 

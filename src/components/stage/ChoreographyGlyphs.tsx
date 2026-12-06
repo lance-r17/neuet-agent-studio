@@ -1,6 +1,7 @@
 import { type ReactElement, useId } from 'react';
 import { THEMES } from '../../engine/themes';
 import type { ThemeId, ThemePalette } from '../../engine/types';
+import '../choreography.css';
 
 export interface CarriedDossierFolioProps {
   theme: ThemeId;
@@ -524,6 +525,591 @@ export function StagePosturePulseRing({
         strokeWidth={1.1}
         opacity={0.45}
       />
+    </g>
+  );
+}
+
+export type ContextCarrierKind = 'code_pr' | 'design_kit' | 'spec_dossier' | 'audit_verdict';
+
+export type ContextCarrierPhase = 'carry' | 'handoff' | 'seal';
+
+export interface ContextDeliveryCarrierProps {
+  kind: ContextCarrierKind;
+  phase?: ContextCarrierPhase;
+  theme: ThemeId;
+  T?: ThemePalette;
+  x?: number;
+  y?: number;
+  scale?: number;
+  facing?: 1 | -1;
+  verdict?: 'PASS' | 'REVISE';
+  outputNumber?: number;
+  reducedMotion?: boolean;
+}
+
+function renderCodePrCarrier(
+  c: GlyphColors,
+  gradId: string,
+  phase: ContextCarrierPhase,
+  dockClass: string | undefined,
+): ReactElement {
+  return (
+    <g>
+      <polygon points="-11,2.5 0,-3 11,2.5 0,8" fill={c.ink} opacity={0.18} />
+      <polygon
+        points="-10.5,-5 0,-10.2 10.5,-5 0,0.2"
+        fill={`url(#${gradId})`}
+        stroke={c.ink}
+        strokeWidth={1.65}
+        strokeLinejoin="round"
+      />
+      <polygon
+        points="-10.5,-5 0,0.2 0,6.8 -10.5,1.6"
+        fill={c.cyanLight}
+        stroke={c.ink}
+        strokeWidth={1.65}
+        strokeLinejoin="round"
+      />
+      <polygon
+        points="0,0.2 10.5,-5 10.5,1.6 0,6.8"
+        fill={c.emeraldLight}
+        stroke={c.ink}
+        strokeWidth={1.65}
+        strokeLinejoin="round"
+      />
+      <line
+        x1={-5.5}
+        y1={-5.2}
+        x2={3.5}
+        y2={-5.2}
+        stroke={c.cyan}
+        strokeWidth={1.5}
+        strokeLinecap="round"
+      />
+      <line
+        x1={2.5}
+        y1={1.6}
+        x2={7.8}
+        y2={-1.1}
+        stroke={c.emerald}
+        strokeWidth={1.7}
+        strokeLinecap="round"
+      />
+      <line
+        x1={2.5}
+        y1={3.8}
+        x2={6.2}
+        y2={2}
+        stroke={c.cyan}
+        strokeWidth={1.4}
+        strokeLinecap="round"
+      />
+      <line
+        x1={-7.5}
+        y1={-1.5}
+        x2={-3}
+        y2={0.8}
+        stroke={c.ink}
+        strokeWidth={1.3}
+        strokeLinecap="round"
+      />
+      {phase === 'handoff' ? (
+        <g data-testid="carrier-code-pr-handoff" className={dockClass}>
+          <polyline
+            points="-13,-2.5 -10.5,-5 -13,-7.5"
+            fill="none"
+            stroke={c.cyan}
+            strokeWidth={1.45}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <polyline
+            points="13,-2.5 10.5,-5 13,-7.5"
+            fill="none"
+            stroke={c.emerald}
+            strokeWidth={1.45}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx={0} cy={-5} r={2} fill={c.cyan} stroke={c.ink} strokeWidth={1} />
+        </g>
+      ) : null}
+      {phase === 'seal' ? (
+        <g data-testid="carrier-seal-clasp">
+          <polygon
+            points="-2.8,-8.8 2.8,-6 0,-4.6 -5.6,-7.4"
+            fill={c.emerald}
+            stroke={c.ink}
+            strokeWidth={1.15}
+            strokeLinejoin="round"
+          />
+          <circle cx={5.4} cy={1.8} r={2.8} fill={c.emerald} stroke={c.ink} strokeWidth={1.2} />
+          <polyline
+            points="4.1,1.9 5.1,2.9 6.8,0.8"
+            fill="none"
+            stroke="#ffffff"
+            strokeWidth={1.35}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </g>
+      ) : null}
+    </g>
+  );
+}
+
+function renderDesignKitCarrier(
+  c: GlyphColors,
+  gradId: string,
+  phase: ContextCarrierPhase,
+  dockClass: string | undefined,
+): ReactElement {
+  return (
+    <g>
+      <ellipse cx={0} cy={4.8} rx={11} ry={4} fill={c.ink} opacity={0.16} />
+      <polygon
+        points="-10,-1.5 2,-7.8 11,-3.2 -1,3.1"
+        fill={c.cardBg}
+        stroke={c.ink}
+        strokeWidth={1.65}
+        strokeLinejoin="round"
+      />
+      <rect x={-5} y={-3.6} width={2.4} height={2.4} rx={0.4} fill={c.cyan} />
+      <rect x={-1.8} y={-5.2} width={2.4} height={2.4} rx={0.4} fill={c.amber} />
+      <rect x={1.4} y={-6.8} width={2.4} height={2.4} rx={0.4} fill={c.emerald} />
+      <polygon
+        points="-10.5,-4.2 3,-11.2 6.8,-6.2 -6.7,0.8"
+        fill={`url(#${gradId})`}
+        stroke={c.ink}
+        strokeWidth={1.65}
+        strokeLinejoin="round"
+      />
+      <ellipse
+        cx={-8.6}
+        cy={-1.7}
+        rx={2.6}
+        ry={3.4}
+        fill={c.cyanLight}
+        stroke={c.ink}
+        strokeWidth={1.65}
+      />
+      <circle cx={-8.6} cy={-1.7} r={1} fill={c.cyan} />
+      {phase === 'handoff' ? (
+        <g data-testid="carrier-design-kit-unfurled" className={dockClass}>
+          <polygon
+            points="-6.5,1 7.5,-6.2 12.2,1.2 -1.8,8.4"
+            fill={c.cyanLight}
+            stroke={c.ink}
+            strokeWidth={1.55}
+            strokeLinejoin="round"
+          />
+          <line
+            x1={-2.2}
+            y1={2.5}
+            x2={6.8}
+            y2={-2.1}
+            stroke={c.cyan}
+            strokeWidth={1.25}
+            strokeLinecap="round"
+          />
+          <line
+            x1={-0.6}
+            y1={4.6}
+            x2={5.8}
+            y2={1.3}
+            stroke={c.ink}
+            strokeWidth={1.05}
+            strokeLinecap="round"
+            opacity={0.65}
+          />
+        </g>
+      ) : null}
+      {phase === 'seal' ? (
+        <g data-testid="carrier-seal-clasp">
+          <line
+            x1={-1.5}
+            y1={-8.8}
+            x2={2.2}
+            y2={-3.9}
+            stroke={c.emerald}
+            strokeWidth={2.5}
+            strokeLinecap="round"
+          />
+          <circle cx={2.2} cy={-3.6} r={2.6} fill={c.emerald} stroke={c.ink} strokeWidth={1.2} />
+          <polyline
+            points="1,-3.5 2,-2.5 3.6,-4.6"
+            fill="none"
+            stroke="#ffffff"
+            strokeWidth={1.3}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </g>
+      ) : null}
+    </g>
+  );
+}
+
+function renderSpecDossierCarrier(
+  c: GlyphColors,
+  gradId: string,
+  phase: ContextCarrierPhase,
+  dockClass: string | undefined,
+): ReactElement {
+  return (
+    <g>
+      <polygon points="-10.5,2.2 0.5,-3.5 11.5,2.2 0.5,7.9" fill={c.ink} opacity={0.18} />
+      <polygon
+        points="2.5,-8.6 6.2,-10.5 8,-9.2 4.3,-7.3"
+        fill={c.cyan}
+        stroke={c.ink}
+        strokeWidth={1.1}
+        strokeLinejoin="round"
+      />
+      <polygon
+        points="5.8,-6.9 9.5,-8.8 11.3,-7.5 7.6,-5.6"
+        fill={c.amber}
+        stroke={c.ink}
+        strokeWidth={1.1}
+        strokeLinejoin="round"
+      />
+      <polygon
+        points="8.8,-5.2 12.2,-7 13.8,-5.7 10.4,-3.9"
+        fill={c.emerald}
+        stroke={c.ink}
+        strokeWidth={1.1}
+        strokeLinejoin="round"
+      />
+      <polygon
+        points="-10,-1.4 1,-7.1 11,-1.7 0,4"
+        fill={c.cardBg}
+        stroke={c.ink}
+        strokeWidth={1.65}
+        strokeLinejoin="round"
+      />
+      <polygon
+        points="-10,-4.4 1,-10.1 11,-4.7 0,1"
+        fill={`url(#${gradId})`}
+        stroke={c.ink}
+        strokeWidth={1.65}
+        strokeLinejoin="round"
+      />
+      <path
+        d="M -6.8 -2.8 C -8.6 -4.6, -7 -6.8, -4.8 -5.4"
+        fill="none"
+        stroke={c.ink}
+        strokeWidth={1.35}
+        strokeLinecap="round"
+      />
+      <path
+        d="M -2.6 -0.6 C -4.4 -2.4, -2.8 -4.6, -0.6 -3.2"
+        fill="none"
+        stroke={c.ink}
+        strokeWidth={1.35}
+        strokeLinecap="round"
+      />
+      <line
+        x1={-3}
+        y1={-4.6}
+        x2={4.6}
+        y2={-4.6}
+        stroke={c.amber}
+        strokeWidth={1.45}
+        strokeLinecap="round"
+      />
+      {phase === 'handoff' ? (
+        <g data-testid="carrier-spec-dossier-spread" className={dockClass}>
+          <polygon
+            points="-9.5,-4.4 1,-10.1 9.8,-14.4 -0.7,-8.7"
+            fill={c.cardBg}
+            stroke={c.ink}
+            strokeWidth={1.45}
+            strokeLinejoin="round"
+          />
+          <line
+            x1={-4.5}
+            y1={-8.2}
+            x2={4.2}
+            y2={-11.8}
+            stroke={c.cyan}
+            strokeWidth={1.2}
+            strokeLinecap="round"
+          />
+        </g>
+      ) : null}
+      {phase === 'seal' ? (
+        <g data-testid="carrier-seal-clasp">
+          <polygon
+            points="-2,-1.8 4.8,-5.3 6.8,-3.9 0,-0.4"
+            fill={c.emerald}
+            stroke={c.ink}
+            strokeWidth={1.15}
+            strokeLinejoin="round"
+          />
+          <circle cx={4.8} cy={-2.2} r={2.5} fill={c.emerald} stroke={c.ink} strokeWidth={1.2} />
+          <polyline
+            points="3.6,-2.1 4.6,-1.1 6.2,-3.1"
+            fill="none"
+            stroke="#ffffff"
+            strokeWidth={1.3}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </g>
+      ) : null}
+    </g>
+  );
+}
+
+function renderAuditVerdictCarrier(
+  c: GlyphColors,
+  gradId: string,
+  phase: ContextCarrierPhase,
+  facing: 1 | -1,
+  verdict: 'PASS' | 'REVISE' | undefined,
+  dockClass: string | undefined,
+): ReactElement {
+  const accentColor = verdict === 'PASS' ? c.emerald : verdict === 'REVISE' ? c.amber : c.cyan;
+
+  return (
+    <g>
+      <polygon points="-10,3.2 0,-2.2 10,3.2 0,8.6" fill={c.ink} opacity={0.18} />
+      <rect
+        x={-10}
+        y={-9.5}
+        width={20}
+        height={16}
+        rx={3}
+        fill={`url(#${gradId})`}
+        stroke={c.ink}
+        strokeWidth={1.65}
+      />
+      <rect
+        x={-7.5}
+        y={-7}
+        width={15}
+        height={10.5}
+        rx={1.8}
+        fill={c.cardBg}
+        stroke={c.ink}
+        strokeWidth={1.2}
+      />
+      {phase === 'handoff' ? (
+        <g data-testid="carrier-audit-handoff" className={dockClass}>
+          <rect
+            x={-11.8}
+            y={-11.2}
+            width={23.6}
+            height={19.4}
+            rx={4}
+            fill="none"
+            stroke={accentColor}
+            strokeWidth={1.3}
+            strokeDasharray="3 2"
+          />
+        </g>
+      ) : null}
+      {phase === 'seal' ? (
+        <g data-testid="carrier-seal-clasp">
+          <rect
+            x={-4.5}
+            y={4.5}
+            width={9}
+            height={3.6}
+            rx={1.5}
+            fill={c.emerald}
+            stroke={c.ink}
+            strokeWidth={1.2}
+          />
+        </g>
+      ) : null}
+
+      <g transform={`scale(${facing}, 1)`}>
+        {verdict === 'PASS' ? (
+          <g data-testid="carrier-verdict-pass">
+            <polygon
+              points="-5.4,-5.1 0,-6.7 5.4,-5.1 5.9,0.2 0,3.1 -5.9,0.2"
+              fill={c.emeraldLight}
+              stroke={c.emerald}
+              strokeWidth={1.35}
+              strokeLinejoin="round"
+            />
+            <polyline
+              points="-2.4,-1.5 -0.4,0.5 2.7,-3.1"
+              fill="none"
+              stroke={c.emerald}
+              strokeWidth={1.55}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <rect
+              x={-12}
+              y={-21}
+              width={24}
+              height={8.8}
+              rx={4.4}
+              fill={c.emeraldLight}
+              stroke={c.emerald}
+              strokeWidth={1.2}
+            />
+            <text
+              x={0}
+              y={-14.4}
+              textAnchor="middle"
+              fontSize={6.6}
+              fontWeight={800}
+              fill={c.sealTextPass}
+            >
+              PASS
+            </text>
+          </g>
+        ) : verdict === 'REVISE' ? (
+          <g data-testid="carrier-verdict-revise">
+            <polygon
+              points="0,-6.7 6.2,1 0,3.2 -6.2,1"
+              fill={c.amberLight}
+              stroke={c.amber}
+              strokeWidth={1.35}
+              strokeLinejoin="round"
+            />
+            <line
+              x1={0}
+              y1={-4.1}
+              x2={0}
+              y2={-0.7}
+              stroke={c.amber}
+              strokeWidth={1.65}
+              strokeLinecap="round"
+            />
+            <circle cx={0} cy={1.1} r={0.85} fill={c.amber} />
+            <rect
+              x={-14.5}
+              y={-21}
+              width={29}
+              height={8.8}
+              rx={4.4}
+              fill={c.amberLight}
+              stroke={c.amber}
+              strokeWidth={1.2}
+            />
+            <text
+              x={0}
+              y={-14.4}
+              textAnchor="middle"
+              fontSize={6.3}
+              fontWeight={800}
+              fill={c.sealTextRevise}
+            >
+              REVISE
+            </text>
+          </g>
+        ) : (
+          <g data-testid="carrier-verdict-neutral">
+            <circle
+              cx={0}
+              cy={-1.8}
+              r={4}
+              fill="none"
+              stroke={c.ink}
+              strokeWidth={1.3}
+            />
+            <circle cx={0} cy={-1.8} r={1.35} fill={c.cyan} />
+            <rect
+              x={-13}
+              y={-21}
+              width={26}
+              height={8.8}
+              rx={4.4}
+              fill={c.cardBg}
+              stroke={c.ink}
+              strokeWidth={1.2}
+            />
+            <text
+              x={0}
+              y={-14.4}
+              textAnchor="middle"
+              fontSize={6.4}
+              fontWeight={800}
+              fill={c.ink}
+            >
+              AUDIT
+            </text>
+          </g>
+        )}
+      </g>
+    </g>
+  );
+}
+
+export function ContextDeliveryCarrier({
+  kind,
+  phase = 'carry',
+  theme,
+  T,
+  x = 0,
+  y = 0,
+  scale = 1,
+  facing = 1,
+  verdict,
+  outputNumber,
+  reducedMotion = false,
+}: ContextDeliveryCarrierProps): ReactElement {
+  const safeId = sanitizeSvgToken(useId());
+  const gradId = `context-carrier-grad-${safeId}`;
+  const c = resolveGlyphColors(theme, T);
+  const surfaceStart =
+    kind === 'spec_dossier'
+      ? c.amberLight
+      : kind === 'audit_verdict' && verdict === 'REVISE'
+        ? c.amberLight
+        : kind === 'audit_verdict' && verdict === 'PASS'
+          ? c.emeraldLight
+          : c.cyanLight;
+  const dockClass = !reducedMotion ? 'carrier-dock-pulse' : undefined;
+  const stencil = outputNumber !== undefined ? `#${outputNumber}` : null;
+  const stencilY = kind === 'audit_verdict' ? -24.5 : -14.5;
+
+  return (
+    <g
+      transform={`translate(${+x.toFixed(2)}, ${+y.toFixed(2)}) scale(${+scale.toFixed(3)})`}
+      pointerEvents="none"
+      data-testid="glyph-context-carrier"
+      data-carrier-kind={kind}
+      data-carrier-phase={phase}
+      data-theme={theme}
+      data-carrier-verdict={verdict ?? 'neutral'}
+      data-reduced-motion={reducedMotion ? 'true' : 'false'}
+      data-output-number={outputNumber !== undefined ? String(outputNumber) : undefined}
+      className="pointer-events-none context-delivery-carrier"
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor={surfaceStart} />
+          <stop offset="100%" stopColor={c.cardBg} />
+        </linearGradient>
+      </defs>
+
+      <g transform={`scale(${facing}, 1)`}>
+        {kind === 'code_pr' ? renderCodePrCarrier(c, gradId, phase, dockClass) : null}
+        {kind === 'design_kit' ? renderDesignKitCarrier(c, gradId, phase, dockClass) : null}
+        {kind === 'spec_dossier' ? renderSpecDossierCarrier(c, gradId, phase, dockClass) : null}
+        {kind === 'audit_verdict'
+          ? renderAuditVerdictCarrier(c, gradId, phase, facing, verdict, dockClass)
+          : null}
+      </g>
+
+      {stencil ? (
+        <text
+          x={0}
+          y={stencilY}
+          textAnchor="middle"
+          fontSize={7.5}
+          fontWeight={800}
+          fill={phase === 'seal' ? c.sealTextPass : c.ink}
+        >
+          {stencil}
+        </text>
+      ) : null}
     </g>
   );
 }

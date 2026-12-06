@@ -19,6 +19,7 @@ import type {
   RoomModuleInstance,
   StationCapability,
   StationGroup,
+  WorldObstacleRect,
   WorldUV,
 } from './types';
 
@@ -414,8 +415,9 @@ export function buildDossierRelayWaypoints(
   rooms: readonly RoomModuleInstance[],
   fromUV: WorldUV,
   toUV: WorldUV,
+  extraObstacles?: readonly WorldObstacleRect[],
 ): WorldUV[] {
-  const astar = computeAStarPath([...rooms], fromUV.u, fromUV.v, toUV.u, toUV.v);
+  const astar = computeAStarPath([...rooms], fromUV.u, fromUV.v, toUV.u, toUV.v, extraObstacles);
   const startPt: WorldUV = { u: fromUV.u, v: fromUV.v };
 
   if (astar.length === 0) {
