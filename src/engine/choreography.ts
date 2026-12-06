@@ -5546,6 +5546,8 @@ function applyBlockSettlementToStageMut(
   const touchedPrimary = new Set<AgentId>();
   const secondaryTargets = new Set<AgentId>();
   let hasGatePosture = false;
+  let hasGateResolution = false;
+  let hasOutboxSeal = false;
   let clearsGatePosture = false;
   let hasRunStarted = false;
   let runStartStationUV: WorldUV | null = null;
@@ -5557,6 +5559,8 @@ function applyBlockSettlementToStageMut(
       secondaryTargets.add(act.targetAgentId);
     }
     if (act.kind === 'gate_posture') hasGatePosture = true;
+    if (act.kind === 'gate_resolution') hasGateResolution = true;
+    if (act.kind === 'outbox_seal') hasOutboxSeal = true;
     if (act.kind === 'gate_resolution' || act.kind === 'outbox_seal') clearsGatePosture = true;
     if (act.kind === 'command_briefing' && act.eventType === 'run.started') {
       hasRunStarted = true;
@@ -5598,6 +5602,11 @@ function applyBlockSettlementToStageMut(
         (ring) => !(ring.agentId === aid && ring.tone === 'needs_you'),
       );
     }
+    if (!hasGateResolution && !hasOutboxSeal) {
+      working.postureRings = working.postureRings.filter(
+        (ring) => !(ring.agentId === aid && ring.tone === 'approved_seal'),
+      );
+    }
     if (hasGatePosture) {
       const gateRing = settledEval.postureRings.find(
         (r) => r.agentId === aid && r.tone === 'needs_you',
@@ -5606,6 +5615,17 @@ function applyBlockSettlementToStageMut(
         working.postureRings = [
           ...working.postureRings.filter((r) => !(r.agentId === aid && r.tone === 'needs_you')),
           { ...gateRing },
+        ];
+      }
+    }
+    if (hasGateResolution || hasOutboxSeal) {
+      const sealRing = settledEval.postureRings.find(
+        (r) => r.agentId === aid && r.tone === 'approved_seal',
+      );
+      if (sealRing) {
+        working.postureRings = [
+          ...working.postureRings.filter((r) => !(r.agentId === aid && r.tone === 'approved_seal')),
+          { ...sealRing },
         ];
       }
     }

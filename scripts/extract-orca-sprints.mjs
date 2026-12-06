@@ -525,7 +525,11 @@ function loadRepoSprintContext(repoRoot, spec) {
 
 function classifyPiBashCommand(commandStr) {
   const cmd = String(commandStr ?? '').trim();
-  if (/^\s*(?:pnpm|npm|vitest|playwright)\s+.*(?:test|e2e|typecheck|check:|lint)/i.test(cmd)) {
+  if (
+    /(?:^|&&|\|\||;)\s*(?:[A-Z_]+=\S+\s+)*(?:pnpm|npm|vitest|playwright)\s+.*(?:test|e2e|typecheck|check:|lint)/i.test(
+      cmd,
+    )
+  ) {
     return { kind: 'test_check', summary: 'Executed verification check suite' };
   }
   if (/^\s*pnpm\s+(?:run\s+)?ui:evidence/i.test(cmd)) {
@@ -571,11 +575,24 @@ function loadAllowlistedPiToolCalls(piSessionsDir, glossaryMatcher) {
       const realFile = fs.realpathSync(fullPath);
       if (path.relative(realSub, realFile).startsWith('..')) continue;
       const lines = fs.readFileSync(realFile, 'utf8').split('\n');
+      const parsedRows = [];
+      const resultByCallId = new Map();
+
       for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
         const line = lines[lineIdx];
         if (!line.trim()) continue;
         const obj = parseJsonSafe(line);
         if (!obj) continue;
+        parsedRows.push({ obj, lineIdx });
+        const msg = obj?.message;
+        if (msg?.role === 'toolResult' && typeof msg.toolCallId === 'string') {
+          resultByCallId.set(msg.toolCallId, {
+            isError: msg.isError === true ? true : msg.isError === false ? false : undefined,
+          });
+        }
+      }
+
+      for (const { obj, lineIdx } of parsedRows) {
         const tsMs = parseUtcMs(obj.timestamp);
         if (tsMs === null) continue;
         const content = obj?.message?.content;
@@ -610,13 +627,22 @@ function loadAllowlistedPiToolCalls(piSessionsDir, glossaryMatcher) {
           }
 
           summary = sanitizeHeadlineOrSummary(summary, glossaryMatcher, 'Executed verification step');
+          const toolResult =
+            typeof item.id === 'string' ? resultByCallId.get(item.id) : undefined;
+          const observedOutcome =
+            toolResult?.isError === true
+              ? 'fail'
+              : toolResult?.isError === false
+                ? 'ok'
+                : undefined;
+
           records.push({
             tsMs,
             actorHint,
             kind,
             summary,
             ...(targetRef ? { targetRef } : {}),
-            outcome: 'ok',
+            ...(observedOutcome ? { outcome: observedOutcome } : {}),
             sourceOrder: lineIdx,
           });
         }
@@ -732,6 +758,37 @@ function correlateSprintItems(biDb, spec) {
 
   matched.sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0));
   return { matched, linksByUid };
+}
+
+function mapObservedOutcome(raw) {
+  if (typeof raw !== 'string') return undefined;
+  const norm = raw.trim().toLowerCase();
+  if (!norm) return undefined;
+  if (
+    norm === 'ok' ||
+    norm === 'pass' ||
+    norm === 'passed' ||
+    norm === 'succeeded' ||
+    norm === 'success' ||
+    norm === 'completed' ||
+    norm === 'approved'
+  ) {
+    return 'ok';
+  }
+  if (
+    norm === 'warn' ||
+    norm === 'revise' ||
+    norm === 'revisions_requested' ||
+    norm === 'timeout' ||
+    norm === 'cancelled' ||
+    norm === 'canceled'
+  ) {
+    return 'warn';
+  }
+  if (norm === 'fail' || norm === 'failed' || norm === 'error' || norm === 'rejected') {
+    return 'fail';
+  }
+  return undefined;
 }
 
 function parseExplicitDbVerdicts(recordObj) {
@@ -953,242 +1010,400 @@ function resolveGroundedAuditVerdict(cand, repoContext, sprintWindowStartMs, spr
   return undefined;
 }
 
-function buildBlockLogs(turn, spec, piToolCalls, repoContext, glossaryMatcher) {
+function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossaryMatcher) {
   const rawLogs = [];
+  const seenKeys = new Set();
   const startMs = turn.startedAtMs;
   const endMs = Math.max(startMs, turn.endedAtMs);
-  const midMs = startMs + Math.floor((endMs - startMs) / 2);
-
-  // Pull timestamp-matched Pi tool logs when provided via --from-host / --pi-sessions-dir
-  if (piToolCalls.length > 0 && turn.phase !== 'gate') {
-    const matchedPi = piToolCalls.filter(
-      (call) =>
-        call.tsMs >= startMs - 5_000 &&
-        call.tsMs <= endMs + 5_000 &&
-        (call.actorHint === turn.actorId ||
-          (turn.actorId === 'leo' && call.actorHint === 'leo') ||
-          (turn.actorId === 'miro' && call.actorHint === 'miro')),
-    );
-    const maxSample = Math.min(6, matchedPi.length);
-    for (let i = 0; i < maxSample; i++) {
-      const idx = maxSample === matchedPi.length ? i : Math.floor((i * matchedPi.length) / maxSample);
-      const item = matchedPi[idx];
-      const clampedTs = Math.max(startMs, Math.min(endMs, item.tsMs));
-      rawLogs.push({
-        tsMs: clampedTs,
-        kind: item.kind,
-        actorId: turn.actorId,
-        summary: item.summary,
-        ...(item.targetRef ? { targetRef: item.targetRef } : {}),
-        outcome: item.outcome,
-      });
-    }
-  }
-
-  // Grounded trace/lifecycle log entries for every block
   const actorName = AGENT_META[turn.actorId]?.name ?? turn.actorId;
   const targetName = turn.targetAgentId
     ? (AGENT_META[turn.targetAgentId]?.name ?? turn.targetAgentId)
     : null;
+  const traceRelPath = `docs/factory/traces/issue-${spec.issueNumber}.jsonl`;
+  const frName = repoContext.fieldReportMeta?.fileName;
+  const frRelPath = frName ? `docs/factory/field-reports/${frName}` : undefined;
 
-  const pushCleanLog = (tsMs, kind, actorId, summaryText, rawTargetRef, outcome) => {
-    const clampedTs = Math.max(startMs, Math.min(endMs, tsMs));
+  const pushObservedLog = (
+    tsMs,
+    kind,
+    actorId,
+    summaryText,
+    rawTargetRef,
+    outcome,
+    sourceOrder = 0,
+  ) => {
+    if (typeof tsMs !== 'number' || !Number.isFinite(tsMs)) return;
+    if (tsMs < startMs || tsMs > endMs) return;
     const safeSummary = sanitizeHeadlineOrSummary(
       summaryText,
       glossaryMatcher,
-      `Recorded Issue #${spec.issueNumber} verification step`,
+      `Recorded Issue #${spec.issueNumber} observation`,
     );
     const safeTargetRef = rawTargetRef
       ? sanitizeRepoTargetRef(rawTargetRef, glossaryMatcher)
       : undefined;
+    const key = `${tsMs}|${kind}|${actorId}|${safeSummary}`;
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
     rawLogs.push({
-      tsMs: clampedTs,
+      tsMs,
       kind,
       actorId,
       summary: safeSummary,
       ...(safeTargetRef ? { targetRef: safeTargetRef } : {}),
       ...(outcome ? { outcome } : {}),
+      sourceOrder,
     });
   };
 
+  // 1. Real timestamp-matched Pi toolCall + toolResult observations strictly within [startMs, endMs]
+  if (piToolCalls.length > 0 && turn.phase !== 'gate') {
+    const matchedPi = piToolCalls.filter(
+      (call) => call.tsMs >= startMs && call.tsMs <= endMs && call.actorHint === turn.actorId,
+    );
+    const maxSample = Math.min(8, matchedPi.length);
+    for (let i = 0; i < maxSample; i++) {
+      const idx =
+        maxSample === matchedPi.length ? i : Math.floor((i * matchedPi.length) / maxSample);
+      const item = matchedPi[idx];
+      pushObservedLog(
+        item.tsMs,
+        item.kind,
+        turn.actorId,
+        item.summary,
+        item.targetRef,
+        item.outcome,
+        100 + (item.sourceOrder ?? i),
+      );
+    }
+  }
+
+  // 2. Real matched repo runtime trace entries (docs/factory/traces/issue-<N>.jsonl) within [startMs, endMs]
+  const traceEvents = repoContext.traceEvents ?? [];
+  for (let i = 0; i < traceEvents.length; i++) {
+    const ev = traceEvents[i];
+    if (ev.tsMs < startMs || ev.tsMs > endMs) continue;
+    const eventMatchesBlock =
+      turn.phase === 'gate'
+        ? ev.event === turn.eventType
+        : turn.phase === 'outbox_seal'
+          ? ev.event === 'output.archived' || ev.agentId === turn.actorId
+          : ev.agentId === turn.actorId || ev.event === turn.eventType;
+    if (!eventMatchesBlock) continue;
+
+    if (ev.event === 'qa.completed') {
+      const verdictOut =
+        ev.verdict === 'PASS' ? 'ok' : ev.verdict === 'REVISE' ? 'warn' : undefined;
+      pushObservedLog(
+        ev.tsMs,
+        'verdict',
+        turn.actorId,
+        ev.verdict
+          ? `Trace recorded Audit verdict ${ev.verdict} on PR #${spec.prNumber}`
+          : `Trace recorded Audit completion on PR #${spec.prNumber}`,
+        traceRelPath,
+        verdictOut,
+        200 + i,
+      );
+    } else if (ev.event === 'hitl.resolved') {
+      const decOut =
+        ev.decision === 'approved'
+          ? 'ok'
+          : ev.decision === 'revisions_requested' || ev.decision === 'rejected'
+            ? 'warn'
+            : undefined;
+      pushObservedLog(
+        ev.tsMs,
+        'verdict',
+        'ara',
+        ev.decision === 'revisions_requested' || ev.decision === 'rejected'
+          ? `Owner requested revisions at Gate 2 for PR #${spec.prNumber}`
+          : `Owner approved Gate 2 for PR #${spec.prNumber}`,
+        traceRelPath,
+        decOut,
+        200 + i,
+      );
+    } else if (ev.event === 'output.archived') {
+      pushObservedLog(
+        ev.tsMs,
+        'verdict',
+        turn.actorId,
+        `Trace recorded Outbox archival for PR #${spec.prNumber}`,
+        traceRelPath,
+        'ok',
+        200 + i,
+      );
+    } else if (ev.event === 'hitl.requested') {
+      pushObservedLog(
+        ev.tsMs,
+        'comms',
+        'ara',
+        `Trace opened Gate 2 wait for PR #${spec.prNumber}`,
+        traceRelPath,
+        undefined,
+        200 + i,
+      );
+    } else {
+      pushObservedLog(
+        ev.tsMs,
+        'comms',
+        turn.actorId,
+        `Trace logged ${String(ev.event || turn.eventType)} for Issue #${spec.issueNumber}`,
+        traceRelPath,
+        mapObservedOutcome(ev.outcome),
+        200 + i,
+      );
+    }
+
+    if (typeof ev.commit === 'string' && ev.commit.trim().length >= 7) {
+      pushObservedLog(
+        ev.tsMs,
+        'git',
+        turn.actorId,
+        `Trace recorded commit anchor for Issue #${spec.issueNumber}`,
+        traceRelPath,
+        undefined,
+        250 + i,
+      );
+    }
+  }
+
+  // 3. Real matched Orca SQLite item_events strictly within [startMs, endMs]
+  const safeItemEvents = itemEvents ?? [];
+  for (let i = 0; i < safeItemEvents.length; i++) {
+    const ev = safeItemEvents[i];
+    const evMs = parseUtcMs(ev.created_at);
+    if (evMs === null || evMs < startMs || evMs > endMs) continue;
+
+    if (ev.kind === 'made' && turn.phase === 'kickoff') {
+      pushObservedLog(
+        evMs,
+        'comms',
+        turn.actorId,
+        `${actorName} initialized Issue #${spec.issueNumber} item record`,
+        undefined,
+        undefined,
+        300 + i,
+      );
+    } else if (ev.kind === 'status') {
+      const parsed = parseJsonSafe(ev.data);
+      if (parsed?.to === 'needs-you' && turn.eventType === 'hitl.requested') {
+        pushObservedLog(
+          evMs,
+          'comms',
+          'ara',
+          `Item entered NEEDS YOU Owner Gate wait for Issue #${spec.issueNumber}`,
+          undefined,
+          undefined,
+          300 + i,
+        );
+      } else if (parsed?.from === 'needs-you' && turn.eventType === 'hitl.resolved') {
+        const resOutcome =
+          turn.decision === 'rejected'
+            ? 'warn'
+            : turn.decision === 'approved'
+              ? 'ok'
+              : undefined;
+        pushObservedLog(
+          evMs,
+          'verdict',
+          'ara',
+          turn.decision === 'rejected'
+            ? `Owner moved Issue #${spec.issueNumber} to revisions requested`
+            : `Owner cleared Gate wait for Issue #${spec.issueNumber}`,
+          undefined,
+          resOutcome,
+          300 + i,
+        );
+      }
+    } else if (ev.kind === 'linked' && (turn.phase === 'teardown' || turn.phase === 'outbox_seal')) {
+      const prs = extractPrNumbersFromText(String(ev.data ?? ''));
+      if (prs.includes(spec.prNumber)) {
+        pushObservedLog(
+          evMs,
+          'git',
+          turn.actorId,
+          `Linked PR #${spec.prNumber} to Issue #${spec.issueNumber}`,
+          undefined,
+          undefined,
+          300 + i,
+        );
+      }
+    }
+  }
+
+  // 4. Real matched SIM ledger entries within [startMs, endMs]
+  if (turn.phase === 'teardown' || turn.phase === 'outbox_seal') {
+    const simEntries = repoContext.simEntries ?? [];
+    for (let i = 0; i < simEntries.length; i++) {
+      const se = simEntries[i];
+      if (se.tsMs === null || se.tsMs < startMs || se.tsMs > endMs) continue;
+      pushObservedLog(
+        se.tsMs,
+        'comms',
+        turn.actorId,
+        `Recorded SIM ledger continuity entry for Issue #${spec.issueNumber}`,
+        'docs/factory/sim-ledger.jsonl',
+        mapObservedOutcome(se.status),
+        400 + i,
+      );
+    }
+  }
+
+  // 5. Originating SQLite / governance turn record at exact observed boundary timestamps
+  //    (never synthesizes midpoints, never injects unobserved test_checks, never guesses outcomes)
+  const hasObservedKind = (kind) => rawLogs.some((entry) => entry.kind === kind);
+  const groundedOutcome = turn.sourceOutcome;
+
   if (turn.phase === 'kickoff') {
-    pushCleanLog(
-      startMs,
-      'comms',
-      turn.actorId,
-      `${actorName} opens Sprint #${spec.issueNumber} tracking under single-flight queue`,
-      `docs/factory/traces/issue-${spec.issueNumber}.jsonl`,
-      'ok',
-    );
-    pushCleanLog(
-      endMs,
-      'tool_read',
-      turn.actorId,
-      `Verified Issue #${spec.issueNumber} prerequisites and Role charter state`,
-      'GLOSSARY.md',
-      'ok',
-    );
+    if (!hasObservedKind('comms')) {
+      pushObservedLog(
+        startMs,
+        'comms',
+        turn.actorId,
+        `${actorName} opens Sprint #${spec.issueNumber} coordination under single-flight queue`,
+        traceEvents.length > 0 ? traceRelPath : undefined,
+        groundedOutcome,
+        500,
+      );
+    }
   } else if (turn.phase === 'dispatch') {
-    pushCleanLog(
+    pushObservedLog(
       startMs,
       'comms',
       turn.actorId,
       `Dispatched ${targetName ?? 'specialist'} for ${spec.focusArea}`,
-      `docs/factory/traces/issue-${spec.issueNumber}.jsonl`,
-      'ok',
+      traceEvents.length > 0 ? traceRelPath : undefined,
+      undefined,
+      500,
     );
-    if (endMs > startMs) {
-      pushCleanLog(
+    if (endMs > startMs && groundedOutcome) {
+      pushObservedLog(
         endMs,
         'comms',
         turn.targetAgentId ?? turn.actorId,
-        `${targetName ?? actorName} completed scoped assignment handoff`,
+        `${targetName ?? actorName} finished scoped assignment pass`,
         undefined,
-        'ok',
+        groundedOutcome,
+        501,
       );
     }
   } else if (turn.phase === 'dossier_receipt') {
-    const defaultRef =
-      turn.actorId === 'miro'
-        ? `docs/factory/traces/issue-${spec.issueNumber}.jsonl`
-        : turn.actorId === 'zoe'
-          ? 'src/index.css'
-          : 'src/engine/choreography.ts';
-    pushCleanLog(
-      startMs,
-      turn.actorId === 'ara' ? 'tool_read' : 'tool_edit',
-      turn.actorId,
-      `${actorName} staged changes for ${spec.focusArea}`,
-      defaultRef,
-      'ok',
-    );
-    pushCleanLog(
-      midMs,
-      'test_check',
-      turn.actorId,
-      `Ran verification checks for PR #${spec.prNumber} readiness`,
-      undefined,
-      'ok',
-    );
-    pushCleanLog(
+    pushObservedLog(
       endMs,
       'comms',
       turn.actorId,
-      `Relayed structured Dossier to ${targetName ?? 'Ara'}`,
-      `docs/factory/traces/issue-${spec.issueNumber}.jsonl`,
-      'ok',
+      `${actorName} relayed Stage Dossier to ${targetName ?? 'Ara'}`,
+      undefined,
+      groundedOutcome,
+      500,
     );
   } else if (turn.phase === 'audit') {
-    pushCleanLog(
-      startMs,
-      'tool_read',
-      turn.actorId,
-      `${actorName} inspected PR #${spec.prNumber} diff and test coverage`,
-      `docs/factory/traces/issue-${spec.issueNumber}.jsonl`,
-      'ok',
-    );
-    pushCleanLog(
-      midMs,
-      'test_check',
-      turn.actorId,
-      `Verified typecheck, unit, and parity gates for Issue #${spec.issueNumber}`,
-      'scripts/check-factory.mjs',
-      turn.verdict === 'REVISE' ? 'warn' : 'ok',
-    );
-    pushCleanLog(
-      endMs,
-      'verdict',
-      turn.actorId,
-      turn.verdict
-        ? `Recorded Audit verdict ${turn.verdict} on PR #${spec.prNumber}`
-        : `Completed Audit pass on PR #${spec.prNumber}`,
-      undefined,
-      turn.verdict === 'REVISE' ? 'warn' : 'ok',
-    );
+    if (turn.verdict === 'PASS' || turn.verdict === 'REVISE') {
+      if (!hasObservedKind('verdict')) {
+        pushObservedLog(
+          endMs,
+          'verdict',
+          turn.actorId,
+          `Recorded Audit verdict ${turn.verdict} on PR #${spec.prNumber}`,
+          traceEvents.length > 0 ? traceRelPath : undefined,
+          turn.verdict === 'REVISE' ? 'warn' : 'ok',
+          500,
+        );
+      }
+    } else if (rawLogs.length === 0) {
+      pushObservedLog(
+        endMs,
+        'comms',
+        turn.actorId,
+        `Completed Audit pass on PR #${spec.prNumber} with unresolved verdict`,
+        undefined,
+        undefined,
+        500,
+      );
+    }
   } else if (turn.phase === 'revise') {
-    pushCleanLog(
-      startMs,
-      'tool_edit',
-      turn.actorId,
-      `${actorName} applied remediation edits for Issue #${spec.issueNumber}`,
-      'src/engine/choreography.ts',
-      'ok',
-    );
-    pushCleanLog(
-      midMs,
-      'test_check',
-      turn.actorId,
-      `Re-ran regression checks prior to PR #${spec.prNumber} update`,
-      undefined,
-      'ok',
-    );
-    pushCleanLog(
-      endMs,
-      'git',
-      turn.actorId,
-      `Updated feature branch commit for Issue #${spec.issueNumber}`,
-      undefined,
-      'ok',
-    );
+    if (!hasObservedKind('comms')) {
+      pushObservedLog(
+        endMs,
+        'comms',
+        turn.actorId,
+        `${actorName} delivered updated revision Dossier for Issue #${spec.issueNumber}`,
+        undefined,
+        groundedOutcome,
+        500,
+      );
+    }
   } else if (turn.phase === 'gate') {
     if (turn.eventType === 'hitl.resolved') {
-      pushCleanLog(
-        startMs,
-        'verdict',
-        'ara',
-        `Owner approved Gate 2 for PR #${spec.prNumber}`,
-        `docs/factory/traces/issue-${spec.issueNumber}.jsonl`,
-        'ok',
-      );
-      pushCleanLog(
-        endMs,
-        'git',
-        'ara',
-        `Recorded PR #${spec.prNumber} merge clearance`,
-        undefined,
-        'ok',
-      );
-    } else {
-      pushCleanLog(
+      if (!hasObservedKind('verdict')) {
+        const resOutcome =
+          turn.decision === 'rejected'
+            ? 'warn'
+            : turn.decision === 'approved'
+              ? 'ok'
+              : undefined;
+        pushObservedLog(
+          endMs,
+          'verdict',
+          'ara',
+          turn.decision === 'rejected'
+            ? `Owner requested revisions at Gate 2 for PR #${spec.prNumber}`
+            : `Owner approved Gate 2 for PR #${spec.prNumber}`,
+          traceEvents.length > 0 ? traceRelPath : undefined,
+          resOutcome,
+          500,
+        );
+      }
+    } else if (!hasObservedKind('comms')) {
+      pushObservedLog(
         startMs,
         'comms',
         'ara',
-        `Ara paused sprint at Gate 2 awaiting explicit Owner sign-off`,
+        `Ara paused Sprint #${spec.issueNumber} at Gate 2 awaiting explicit Owner sign-off`,
         undefined,
-        'ok',
+        undefined,
+        500,
       );
     }
   } else if (turn.phase === 'teardown') {
-    const frName = repoContext.fieldReportMeta?.fileName;
-    pushCleanLog(
-      startMs,
-      'git',
-      turn.actorId,
-      `${actorName} verified branch teardown and worktree hygiene`,
-      frName ? `docs/factory/field-reports/${frName}` : 'docs/factory/sim-ledger.jsonl',
-      'ok',
-    );
+    if (rawLogs.length === 0) {
+      pushObservedLog(
+        startMs,
+        'comms',
+        turn.actorId,
+        `${actorName} executed post-Gate teardown pass for Issue #${spec.issueNumber}`,
+        frRelPath,
+        groundedOutcome,
+        500,
+      );
+    }
   } else if (turn.phase === 'outbox_seal') {
-    const frName = repoContext.fieldReportMeta?.fileName;
-    pushCleanLog(
-      startMs,
-      'comms',
-      turn.actorId,
-      `Archived Field Report and SIM continuity for Issue #${spec.issueNumber}`,
-      frName ? `docs/factory/field-reports/${frName}` : 'docs/factory/sim-ledger.jsonl',
-      'ok',
-    );
-    pushCleanLog(
-      endMs,
-      'verdict',
-      turn.actorId,
-      `Outbox sealed ${spec.outputTitle}`,
-      undefined,
-      'ok',
-    );
+    if (frRelPath) {
+      pushObservedLog(
+        startMs,
+        'comms',
+        turn.actorId,
+        `Archived Field Report for Issue #${spec.issueNumber}`,
+        frRelPath,
+        groundedOutcome,
+        500,
+      );
+    }
+    if (!hasObservedKind('verdict')) {
+      pushObservedLog(
+        endMs,
+        'verdict',
+        turn.actorId,
+        `Outbox sealed ${spec.outputTitle}`,
+        undefined,
+        'ok',
+        501,
+      );
+    }
   }
 
-  rawLogs.sort((a, b) => a.tsMs - b.tsMs);
+  rawLogs.sort((a, b) => a.tsMs - b.tsMs || a.sourceOrder - b.sourceOrder);
   const logs = rawLogs.map((entry, idx) => ({
     seq: idx + 1,
     tsMs: entry.tsMs,
@@ -1575,10 +1790,14 @@ function buildCausalEdges(blocks, spec) {
   return edges;
 }
 
-function selectBoundedSpineTurns(candidates, spec, repoContext, piToolCalls, glossaryMatcher) {
+function selectBoundedSpineTurns(candidates, spec, repoContext, piToolCalls, itemEvents, glossaryMatcher) {
+  const eventRank = (ev) => (ev === 'hitl.requested' ? 0 : ev === 'hitl.resolved' ? 1 : 2);
   const sorted = [...candidates].sort((a, b) => {
     if (a.startedAtMs !== b.startedAtMs) return a.startedAtMs - b.startedAtMs;
     if (a.endedAtMs !== b.endedAtMs) return a.endedAtMs - b.endedAtMs;
+    const ea = eventRank(a.eventType);
+    const eb = eventRank(b.eventType);
+    if (ea !== eb) return ea - eb;
     return a.priority - b.priority;
   });
 
@@ -1650,9 +1869,13 @@ function selectBoundedSpineTurns(candidates, spec, repoContext, piToolCalls, glo
   }
 
   const phaseRank = { kickoff: 0, outbox_seal: 9 };
+  const finalEventRank = (ev) => (ev === 'hitl.requested' ? 0 : ev === 'hitl.resolved' ? 1 : 2);
   selected.sort((a, b) => {
     if (a.startedAtMs !== b.startedAtMs) return a.startedAtMs - b.startedAtMs;
     if (a.endedAtMs !== b.endedAtMs) return a.endedAtMs - b.endedAtMs;
+    const ea = finalEventRank(a.eventType);
+    const eb = finalEventRank(b.eventType);
+    if (ea !== eb) return ea - eb;
     const ra = phaseRank[a.phase] ?? 5;
     const rb = phaseRank[b.phase] ?? 5;
     if (ra !== rb) return ra - rb;
@@ -1691,7 +1914,14 @@ function selectBoundedSpineTurns(candidates, spec, repoContext, piToolCalls, glo
     const role = AGENT_META[c.actorId]?.role ?? 'orchestrator';
     const station = c.station ?? stationForSpecialist(c.actorId, c.phase);
 
-    const { logs, logSummary } = buildBlockLogs(c, spec, piToolCalls, repoContext, glossaryMatcher);
+    const { logs, logSummary } = buildBlockLogs(
+      c,
+      spec,
+      piToolCalls,
+      repoContext,
+      itemEvents,
+      glossaryMatcher,
+    );
     const dialogue = buildBlockDialogue(c, spec, validActorsSet, glossaryMatcher);
 
     const turn = {
@@ -1865,6 +2095,7 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
       startMs,
       endMs,
       opId: opId ?? null,
+      status: dc.status ?? null,
       explicitDbVerdicts,
     });
   }
@@ -1915,7 +2146,7 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
       purpose: req.purpose,
       startMs: createdMs,
       endMs: recordedMs,
-      outcome: req.outcome || 'completed',
+      outcome: req.outcome ?? null,
       explicitDbVerdicts,
     });
   }
@@ -2038,6 +2269,7 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
   // 2 & 3. Correlated handoffs & dispatches
   for (let i = 0; i < validReqs.length; i++) {
     const req = validReqs[i];
+    const reqOutcome = mapObservedOutcome(req.outcome);
     const isPostGate = gateEndMs !== null && req.startMs >= gateEndMs;
     if (isPostGate) {
       candidates.push({
@@ -2051,6 +2283,7 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
         startedAtMs: req.startMs,
         endedAtMs: req.endMs,
         priority: 3,
+        ...(reqOutcome ? { sourceOutcome: reqOutcome } : {}),
       });
       continue;
     }
@@ -2067,6 +2300,7 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
         startedAtMs: req.startMs,
         endedAtMs: req.endMs,
         priority: 2,
+        ...(reqOutcome ? { sourceOutcome: reqOutcome } : {}),
       });
       if (req.toAgent === 'leo' && !hasLeoReturnOrDc) {
         candidates.push({
@@ -2082,6 +2316,7 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
           endedAtMs: req.endMs,
           priority: 1,
           explicitDbVerdicts: new Set(req.explicitDbVerdicts),
+          ...(reqOutcome ? { sourceOutcome: reqOutcome } : {}),
         });
       }
     } else if (req.toAgent === 'ara' && req.fromAgent !== 'ara') {
@@ -2099,6 +2334,7 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
           endedAtMs: req.endMs,
           priority: 1,
           explicitDbVerdicts: new Set(req.explicitDbVerdicts),
+          ...(reqOutcome ? { sourceOutcome: reqOutcome } : {}),
         });
       } else {
         const typedOutputKind =
@@ -2119,6 +2355,7 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
           startedAtMs: req.startMs,
           endedAtMs: req.endMs,
           priority: 2,
+          ...(reqOutcome ? { sourceOutcome: reqOutcome } : {}),
         });
       }
     } else {
@@ -2133,12 +2370,14 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
         startedAtMs: req.startMs,
         endedAtMs: req.endMs,
         priority: 4,
+        ...(reqOutcome ? { sourceOutcome: reqOutcome } : {}),
       });
     }
   }
 
   for (let i = 0; i < matchedDcs.length; i++) {
     const dc = matchedDcs[i];
+    const dcOutcome = mapObservedOutcome(dc.status);
     const actorId = dc.assigneeAgent;
     const isLeo = actorId === 'leo';
     const isPostGate = gateEndMs !== null && dc.startMs >= gateEndMs;
@@ -2151,6 +2390,7 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
         startedAtMs: dc.startMs,
         endedAtMs: dc.endMs,
         priority: 3,
+        ...(dcOutcome ? { sourceOutcome: dcOutcome } : {}),
       });
     } else if (isLeo) {
       candidates.push({
@@ -2166,6 +2406,7 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
         endedAtMs: dc.endMs,
         priority: 1,
         explicitDbVerdicts: new Set(dc.explicitDbVerdicts),
+        ...(dcOutcome ? { sourceOutcome: dcOutcome } : {}),
       });
     } else {
       // Check if an earlier dispatch fell between an audit REVISE / fallback audit and subsequent work
@@ -2179,6 +2420,7 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
         startedAtMs: dc.startMs,
         endedAtMs: dc.endMs,
         priority: 2,
+        ...(dcOutcome ? { sourceOutcome: dcOutcome } : {}),
       });
     }
   }
@@ -2290,7 +2532,7 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
     });
   }
 
-  // 5. Gate Requested + Gate Resolved
+  // 5. Gate Requested (full pending human wait) + Gate Resolved (strict decision-timestamp milestone)
   const realGateStart = gateReqMs ?? Math.max(minCreatedMs, auditBoundaryMs);
   const realGateEnd = Math.max(realGateStart, gateEndMs ?? closedMs);
   if (gateReqMs !== null) {
@@ -2298,14 +2540,15 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
       .filter((t) => t.startMs <= realGateStart && t.endMs >= realGateStart - 120_000)
       .pop();
     const askStart = enclosingGateTurn ? enclosingGateTurn.startMs : realGateStart;
-    const askEnd = enclosingGateTurn ? Math.max(enclosingGateTurn.endMs, realGateStart) : realGateStart;
+    const gateWaitStart = Math.min(askStart, realGateStart);
+    const gateDecisionMs = Math.max(gateWaitStart, realGateEnd);
     candidates.push({
       phase: 'gate',
       eventType: 'hitl.requested',
       actorId: 'ara',
       station: 'command',
-      startedAtMs: Math.min(askStart, realGateStart),
-      endedAtMs: Math.max(askStart, askEnd),
+      startedAtMs: gateWaitStart,
+      endedAtMs: gateDecisionMs,
       priority: 1,
     });
     candidates.push({
@@ -2314,9 +2557,10 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
       actorId: 'ara',
       decision: 'approved',
       station: 'command',
-      startedAtMs: realGateStart,
-      endedAtMs: realGateEnd,
+      startedAtMs: gateDecisionMs,
+      endedAtMs: gateDecisionMs,
       priority: 1,
+      sourceOutcome: 'ok',
     });
   }
 
@@ -2402,7 +2646,7 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
   }
 
   const { turns, blocks, causalEdges, participantAgentIds, rawCandidateCount } =
-    selectBoundedSpineTurns(candidates, spec, repoContext, piToolCalls, glossaryMatcher);
+    selectBoundedSpineTurns(candidates, spec, repoContext, piToolCalls, itemEvents, glossaryMatcher);
 
   const seed = {
     threadId: spec.threadId,
@@ -2471,6 +2715,8 @@ export function validateSprintSeed(seed, glossaryMatcher = null) {
   let hasGateReq = false;
   let hasGateRes = false;
   let hasOutbox = false;
+  let lastGateReqEndMs = null;
+  let firstGateResStartMs = null;
 
   for (const t of seed.turns || []) {
     const s = parseUtcMs(t.startedAt);
@@ -2489,12 +2735,26 @@ export function validateSprintSeed(seed, glossaryMatcher = null) {
     phases.add(t.phase);
     actors.add(t.actorId);
     if (t.phase === 'audit' && t.verdict === 'PASS') hasPassAudit = true;
-    if (t.eventType === 'hitl.requested') hasGateReq = true;
-    if (t.eventType === 'hitl.resolved') hasGateRes = true;
+    if (t.eventType === 'hitl.requested') {
+      hasGateReq = true;
+      lastGateReqEndMs = e;
+    }
+    if (t.eventType === 'hitl.resolved') {
+      hasGateRes = true;
+      if (firstGateResStartMs === null || s < firstGateResStartMs) {
+        firstGateResStartMs = s;
+      }
+    }
     if (t.eventType === 'output.archived') hasOutbox = true;
 
     gaps.push(...assertCleanVisibleCopy(t.headline, glossaryMatcher, `${t.turnId}.headline`));
     gaps.push(...assertCleanVisibleCopy(t.detail, glossaryMatcher, `${t.turnId}.detail`));
+  }
+
+  if (lastGateReqEndMs !== null && firstGateResStartMs !== null && firstGateResStartMs < lastGateReqEndMs) {
+    gaps.push(
+      `Backdated hitl.resolved starts before hitl.requested ends for Issue #${seed.issueNumber}`,
+    );
   }
 
   if (seed.turns?.[0]?.phase !== 'kickoff') {
@@ -2519,12 +2779,22 @@ export function validateSprintSeed(seed, glossaryMatcher = null) {
   if (Array.isArray(seed.blocks)) {
     const blockById = new Map();
     const validCast = new Set(seed.participantAgentIds ?? []);
+    let blockGateReqEndMs = null;
+    let blockGateResStartMs = null;
     for (const blk of seed.blocks) {
       blockById.set(blk.blockId, blk);
       const s = parseUtcMs(blk.startedAt);
       const e = parseUtcMs(blk.endedAt);
       if (s === null || e === null || blk.durationMs !== e - s) {
         gaps.push(`Invalid DAG block interval on ${blk.blockId}`);
+      }
+      if (blk.eventType === 'hitl.requested' && e !== null) {
+        blockGateReqEndMs = e;
+      }
+      if (blk.eventType === 'hitl.resolved' && s !== null) {
+        if (blockGateResStartMs === null || s < blockGateResStartMs) {
+          blockGateResStartMs = s;
+        }
       }
       if (blk.logCursor !== undefined) {
         gaps.push(`Offline DAG block ${blk.blockId} must omit logCursor`);
@@ -2533,7 +2803,12 @@ export function validateSprintSeed(seed, glossaryMatcher = null) {
         let prevTs = -Infinity;
         for (let i = 0; i < blk.logs.length; i++) {
           const log = blk.logs[i];
-          if (log.seq !== i + 1 || log.tsMs < prevTs || (s !== null && log.offsetMs !== log.tsMs - s)) {
+          if (
+            log.seq !== i + 1 ||
+            log.tsMs < prevTs ||
+            (s !== null && log.offsetMs !== log.tsMs - s) ||
+            (e !== null && log.tsMs > e)
+          ) {
             gaps.push(`Invalid log ordering/offset on ${blk.blockId} seq ${log.seq}`);
           }
           prevTs = log.tsMs;
@@ -2570,6 +2845,16 @@ export function validateSprintSeed(seed, glossaryMatcher = null) {
           gaps.push(...assertCleanVisibleCopy(line.text, glossaryMatcher, `${blk.blockId}.dialogue.text`));
         }
       }
+    }
+
+    if (
+      blockGateReqEndMs !== null &&
+      blockGateResStartMs !== null &&
+      blockGateResStartMs < blockGateReqEndMs
+    ) {
+      gaps.push(
+        `Backdated hitl.resolved DAG block starts before hitl.requested ends for Issue #${seed.issueNumber}`,
+      );
     }
 
     if (Array.isArray(seed.causalEdges)) {

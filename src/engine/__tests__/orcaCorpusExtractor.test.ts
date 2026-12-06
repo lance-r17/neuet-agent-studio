@@ -50,6 +50,7 @@ async function buildSyntheticOrcaDir(opts: {
   omitGateForIssue?: number;
   omitFirstAuditVerdictForIssue?: number;
   conflictFirstAuditVerdictForIssue?: number;
+  nullOutcomeForMiroHandoffIssue?: number;
 } = {}): Promise<string> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nas-extractor-test-'));
   TEMP_DIRS.push(dir);
@@ -274,7 +275,11 @@ async function buildSyntheticOrcaDir(opts: {
           JSON.stringify({ summary: 'Synthetic allowlisted step', ...(pair.recordExtras ?? {}) }),
           new Date(t0 + pair.offset).toISOString(),
         );
-        insOut.run(msgId, 'ok', new Date(t0 + pair.offset + pair.dur).toISOString());
+        const outcomeVal =
+          opts.nullOutcomeForMiroHandoffIssue === spec.issueNumber && pair.from === miroBot
+            ? null
+            : 'ok';
+        insOut.run(msgId, outcomeVal, new Date(t0 + pair.offset + pair.dur).toISOString());
       });
 
       if (opts.omitGateForIssue !== spec.issueNumber) {
@@ -414,6 +419,184 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
       turns: NAS_FACTORY_THREAD_SEEDS[0].turns.slice(0, 10),
     };
     expect(validateSprintSeed(truncatedSeed).some((msg: string) => msg.includes('Turn count'))).toBe(true);
+
+    const backdatedTurns = baseSeed.turns.map((t) =>
+      t.eventType === 'hitl.resolved'
+        ? {
+            ...t,
+            startedAt: baseSeed.turns.find((x) => x.eventType === 'hitl.requested')!.startedAt,
+          }
+        : t,
+    );
+    const backdatedBlocks = baseSeed.blocks!.map((b) =>
+      b.eventType === 'hitl.resolved'
+        ? {
+            ...b,
+            startedAt: baseSeed.blocks!.find((x) => x.eventType === 'hitl.requested')!.startedAt,
+            durationMs:
+              Date.parse(b.endedAt) -
+              Date.parse(baseSeed.blocks!.find((x) => x.eventType === 'hitl.requested')!.startedAt),
+          }
+        : b,
+    );
+    const backdatedGaps = validateSprintSeed({
+      ...baseSeed,
+      turns: backdatedTurns,
+      blocks: backdatedBlocks,
+    });
+    expect(backdatedGaps.some((msg: string) => msg.includes('Backdated hitl.resolved'))).toBe(true);
+    expect(backdatedGaps.some((msg: string) => msg.includes('Backdated hitl.resolved DAG block'))).toBe(
+      true,
+    );
+  });
+
+  it('omits unobserved test_check entries and ungrounded outcomes when matching verification proof is absent', async () => {
+    const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
+    const dir = await buildSyntheticOrcaDir({
+      omitFirstAuditVerdictForIssue: 14,
+      nullOutcomeForMiroHandoffIssue: 14,
+    });
+
+    const res = await extractOrcaCorpusFromDir(dir, glossaryMarkdown, {
+      repoRoot: null,
+      piSessionsDir: null,
+    });
+    expect(res.ok).toBe(true);
+    const seedsList = (res.seeds ?? []) as unknown as typeof NAS_FACTORY_THREAD_SEEDS;
+
+    for (const seed of seedsList) {
+      for (const blk of seed.blocks ?? []) {
+        expect(blk.logSummary?.countsByKind.test_check).toBe(0);
+        expect((blk.logs ?? []).filter((l) => l.kind === 'test_check')).toEqual([]);
+      }
+    }
+
+    const f14 = seedsList.find((s) => s.threadId === 'factory-14')!;
+    const unresolvedAudit = f14.blocks!.find(
+      (b) => b.eventType === 'qa.completed' && b.verdict === undefined,
+    )!;
+    expect(unresolvedAudit).toBeDefined();
+    expect(unresolvedAudit.logs!.every((l) => l.outcome === undefined)).toBe(true);
+
+    const miroSpec = f14.blocks!.find(
+      (b) => b.trackAgentId === 'miro' && b.outputKind === 'spec_dossier',
+    )!;
+    expect(miroSpec).toBeDefined();
+    expect(miroSpec.logSummary?.countsByKind.test_check).toBe(0);
+    expect(miroSpec.logs!.every((l) => l.outcome === undefined)).toBe(true);
+  });
+
+  it('emits observed test_check entries strictly from matched allowlisted session bash test calls and correlates toolResult errors', async () => {
+    const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
+    const dir = await buildSyntheticOrcaDir();
+    const tmpSessionRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nas-session-obs-'));
+    TEMP_DIRS.push(tmpSessionRoot);
+
+    const leoDir = path.join(tmpSessionRoot, '--test-nas-auditor-leo--');
+    fs.mkdirSync(leoDir, { recursive: true });
+    const t0 = Date.UTC(2026, 3, 1, 10, 0, 0);
+
+    const sessionRows = [
+      // Outside window (1s before Leo PASS audit start t0 + 740_000): must NOT be matched or clamped
+      {
+        timestamp: new Date(t0 + 739_000).toISOString(),
+        message: {
+          role: 'assistant',
+          content: [
+            { type: 'toolCall', id: 'call_out', name: 'bash', arguments: { command: 'pnpm test' } },
+          ],
+        },
+      },
+      {
+        timestamp: new Date(t0 + 739_500).toISOString(),
+        message: { role: 'toolResult', toolCallId: 'call_out', isError: false },
+      },
+      // Inside Leo PASS audit window [t0 + 740_000, t0 + 860_000]: passing check
+      {
+        timestamp: new Date(t0 + 755_000).toISOString(),
+        message: {
+          role: 'assistant',
+          content: [
+            {
+              type: 'toolCall',
+              id: 'call_pass',
+              name: 'bash',
+              arguments: { command: 'pnpm typecheck && pnpm test' },
+            },
+          ],
+        },
+      },
+      {
+        timestamp: new Date(t0 + 759_000).toISOString(),
+        message: { role: 'toolResult', toolCallId: 'call_pass', isError: false },
+      },
+      // Inside Leo PASS audit window: failing check
+      {
+        timestamp: new Date(t0 + 790_000).toISOString(),
+        message: {
+          role: 'assistant',
+          content: [
+            {
+              type: 'toolCall',
+              id: 'call_fail',
+              name: 'bash',
+              arguments: { command: 'pnpm test:e2e' },
+            },
+          ],
+        },
+      },
+      {
+        timestamp: new Date(t0 + 795_000).toISOString(),
+        message: { role: 'toolResult', toolCallId: 'call_fail', isError: true },
+      },
+      // Inside Leo PASS audit window: unmatched toolResult -> outcome must stay undefined
+      {
+        timestamp: new Date(t0 + 820_000).toISOString(),
+        message: {
+          role: 'assistant',
+          content: [
+            {
+              type: 'toolCall',
+              id: 'call_unmatched',
+              name: 'bash',
+              arguments: { command: 'pnpm check:exports' },
+            },
+          ],
+        },
+      },
+    ];
+    fs.writeFileSync(
+      path.join(leoDir, 'audit.jsonl'),
+      sessionRows.map((r) => JSON.stringify(r)).join('\n'),
+      'utf8',
+    );
+
+    const res = await extractOrcaCorpusFromDir(dir, glossaryMarkdown, {
+      repoRoot: null,
+      piSessionsDir: tmpSessionRoot,
+    });
+    expect(res.ok).toBe(true);
+    const seedsList = (res.seeds ?? []) as unknown as typeof NAS_FACTORY_THREAD_SEEDS;
+    const f14 = seedsList.find((s) => s.threadId === 'factory-14')!;
+    const leoPassAudit = f14.blocks!.find(
+      (b) => b.phase === 'audit' && Date.parse(b.startedAt) === t0 + 740_000,
+    )!;
+    expect(leoPassAudit).toBeDefined();
+
+    const testLogs = (leoPassAudit.logs ?? []).filter((l) => l.kind === 'test_check');
+    expect(testLogs).toHaveLength(3);
+    expect(testLogs.map((l) => ({ tsMs: l.tsMs, outcome: l.outcome }))).toEqual([
+      { tsMs: t0 + 755_000, outcome: 'ok' },
+      { tsMs: t0 + 790_000, outcome: 'fail' },
+      { tsMs: t0 + 820_000, outcome: undefined },
+    ]);
+    expect(leoPassAudit.logSummary?.countsByKind.test_check).toBe(3);
+
+    // Miro Stage 1 block still has zero test_check entries
+    const miroBlock = f14.blocks!.find(
+      (b) => b.trackAgentId === 'miro' && b.outputKind === 'spec_dossier',
+    )!;
+    expect(miroBlock.logSummary?.countsByKind.test_check).toBe(0);
   });
 
   it('rejects UUIDs, host paths, session tokens, emoji, Unicode arrows, CJK, raw IDs, URLs, and Glossary _Avoid_ terms in byte & visible-copy scans', () => {
@@ -502,12 +685,31 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
       expect(qaBlocks.some((b) => b.verdict === 'PASS')).toBe(true);
     }
 
+    // Verify strict Gate 2 wait intervals (decision-anchored hitl.resolved milestones) across all 6 seeds,
+    // plus zero fabricated readiness test_check entries on Miro Stage 1 spec check in factory-14.
+    const f14MiroStage1 = byId['factory-14'].blocks!.find(
+      (b) => b.trackAgentId === 'miro' && b.outputKind === 'spec_dossier',
+    )!;
+    expect(f14MiroStage1).toBeDefined();
+    expect(f14MiroStage1.logSummary?.countsByKind.test_check).toBe(0);
+    expect(f14MiroStage1.logs!.filter((l) => l.kind === 'test_check')).toEqual([]);
+    expect(f14MiroStage1.logs!.some((l) => /readiness/i.test(l.summary))).toBe(false);
+
     for (const seed of NAS_FACTORY_THREAD_SEEDS) {
       expect(seed.squadId).toBe('factory');
       expect(seed.layoutPreset).toBe('mega');
       expect(seed.turns.length).toBeGreaterThanOrEqual(MIN_RECORDED_TURNS);
       expect(seed.turns.length).toBeLessThanOrEqual(MAX_RECORDED_TURNS);
       expect(validateSprintSeed(seed, matcher)).toEqual([]);
+
+      const gateReqBlk = seed.blocks!.find((b) => b.eventType === 'hitl.requested')!;
+      const gateResBlk = seed.blocks!.find((b) => b.eventType === 'hitl.resolved')!;
+      expect(gateReqBlk).toBeDefined();
+      expect(gateResBlk).toBeDefined();
+      expect(gateResBlk.durationMs).toBe(0);
+      expect(gateResBlk.isMilestone).toBe(true);
+      expect(Date.parse(gateResBlk.startedAt)).toBe(Date.parse(gateReqBlk.endedAt));
+      expect(gateReqBlk.durationMs).toBeGreaterThan(0);
 
       expect(seed.blocks).toHaveLength(seed.turns.length);
       expect(seed.causalEdges?.length).toBeGreaterThan(0);

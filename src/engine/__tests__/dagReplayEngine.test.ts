@@ -525,4 +525,143 @@ describe('C2 / C3 / C4: Multi-Track DAG Replay Engine & Piecewise Elastic Time W
     expect(atOverlap.workingStage.postureRings.some((r) => r.agentId === 'leo' && r.tone === 'needs_you')).toBe(true);
     expect(atOverlap.workingStage.agents.leo.status).toBe('NEEDS YOU');
   });
+
+  it('holds Gate 2 pending (NEEDS YOU, zero APPROVED/output_case) across wait midpoint 2026-12-01T12:40:00Z on factory-14 and resolves strictly at >= decisionTs', () => {
+    const f14Thread = compileRecordedFactoryThread(NAS_FACTORY_THREAD_SEEDS[0]);
+    const planNoCp = compileThreadDagReplayPlan(f14Thread, { disableCheckpoints: true })!;
+    const planStride1 = compileThreadDagReplayPlan(f14Thread, { snapshotEveryNSpans: 1 })!;
+    const planStride16 = compileThreadDagReplayPlan(f14Thread, { snapshotEveryNSpans: 16 })!;
+
+    const blocks = f14Thread.dag!.blocks;
+    const gateReq = blocks.find((b) => b.eventType === 'hitl.requested')!;
+    const gateRes = blocks.find((b) => b.eventType === 'hitl.resolved')!;
+    expect(gateReq).toBeDefined();
+    expect(gateRes).toBeDefined();
+
+    const gateWaitStart = Date.parse(gateReq.startedAt);
+    const decisionTs = Date.parse(gateRes.startedAt);
+    expect(Date.parse(gateReq.endedAt)).toBe(decisionTs);
+    expect(Date.parse(gateRes.endedAt)).toBe(decisionTs);
+    expect(gateRes.durationMs).toBe(0);
+    expect(gateRes.isMilestone).toBe(true);
+    expect(decisionTs - gateWaitStart).toBeGreaterThan(30 * 60_000);
+
+    const midpointMs = Date.parse('2026-12-01T12:40:00.000Z');
+    expect(midpointMs).toBeGreaterThan(gateWaitStart);
+    expect(midpointMs).toBeLessThan(decisionTs);
+
+    for (const sampleMs of [midpointMs, decisionTs - 1]) {
+      const noCpEval = evaluateDagAtPlayhead(planNoCp, sampleMs);
+      const stride1Eval = evaluateDagAtPlayhead(planStride1, sampleMs);
+      const stride16Eval = evaluateDagAtPlayhead(planStride16, sampleMs);
+
+      expect(stride1Eval.workingStage).toEqual(noCpEval.workingStage);
+      expect(stride16Eval.workingStage).toEqual(noCpEval.workingStage);
+      expect(stride16Eval.activeBlockIds).toContain(gateReq.blockId);
+      expect(stride16Eval.activeBlockIds).not.toContain(gateRes.blockId);
+      expect(stride16Eval.settledBlockIds).not.toContain(gateRes.blockId);
+
+      expect(stride16Eval.workingStage.agents.ara.status).toBe('NEEDS YOU');
+      expect(stride16Eval.workingStage.carriedByAgent.ara?.kind).toBe('dossier_review');
+      expect(
+        stride16Eval.workingStage.postureRings.some(
+          (r) => r.agentId === 'ara' && r.tone === 'needs_you',
+        ),
+      ).toBe(true);
+      expect(
+        stride16Eval.workingStage.postureRings.some((r) => r.tone === 'approved_seal'),
+      ).toBe(false);
+    }
+
+    const atDecisionNoCp = evaluateDagAtPlayhead(planNoCp, decisionTs);
+    const atDecisionStride1 = evaluateDagAtPlayhead(planStride1, decisionTs);
+    const atDecisionStride16 = evaluateDagAtPlayhead(planStride16, decisionTs);
+
+    expect(atDecisionStride1.workingStage).toEqual(atDecisionNoCp.workingStage);
+    expect(atDecisionStride16.workingStage).toEqual(atDecisionNoCp.workingStage);
+    expect(atDecisionStride16.settledBlockIds).toContain(gateReq.blockId);
+    expect(atDecisionStride16.settledBlockIds).toContain(gateRes.blockId);
+    expect(atDecisionStride16.activeBlockIds).not.toContain(gateReq.blockId);
+    expect(atDecisionStride16.workingStage.agents.ara.status).toBe('APPROVED');
+    expect(atDecisionStride16.workingStage.carriedByAgent.ara?.kind).toBe('output_case');
+    expect(
+      atDecisionStride16.workingStage.postureRings.some(
+        (r) => r.agentId === 'ara' && r.tone === 'needs_you',
+      ),
+    ).toBe(false);
+    expect(
+      atDecisionStride16.workingStage.postureRings.some(
+        (r) => r.agentId === 'ara' && r.tone === 'approved_seal',
+      ),
+    ).toBe(true);
+  });
+
+  it('preserves pending NEEDS YOU before decisionTs and applies approved vs revisions_requested strictly at >= decisionTs', () => {
+    const t0 = Date.UTC(2026, 11, 5, 14, 0, 0);
+    const cast: AgentId[] = ['ara', 'kai'];
+    const initialSnapshot = makeMegaSnapshot(cast);
+    const waitStart = t0 + 10_000;
+    const decisionTs = t0 + 110_000;
+
+    for (const decision of ['approved', 'revisions_requested'] as const) {
+      const blocks: DagTrackBlock[] = [
+        makeBlock({
+          blockId: 'g-start',
+          trackAgentId: 'ara',
+          role: 'orchestrator',
+          phase: 'kickoff',
+          eventType: 'run.started',
+          startMs: t0,
+          endMs: waitStart,
+        }),
+        makeBlock({
+          blockId: 'g-req',
+          trackAgentId: 'ara',
+          role: 'orchestrator',
+          phase: 'gate',
+          eventType: 'hitl.requested',
+          startMs: waitStart,
+          endMs: decisionTs,
+        }),
+        makeBlock({
+          blockId: 'g-res',
+          trackAgentId: 'ara',
+          role: 'orchestrator',
+          phase: 'gate',
+          eventType: 'hitl.resolved',
+          decision,
+          startMs: decisionTs,
+          endMs: decisionTs,
+          isMilestone: true,
+        }),
+      ];
+
+      const eventsByBlockId = new Map<string, RuntimeEvent>([
+        ['g-start', { runId: 'gate-dec', ts: new Date(waitStart).toISOString(), event: 'run.started', agentId: 'ara' }],
+        ['g-req', { runId: 'gate-dec', ts: new Date(waitStart).toISOString(), event: 'hitl.requested', agentId: 'ara', gateId: 'g1', gateKind: 'merge_signoff', title: 'Gate', summary: 'Approve' }],
+        ['g-res', { runId: 'gate-dec', ts: new Date(decisionTs).toISOString(), event: 'hitl.resolved', agentId: 'ara', gateId: 'g1', decision }],
+      ]);
+
+      const dag = buildStudioThreadDag({ timelineId: 'gate-dec', revision: 1, blocks });
+      const plan = compileDagReplayPlan({ initialSnapshot, castOrder: cast, dag, eventsByBlockId });
+
+      const midEval = evaluateDagAtPlayhead(plan, t0 + 60_000);
+      expect(midEval.workingStage.agents.ara.status).toBe('NEEDS YOU');
+      expect(midEval.workingStage.carriedByAgent.ara?.kind).toBe('dossier_review');
+      expect(midEval.workingStage.postureRings.some((r) => r.agentId === 'ara' && r.tone === 'needs_you')).toBe(true);
+      expect(midEval.workingStage.postureRings.some((r) => r.tone === 'approved_seal')).toBe(false);
+
+      const decEval = evaluateDagAtPlayhead(plan, decisionTs);
+      expect(decEval.workingStage.postureRings.some((r) => r.agentId === 'ara' && r.tone === 'needs_you')).toBe(false);
+      if (decision === 'approved') {
+        expect(decEval.workingStage.agents.ara.status).toBe('APPROVED');
+        expect(decEval.workingStage.carriedByAgent.ara?.kind).toBe('output_case');
+        expect(decEval.workingStage.postureRings.some((r) => r.agentId === 'ara' && r.tone === 'approved_seal')).toBe(true);
+      } else {
+        expect(decEval.workingStage.agents.ara.status).toBe('REVISING DRAFT');
+        expect(decEval.workingStage.carriedByAgent.ara).toBeUndefined();
+        expect(decEval.workingStage.postureRings.some((r) => r.tone === 'approved_seal')).toBe(false);
+      }
+    }
+  });
 });
