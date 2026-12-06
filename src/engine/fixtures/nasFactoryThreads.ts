@@ -102,8 +102,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T06:56:45.710Z",
         "endedAt": "2026-12-01T06:57:33.206Z",
         "durationMs": 47496,
-        "headline": "Ara initializes Issue #14 coordination",
-        "detail": "Issue #14 (Mobile-Responsive Shell and Visual PR Evidence) opens under Orchestrator governance targeting MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons."
+        "headline": "Ara opens Issue #14 coordination",
+        "detail": "Claimed single-flight slot via queue poll, swapped factory:queued -> factory:in-flight, and dispatched Issue #14 Spec Check to Miro"
       },
       {
         "turnId": "factory-14-02",
@@ -117,7 +117,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T07:01:16.000Z",
         "durationMs": 223000,
         "headline": "Ara dispatches Miro for Issue #14",
-        "detail": "Ara scopes MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons assignment 1 to Miro for PR #15.",
+        "detail": "Ara assigns scoped Pass 1 on PR #15 to Miro.",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
         "toAgentId": "miro"
@@ -134,7 +134,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T07:02:23.000Z",
         "durationMs": 73000,
         "headline": "Miro returns Spec Dossier to Ara",
-        "detail": "Miro seals Gate 1 planning contract for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons and routes handoff to Ara.",
+        "detail": "Spec Dossier PASS for Issue #14 (Gate 1 clear): single-mount Option A shell, 5 new VectorIconId keys, one-keyed-child #agentLabelLayer...",
         "targetAgentId": "ara",
         "fromAgentId": "miro",
         "toAgentId": "ara",
@@ -152,7 +152,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T07:59:43.000Z",
         "durationMs": 3448000,
         "headline": "Ara dispatches Zoe for Issue #14",
-        "detail": "Ara scopes MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons assignment 1 to Zoe for PR #15.",
+        "detail": "Phase 1: Author 5 new VectorIconId glyphs, presentational MobileTopBar/MobileDock/SnapSheet, index.css freeze/safe-area, AgentSprite...",
         "targetAgentId": "zoe",
         "fromAgentId": "ara",
         "toAgentId": "zoe"
@@ -168,8 +168,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T07:02:23.528Z",
         "endedAt": "2026-12-01T07:02:29.661Z",
         "durationMs": 6133,
-        "headline": "Ara consolidates Stage Dossier #1 for PR #15",
-        "detail": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification."
+        "headline": "Ara integrates Miro Dossier #1 (PR #15)",
+        "detail": "Ara integrates Miro Stage Dossier and queues Ara handoff on PR #15."
       },
       {
         "turnId": "factory-14-06",
@@ -182,8 +182,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T07:18:55.000Z",
         "endedAt": "2026-12-01T07:58:04.239Z",
         "durationMs": 2349239,
-        "headline": "Zoe completes Run Pass 1 for PR #15",
-        "detail": "Zoe finishes scoped implementation pass 1 on MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons and relays Dossier to Ara.",
+        "headline": "Zoe completes Pass 1 for PR #15",
+        "detail": "Phase 1 complete: 85 VectorIconSvg keys, MobileTopBar/MobileDock/SnapSheet/portraitFraming, AgentHitTarget & floor-dot/ring variants...",
         "targetAgentId": "ara"
       },
       {
@@ -198,7 +198,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T08:01:02.000Z",
         "durationMs": 112000,
         "headline": "Zoe delivers Design Kit to Ara",
-        "detail": "Zoe finalizes Ligne Claire layout components for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons on PR #15.",
+        "detail": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai",
         "targetAgentId": "ara",
         "fromAgentId": "zoe",
         "toAgentId": "ara",
@@ -215,8 +215,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T07:59:10.392Z",
         "endedAt": "2026-12-01T08:01:02.224Z",
         "durationMs": 111832,
-        "headline": "Ara consolidates Stage Dossier #2 for PR #15",
-        "detail": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification."
+        "headline": "Ara integrates Zoe Dossier #2 (PR #15)",
+        "detail": "Ara integrates Zoe Stage Dossier and queues Kai handoff on PR #15."
       },
       {
         "turnId": "factory-14-09",
@@ -230,7 +230,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T10:47:35.000Z",
         "durationMs": 10011000,
         "headline": "Ara dispatches Kai for Issue #14",
-        "detail": "Ara scopes MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons assignment 1 to Kai for PR #15.",
+        "detail": "Phase 2: Wire single-mount mobile shell, IsoCanvas touch/pinch/follow/selected-only, urlHarness, dual-viewport Playwright...",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
         "toAgentId": "kai"
@@ -246,8 +246,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T08:06:34.000Z",
         "endedAt": "2026-12-01T10:47:16.839Z",
         "durationMs": 9642839,
-        "headline": "Kai completes Run Pass 1 for PR #15",
-        "detail": "Kai finishes scoped implementation pass 1 on MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 1 for PR #15",
+        "detail": "Phase 2 complete: PR #15 open with dogfooded 8-shot Before/After table on ui-evidence/pr-15, 46/46 Vitest, 8/8 dual-viewport E2E...",
         "targetAgentId": "ara"
       },
       {
@@ -261,8 +261,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T10:48:26.000Z",
         "endedAt": "2026-12-01T10:49:24.000Z",
         "durationMs": 58000,
-        "headline": "Kai completes Run Pass 2 for PR #15",
-        "detail": "Kai finishes scoped implementation pass 2 on MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 2 for PR #15",
+        "detail": "Stage 4 — Phase 2 Complete (Kai, PR #15 Open + Dogfooded Visual Evidence) Phase 3 Audit Dispatched to Leo",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
         "toAgentId": "ara"
@@ -279,7 +279,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T10:56:22.000Z",
         "durationMs": 424000,
         "headline": "Ara dispatches Leo for Issue #14",
-        "detail": "Ara scopes MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons assignment 1 to Leo for PR #15.",
+        "detail": "Phase 3: Independent cross-engine (pi) Spec + Standards + Visual Evidence audit on PR #15",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
         "toAgentId": "leo"
@@ -296,7 +296,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T10:56:15.000Z",
         "durationMs": 56000,
         "headline": "Leo stamps PR #15 PASS (Round 1)",
-        "detail": "Leo verifies Issue #14 contracts for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons and clears Gate 2 readiness.",
+        "detail": "Cross-engine audit PASS on PR #15: typecheck/knip/zero-emoji/46 vitest/8 e2e (desktop+mobile)/compile green, preflight PASS on exact...",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -314,8 +314,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T10:55:19.894Z",
         "endedAt": "2026-12-01T10:56:15.229Z",
         "durationMs": 55335,
-        "headline": "Ara consolidates Stage Dossier #3 for PR #15",
-        "detail": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification."
+        "headline": "Ara integrates Leo Dossier #3 (PR #15)",
+        "detail": "Ara integrates Leo Stage Dossier and queues Kai handoff on PR #15."
       },
       {
         "turnId": "factory-14-15",
@@ -328,8 +328,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T11:15:04.000Z",
         "endedAt": "2026-12-01T11:41:07.000Z",
         "durationMs": 1563000,
-        "headline": "Ara dispatches Kai for Issue #14 (Pass 2)",
-        "detail": "Ara scopes MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons assignment 2 to Kai for PR #15.",
+        "headline": "Ara dispatches Kai for Issue #14 (Rev 1)",
+        "detail": "Gate 2 Revision 1: fix iPhone Duo single/dual-screen bottom viewport clipping (100vh -> 100dvh + visualViewport/ResizeObserver +...",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
         "toAgentId": "kai"
@@ -345,8 +345,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T11:40:54.076Z",
         "endedAt": "2026-12-01T11:42:08.526Z",
         "durationMs": 74450,
-        "headline": "Ara consolidates Stage Dossier #4 for PR #15",
-        "detail": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification."
+        "headline": "Ara integrates Leo Dossier #4 (PR #15)",
+        "detail": "Stage 5 — Revision 1 Complete (Kai, 2ee2a9a) Revision 1 Re-Audit Dispatched to Leo"
       },
       {
         "turnId": "factory-14-17",
@@ -359,8 +359,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T11:42:08.542Z",
         "endedAt": "2026-12-01T11:42:17.559Z",
         "durationMs": 9017,
-        "headline": "Ara consolidates Stage Dossier #5 for PR #15",
-        "detail": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification."
+        "headline": "Ara integrates Leo Dossier #5 (PR #15)",
+        "detail": "Ara reviews returned Leo Stage findings before Gate transition on PR #15."
       },
       {
         "turnId": "factory-14-18",
@@ -373,8 +373,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T11:46:33.767Z",
         "endedAt": "2026-12-01T11:46:40.181Z",
         "durationMs": 6414,
-        "headline": "Ara consolidates Stage Dossier #6 for PR #15",
-        "detail": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification."
+        "headline": "Ara integrates Leo Dossier #6 (PR #15)",
+        "detail": "Ara reviews returned Leo Stage findings before Gate transition on PR #15."
       },
       {
         "turnId": "factory-14-19",
@@ -387,8 +387,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T12:03:37.699Z",
         "endedAt": "2026-12-01T12:04:01.900Z",
         "durationMs": 24201,
-        "headline": "Ara consolidates Stage Dossier #7 for PR #15",
-        "detail": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification."
+        "headline": "Ara integrates Leo Dossier #7 (PR #15)",
+        "detail": "Ara integrates Leo Stage Dossier and queues Ara handoff on PR #15."
       },
       {
         "turnId": "factory-14-20",
@@ -401,8 +401,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T12:10:38.000Z",
         "endedAt": "2026-12-01T12:19:46.522Z",
         "durationMs": 548522,
-        "headline": "Kai completes Run Pass 3 for PR #15",
-        "detail": "Kai finishes scoped implementation pass 3 on MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 3 (Rev 2) for PR #15",
+        "detail": "Revision 2 complete: 0.58x-4.0x stage zoom + 2.4x auto-fit + 1.6x picker cap, 47/47 Vitest, 9/9 E2E, refreshed ui-evidence @ 34d259d (0...",
         "targetAgentId": "ara"
       },
       {
@@ -417,7 +417,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T12:23:45.000Z",
         "durationMs": 130000,
         "headline": "Ara dispatches Leo for Issue #14 (Pass 2)",
-        "detail": "Ara scopes MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons assignment 2 to Leo for PR #15.",
+        "detail": "Stage 6 — Revision 2 Complete (Kai, 34d259d) Revision 2 Re-Audit Dispatched to Leo",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
         "toAgentId": "leo"
@@ -433,8 +433,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T12:23:31.000Z",
         "endedAt": "2026-12-01T12:23:33.000Z",
         "durationMs": 2000,
-        "headline": "Leo stamps PR #15 PASS (Round 2)",
-        "detail": "Leo verifies Issue #14 contracts for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons and clears Gate 2 readiness.",
+        "headline": "Leo stamps PR #15 PASS (Rev 2) (Round 2)",
+        "detail": "Revision 2 re-audit PASS: 3-tier zoom bounds & setCamera clamp verified, 47/47 vitest, 9/9 e2e, preflight PASS, refreshed evidence...",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -452,8 +452,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T12:23:31.803Z",
         "endedAt": "2026-12-01T12:23:33.957Z",
         "durationMs": 2154,
-        "headline": "Ara consolidates Stage Dossier #8 for PR #15",
-        "detail": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification."
+        "headline": "Ara integrates Leo Dossier #8 (PR #15)",
+        "detail": "Ara reviews returned Leo Stage findings before Gate transition on PR #15."
       },
       {
         "turnId": "factory-14-24",
@@ -467,7 +467,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T12:59:47.791Z",
         "durationMs": 2162331,
         "headline": "Ara opens Gate 2 review for PR #15",
-        "detail": "PR #15 (Mobile-Responsive Shell and Visual PR Evidence) enters Approval Gate awaiting explicit Owner sign-off."
+        "detail": "Gate 2 (Rev 2) Needs you: verify 0.58x-4.0x iPhone zoom on port 5173 preview & approve PR #15 merge"
       },
       {
         "turnId": "factory-14-25",
@@ -481,7 +481,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T12:59:47.791Z",
         "durationMs": 0,
         "headline": "Owner approves Gate 2 for PR #15",
-        "detail": "Approval Gate signed off for PR #15; Ara transitions Issue #14 to teardown.",
+        "detail": "Owner approved Gate 2 merge of PR #15 (sync Agents, teardown & Field Report)",
         "decision": "approved"
       },
       {
@@ -495,8 +495,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T12:59:47.941Z",
         "endedAt": "2026-12-01T13:02:47.213Z",
         "durationMs": 179272,
-        "headline": "Ara executes Post-Gate Teardown Step 1 (PR #15)",
-        "detail": "Ara completes post-Gate verification and archives Field Report continuity for Issue #14."
+        "headline": "Ara executes Teardown Step 1 (PR #15)",
+        "detail": "Stage 7 — Gate 2 Approved, PR #15 Merged, Agents Synced & Teardown Complete Field Report #0003 Dispatched"
       },
       {
         "turnId": "factory-14-27",
@@ -509,8 +509,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T13:04:30.000Z",
         "endedAt": "2026-12-01T13:05:04.000Z",
         "durationMs": 34000,
-        "headline": "Leo executes Post-Gate Teardown Step 2 (PR #15)",
-        "detail": "Leo completes post-Gate verification and archives Field Report continuity for Issue #14.",
+        "headline": "Leo executes Teardown Step 2 (PR #15)",
+        "detail": "Stage 8 — Output Archived & Cycle Complete (Issue #14 / PR #15)",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara"
@@ -545,8 +545,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 47496,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara initializes Issue #14 coordination",
-        "summary": "Issue #14 (Mobile-Responsive Shell and Visual PR Evidence) opens under Orchestrator governance targeting MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons.",
+        "headline": "Ara opens Issue #14 coordination",
+        "summary": "Claimed single-flight slot via queue poll, swapped factory:queued -> factory:in-flight, and dispatched Issue #14 Spec Check to Miro",
         "sourceEntryId": "factory-14-01",
         "logs": [
           {
@@ -556,12 +556,29 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "kind": "comms",
             "actorId": "ara",
             "summary": "Ara initialized Issue #14 item record"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796108220000,
+            "offsetMs": 14290,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Claimed single-flight slot via queue poll, swapped factory:queued -> factory:in-flight, and dispatched Issue #14 Spec Check to Miro",
+            "targetRef": "docs/factory/traces/issue-14.jsonl"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796108253206,
+            "offsetMs": 47496,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Stage 1 — Single-Flight Queue Pickup & Spec Check Dispatched (Issue #14)"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -574,7 +591,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Opening Issue #14 workflow for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons.",
+              "text": "Claimed single-flight slot via queue poll, swapped factory:queued -> factory:in-flight, and dispatched Issue #14...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.08,
@@ -597,7 +614,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara dispatches Miro for Issue #14",
-        "summary": "Ara scopes MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons assignment 1 to Miro for PR #15.",
+        "summary": "Ara assigns scoped Pass 1 on PR #15 to Miro.",
         "sourceEntryId": "factory-14-02",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
@@ -605,12 +622,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796108253000,
-            "offsetMs": 0,
+            "tsMs": 1796108253206,
+            "offsetMs": 206,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Miro for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons",
-            "targetRef": "docs/factory/traces/issue-14.jsonl"
+            "summary": "Stage 1 — Single-Flight Queue Pickup & Spec Check Dispatched (Issue #14)"
           }
         ],
         "logSummary": {
@@ -630,7 +646,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "miro",
-              "text": "Routing MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons scope to Miro.",
+              "text": "Dispatching Pass 1 for PR #15 to Miro.",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -639,7 +655,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #14 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #14.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -662,7 +678,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "pitch_board",
         "headline": "Miro returns Spec Dossier to Ara",
-        "summary": "Miro seals Gate 1 planning contract for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons and routes handoff to Ara.",
+        "summary": "Spec Dossier PASS for Issue #14 (Gate 1 clear): single-mount Option A shell, 5 new VectorIconId keys, one-keyed-child #agentLabelLayer...",
         "sourceEntryId": "factory-14-03",
         "targetAgentId": "ara",
         "fromAgentId": "miro",
@@ -675,7 +691,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "comms",
             "actorId": "miro",
-            "summary": "Trace logged dossier.relayed for Issue #14",
+            "summary": "Spec Dossier PASS for Issue #14 (Gate 1 clear): single-mount Option A shell, 5 new VectorIconId keys, one-keyed-child #agentLabelLayer...",
             "targetRef": "docs/factory/traces/issue-14.jsonl"
           },
           {
@@ -698,11 +714,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           },
           {
             "seq": 4,
-            "tsMs": 1796108543000,
-            "offsetMs": 73000,
+            "tsMs": 1796108534965,
+            "offsetMs": 64965,
             "kind": "comms",
             "actorId": "miro",
-            "summary": "Miro relayed Stage Dossier to Ara"
+            "summary": "Stage 2 — Spec Dossier Accepted (Gate 1 Clear) Phase 1 Dispatched to Zoe"
           }
         ],
         "logSummary": {
@@ -722,7 +738,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons onward.",
+              "text": "Spec Dossier PASS for Issue #14 (Gate 1 clear): single-mount Option A shell, 5 new VectorIconId keys...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -745,7 +761,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Zoe for Issue #14",
-        "summary": "Ara scopes MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons assignment 1 to Zoe for PR #15.",
+        "summary": "Phase 1: Author 5 new VectorIconId glyphs, presentational MobileTopBar/MobileDock/SnapSheet, index.css freeze/safe-area, AgentSprite...",
         "sourceEntryId": "factory-14-04",
         "targetAgentId": "zoe",
         "fromAgentId": "ara",
@@ -753,12 +769,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796108535000,
-            "offsetMs": 0,
+            "tsMs": 1796111972857,
+            "offsetMs": 3437857,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Zoe for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons",
-            "targetRef": "docs/factory/traces/issue-14.jsonl"
+            "summary": "Phase 1 complete and handed off to NAS Orchestrator (Ara) on Item #8 ( )."
           }
         ],
         "logSummary": {
@@ -778,7 +793,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "zoe",
-              "text": "Routing MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons scope to Zoe.",
+              "text": "Phase 1: Author 5 new VectorIconId glyphs, presentational MobileTopBar/MobileDock/SnapSheet, index.css...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -787,7 +802,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "zoe",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #14 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #14.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -809,8 +824,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 6133,
         "laneIndex": 1,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #1 for PR #15",
-        "summary": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification.",
+        "headline": "Ara integrates Miro Dossier #1 (PR #15)",
+        "summary": "Ara integrates Miro Stage Dossier and queues Ara handoff on PR #15.",
         "sourceEntryId": "factory-14-05",
         "logs": [
           {
@@ -819,7 +834,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 6133,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Miro Stage Dossier for PR #15"
           }
         ],
         "logSummary": {
@@ -838,7 +853,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #15.",
+              "text": "Integrated Miro Dossier #1; queuing Ara handoff.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -860,31 +875,107 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 2349239,
         "laneIndex": 0,
         "station": "roundtable",
-        "headline": "Zoe completes Run Pass 1 for PR #15",
-        "summary": "Zoe finishes scoped implementation pass 1 on MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons and relays Dossier to Ara.",
+        "headline": "Zoe completes Pass 1 for PR #15",
+        "summary": "Phase 1 complete: 85 VectorIconSvg keys, MobileTopBar/MobileDock/SnapSheet/portraitFraming, AgentHitTarget & floor-dot/ring variants...",
         "sourceEntryId": "factory-14-06",
         "targetAgentId": "ara",
         "logs": [
           {
             "seq": 1,
+            "tsMs": 1796109541000,
+            "offsetMs": 6000,
+            "kind": "git",
+            "actorId": "zoe",
+            "summary": "Checked repository branch and diff state",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796109569000,
+            "offsetMs": 34000,
+            "kind": "tool_read",
+            "actorId": "zoe",
+            "summary": "Inspected GLOSSARY.md",
+            "targetRef": "GLOSSARY.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796109569000,
+            "offsetMs": 34000,
+            "kind": "tool_read",
+            "actorId": "zoe",
+            "summary": "Inspected docs/adr/0001-ligne-claire-svg-engine.md",
+            "targetRef": "docs/adr/0001-ligne-claire-svg-engine.md",
+            "outcome": "fail"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796109614000,
+            "offsetMs": 79000,
+            "kind": "tool_read",
+            "actorId": "zoe",
+            "summary": "Inspected src/engine/types.ts",
+            "targetRef": "src/engine/types.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796110013000,
+            "offsetMs": 478000,
+            "kind": "tool_edit",
+            "actorId": "zoe",
+            "summary": "Updated src/engine/icons.ts",
+            "targetRef": "src/engine/icons.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796110013000,
+            "offsetMs": 478000,
+            "kind": "tool_edit",
+            "actorId": "zoe",
+            "summary": "Updated src/components/icons/VectorIconSvg.tsx",
+            "targetRef": "src/components/icons/VectorIconSvg.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796111215000,
+            "offsetMs": 1680000,
+            "kind": "test_check",
+            "actorId": "zoe",
+            "summary": "Executed verification check suite",
+            "outcome": "fail"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796111439000,
+            "offsetMs": 1904000,
+            "kind": "test_check",
+            "actorId": "zoe",
+            "summary": "Executed verification check suite"
+          },
+          {
+            "seq": 9,
             "tsMs": 1796111884239,
             "offsetMs": 2349239,
             "kind": "comms",
             "actorId": "zoe",
-            "summary": "Zoe relayed Stage Dossier to Ara",
+            "summary": "Phase 1 complete: 85 VectorIconSvg keys, MobileTopBar/MobileDock/SnapSheet/portraitFraming, AgentHitTarget & floor-dot/ring variants...",
             "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 9,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
-            "tool_edit": 0,
+            "tool_read": 3,
+            "tool_edit": 2,
             "command": 0,
-            "test_check": 0,
+            "test_check": 2,
             "verdict": 0,
-            "git": 0
+            "git": 1
           }
         },
         "dialogue": {
@@ -892,7 +983,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "zoe",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons onward.",
+              "text": "Phase 1 complete: 85 VectorIconSvg keys, MobileTopBar/MobileDock/SnapSheet/portraitFraming, AgentHitTarget &...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -915,7 +1006,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "roundtable",
         "headline": "Zoe delivers Design Kit to Ara",
-        "summary": "Zoe finalizes Ligne Claire layout components for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons on PR #15.",
+        "summary": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai",
         "sourceEntryId": "factory-14-07",
         "targetAgentId": "ara",
         "fromAgentId": "zoe",
@@ -924,17 +1015,25 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796112062000,
-            "offsetMs": 112000,
+            "tsMs": 1796111972857,
+            "offsetMs": 22857,
             "kind": "comms",
             "actorId": "zoe",
-            "summary": "Zoe relayed Stage Dossier to Ara"
+            "summary": "Phase 1 complete and handed off to NAS Orchestrator (Ara) on Item #8 ( )."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796112044280,
+            "offsetMs": 94280,
+            "kind": "comms",
+            "actorId": "zoe",
+            "summary": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -948,7 +1047,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "zoe",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons onward.",
+              "text": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -970,23 +1069,40 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 111832,
         "laneIndex": 1,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #2 for PR #15",
-        "summary": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification.",
+        "headline": "Ara integrates Zoe Dossier #2 (PR #15)",
+        "summary": "Ara integrates Zoe Stage Dossier and queues Kai handoff on PR #15.",
         "sourceEntryId": "factory-14-08",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796112062224,
-            "offsetMs": 111832,
+            "tsMs": 1796111972857,
+            "offsetMs": 22465,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Phase 1 complete and handed off to NAS Orchestrator (Ara) on Item #8 ( )."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796112042000,
+            "offsetMs": 91608,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Phase 2: Wire single-mount mobile shell, IsoCanvas touch/pinch/follow/selected-only, urlHarness, dual-viewport Playwright...",
+            "targetRef": "docs/factory/traces/issue-14.jsonl"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796112044280,
+            "offsetMs": 93888,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -999,7 +1115,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #15.",
+              "text": "Integrated Zoe Dossier #2; queuing Kai handoff.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -1022,7 +1138,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Kai for Issue #14",
-        "summary": "Ara scopes MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons assignment 1 to Kai for PR #15.",
+        "summary": "Phase 2: Wire single-mount mobile shell, IsoCanvas touch/pinch/follow/selected-only, urlHarness, dual-viewport Playwright...",
         "sourceEntryId": "factory-14-09",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
@@ -1030,12 +1146,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796112044000,
-            "offsetMs": 0,
+            "tsMs": 1796112044280,
+            "offsetMs": 280,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Kai for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons",
-            "targetRef": "docs/factory/traces/issue-14.jsonl"
+            "summary": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai"
           }
         ],
         "logSummary": {
@@ -1055,7 +1170,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "kai",
-              "text": "Routing MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons scope to Kai.",
+              "text": "Phase 2: Wire single-mount mobile shell, IsoCanvas touch/pinch/follow/selected-only, urlHarness, dual-viewport...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -1064,7 +1179,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #14 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #14.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -1086,31 +1201,107 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 9642839,
         "laneIndex": 0,
         "station": "deep_focus",
-        "headline": "Kai completes Run Pass 1 for PR #15",
-        "summary": "Kai finishes scoped implementation pass 1 on MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 1 for PR #15",
+        "summary": "Phase 2 complete: PR #15 open with dogfooded 8-shot Before/After table on ui-evidence/pr-15, 46/46 Vitest, 8/8 dual-viewport E2E...",
         "sourceEntryId": "factory-14-10",
         "targetAgentId": "ara",
         "logs": [
           {
             "seq": 1,
+            "tsMs": 1796112400000,
+            "offsetMs": 6000,
+            "kind": "git",
+            "actorId": "kai",
+            "summary": "Checked repository branch and diff state",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796112437000,
+            "offsetMs": 43000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected package.json",
+            "targetRef": "package.json",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796112437000,
+            "offsetMs": 43000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/components/mobile/MobileTopBar.tsx",
+            "targetRef": "src/components/mobile/MobileTopBar.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796112538000,
+            "offsetMs": 144000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796112567000,
+            "offsetMs": 173000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/engine/urlHarness.ts",
+            "targetRef": "src/engine/urlHarness.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796112567000,
+            "offsetMs": 173000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/hooks/useViewportMode.ts",
+            "targetRef": "src/hooks/useViewportMode.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796120140000,
+            "offsetMs": 7746000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite",
+            "outcome": "fail"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796121288000,
+            "offsetMs": 8894000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 9,
             "tsMs": 1796122036839,
             "offsetMs": 9642839,
             "kind": "comms",
             "actorId": "kai",
-            "summary": "Kai relayed Stage Dossier to Ara",
+            "summary": "Phase 2 complete: PR #15 open with dogfooded 8-shot Before/After table on ui-evidence/pr-15, 46/46 Vitest, 8/8 dual-viewport E2E...",
             "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 9,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
-            "tool_edit": 0,
-            "command": 0,
-            "test_check": 0,
+            "tool_read": 2,
+            "tool_edit": 2,
+            "command": 1,
+            "test_check": 2,
             "verdict": 0,
-            "git": 0
+            "git": 1
           }
         },
         "dialogue": {
@@ -1118,7 +1309,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons onward.",
+              "text": "Phase 2 complete: PR #15 open with dogfooded 8-shot Before/After table on ui-evidence/pr-15, 46/46 Vitest, 8/8...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -1140,8 +1331,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 58000,
         "laneIndex": 0,
         "station": "deep_focus",
-        "headline": "Kai completes Run Pass 2 for PR #15",
-        "summary": "Kai finishes scoped implementation pass 2 on MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 2 for PR #15",
+        "summary": "Stage 4 — Phase 2 Complete (Kai, PR #15 Open + Dogfooded Visual Evidence) Phase 3 Audit Dispatched to Leo",
         "sourceEntryId": "factory-14-11",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
@@ -1153,7 +1344,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "comms",
             "actorId": "kai",
-            "summary": "Trace logged dossier.relayed for Issue #14",
+            "summary": "Phase 2 complete: PR #15 open with dogfooded 8-shot Before/After table on ui-evidence/pr-15, 46/46 Vitest, 8/8 dual-viewport E2E...",
             "targetRef": "docs/factory/traces/issue-14.jsonl"
           },
           {
@@ -1162,16 +1353,16 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "git",
             "actorId": "kai",
-            "summary": "Recorded Issue #14 observation",
+            "summary": "Commit e588fc7 recorded for Issue #14",
             "targetRef": "docs/factory/traces/issue-14.jsonl"
           },
           {
             "seq": 3,
-            "tsMs": 1796122164000,
-            "offsetMs": 58000,
+            "tsMs": 1796122158085,
+            "offsetMs": 52085,
             "kind": "comms",
             "actorId": "kai",
-            "summary": "Kai relayed Stage Dossier to Ara"
+            "summary": "Stage 4 — Phase 2 Complete (Kai, PR #15 Open + Dogfooded Visual Evidence) Phase 3 Audit Dispatched to Leo"
           }
         ],
         "logSummary": {
@@ -1191,7 +1382,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons onward.",
+              "text": "Stage 4 — Phase 2 Complete (Kai, PR #15 Open + Dogfooded Visual Evidence) Phase 3 Audit Dispatched to Leo",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -1214,7 +1405,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Leo for Issue #14",
-        "summary": "Ara scopes MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons assignment 1 to Leo for PR #15.",
+        "summary": "Phase 3: Independent cross-engine (pi) Spec + Standards + Visual Evidence audit on PR #15",
         "sourceEntryId": "factory-14-12",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
@@ -1222,18 +1413,34 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796122158000,
-            "offsetMs": 0,
+            "tsMs": 1796122158085,
+            "offsetMs": 85,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Leo for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons",
+            "summary": "Stage 4 — Phase 2 Complete (Kai, PR #15 Open + Dogfooded Visual Evidence) Phase 3 Audit Dispatched to Leo"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796122559000,
+            "offsetMs": 401000,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Gate 2 Needs you: review PR #15 visual evidence & port 5173 desktop/mobile preview and approve merge",
             "targetRef": "docs/factory/traces/issue-14.jsonl"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796122561624,
+            "offsetMs": 403624,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Gate 2 — Merge & Live-Preview Approval (PR #15 / Issue #14)"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -1247,7 +1454,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Routing MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons scope to Leo.",
+              "text": "Phase 3: Independent cross-engine (pi) Spec + Standards + Visual Evidence audit on PR #15",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -1256,7 +1463,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #14 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #14.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -1279,7 +1486,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "fuzz_rig",
         "headline": "Leo stamps PR #15 PASS (Round 1)",
-        "summary": "Leo verifies Issue #14 contracts for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons and clears Gate 2 readiness.",
+        "summary": "Cross-engine audit PASS on PR #15: typecheck/knip/zero-emoji/46 vitest/8 e2e (desktop+mobile)/compile green, preflight PASS on exact...",
         "sourceEntryId": "factory-14-13",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -1293,7 +1500,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "verdict",
             "actorId": "leo",
-            "summary": "Trace recorded Audit verdict PASS on PR #15",
+            "summary": "Cross-engine audit PASS on PR #15: typecheck/knip/zero-emoji/46 vitest/8 e2e (desktop+mobile)/compile green, preflight PASS on exact...",
             "targetRef": "docs/factory/traces/issue-14.jsonl",
             "outcome": "ok"
           },
@@ -1303,7 +1510,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "git",
             "actorId": "leo",
-            "summary": "Recorded Issue #14 observation",
+            "summary": "Commit e588fc7 recorded for Issue #14",
             "targetRef": "docs/factory/traces/issue-14.jsonl"
           },
           {
@@ -1323,12 +1530,20 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "actorId": "leo",
             "summary": "Updated scoped Stage module",
             "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796122561624,
+            "offsetMs": 42624,
+            "kind": "comms",
+            "actorId": "leo",
+            "summary": "Gate 2 — Merge & Live-Preview Approval (PR #15 / Issue #14)"
           }
         ],
         "logSummary": {
-          "total": 4,
+          "total": 5,
           "countsByKind": {
-            "comms": 0,
+            "comms": 1,
             "tool_read": 0,
             "tool_edit": 1,
             "command": 1,
@@ -1342,7 +1557,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Checks passed for PR #15; stamping QA PASS.",
+              "text": "Cross-engine audit PASS on PR #15: typecheck/knip/zero-emoji/46 vitest/8 e2e (desktop+mobile)/compile green...",
               "mood": "approved",
               "channel": "co_room",
               "offsetRatio": 0.1,
@@ -1364,23 +1579,32 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 55335,
         "laneIndex": 1,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #3 for PR #15",
-        "summary": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #3 (PR #15)",
+        "summary": "Ara integrates Leo Stage Dossier and queues Kai handoff on PR #15.",
         "sourceEntryId": "factory-14-14",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796122575229,
-            "offsetMs": 55335,
+            "tsMs": 1796122559000,
+            "offsetMs": 39106,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Gate 2 Needs you: review PR #15 visual evidence & port 5173 desktop/mobile preview and approve merge",
+            "targetRef": "docs/factory/traces/issue-14.jsonl"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796122561624,
+            "offsetMs": 41730,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Gate 2 — Merge & Live-Preview Approval (PR #15 / Issue #14)"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -1393,7 +1617,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #15.",
+              "text": "Integrated Leo Dossier #3; queuing Kai handoff.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -1415,8 +1639,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 1563000,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara dispatches Kai for Issue #14 (Pass 2)",
-        "summary": "Ara scopes MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons assignment 2 to Kai for PR #15.",
+        "headline": "Ara dispatches Kai for Issue #14 (Rev 1)",
+        "summary": "Gate 2 Revision 1: fix iPhone Duo single/dual-screen bottom viewport clipping (100vh -> 100dvh + visualViewport/ResizeObserver +...",
         "sourceEntryId": "factory-14-15",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
@@ -1424,18 +1648,26 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796123704000,
-            "offsetMs": 0,
+            "tsMs": 1796123704491,
+            "offsetMs": 491,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Kai for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons",
-            "targetRef": "docs/factory/traces/issue-14.jsonl"
+            "summary": "You said in chat: there is an issue while rendering the app in iPhone Duo (the latest iPhone model), the bottom cannot be totally shown..."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796125254000,
+            "offsetMs": 1550000,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Checked PR and issue status",
+            "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -1449,7 +1681,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "kai",
-              "text": "Routing MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons scope to Kai.",
+              "text": "Gate 2 Revision 1: fix iPhone Duo single/dual-screen bottom viewport clipping (100vh -> 100dvh +...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -1458,7 +1690,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #14 execution now.",
+              "text": "Acknowledged; executing Rev 1 Pass 2 for Issue #14.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -1480,17 +1712,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 74450,
         "laneIndex": 1,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #4 for PR #15",
-        "summary": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #4 (PR #15)",
+        "summary": "Stage 5 — Revision 1 Complete (Kai, 2ee2a9a) Revision 1 Re-Audit Dispatched to Leo",
         "sourceEntryId": "factory-14-16",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796125328526,
-            "offsetMs": 74450,
+            "tsMs": 1796125307723,
+            "offsetMs": 53647,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Stage 5 — Revision 1 Complete (Kai, 2ee2a9a) Revision 1 Re-Audit Dispatched to Leo"
           }
         ],
         "logSummary": {
@@ -1509,7 +1741,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #15.",
+              "text": "Stage 5 — Revision 1 Complete (Kai, 2ee2a9a) Revision 1 Re-Audit Dispatched to Leo",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -1531,8 +1763,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 9017,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #5 for PR #15",
-        "summary": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #5 (PR #15)",
+        "summary": "Ara reviews returned Leo Stage findings before Gate transition on PR #15.",
         "sourceEntryId": "factory-14-17",
         "logs": [
           {
@@ -1541,7 +1773,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 9017,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Leo Stage Dossier for PR #15"
           }
         ],
         "logSummary": {
@@ -1560,7 +1792,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #15.",
+              "text": "Consolidated Leo findings for PR #15.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -1582,8 +1814,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 6414,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #6 for PR #15",
-        "summary": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #6 (PR #15)",
+        "summary": "Ara reviews returned Leo Stage findings before Gate transition on PR #15.",
         "sourceEntryId": "factory-14-18",
         "logs": [
           {
@@ -1592,7 +1824,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 6414,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Leo Stage Dossier for PR #15"
           }
         ],
         "logSummary": {
@@ -1611,7 +1843,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #15.",
+              "text": "Consolidated Leo findings for PR #15.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -1633,8 +1865,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 24201,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #7 for PR #15",
-        "summary": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #7 (PR #15)",
+        "summary": "Ara integrates Leo Stage Dossier and queues Ara handoff on PR #15.",
         "sourceEntryId": "factory-14-19",
         "logs": [
           {
@@ -1643,7 +1875,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 24201,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Leo Stage Dossier for PR #15"
           }
         ],
         "logSummary": {
@@ -1662,7 +1894,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #15.",
+              "text": "Integrated Leo Dossier #7; queuing Ara handoff.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -1684,29 +1916,106 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 548522,
         "laneIndex": 0,
         "station": "deep_focus",
-        "headline": "Kai completes Run Pass 3 for PR #15",
-        "summary": "Kai finishes scoped implementation pass 3 on MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 3 (Rev 2) for PR #15",
+        "summary": "Revision 2 complete: 0.58x-4.0x stage zoom + 2.4x auto-fit + 1.6x picker cap, 47/47 Vitest, 9/9 E2E, refreshed ui-evidence @ 34d259d (0...",
         "sourceEntryId": "factory-14-20",
         "targetAgentId": "ara",
         "logs": [
           {
             "seq": 1,
+            "tsMs": 1796127041000,
+            "offsetMs": 3000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/components/mobile/portraitFraming.ts",
+            "targetRef": "src/components/mobile/portraitFraming.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796127041000,
+            "offsetMs": 3000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/components/stage/stageGestures.ts",
+            "targetRef": "src/components/stage/stageGestures.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796127041000,
+            "offsetMs": 3000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected e2e/mobile-shell.spec.ts",
+            "targetRef": "e2e/mobile-shell.spec.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796127102000,
+            "offsetMs": 64000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796127176000,
+            "offsetMs": 138000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/components/mobile/portraitFraming.ts",
+            "targetRef": "src/components/mobile/portraitFraming.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796127176000,
+            "offsetMs": 138000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/store/createWorkspaceStore.ts",
+            "targetRef": "src/store/createWorkspaceStore.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796127176000,
+            "offsetMs": 138000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/components/mobile/__tests__/mobileChrome.test.tsx",
+            "targetRef": "src/components/mobile/__tests__/mobileChrome.test.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796127380000,
+            "offsetMs": 342000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite"
+          },
+          {
+            "seq": 9,
             "tsMs": 1796127586522,
             "offsetMs": 548522,
             "kind": "comms",
             "actorId": "kai",
-            "summary": "Kai relayed Stage Dossier to Ara",
+            "summary": "Revision 2 complete: 0.58x-4.0x stage zoom + 2.4x auto-fit + 1.6x picker cap, 47/47 Vitest, 9/9 E2E, refreshed ui-evidence @ 34d259d (0...",
             "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 9,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
-            "tool_edit": 0,
-            "command": 0,
-            "test_check": 0,
+            "tool_read": 3,
+            "tool_edit": 3,
+            "command": 1,
+            "test_check": 1,
             "verdict": 0,
             "git": 0
           }
@@ -1716,7 +2025,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons onward.",
+              "text": "Revision 2 complete: 0.58x-4.0x stage zoom + 2.4x auto-fit + 1.6x picker cap, 47/47 Vitest, 9/9 E2E, refreshed...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -1739,7 +2048,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Leo for Issue #14 (Pass 2)",
-        "summary": "Ara scopes MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons assignment 2 to Leo for PR #15.",
+        "summary": "Stage 6 — Revision 2 Complete (Kai, 34d259d) Revision 2 Re-Audit Dispatched to Leo",
         "sourceEntryId": "factory-14-21",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
@@ -1747,12 +2056,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796127695000,
-            "offsetMs": 0,
+            "tsMs": 1796127695279,
+            "offsetMs": 279,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Leo for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons",
-            "targetRef": "docs/factory/traces/issue-14.jsonl"
+            "summary": "Stage 6 — Revision 2 Complete (Kai, 34d259d) Revision 2 Re-Audit Dispatched to Leo"
           }
         ],
         "logSummary": {
@@ -1772,7 +2080,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Routing MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons scope to Leo.",
+              "text": "Stage 6 — Revision 2 Complete (Kai, 34d259d) Revision 2 Re-Audit Dispatched to Leo",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -1781,7 +2089,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #14 execution now.",
+              "text": "Acknowledged; executing Pass 2 for Issue #14.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -1803,8 +2111,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 2000,
         "laneIndex": 0,
         "station": "fuzz_rig",
-        "headline": "Leo stamps PR #15 PASS (Round 2)",
-        "summary": "Leo verifies Issue #14 contracts for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons and clears Gate 2 readiness.",
+        "headline": "Leo stamps PR #15 PASS (Rev 2) (Round 2)",
+        "summary": "Revision 2 re-audit PASS: 3-tier zoom bounds & setCamera clamp verified, 47/47 vitest, 9/9 e2e, preflight PASS, refreshed evidence...",
         "sourceEntryId": "factory-14-22",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -1818,7 +2126,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "verdict",
             "actorId": "leo",
-            "summary": "Trace recorded Audit verdict PASS on PR #15",
+            "summary": "Revision 2 re-audit PASS: 3-tier zoom bounds & setCamera clamp verified, 47/47 vitest, 9/9 e2e, preflight PASS, refreshed evidence...",
             "targetRef": "docs/factory/traces/issue-14.jsonl",
             "outcome": "ok"
           },
@@ -1828,7 +2136,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "git",
             "actorId": "leo",
-            "summary": "Recorded Issue #14 observation",
+            "summary": "Commit 34d259d recorded for Issue #14",
             "targetRef": "docs/factory/traces/issue-14.jsonl"
           },
           {
@@ -1858,7 +2166,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Checks passed for PR #15; stamping QA PASS.",
+              "text": "Revision 2 re-audit PASS: 3-tier zoom bounds & setCamera clamp verified, 47/47 vitest, 9/9 e2e, preflight PASS...",
               "mood": "approved",
               "channel": "co_room",
               "offsetRatio": 0.1,
@@ -1880,8 +2188,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 2154,
         "laneIndex": 1,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #8 for PR #15",
-        "summary": "Ara reconciles returned Stage findings for MobileTopBar, MobileDock, Swipe Sheet, and 85 Vector Icons ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #8 (PR #15)",
+        "summary": "Ara reviews returned Leo Stage findings before Gate transition on PR #15.",
         "sourceEntryId": "factory-14-23",
         "logs": [
           {
@@ -1890,7 +2198,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 2154,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Leo Stage Dossier for PR #15"
           }
         ],
         "logSummary": {
@@ -1909,7 +2217,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #15.",
+              "text": "Consolidated Leo findings for PR #15.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -1932,7 +2240,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara opens Gate 2 review for PR #15",
-        "summary": "PR #15 (Mobile-Responsive Shell and Visual PR Evidence) enters Approval Gate awaiting explicit Owner sign-off.",
+        "summary": "Gate 2 (Rev 2) Needs you: verify 0.58x-4.0x iPhone zoom on port 5173 preview & approve PR #15 merge",
         "sourceEntryId": "factory-14-24",
         "logs": [
           {
@@ -1941,14 +2249,38 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 26540,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Trace opened Gate 2 wait for PR #15",
+            "summary": "Gate 2 (Rev 2) Needs you: verify 0.58x-4.0x iPhone zoom on port 5173 preview & approve PR #15 merge",
             "targetRef": "docs/factory/traces/issue-14.jsonl"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796127853843,
+            "offsetMs": 28383,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Item entered NEEDS YOU Owner Gate wait for Issue #14"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796127853843,
+            "offsetMs": 28383,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Gate 2 (Revision 2) — Merge & Live-Preview Approval (PR #15 / Issue #14)"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796129987791,
+            "offsetMs": 2162331,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Approve & merge PR #15 (sync Agents, teardown & Field Report)"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 4,
           "countsByKind": {
-            "comms": 1,
+            "comms": 4,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -1961,7 +2293,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "PR #15 awaits Owner Gate 2 sign-off.",
+              "text": "Gate 2 (Rev 2) Needs you: verify 0.58x-4.0x iPhone zoom on port 5173 preview & approve PR #15 merge",
               "mood": "question",
               "channel": "holo_comms",
               "offsetRatio": 0.1,
@@ -1984,7 +2316,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Owner approves Gate 2 for PR #15",
-        "summary": "Approval Gate signed off for PR #15; Ara transitions Issue #14 to teardown.",
+        "summary": "Owner approved Gate 2 merge of PR #15 (sync Agents, teardown & Field Report)",
         "sourceEntryId": "factory-14-25",
         "isMilestone": true,
         "decision": "approved",
@@ -1995,15 +2327,22 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "verdict",
             "actorId": "ara",
-            "summary": "Owner approved Gate 2 for PR #15",
-            "targetRef": "docs/factory/traces/issue-14.jsonl",
+            "summary": "Owner cleared NEEDS YOU Gate wait for Issue #14",
             "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796129987791,
+            "offsetMs": 0,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Approve & merge PR #15 (sync Agents, teardown & Field Report)"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 0,
+            "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -2016,7 +2355,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Gate 2 approved for PR #15; clearing Outbox transition.",
+              "text": "Owner approved Gate 2 merge of PR #15 (sync Agents, teardown & Field Report)",
               "mood": "approved",
               "channel": "holo_comms",
               "offsetRatio": 0.1,
@@ -2038,29 +2377,38 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 179272,
         "laneIndex": 0,
         "station": "compaction_lounge",
-        "headline": "Ara executes Post-Gate Teardown Step 1 (PR #15)",
-        "summary": "Ara completes post-Gate verification and archives Field Report continuity for Issue #14.",
+        "headline": "Ara executes Teardown Step 1 (PR #15)",
+        "summary": "Stage 7 — Gate 2 Approved, PR #15 Merged, Agents Synced & Teardown Complete Field Report #0003 Dispatched",
         "sourceEntryId": "factory-14-26",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796129987941,
-            "offsetMs": 0,
+            "tsMs": 1796130085000,
+            "offsetMs": 97059,
+            "kind": "verdict",
+            "actorId": "ara",
+            "summary": "Trace recorded Outbox archival for PR #15",
+            "targetRef": "docs/factory/traces/issue-14.jsonl",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796130154755,
+            "offsetMs": 166814,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara executed post-Gate teardown pass for Issue #14",
-            "targetRef": "docs/factory/field-reports/0003-issue-14-mobile-shell-visual-evidence.md"
+            "summary": "Stage 7 — Gate 2 Approved, PR #15 Merged, Agents Synced & Teardown Complete Field Report #0003 Dispatched"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
             "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
             "test_check": 0,
-            "verdict": 0,
+            "verdict": 1,
             "git": 0
           }
         }
@@ -2078,8 +2426,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 34000,
         "laneIndex": 0,
         "station": "compaction_lounge",
-        "headline": "Leo executes Post-Gate Teardown Step 2 (PR #15)",
-        "summary": "Leo completes post-Gate verification and archives Field Report continuity for Issue #14.",
+        "headline": "Leo executes Teardown Step 2 (PR #15)",
+        "summary": "Stage 8 — Output Archived & Cycle Complete (Issue #14 / PR #15)",
         "sourceEntryId": "factory-14-27",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -2093,12 +2441,20 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "actorId": "leo",
             "summary": "Executed verification step",
             "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796130292745,
+            "offsetMs": 22745,
+            "kind": "comms",
+            "actorId": "leo",
+            "summary": "Stage 8 — Output Archived & Cycle Complete (Issue #14 / PR #15)"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 0,
+            "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 1,
@@ -2137,6 +2493,15 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           },
           {
             "seq": 2,
+            "tsMs": 1796130404000,
+            "offsetMs": 91,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Checked PR and issue status",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
             "tsMs": 1796130426949,
             "offsetMs": 23040,
             "kind": "verdict",
@@ -2146,9 +2511,9 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           }
         ],
         "logSummary": {
-          "total": 2,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -2161,7 +2526,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Ara seals PR #15: Mobile Shell and Visual Evidence Kit cleanly at Command Outbox.",
+              "text": "Ara seals PR #15: Mobile Shell and Visual Evidence Kit at Command Outbox.",
               "mood": "celebrate",
               "channel": "holo_comms",
               "offsetRatio": 0.12,
@@ -2543,8 +2908,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T15:16:42.615Z",
         "endedAt": "2026-12-01T15:17:36.497Z",
         "durationMs": 53882,
-        "headline": "Ara initializes Issue #18 coordination",
-        "detail": "Issue #18 (Full-Bleed Desktop Canvas and Floating Islands) opens under Orchestrator governance targeting Floating Island Chrome, Canvas Framing, and Fallback Audit."
+        "headline": "Ara opens Issue #18 coordination",
+        "detail": "Claimed single-flight slot, swapped factory:queued -> factory:in-flight, and dispatched Issue #18 (Desktop Shell Redesign) Spec Check to..."
       },
       {
         "turnId": "factory-18-02",
@@ -2558,7 +2923,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T15:19:33.000Z",
         "durationMs": 117000,
         "headline": "Ara dispatches Miro for Issue #18",
-        "detail": "Ara scopes Floating Island Chrome, Canvas Framing, and Fallback Audit assignment 1 to Miro for PR #19.",
+        "detail": "Ara assigns scoped Pass 1 on PR #19 to Miro.",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
         "toAgentId": "miro"
@@ -2575,7 +2940,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T15:20:46.000Z",
         "durationMs": 79000,
         "headline": "Miro returns Spec Dossier to Ara",
-        "detail": "Miro seals Gate 1 planning contract for Floating Island Chrome, Canvas Framing, and Fallback Audit and routes handoff to Ara.",
+        "detail": "Stage 2 — Spec Dossier Accepted (Gate 1 Clear) Phase 1 Dispatched to Zoe",
         "targetAgentId": "ara",
         "fromAgentId": "miro",
         "toAgentId": "ara",
@@ -2593,7 +2958,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T15:56:58.000Z",
         "durationMs": 2184000,
         "headline": "Ara dispatches Zoe for Issue #18",
-        "detail": "Ara scopes Floating Island Chrome, Canvas Framing, and Fallback Audit assignment 1 to Zoe for PR #19.",
+        "detail": "Phase 1: compile 4 presentational Desktop islands, 4 vector icons (89 total), DesktopInspectorTab type, 3-theme CSS, and unit tests on...",
         "targetAgentId": "zoe",
         "fromAgentId": "ara",
         "toAgentId": "zoe"
@@ -2609,8 +2974,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T15:20:46.558Z",
         "endedAt": "2026-12-01T15:20:55.138Z",
         "durationMs": 8580,
-        "headline": "Ara consolidates Stage Dossier #1 for PR #19",
-        "detail": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification."
+        "headline": "Ara integrates Miro Dossier #1 (PR #19)",
+        "detail": "Ara integrates Miro Stage Dossier and queues Ara handoff on PR #19."
       },
       {
         "turnId": "factory-18-06",
@@ -2623,8 +2988,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T15:23:08.000Z",
         "endedAt": "2026-12-01T15:56:57.336Z",
         "durationMs": 2029336,
-        "headline": "Zoe completes Run Pass 1 for PR #19",
-        "detail": "Zoe finishes scoped implementation pass 1 on Floating Island Chrome, Canvas Framing, and Fallback Audit and relays Dossier to Ara.",
+        "headline": "Zoe completes Pass 1 for PR #19",
+        "detail": "Phase 1 complete: 10 disjoint modules pushed at d3e341a (StudioSquadIsland, EnvironmentIsland, BottomCommandDock, FloatingInspectorDock...",
         "targetAgentId": "ara"
       },
       {
@@ -2638,8 +3003,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T15:56:58.385Z",
         "endedAt": "2026-12-01T15:57:23.055Z",
         "durationMs": 24670,
-        "headline": "Ara consolidates Stage Dossier #2 for PR #19",
-        "detail": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification."
+        "headline": "Ara integrates Zoe Dossier #2 (PR #19)",
+        "detail": "Ara integrates Zoe Stage Dossier and queues Ara handoff on PR #19."
       },
       {
         "turnId": "factory-18-08",
@@ -2653,7 +3018,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T15:59:20.000Z",
         "durationMs": 86000,
         "headline": "Zoe delivers Design Kit to Ara",
-        "detail": "Zoe finalizes Ligne Claire layout components for Floating Island Chrome, Canvas Framing, and Fallback Audit on PR #19.",
+        "detail": "Implementation Dossier (Phase 1 — Desktop Floating Islands Kit) — Issue #18",
         "targetAgentId": "ara",
         "fromAgentId": "zoe",
         "toAgentId": "ara",
@@ -2670,8 +3035,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T15:57:54.492Z",
         "endedAt": "2026-12-01T15:59:20.824Z",
         "durationMs": 86332,
-        "headline": "Ara consolidates Stage Dossier #3 for PR #19",
-        "detail": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification."
+        "headline": "Ara integrates Zoe Dossier #3 (PR #19)",
+        "detail": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai"
       },
       {
         "turnId": "factory-18-10",
@@ -2685,7 +3050,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T16:24:02.000Z",
         "durationMs": 1489000,
         "headline": "Ara dispatches Kai for Issue #18",
-        "detail": "Ara scopes Floating Island Chrome, Canvas Framing, and Fallback Audit assignment 1 to Kai for PR #19.",
+        "detail": "Phase 2: Wire Desktop floating islands in App.tsx, delete TopHeader.tsx, retire Step 2+ mockup chrome, evolve parity E2E, capture...",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
         "toAgentId": "kai"
@@ -2701,8 +3066,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T16:01:33.000Z",
         "endedAt": "2026-12-01T16:22:30.491Z",
         "durationMs": 1257491,
-        "headline": "Kai completes Run Pass 1 for PR #19",
-        "detail": "Kai finishes scoped implementation pass 1 on Floating Island Chrome, Canvas Framing, and Fallback Audit and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 1 for PR #19",
+        "detail": "Phase 2 complete: PR #19 open at 249b0d9 (0 prompts), TopHeader deleted, MobileShell 100% untouched, ui-evidence/pr-19 published, 61/61...",
         "targetAgentId": "ara"
       },
       {
@@ -2716,8 +3081,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T16:01:33.812Z",
         "endedAt": "2026-12-01T16:01:56.775Z",
         "durationMs": 22963,
-        "headline": "Ara consolidates Stage Dossier #4 for PR #19",
-        "detail": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification."
+        "headline": "Ara integrates Kai Dossier #4 (PR #19)",
+        "detail": "Ara reviews returned Kai Stage findings before Gate transition on PR #19."
       },
       {
         "turnId": "factory-18-13",
@@ -2730,8 +3095,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T16:23:52.872Z",
         "endedAt": "2026-12-01T16:24:10.827Z",
         "durationMs": 17955,
-        "headline": "Ara consolidates Stage Dossier #5 for PR #19",
-        "detail": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification."
+        "headline": "Ara integrates Kai Dossier #5 (PR #19)",
+        "detail": "Ara integrates Kai Stage Dossier and queues Ara handoff on PR #19."
       },
       {
         "turnId": "factory-18-14",
@@ -2744,8 +3109,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T16:23:53.000Z",
         "endedAt": "2026-12-01T16:25:15.000Z",
         "durationMs": 82000,
-        "headline": "Kai completes Run Pass 2 for PR #19",
-        "detail": "Kai finishes scoped implementation pass 2 on Floating Island Chrome, Canvas Framing, and Fallback Audit and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 2 for PR #19",
+        "detail": "Stage 4 — Phase 2 Complete (Kai, PR #19 Open + 0.00% Mobile Control Visual Evidence) Phase 3 Audit Dispatched to Leo",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
         "toAgentId": "ara"
@@ -2761,8 +3126,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T16:24:10.839Z",
         "endedAt": "2026-12-01T16:25:15.576Z",
         "durationMs": 64737,
-        "headline": "Ara consolidates Stage Dossier #6 for PR #19",
-        "detail": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification."
+        "headline": "Ara integrates Kai Dossier #6 (PR #19)",
+        "detail": "Ara integrates Kai Stage Dossier and queues Leo handoff on PR #19."
       },
       {
         "turnId": "factory-18-16",
@@ -2776,7 +3141,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T16:26:18.000Z",
         "durationMs": 72000,
         "headline": "Ara dispatches Leo for Issue #18",
-        "detail": "Ara scopes Floating Island Chrome, Canvas Framing, and Fallback Audit assignment 1 to Leo for PR #19.",
+        "detail": "Phase 3: Independent cross-engine (pi) Spec + Standards + visual PNG audit on PR #19",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
         "toAgentId": "leo"
@@ -2792,8 +3157,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T16:25:15.595Z",
         "endedAt": "2026-12-01T16:25:23.238Z",
         "durationMs": 7643,
-        "headline": "Ara consolidates Stage Dossier #7 for PR #19",
-        "detail": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification."
+        "headline": "Ara integrates Kai Dossier #7 (PR #19)",
+        "detail": "Ara reviews returned Kai Stage findings before Gate transition on PR #19."
       },
       {
         "turnId": "factory-18-18",
@@ -2806,8 +3171,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T16:26:18.194Z",
         "endedAt": "2026-12-01T16:27:07.981Z",
         "durationMs": 49787,
-        "headline": "Ara consolidates Stage Dossier #8 for PR #19",
-        "detail": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification."
+        "headline": "Ara integrates Kai Dossier #8 (PR #19)",
+        "detail": "Phase 3 Audit Blocked — NAS Auditor (Leo) Hit pi / Kimi Monthly Quota (429)"
       },
       {
         "turnId": "factory-18-19",
@@ -2820,8 +3185,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T16:31:12.023Z",
         "endedAt": "2026-12-01T16:32:41.826Z",
         "durationMs": 89803,
-        "headline": "Ara consolidates Stage Dossier #9 for PR #19",
-        "detail": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification."
+        "headline": "Ara integrates Kai Dossier #9 (PR #19)",
+        "detail": "Owner authorized independent fallback audit on antigravity (while pi/Kimi is at monthly quota). Spawned isolated read-only audit helper..."
       },
       {
         "turnId": "factory-18-20",
@@ -2834,8 +3199,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T16:32:10.000Z",
         "endedAt": "2026-12-01T16:49:29.934Z",
         "durationMs": 1039934,
-        "headline": "Leo logs REVISE findings on PR #19 (Round 1)",
-        "detail": "Leo flags remediation checks across Floating Island Chrome, Canvas Framing, and Fallback Audit and routes REVISE Dossier back for repair.",
+        "headline": "Leo logs REVISE on PR #19 (Round 1)",
+        "detail": "Fallback audit REVISE: multimodal inspection of Room-edit-watercolor-desktop.png + bounding-box check caught...",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -2853,8 +3218,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T16:32:10.000Z",
         "endedAt": "2026-12-01T16:49:29.934Z",
         "durationMs": 1039934,
-        "headline": "Ara consolidates Stage Dossier #10 for PR #19",
-        "detail": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification."
+        "headline": "Ara integrates Leo Dossier #10 (PR #19)",
+        "detail": "Ara reviews returned Leo Stage findings before Gate transition on PR #19."
       },
       {
         "turnId": "factory-18-22",
@@ -2867,8 +3232,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T16:49:29.970Z",
         "endedAt": "2026-12-01T16:50:38.467Z",
         "durationMs": 68497,
-        "headline": "Ara consolidates Stage Dossier #11 for PR #19",
-        "detail": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification."
+        "headline": "Ara integrates Leo Dossier #11 (PR #19)",
+        "detail": "Stage 5 — Independent Fallback Audit Returned Verdict: REVISE Audit Revision 1 Dispatched to Kai"
       },
       {
         "turnId": "factory-18-23",
@@ -2882,7 +3247,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T17:03:59.000Z",
         "durationMs": 811000,
         "headline": "Ara dispatches Kai for Issue #18 (Pass 2)",
-        "detail": "Ara scopes Floating Island Chrome, Canvas Framing, and Fallback Audit assignment 2 to Kai for PR #19.",
+        "detail": "Audit Revision 1: Eliminate Desktop right-column island overlap, add pairwise boundingBox E2E guard across 1440x900 & 1024x664, and...",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
         "toAgentId": "kai"
@@ -2898,8 +3263,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T16:51:30.000Z",
         "endedAt": "2026-12-01T17:02:56.612Z",
         "durationMs": 686612,
-        "headline": "Kai executes Revision 1 on Issue #18",
-        "detail": "Kai resolves QA findings on Floating Island Chrome, Canvas Framing, and Fallback Audit and submits updated PR #19 candidate.",
+        "headline": "Kai executes Revision 1 (be2835f) on #18",
+        "detail": "Audit Revision 1 complete at be2835f (0 prompts): .desktop-right-column flex layout + Room Edit auto-yielding Inspector + 7-surface...",
         "targetAgentId": "ara"
       },
       {
@@ -2913,8 +3278,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T17:03:50.000Z",
         "endedAt": "2026-12-01T17:09:17.000Z",
         "durationMs": 327000,
-        "headline": "Kai completes Run Pass 3 for PR #19",
-        "detail": "Kai finishes scoped implementation pass 3 on Floating Island Chrome, Canvas Framing, and Fallback Audit and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 3 for PR #19",
+        "detail": "Stage 6 — Audit Revision 1 Complete (Kai, be2835f) Re-Audit Dispatched to Fallback Auditor",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
         "toAgentId": "ara"
@@ -2930,8 +3295,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T17:03:50.848Z",
         "endedAt": "2026-12-01T17:04:59.040Z",
         "durationMs": 68192,
-        "headline": "Ara consolidates Stage Dossier #12 for PR #19",
-        "detail": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification."
+        "headline": "Ara integrates Kai Dossier #12 (PR #19)",
+        "detail": "Ara integrates Kai Stage Dossier and queues Ara handoff on PR #19."
       },
       {
         "turnId": "factory-18-27",
@@ -2945,7 +3310,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T17:08:23.753Z",
         "durationMs": 215753,
         "headline": "Leo stamps PR #19 PASS (Round 2)",
-        "detail": "Leo verifies Issue #18 contracts for Floating Island Chrome, Canvas Framing, and Fallback Audit and clears Gate 2 readiness.",
+        "detail": "Fallback re-audit PASS on PR #19 @ be2835f: all 4 REVISE items resolved, 0 right-column overlap across 1440x900 & 1024x664, 0.00% Mobile...",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -2963,8 +3328,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T17:04:48.000Z",
         "endedAt": "2026-12-01T17:08:23.753Z",
         "durationMs": 215753,
-        "headline": "Ara consolidates Stage Dossier #13 for PR #19",
-        "detail": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification."
+        "headline": "Ara integrates Leo Dossier #13 (PR #19)",
+        "detail": "Ara reviews returned Leo Stage findings before Gate transition on PR #19."
       },
       {
         "turnId": "factory-18-29",
@@ -2977,8 +3342,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T17:04:59.047Z",
         "endedAt": "2026-12-01T17:05:08.502Z",
         "durationMs": 9455,
-        "headline": "Ara consolidates Stage Dossier #14 for PR #19",
-        "detail": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification."
+        "headline": "Ara integrates Leo Dossier #14 (PR #19)",
+        "detail": "Ara reviews returned Leo Stage findings before Gate transition on PR #19."
       },
       {
         "turnId": "factory-18-30",
@@ -2991,8 +3356,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T17:08:23.788Z",
         "endedAt": "2026-12-01T17:09:17.195Z",
         "durationMs": 53407,
-        "headline": "Ara consolidates Stage Dossier #15 for PR #19",
-        "detail": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification."
+        "headline": "Ara integrates Leo Dossier #15 (PR #19)",
+        "detail": "Gate 2 — Merge & Live-Preview Approval (PR #19 / Issue #18)"
       },
       {
         "turnId": "factory-18-31",
@@ -3006,7 +3371,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T17:30:37.640Z",
         "durationMs": 1333852,
         "headline": "Ara opens Gate 2 review for PR #19",
-        "detail": "PR #19 (Full-Bleed Desktop Canvas and Floating Islands) enters Approval Gate awaiting explicit Owner sign-off."
+        "detail": "Gate 2 Needs you: approve merging PR #19 (be2835f) with live Desktop/Mobile Tailscale preview, post-merge teardown, backfill #20 & Field..."
       },
       {
         "turnId": "factory-18-32",
@@ -3020,7 +3385,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T17:30:37.640Z",
         "durationMs": 0,
         "headline": "Owner approves Gate 2 for PR #19",
-        "detail": "Approval Gate signed off for PR #19; Ara transitions Issue #18 to teardown.",
+        "detail": "Owner approved Gate 2 merge of PR #19 (teardown & Field Report #0005)",
         "decision": "approved"
       },
       {
@@ -3034,8 +3399,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T17:30:37.729Z",
         "endedAt": "2026-12-01T17:35:22.077Z",
         "durationMs": 284348,
-        "headline": "Ara executes Post-Gate Teardown Step 1 (PR #19)",
-        "detail": "Ara completes post-Gate verification and archives Field Report continuity for Issue #18."
+        "headline": "Ara executes Teardown Step 1 (PR #19)",
+        "detail": "PR #19 squashed and merged to main (5366469). Teardown complete for Creator/Builder child worktrees and remote ui-evidence/pr-19; port..."
       },
       {
         "turnId": "factory-18-34",
@@ -3048,8 +3413,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-01T17:34:55.000Z",
         "endedAt": "2026-12-01T17:37:47.950Z",
         "durationMs": 172950,
-        "headline": "Ara executes Post-Gate Teardown Step 2 (PR #19)",
-        "detail": "Ara completes post-Gate verification and archives Field Report continuity for Issue #18."
+        "headline": "Ara executes Teardown Step 2 (PR #19)",
+        "detail": "Ara runs post-Gate hygiene and Field Report archival step 2 for Issue #18."
       },
       {
         "turnId": "factory-18-35",
@@ -3063,7 +3428,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T17:38:32.634Z",
         "durationMs": 44641,
         "headline": "Outbox seals PR #19: Full-Bleed Desktop Floating Islands",
-        "detail": "Issue #18 seals verified Output (design_kit) at Outbox for PR #19.",
+        "detail": "Stage 8 complete for Issue #18 / PR #19:; Merged PR #19 squash commit: 5366469 (main fast-forwarded and live on port 5173...",
         "outputKind": "design_kit"
       }
     ],
@@ -3081,8 +3446,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 53882,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara initializes Issue #18 coordination",
-        "summary": "Issue #18 (Full-Bleed Desktop Canvas and Floating Islands) opens under Orchestrator governance targeting Floating Island Chrome, Canvas Framing, and Fallback Audit.",
+        "headline": "Ara opens Issue #18 coordination",
+        "summary": "Claimed single-flight slot, swapped factory:queued -> factory:in-flight, and dispatched Issue #18 (Desktop Shell Redesign) Spec Check to...",
         "sourceEntryId": "factory-18-01",
         "logs": [
           {
@@ -3092,12 +3457,29 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "kind": "comms",
             "actorId": "ara",
             "summary": "Ara initialized Issue #18 item record"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796138220000,
+            "offsetMs": 17385,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Claimed single-flight slot, swapped factory:queued -> factory:in-flight, and dispatched Issue #18 (Desktop Shell Redesign) Spec Check to...",
+            "targetRef": "docs/factory/traces/issue-18.jsonl"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796138256497,
+            "offsetMs": 53882,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Stage 1 — Single-Flight Queue Pickup & Spec Check Dispatched (Issue #18)"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -3110,7 +3492,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Opening Issue #18 workflow for Floating Island Chrome, Canvas Framing, and Fallback Audit.",
+              "text": "Claimed single-flight slot, swapped factory:queued -> factory:in-flight, and dispatched Issue #18 (Desktop Shell...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.08,
@@ -3133,7 +3515,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara dispatches Miro for Issue #18",
-        "summary": "Ara scopes Floating Island Chrome, Canvas Framing, and Fallback Audit assignment 1 to Miro for PR #19.",
+        "summary": "Ara assigns scoped Pass 1 on PR #19 to Miro.",
         "sourceEntryId": "factory-18-02",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
@@ -3141,12 +3523,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796138256000,
-            "offsetMs": 0,
+            "tsMs": 1796138256497,
+            "offsetMs": 497,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Miro for Floating Island Chrome, Canvas Framing, and Fallback Audit",
-            "targetRef": "docs/factory/traces/issue-18.jsonl"
+            "summary": "Stage 1 — Single-Flight Queue Pickup & Spec Check Dispatched (Issue #18)"
           }
         ],
         "logSummary": {
@@ -3166,7 +3547,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "miro",
-              "text": "Routing Floating Island Chrome, Canvas Framing, and Fallback Audit scope to Miro.",
+              "text": "Dispatching Pass 1 for PR #19 to Miro.",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -3175,7 +3556,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #18 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #18.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -3198,7 +3579,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "pitch_board",
         "headline": "Miro returns Spec Dossier to Ara",
-        "summary": "Miro seals Gate 1 planning contract for Floating Island Chrome, Canvas Framing, and Fallback Audit and routes handoff to Ara.",
+        "summary": "Stage 2 — Spec Dossier Accepted (Gate 1 Clear) Phase 1 Dispatched to Zoe",
         "sourceEntryId": "factory-18-03",
         "targetAgentId": "ara",
         "fromAgentId": "miro",
@@ -3225,11 +3606,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           },
           {
             "seq": 3,
-            "tsMs": 1796138446000,
-            "offsetMs": 79000,
+            "tsMs": 1796138434304,
+            "offsetMs": 67304,
             "kind": "comms",
             "actorId": "miro",
-            "summary": "Miro relayed Stage Dossier to Ara"
+            "summary": "Stage 2 — Spec Dossier Accepted (Gate 1 Clear) Phase 1 Dispatched to Zoe"
           }
         ],
         "logSummary": {
@@ -3249,7 +3630,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for Floating Island Chrome, Canvas Framing, and Fallback Audit onward.",
+              "text": "Stage 2 — Spec Dossier Accepted (Gate 1 Clear) Phase 1 Dispatched to Zoe",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -3272,7 +3653,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Zoe for Issue #18",
-        "summary": "Ara scopes Floating Island Chrome, Canvas Framing, and Fallback Audit assignment 1 to Zoe for PR #19.",
+        "summary": "Phase 1: compile 4 presentational Desktop islands, 4 vector icons (89 total), DesktopInspectorTab type, 3-theme CSS, and unit tests on...",
         "sourceEntryId": "factory-18-04",
         "targetAgentId": "zoe",
         "fromAgentId": "ara",
@@ -3280,12 +3661,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796138434000,
-            "offsetMs": 0,
+            "tsMs": 1796138434304,
+            "offsetMs": 304,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Zoe for Floating Island Chrome, Canvas Framing, and Fallback Audit",
-            "targetRef": "docs/factory/traces/issue-18.jsonl"
+            "summary": "Stage 2 — Spec Dossier Accepted (Gate 1 Clear) Phase 1 Dispatched to Zoe"
           }
         ],
         "logSummary": {
@@ -3305,7 +3685,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "zoe",
-              "text": "Routing Floating Island Chrome, Canvas Framing, and Fallback Audit scope to Zoe.",
+              "text": "Phase 1: compile 4 presentational Desktop islands, 4 vector icons (89 total), DesktopInspectorTab type, 3-theme...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -3314,7 +3694,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "zoe",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #18 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #18.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -3336,8 +3716,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 8580,
         "laneIndex": 1,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #1 for PR #19",
-        "summary": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification.",
+        "headline": "Ara integrates Miro Dossier #1 (PR #19)",
+        "summary": "Ara integrates Miro Stage Dossier and queues Ara handoff on PR #19.",
         "sourceEntryId": "factory-18-05",
         "logs": [
           {
@@ -3346,7 +3726,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 8580,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Miro Stage Dossier for PR #19"
           }
         ],
         "logSummary": {
@@ -3365,7 +3745,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #19.",
+              "text": "Integrated Miro Dossier #1; queuing Ara handoff.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -3387,31 +3767,118 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 2029336,
         "laneIndex": 0,
         "station": "roundtable",
-        "headline": "Zoe completes Run Pass 1 for PR #19",
-        "summary": "Zoe finishes scoped implementation pass 1 on Floating Island Chrome, Canvas Framing, and Fallback Audit and relays Dossier to Ara.",
+        "headline": "Zoe completes Pass 1 for PR #19",
+        "summary": "Phase 1 complete: 10 disjoint modules pushed at d3e341a (StudioSquadIsland, EnvironmentIsland, BottomCommandDock, FloatingInspectorDock...",
         "sourceEntryId": "factory-18-06",
         "targetAgentId": "ara",
         "logs": [
           {
             "seq": 1,
+            "tsMs": 1796138594000,
+            "offsetMs": 6000,
+            "kind": "git",
+            "actorId": "zoe",
+            "summary": "Checked repository branch and diff state",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796138618000,
+            "offsetMs": 30000,
+            "kind": "tool_read",
+            "actorId": "zoe",
+            "summary": "Inspected GLOSSARY.md",
+            "targetRef": "GLOSSARY.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796138618000,
+            "offsetMs": 30000,
+            "kind": "tool_read",
+            "actorId": "zoe",
+            "summary": "Inspected src/engine/types.ts",
+            "targetRef": "src/engine/types.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796138618000,
+            "offsetMs": 30000,
+            "kind": "tool_read",
+            "actorId": "zoe",
+            "summary": "Inspected src/components/mobile/SnapSheet.tsx",
+            "targetRef": "src/components/mobile/SnapSheet.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796138632000,
+            "offsetMs": 44000,
+            "kind": "tool_read",
+            "actorId": "zoe",
+            "summary": "Inspected src/engine/__tests__/layering.test.ts",
+            "targetRef": "src/engine/__tests__/layering.test.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796139496000,
+            "offsetMs": 908000,
+            "kind": "tool_edit",
+            "actorId": "zoe",
+            "summary": "Updated src/engine/types.ts",
+            "targetRef": "src/engine/types.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796139496000,
+            "offsetMs": 908000,
+            "kind": "tool_edit",
+            "actorId": "zoe",
+            "summary": "Updated src/engine/icons.ts",
+            "targetRef": "src/engine/icons.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796139496000,
+            "offsetMs": 908000,
+            "kind": "tool_edit",
+            "actorId": "zoe",
+            "summary": "Updated src/components/icons/VectorIconSvg.tsx",
+            "targetRef": "src/components/icons/VectorIconSvg.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 9,
+            "tsMs": 1796140443000,
+            "offsetMs": 1855000,
+            "kind": "test_check",
+            "actorId": "zoe",
+            "summary": "Executed verification check suite"
+          },
+          {
+            "seq": 10,
             "tsMs": 1796140617336,
             "offsetMs": 2029336,
             "kind": "comms",
             "actorId": "zoe",
-            "summary": "Zoe relayed Stage Dossier to Ara",
+            "summary": "Phase 1 complete: 10 disjoint modules pushed at d3e341a (StudioSquadIsland, EnvironmentIsland, BottomCommandDock, FloatingInspectorDock...",
             "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 10,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
-            "tool_edit": 0,
+            "tool_read": 4,
+            "tool_edit": 3,
             "command": 0,
-            "test_check": 0,
+            "test_check": 1,
             "verdict": 0,
-            "git": 0
+            "git": 1
           }
         },
         "dialogue": {
@@ -3419,7 +3886,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "zoe",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for Floating Island Chrome, Canvas Framing, and Fallback Audit onward.",
+              "text": "Phase 1 complete: 10 disjoint modules pushed at d3e341a (StudioSquadIsland, EnvironmentIsland, BottomCommandDock...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -3441,8 +3908,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 24670,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #2 for PR #19",
-        "summary": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification.",
+        "headline": "Ara integrates Zoe Dossier #2 (PR #19)",
+        "summary": "Ara integrates Zoe Stage Dossier and queues Ara handoff on PR #19.",
         "sourceEntryId": "factory-18-07",
         "logs": [
           {
@@ -3451,7 +3918,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 24670,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Zoe Stage Dossier for PR #19"
           }
         ],
         "logSummary": {
@@ -3470,7 +3937,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #19.",
+              "text": "Integrated Zoe Dossier #2; queuing Ara handoff.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -3493,7 +3960,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "roundtable",
         "headline": "Zoe delivers Design Kit to Ara",
-        "summary": "Zoe finalizes Ligne Claire layout components for Floating Island Chrome, Canvas Framing, and Fallback Audit on PR #19.",
+        "summary": "Implementation Dossier (Phase 1 — Desktop Floating Islands Kit) — Issue #18",
         "sourceEntryId": "factory-18-08",
         "targetAgentId": "ara",
         "fromAgentId": "zoe",
@@ -3502,35 +3969,43 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796140680000,
-            "offsetMs": 6000,
+            "tsMs": 1796140674193,
+            "offsetMs": 193,
             "kind": "comms",
             "actorId": "zoe",
-            "summary": "Trace logged dossier.relayed for Issue #18",
-            "targetRef": "docs/factory/traces/issue-18.jsonl"
+            "summary": "Implementation Dossier (Phase 1 — Desktop Floating Islands Kit) — Issue #18"
           },
           {
             "seq": 2,
             "tsMs": 1796140680000,
             "offsetMs": 6000,
-            "kind": "git",
+            "kind": "comms",
             "actorId": "zoe",
-            "summary": "Recorded Issue #18 observation",
+            "summary": "Phase 1 complete: 10 disjoint modules pushed at d3e341a (StudioSquadIsland, EnvironmentIsland, BottomCommandDock, FloatingInspectorDock...",
             "targetRef": "docs/factory/traces/issue-18.jsonl"
           },
           {
             "seq": 3,
-            "tsMs": 1796140760000,
-            "offsetMs": 86000,
+            "tsMs": 1796140680000,
+            "offsetMs": 6000,
+            "kind": "git",
+            "actorId": "zoe",
+            "summary": "Commit d3e341a recorded for Issue #18",
+            "targetRef": "docs/factory/traces/issue-18.jsonl"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796140752933,
+            "offsetMs": 78933,
             "kind": "comms",
             "actorId": "zoe",
-            "summary": "Zoe relayed Stage Dossier to Ara"
+            "summary": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai"
           }
         ],
         "logSummary": {
-          "total": 3,
+          "total": 4,
           "countsByKind": {
-            "comms": 2,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -3544,7 +4019,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "zoe",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for Floating Island Chrome, Canvas Framing, and Fallback Audit onward.",
+              "text": "Implementation Dossier (Phase 1 — Desktop Floating Islands Kit) — Issue #18",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -3566,8 +4041,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 86332,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #3 for PR #19",
-        "summary": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification.",
+        "headline": "Ara integrates Zoe Dossier #3 (PR #19)",
+        "summary": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai",
         "sourceEntryId": "factory-18-09",
         "logs": [
           {
@@ -3576,7 +4051,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 5508,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Trace logged dossier.relayed for Issue #18",
+            "summary": "Phase 1 complete: 10 disjoint modules pushed at d3e341a (StudioSquadIsland, EnvironmentIsland, BottomCommandDock, FloatingInspectorDock...",
             "targetRef": "docs/factory/traces/issue-18.jsonl"
           },
           {
@@ -3585,22 +4060,31 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 5508,
             "kind": "git",
             "actorId": "ara",
-            "summary": "Recorded Issue #18 observation",
+            "summary": "Commit d3e341a recorded for Issue #18",
             "targetRef": "docs/factory/traces/issue-18.jsonl"
           },
           {
             "seq": 3,
-            "tsMs": 1796140760824,
-            "offsetMs": 86332,
+            "tsMs": 1796140740000,
+            "offsetMs": 65508,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Phase 2: Wire Desktop floating islands in App.tsx, delete TopHeader.tsx, retire Step 2+ mockup chrome, evolve parity E2E, capture...",
+            "targetRef": "docs/factory/traces/issue-18.jsonl"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796140752933,
+            "offsetMs": 78441,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai"
           }
         ],
         "logSummary": {
-          "total": 3,
+          "total": 4,
           "countsByKind": {
-            "comms": 2,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -3613,7 +4097,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #19.",
+              "text": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -3636,7 +4120,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara dispatches Kai for Issue #18",
-        "summary": "Ara scopes Floating Island Chrome, Canvas Framing, and Fallback Audit assignment 1 to Kai for PR #19.",
+        "summary": "Phase 2: Wire Desktop floating islands in App.tsx, delete TopHeader.tsx, retire Step 2+ mockup chrome, evolve parity E2E, capture...",
         "sourceEntryId": "factory-18-10",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
@@ -3648,7 +4132,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Kai for Floating Island Chrome, Canvas Framing, and Fallback Audit",
+            "summary": "Phase 2: Wire Desktop floating islands in App.tsx, delete TopHeader.tsx, retire Step 2+ mockup chrome, evolve parity E2E, capture...",
             "targetRef": "docs/factory/traces/issue-18.jsonl"
           }
         ],
@@ -3669,7 +4153,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "kai",
-              "text": "Routing Floating Island Chrome, Canvas Framing, and Fallback Audit scope to Kai.",
+              "text": "Phase 2: Wire Desktop floating islands in App.tsx, delete TopHeader.tsx, retire Step 2+ mockup chrome, evolve...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -3678,7 +4162,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #18 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #18.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -3700,31 +4184,116 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 1257491,
         "laneIndex": 0,
         "station": "deep_focus",
-        "headline": "Kai completes Run Pass 1 for PR #19",
-        "summary": "Kai finishes scoped implementation pass 1 on Floating Island Chrome, Canvas Framing, and Fallback Audit and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 1 for PR #19",
+        "summary": "Phase 2 complete: PR #19 open at 249b0d9 (0 prompts), TopHeader deleted, MobileShell 100% untouched, ui-evidence/pr-19 published, 61/61...",
         "sourceEntryId": "factory-18-11",
         "targetAgentId": "ara",
         "logs": [
           {
             "seq": 1,
+            "tsMs": 1796140900000,
+            "offsetMs": 7000,
+            "kind": "git",
+            "actorId": "kai",
+            "summary": "Checked repository branch and diff state",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796140915000,
+            "offsetMs": 22000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/components/desktop/StudioSquadIsland.tsx",
+            "targetRef": "src/components/desktop/StudioSquadIsland.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796140915000,
+            "offsetMs": 22000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/components/desktop/EnvironmentIsland.tsx",
+            "targetRef": "src/components/desktop/EnvironmentIsland.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796140968000,
+            "offsetMs": 75000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796140997000,
+            "offsetMs": 104000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/components/stage/IsoCanvas.tsx",
+            "targetRef": "src/components/stage/IsoCanvas.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796141199000,
+            "offsetMs": 306000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796141224000,
+            "offsetMs": 331000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/engine/types.ts",
+            "targetRef": "src/engine/types.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796141224000,
+            "offsetMs": 331000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/engine/themes.ts",
+            "targetRef": "src/engine/themes.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 9,
+            "tsMs": 1796141717000,
+            "offsetMs": 824000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite"
+          },
+          {
+            "seq": 10,
             "tsMs": 1796142150491,
             "offsetMs": 1257491,
             "kind": "comms",
             "actorId": "kai",
-            "summary": "Kai relayed Stage Dossier to Ara",
+            "summary": "Phase 2 complete: PR #19 open at 249b0d9 (0 prompts), TopHeader deleted, MobileShell 100% untouched, ui-evidence/pr-19 published, 61/61...",
             "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 10,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
-            "tool_edit": 0,
-            "command": 0,
-            "test_check": 0,
+            "tool_read": 3,
+            "tool_edit": 2,
+            "command": 1,
+            "test_check": 2,
             "verdict": 0,
-            "git": 0
+            "git": 1
           }
         },
         "dialogue": {
@@ -3732,7 +4301,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for Floating Island Chrome, Canvas Framing, and Fallback Audit onward.",
+              "text": "Phase 2 complete: PR #19 open at 249b0d9 (0 prompts), TopHeader deleted, MobileShell 100% untouched...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -3754,8 +4323,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 22963,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #4 for PR #19",
-        "summary": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #4 (PR #19)",
+        "summary": "Ara reviews returned Kai Stage findings before Gate transition on PR #19.",
         "sourceEntryId": "factory-18-12",
         "logs": [
           {
@@ -3764,7 +4333,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 22963,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Kai Stage Dossier for PR #19"
           }
         ],
         "logSummary": {
@@ -3783,7 +4352,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #19.",
+              "text": "Consolidated Kai findings for PR #19.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -3805,8 +4374,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 17955,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #5 for PR #19",
-        "summary": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #5 (PR #19)",
+        "summary": "Ara integrates Kai Stage Dossier and queues Ara handoff on PR #19.",
         "sourceEntryId": "factory-18-13",
         "logs": [
           {
@@ -3815,7 +4384,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 7128,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Trace logged dossier.relayed for Issue #18",
+            "summary": "Phase 2 complete: PR #19 open at 249b0d9 (0 prompts), TopHeader deleted, MobileShell 100% untouched, ui-evidence/pr-19 published, 61/61...",
             "targetRef": "docs/factory/traces/issue-18.jsonl"
           },
           {
@@ -3824,22 +4393,14 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 7128,
             "kind": "git",
             "actorId": "ara",
-            "summary": "Recorded Issue #18 observation",
+            "summary": "Commit 249b0d9 recorded for Issue #18",
             "targetRef": "docs/factory/traces/issue-18.jsonl"
-          },
-          {
-            "seq": 3,
-            "tsMs": 1796142250827,
-            "offsetMs": 17955,
-            "kind": "comms",
-            "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
           }
         ],
         "logSummary": {
-          "total": 3,
+          "total": 2,
           "countsByKind": {
-            "comms": 2,
+            "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -3852,7 +4413,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #19.",
+              "text": "Integrated Kai Dossier #5; queuing Ara handoff.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -3874,8 +4435,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 82000,
         "laneIndex": 0,
         "station": "deep_focus",
-        "headline": "Kai completes Run Pass 2 for PR #19",
-        "summary": "Kai finishes scoped implementation pass 2 on Floating Island Chrome, Canvas Framing, and Fallback Audit and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 2 for PR #19",
+        "summary": "Stage 4 — Phase 2 Complete (Kai, PR #19 Open + 0.00% Mobile Control Visual Evidence) Phase 3 Audit Dispatched to Leo",
         "sourceEntryId": "factory-18-14",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
@@ -3887,7 +4448,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 7000,
             "kind": "comms",
             "actorId": "kai",
-            "summary": "Trace logged dossier.relayed for Issue #18",
+            "summary": "Phase 2 complete: PR #19 open at 249b0d9 (0 prompts), TopHeader deleted, MobileShell 100% untouched, ui-evidence/pr-19 published, 61/61...",
             "targetRef": "docs/factory/traces/issue-18.jsonl"
           },
           {
@@ -3896,16 +4457,16 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 7000,
             "kind": "git",
             "actorId": "kai",
-            "summary": "Recorded Issue #18 observation",
+            "summary": "Commit 249b0d9 recorded for Issue #18",
             "targetRef": "docs/factory/traces/issue-18.jsonl"
           },
           {
             "seq": 3,
-            "tsMs": 1796142315000,
-            "offsetMs": 82000,
+            "tsMs": 1796142306800,
+            "offsetMs": 73800,
             "kind": "comms",
             "actorId": "kai",
-            "summary": "Kai relayed Stage Dossier to Ara"
+            "summary": "Stage 4 — Phase 2 Complete (Kai, PR #19 Open + 0.00% Mobile Control Visual Evidence) Phase 3 Audit Dispatched to Leo"
           }
         ],
         "logSummary": {
@@ -3925,7 +4486,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for Floating Island Chrome, Canvas Framing, and Fallback Audit onward.",
+              "text": "Stage 4 — Phase 2 Complete (Kai, PR #19 Open + 0.00% Mobile Control Visual Evidence) Phase 3 Audit Dispatched to Leo",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -3947,23 +4508,41 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 64737,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #6 for PR #19",
-        "summary": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #6 (PR #19)",
+        "summary": "Ara integrates Kai Stage Dossier and queues Leo handoff on PR #19.",
         "sourceEntryId": "factory-18-15",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796142315576,
-            "offsetMs": 64737,
+            "tsMs": 1796142251000,
+            "offsetMs": 161,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Checked PR and issue status",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796142300000,
+            "offsetMs": 49161,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Phase 3: Independent cross-engine (pi) Spec + Standards + visual PNG audit on PR #19",
+            "targetRef": "docs/factory/traces/issue-18.jsonl"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796142306800,
+            "offsetMs": 55961,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Stage 4 — Phase 2 Complete (Kai, PR #19 Open + 0.00% Mobile Control Visual Evidence) Phase 3 Audit Dispatched to Leo"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -3976,7 +4555,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #19.",
+              "text": "Integrated Kai Dossier #6; queuing Leo handoff.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -3999,7 +4578,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara dispatches Leo for Issue #18",
-        "summary": "Ara scopes Floating Island Chrome, Canvas Framing, and Fallback Audit assignment 1 to Leo for PR #19.",
+        "summary": "Phase 3: Independent cross-engine (pi) Spec + Standards + visual PNG audit on PR #19",
         "sourceEntryId": "factory-18-16",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
@@ -4007,18 +4586,26 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796142306000,
-            "offsetMs": 0,
+            "tsMs": 1796142306800,
+            "offsetMs": 800,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Leo for Floating Island Chrome, Canvas Framing, and Fallback Audit",
+            "summary": "Stage 4 — Phase 2 Complete (Kai, PR #19 Open + 0.00% Mobile Control Visual Evidence) Phase 3 Audit Dispatched to Leo"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796142360000,
+            "offsetMs": 54000,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Leo (pi/Kimi) failed with 429 exceeded_current_quota_error; requested owner decision on fallback audit helper vs waiting for quota",
             "targetRef": "docs/factory/traces/issue-18.jsonl"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -4032,7 +4619,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Routing Floating Island Chrome, Canvas Framing, and Fallback Audit scope to Leo.",
+              "text": "Phase 3: Independent cross-engine (pi) Spec + Standards + visual PNG audit on PR #19",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -4041,7 +4628,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #18 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #18.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -4063,8 +4650,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 7643,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #7 for PR #19",
-        "summary": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #7 (PR #19)",
+        "summary": "Ara reviews returned Kai Stage findings before Gate transition on PR #19.",
         "sourceEntryId": "factory-18-17",
         "logs": [
           {
@@ -4073,7 +4660,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 7643,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Kai Stage Dossier for PR #19"
           }
         ],
         "logSummary": {
@@ -4092,7 +4679,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #19.",
+              "text": "Consolidated Kai findings for PR #19.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -4114,17 +4701,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 49787,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #8 for PR #19",
-        "summary": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #8 (PR #19)",
+        "summary": "Phase 3 Audit Blocked — NAS Auditor (Leo) Hit pi / Kimi Monthly Quota (429)",
         "sourceEntryId": "factory-18-18",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796142427981,
-            "offsetMs": 49787,
+            "tsMs": 1796142415942,
+            "offsetMs": 37748,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Phase 3 Audit Blocked — NAS Auditor (Leo) Hit pi / Kimi Monthly Quota (429)"
           }
         ],
         "logSummary": {
@@ -4143,7 +4730,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #19.",
+              "text": "Phase 3 Audit Blocked — NAS Auditor (Leo) Hit pi / Kimi Monthly Quota (429)",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -4165,17 +4752,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 89803,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #9 for PR #19",
-        "summary": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #9 (PR #19)",
+        "summary": "Owner authorized independent fallback audit on antigravity (while pi/Kimi is at monthly quota). Spawned isolated read-only audit helper...",
         "sourceEntryId": "factory-18-19",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796142761826,
-            "offsetMs": 89803,
+            "tsMs": 1796142736453,
+            "offsetMs": 64430,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Owner authorized independent fallback audit on antigravity (while pi/Kimi is at monthly quota). Spawned isolated read-only audit helper..."
           }
         ],
         "logSummary": {
@@ -4194,7 +4781,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #19.",
+              "text": "Owner authorized independent fallback audit on antigravity (while pi/Kimi is at monthly quota). Spawned isolated...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -4216,8 +4803,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 1039934,
         "laneIndex": 0,
         "station": "fuzz_rig",
-        "headline": "Leo logs REVISE findings on PR #19 (Round 1)",
-        "summary": "Leo flags remediation checks across Floating Island Chrome, Canvas Framing, and Fallback Audit and routes REVISE Dossier back for repair.",
+        "headline": "Leo logs REVISE on PR #19 (Round 1)",
+        "summary": "Fallback audit REVISE: multimodal inspection of Room-edit-watercolor-desktop.png + bounding-box check caught...",
         "sourceEntryId": "factory-18-20",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -4227,28 +4814,36 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796143740000,
-            "offsetMs": 1010000,
-            "kind": "verdict",
+            "tsMs": 1796142736453,
+            "offsetMs": 6453,
+            "kind": "comms",
             "actorId": "leo",
-            "summary": "Trace recorded Audit verdict REVISE on PR #19",
-            "targetRef": "docs/factory/traces/issue-18.jsonl",
-            "outcome": "warn"
+            "summary": "Owner authorized independent fallback audit on antigravity (while pi/Kimi is at monthly quota). Spawned isolated read-only audit helper..."
           },
           {
             "seq": 2,
             "tsMs": 1796143740000,
             "offsetMs": 1010000,
+            "kind": "verdict",
+            "actorId": "leo",
+            "summary": "Fallback audit REVISE: multimodal inspection of Room-edit-watercolor-desktop.png + bounding-box check caught...",
+            "targetRef": "docs/factory/traces/issue-18.jsonl",
+            "outcome": "warn"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796143740000,
+            "offsetMs": 1010000,
             "kind": "git",
             "actorId": "leo",
-            "summary": "Recorded Issue #18 observation",
+            "summary": "Commit 249b0d9 recorded for Issue #18",
             "targetRef": "docs/factory/traces/issue-18.jsonl"
           }
         ],
         "logSummary": {
-          "total": 2,
+          "total": 3,
           "countsByKind": {
-            "comms": 0,
+            "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -4262,7 +4857,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Inspection surfaced remediation items on PR #19; returning REVISE Dossier.",
+              "text": "Fallback audit REVISE: multimodal inspection of Room-edit-watercolor-desktop.png + bounding-box check caught...",
               "mood": "revise",
               "channel": "co_room",
               "offsetRatio": 0.08,
@@ -4271,7 +4866,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Received REVISE items; scheduling targeted remediation.",
+              "text": "Received Audit Round 1 REVISE items; scheduling targeted repair.",
               "mood": "question",
               "channel": "holo_comms",
               "offsetRatio": 0.56,
@@ -4293,27 +4888,113 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 1039934,
         "laneIndex": 1,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #10 for PR #19",
-        "summary": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #10 (PR #19)",
+        "summary": "Ara reviews returned Leo Stage findings before Gate transition on PR #19.",
         "sourceEntryId": "factory-18-21",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796143769934,
-            "offsetMs": 1039934,
+            "tsMs": 1796142736453,
+            "offsetMs": 6453,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara",
+            "summary": "Owner authorized independent fallback audit on antigravity (while pi/Kimi is at monthly quota). Spawned isolated read-only audit helper..."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796142768000,
+            "offsetMs": 38000,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected docs/factory/schemas/dossier.template.md",
+            "targetRef": "docs/factory/schemas/dossier.template.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796142768000,
+            "offsetMs": 38000,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected GLOSSARY.md",
+            "targetRef": "GLOSSARY.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796142768000,
+            "offsetMs": 38000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796142817000,
+            "offsetMs": 87000,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected src/components/desktop/BottomCommandDock.tsx",
+            "targetRef": "src/components/desktop/BottomCommandDock.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796142826000,
+            "offsetMs": 96000,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected src/store/createWorkspaceStore.ts",
+            "targetRef": "src/store/createWorkspaceStore.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796142864000,
+            "offsetMs": 134000,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected src/index.css",
+            "targetRef": "src/index.css",
+            "outcome": "ok"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796142876000,
+            "offsetMs": 146000,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected src/components/desktop/__tests__/desktopIslands.test.tsx",
+            "targetRef": "src/components/desktop/__tests__/desktopIslands.test.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 9,
+            "tsMs": 1796142896000,
+            "offsetMs": 166000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step"
+          },
+          {
+            "seq": 10,
+            "tsMs": 1796142972000,
+            "offsetMs": 242000,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected scripts/preview-preflight.sh",
+            "targetRef": "scripts/preview-preflight.sh",
             "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 10,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
+            "tool_read": 7,
             "tool_edit": 0,
-            "command": 0,
+            "command": 2,
             "test_check": 0,
             "verdict": 0,
             "git": 0
@@ -4323,7 +5004,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #19.",
+              "text": "Consolidated Leo findings for PR #19.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -4345,23 +5026,32 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 68497,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #11 for PR #19",
-        "summary": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #11 (PR #19)",
+        "summary": "Stage 5 — Independent Fallback Audit Returned Verdict: REVISE Audit Revision 1 Dispatched to Kai",
         "sourceEntryId": "factory-18-22",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796143838467,
-            "offsetMs": 68497,
+            "tsMs": 1796143800000,
+            "offsetMs": 30030,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Audit Revision 1: Eliminate Desktop right-column island overlap, add pairwise boundingBox E2E guard across 1440x900 & 1024x664, and...",
+            "targetRef": "docs/factory/traces/issue-18.jsonl"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796143828749,
+            "offsetMs": 58779,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Stage 5 — Independent Fallback Audit Returned Verdict: REVISE Audit Revision 1 Dispatched to Kai"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -4374,7 +5064,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #19.",
+              "text": "Stage 5 — Independent Fallback Audit Returned Verdict: REVISE Audit Revision 1 Dispatched to Kai",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -4397,7 +5087,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara dispatches Kai for Issue #18 (Pass 2)",
-        "summary": "Ara scopes Floating Island Chrome, Canvas Framing, and Fallback Audit assignment 2 to Kai for PR #19.",
+        "summary": "Audit Revision 1: Eliminate Desktop right-column island overlap, add pairwise boundingBox E2E guard across 1440x900 & 1024x664, and...",
         "sourceEntryId": "factory-18-23",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
@@ -4405,18 +5095,35 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796143828000,
-            "offsetMs": 0,
+            "tsMs": 1796143828749,
+            "offsetMs": 749,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Kai for Floating Island Chrome, Canvas Framing, and Fallback Audit",
-            "targetRef": "docs/factory/traces/issue-18.jsonl"
+            "summary": "Stage 5 — Independent Fallback Audit Returned Verdict: REVISE Audit Revision 1 Dispatched to Kai"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796144576000,
+            "offsetMs": 748000,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Checked PR and issue status",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796144631000,
+            "offsetMs": 803000,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Checked PR and issue status",
+            "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -4430,7 +5137,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "kai",
-              "text": "Routing Floating Island Chrome, Canvas Framing, and Fallback Audit scope to Kai.",
+              "text": "Audit Revision 1: Eliminate Desktop right-column island overlap, add pairwise boundingBox E2E guard across...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -4439,7 +5146,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #18 execution now.",
+              "text": "Acknowledged; executing Pass 2 for Issue #18.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -4461,13 +5168,79 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 686612,
         "laneIndex": 0,
         "station": "fuzz_rig",
-        "headline": "Kai executes Revision 1 on Issue #18",
-        "summary": "Kai resolves QA findings on Floating Island Chrome, Canvas Framing, and Fallback Audit and submits updated PR #19 candidate.",
+        "headline": "Kai executes Revision 1 (be2835f) on #18",
+        "summary": "Audit Revision 1 complete at be2835f (0 prompts): .desktop-right-column flex layout + Room Edit auto-yielding Inspector + 7-surface...",
         "sourceEntryId": "factory-18-24",
         "targetAgentId": "ara",
         "logs": [
           {
             "seq": 1,
+            "tsMs": 1796143890000,
+            "offsetMs": 0,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/components/desktop/EnvironmentIsland.tsx",
+            "targetRef": "src/components/desktop/EnvironmentIsland.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796143890000,
+            "offsetMs": 0,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/index.css",
+            "targetRef": "src/index.css",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796143890000,
+            "offsetMs": 0,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/store/createWorkspaceStore.ts",
+            "targetRef": "src/store/createWorkspaceStore.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796144117000,
+            "offsetMs": 227000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/components/desktop/__tests__/desktopIslands.test.tsx",
+            "targetRef": "src/components/desktop/__tests__/desktopIslands.test.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796144117000,
+            "offsetMs": 227000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated e2e/parity.spec.ts",
+            "targetRef": "e2e/parity.spec.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796144242000,
+            "offsetMs": 352000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796144341000,
+            "offsetMs": 451000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Executed verification step"
+          },
+          {
+            "seq": 8,
             "tsMs": 1796144576612,
             "offsetMs": 686612,
             "kind": "comms",
@@ -4477,13 +5250,13 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 8,
           "countsByKind": {
             "comms": 1,
             "tool_read": 0,
-            "tool_edit": 0,
-            "command": 0,
-            "test_check": 0,
+            "tool_edit": 5,
+            "command": 1,
+            "test_check": 1,
             "verdict": 0,
             "git": 0
           }
@@ -4493,7 +5266,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Refining Floating Island Chrome, Canvas Framing, and Fallback Audit fixes before re-submitting PR #19.",
+              "text": "Audit Revision 1 complete at be2835f (0 prompts): .desktop-right-column flex layout + Room Edit auto-yielding...",
               "mood": "revise",
               "channel": "co_room",
               "offsetRatio": 0.1,
@@ -4515,8 +5288,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 327000,
         "laneIndex": 0,
         "station": "deep_focus",
-        "headline": "Kai completes Run Pass 3 for PR #19",
-        "summary": "Kai finishes scoped implementation pass 3 on Floating Island Chrome, Canvas Framing, and Fallback Audit and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 3 for PR #19",
+        "summary": "Stage 6 — Audit Revision 1 Complete (Kai, be2835f) Re-Audit Dispatched to Fallback Auditor",
         "sourceEntryId": "factory-18-25",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
@@ -4524,17 +5297,25 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796144957000,
-            "offsetMs": 327000,
+            "tsMs": 1796144688278,
+            "offsetMs": 58278,
             "kind": "comms",
             "actorId": "kai",
-            "summary": "Kai relayed Stage Dossier to Ara"
+            "summary": "Stage 6 — Audit Revision 1 Complete (Kai, be2835f) Re-Audit Dispatched to Fallback Auditor"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796144944450,
+            "offsetMs": 314450,
+            "kind": "comms",
+            "actorId": "kai",
+            "summary": "Gate 2 — Merge & Live-Preview Approval (PR #19 / Issue #18)"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -4548,7 +5329,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for Floating Island Chrome, Canvas Framing, and Fallback Audit onward.",
+              "text": "Stage 6 — Audit Revision 1 Complete (Kai, be2835f) Re-Audit Dispatched to Fallback Auditor",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -4570,26 +5351,43 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 68192,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #12 for PR #19",
-        "summary": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #12 (PR #19)",
+        "summary": "Ara integrates Kai Stage Dossier and queues Ara handoff on PR #19.",
         "sourceEntryId": "factory-18-26",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796144699040,
-            "offsetMs": 68192,
+            "tsMs": 1796144631000,
+            "offsetMs": 152,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Checked PR and issue status",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796144688000,
+            "offsetMs": 57152,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796144688278,
+            "offsetMs": 57430,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Stage 6 — Audit Revision 1 Complete (Kai, be2835f) Re-Audit Dispatched to Fallback Auditor"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
-            "command": 0,
+            "command": 1,
             "test_check": 0,
             "verdict": 0,
             "git": 0
@@ -4599,7 +5397,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #19.",
+              "text": "Integrated Kai Dossier #12; queuing Ara handoff.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -4622,7 +5420,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "fuzz_rig",
         "headline": "Leo stamps PR #19 PASS (Round 2)",
-        "summary": "Leo verifies Issue #18 contracts for Floating Island Chrome, Canvas Framing, and Fallback Audit and clears Gate 2 readiness.",
+        "summary": "Fallback re-audit PASS on PR #19 @ be2835f: all 4 REVISE items resolved, 0 right-column overlap across 1440x900 & 1024x664, 0.00% Mobile...",
         "sourceEntryId": "factory-18-27",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -4632,28 +5430,36 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796144880000,
-            "offsetMs": 192000,
-            "kind": "verdict",
+            "tsMs": 1796144688278,
+            "offsetMs": 278,
+            "kind": "comms",
             "actorId": "leo",
-            "summary": "Trace recorded Audit verdict PASS on PR #19",
-            "targetRef": "docs/factory/traces/issue-18.jsonl",
-            "outcome": "ok"
+            "summary": "Stage 6 — Audit Revision 1 Complete (Kai, be2835f) Re-Audit Dispatched to Fallback Auditor"
           },
           {
             "seq": 2,
             "tsMs": 1796144880000,
             "offsetMs": 192000,
+            "kind": "verdict",
+            "actorId": "leo",
+            "summary": "Fallback re-audit PASS on PR #19 @ be2835f: all 4 REVISE items resolved, 0 right-column overlap across 1440x900 & 1024x664, 0.00% Mobile...",
+            "targetRef": "docs/factory/traces/issue-18.jsonl",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796144880000,
+            "offsetMs": 192000,
             "kind": "git",
             "actorId": "leo",
-            "summary": "Recorded Issue #18 observation",
+            "summary": "Commit be2835f recorded for Issue #18",
             "targetRef": "docs/factory/traces/issue-18.jsonl"
           }
         ],
         "logSummary": {
-          "total": 2,
+          "total": 3,
           "countsByKind": {
-            "comms": 0,
+            "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -4667,7 +5473,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Checks passed for PR #19; stamping QA PASS.",
+              "text": "Fallback re-audit PASS on PR #19 @ be2835f: all 4 REVISE items resolved, 0 right-column overlap across 1440x900 &...",
               "mood": "approved",
               "channel": "co_room",
               "offsetRatio": 0.1,
@@ -4689,27 +5495,51 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 215753,
         "laneIndex": 1,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #13 for PR #19",
-        "summary": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #13 (PR #19)",
+        "summary": "Ara reviews returned Leo Stage findings before Gate transition on PR #19.",
         "sourceEntryId": "factory-18-28",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796144903753,
-            "offsetMs": 215753,
+            "tsMs": 1796144688000,
+            "offsetMs": 0,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796144688278,
+            "offsetMs": 278,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara",
+            "summary": "Stage 6 — Audit Revision 1 Complete (Kai, be2835f) Re-Audit Dispatched to Fallback Auditor"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796144783000,
+            "offsetMs": 95000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796144841000,
+            "offsetMs": 153000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
             "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 4,
           "countsByKind": {
             "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
-            "command": 0,
+            "command": 3,
             "test_check": 0,
             "verdict": 0,
             "git": 0
@@ -4719,7 +5549,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #19.",
+              "text": "Consolidated Leo findings for PR #19.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -4741,8 +5571,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 9455,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #14 for PR #19",
-        "summary": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #14 (PR #19)",
+        "summary": "Ara reviews returned Leo Stage findings before Gate transition on PR #19.",
         "sourceEntryId": "factory-18-29",
         "logs": [
           {
@@ -4751,7 +5581,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 9455,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Leo Stage Dossier for PR #19"
           }
         ],
         "logSummary": {
@@ -4770,7 +5600,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #19.",
+              "text": "Consolidated Leo findings for PR #19.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -4792,23 +5622,32 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 53407,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #15 for PR #19",
-        "summary": "Ara reconciles returned Stage findings for Floating Island Chrome, Canvas Framing, and Fallback Audit ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #15 (PR #19)",
+        "summary": "Gate 2 — Merge & Live-Preview Approval (PR #19 / Issue #18)",
         "sourceEntryId": "factory-18-30",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796144957195,
-            "offsetMs": 53407,
+            "tsMs": 1796144940000,
+            "offsetMs": 36212,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Gate 2 Needs you: approve merging PR #19 (be2835f) with live Desktop/Mobile Tailscale preview, post-merge teardown, backfill #20 & Field...",
+            "targetRef": "docs/factory/traces/issue-18.jsonl"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796144944450,
+            "offsetMs": 40662,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Gate 2 — Merge & Live-Preview Approval (PR #19 / Issue #18)"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -4821,7 +5660,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #19.",
+              "text": "Gate 2 — Merge & Live-Preview Approval (PR #19 / Issue #18)",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -4844,7 +5683,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara opens Gate 2 review for PR #19",
-        "summary": "PR #19 (Full-Bleed Desktop Canvas and Floating Islands) enters Approval Gate awaiting explicit Owner sign-off.",
+        "summary": "Gate 2 Needs you: approve merging PR #19 (be2835f) with live Desktop/Mobile Tailscale preview, post-merge teardown, backfill #20 & Field...",
         "sourceEntryId": "factory-18-31",
         "logs": [
           {
@@ -4853,14 +5692,38 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 36212,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Trace opened Gate 2 wait for PR #19",
+            "summary": "Gate 2 Needs you: approve merging PR #19 (be2835f) with live Desktop/Mobile Tailscale preview, post-merge teardown, backfill #20 & Field...",
             "targetRef": "docs/factory/traces/issue-18.jsonl"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796144944450,
+            "offsetMs": 40662,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Item entered NEEDS YOU Owner Gate wait for Issue #18"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796144944450,
+            "offsetMs": 40662,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Gate 2 — Merge & Live-Preview Approval (PR #19 / Issue #18)"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796146237640,
+            "offsetMs": 1333852,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Approve & merge PR #19 (teardown & Field Report #0005)"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 4,
           "countsByKind": {
-            "comms": 1,
+            "comms": 4,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -4873,7 +5736,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "PR #19 awaits Owner Gate 2 sign-off.",
+              "text": "Gate 2 Needs you: approve merging PR #19 (be2835f) with live Desktop/Mobile Tailscale preview, post-merge...",
               "mood": "question",
               "channel": "holo_comms",
               "offsetRatio": 0.1,
@@ -4896,7 +5759,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Owner approves Gate 2 for PR #19",
-        "summary": "Approval Gate signed off for PR #19; Ara transitions Issue #18 to teardown.",
+        "summary": "Owner approved Gate 2 merge of PR #19 (teardown & Field Report #0005)",
         "sourceEntryId": "factory-18-32",
         "isMilestone": true,
         "decision": "approved",
@@ -4907,15 +5770,22 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "verdict",
             "actorId": "ara",
-            "summary": "Owner approved Gate 2 for PR #19",
-            "targetRef": "docs/factory/traces/issue-18.jsonl",
+            "summary": "Owner cleared NEEDS YOU Gate wait for Issue #18",
             "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796146237640,
+            "offsetMs": 0,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Approve & merge PR #19 (teardown & Field Report #0005)"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 0,
+            "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -4928,7 +5798,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Gate 2 approved for PR #19; clearing Outbox transition.",
+              "text": "Owner approved Gate 2 merge of PR #19 (teardown & Field Report #0005)",
               "mood": "approved",
               "channel": "holo_comms",
               "offsetRatio": 0.1,
@@ -4950,29 +5820,76 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 284348,
         "laneIndex": 0,
         "station": "compaction_lounge",
-        "headline": "Ara executes Post-Gate Teardown Step 1 (PR #19)",
-        "summary": "Ara completes post-Gate verification and archives Field Report continuity for Issue #18.",
+        "headline": "Ara executes Teardown Step 1 (PR #19)",
+        "summary": "PR #19 squashed and merged to main (5366469). Teardown complete for Creator/Builder child worktrees and remote ui-evidence/pr-19; port...",
         "sourceEntryId": "factory-18-33",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796146237729,
-            "offsetMs": 0,
+            "tsMs": 1796146375000,
+            "offsetMs": 137271,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796146386000,
+            "offsetMs": 148271,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected docs/factory/traces/issue-16.jsonl",
+            "targetRef": "docs/factory/traces/issue-16.jsonl",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796146405000,
+            "offsetMs": 167271,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected docs/factory/field-reports/0004-issue-16-layering-and-factory-docs.md",
+            "targetRef": "docs/factory/field-reports/0004-issue-16-layering-and-factory-docs.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796146440000,
+            "offsetMs": 202271,
+            "kind": "verdict",
+            "actorId": "ara",
+            "summary": "Trace recorded Outbox archival for PR #19",
+            "targetRef": "docs/factory/traces/issue-18.jsonl",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796146495000,
+            "offsetMs": 257271,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796146510550,
+            "offsetMs": 272821,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara executed post-Gate teardown pass for Issue #18",
-            "targetRef": "docs/factory/field-reports/0005-issue-18-desktop-floating-islands.md"
+            "summary": "PR #19 squashed and merged to main (5366469). Teardown complete for Creator/Builder child worktrees and remote ui-evidence/pr-19; port..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 6,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
+            "tool_read": 2,
             "tool_edit": 0,
-            "command": 0,
+            "command": 2,
             "test_check": 0,
-            "verdict": 0,
+            "verdict": 1,
             "git": 0
           }
         }
@@ -4990,28 +5907,55 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 172950,
         "laneIndex": 1,
         "station": "compaction_lounge",
-        "headline": "Ara executes Post-Gate Teardown Step 2 (PR #19)",
-        "summary": "Ara completes post-Gate verification and archives Field Report continuity for Issue #18.",
+        "headline": "Ara executes Teardown Step 2 (PR #19)",
+        "summary": "Ara runs post-Gate hygiene and Field Report archival step 2 for Issue #18.",
         "sourceEntryId": "factory-18-34",
         "logs": [
           {
             "seq": 1,
             "tsMs": 1796146495000,
             "offsetMs": 0,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796146510550,
+            "offsetMs": 15550,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara executed post-Gate teardown pass for Issue #18",
+            "summary": "PR #19 squashed and merged to main (5366469). Teardown complete for Creator/Builder child worktrees and remote ui-evidence/pr-19; port..."
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796146557000,
+            "offsetMs": 62000,
+            "kind": "tool_edit",
+            "actorId": "ara",
+            "summary": "Updated docs/factory/field-reports/0005-issue-18-desktop-floating-islands.md",
             "targetRef": "docs/factory/field-reports/0005-issue-18-desktop-floating-islands.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796146557000,
+            "offsetMs": 62000,
+            "kind": "tool_edit",
+            "actorId": "ara",
+            "summary": "Updated docs/factory/traces/issue-18.jsonl",
+            "targetRef": "docs/factory/traces/issue-18.jsonl",
             "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 4,
           "countsByKind": {
             "comms": 1,
             "tool_read": 0,
-            "tool_edit": 0,
-            "command": 0,
+            "tool_edit": 2,
+            "command": 1,
             "test_check": 0,
             "verdict": 0,
             "git": 0
@@ -5032,7 +5976,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Outbox seals PR #19: Full-Bleed Desktop Floating Islands",
-        "summary": "Issue #18 seals verified Output (design_kit) at Outbox for PR #19.",
+        "summary": "Stage 8 complete for Issue #18 / PR #19:; Merged PR #19 squash commit: 5366469 (main fast-forwarded and live on port 5173...",
         "sourceEntryId": "factory-18-35",
         "outputKind": "design_kit",
         "logs": [
@@ -5047,6 +5991,14 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           },
           {
             "seq": 2,
+            "tsMs": 1796146700761,
+            "offsetMs": 32768,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Stage 8 complete for Issue #18 / PR #19:; Merged PR #19 squash commit: 5366469 (main fast-forwarded and live on port 5173..."
+          },
+          {
+            "seq": 3,
             "tsMs": 1796146712634,
             "offsetMs": 44641,
             "kind": "verdict",
@@ -5056,9 +6008,9 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           }
         ],
         "logSummary": {
-          "total": 2,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -5071,7 +6023,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Ara seals PR #19: Full-Bleed Desktop Floating Islands cleanly at Command Outbox.",
+              "text": "Stage 8 complete for Issue #18 / PR #19:; Merged PR #19 squash commit: 5366469 (main fast-forwarded and live on...",
               "mood": "celebrate",
               "channel": "holo_comms",
               "offsetRatio": 0.12,
@@ -5502,8 +6454,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T04:51:41.337Z",
         "endedAt": "2026-12-02T04:52:22.591Z",
         "durationMs": 41254,
-        "headline": "Ara initializes Issue #23 coordination",
-        "detail": "Issue #23 (2D Visual Viewport Lock and Containment Guard) opens under Orchestrator governance targeting Visual Viewport Container Lock, Portrait Framing, and Clip Safety."
+        "headline": "Ara opens Issue #23 coordination",
+        "detail": "Claimed single-flight slot via queue poll, swapped factory:queued -> factory:in-flight, and dispatched Issue #23 (WKWebView 2D..."
       },
       {
         "turnId": "factory-23-02",
@@ -5517,7 +6469,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-02T04:53:08.000Z",
         "durationMs": 46000,
         "headline": "Ara dispatches Miro for Issue #23",
-        "detail": "Ara scopes Visual Viewport Container Lock, Portrait Framing, and Clip Safety assignment 1 to Miro for PR #24.",
+        "detail": "Ara assigns scoped Pass 1 on PR #24 to Miro.",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
         "toAgentId": "miro"
@@ -5533,8 +6485,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T05:06:22.502Z",
         "endedAt": "2026-12-02T05:07:19.877Z",
         "durationMs": 57375,
-        "headline": "Ara consolidates Stage Dossier #1 for PR #24",
-        "detail": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification."
+        "headline": "Ara consolidates Stage step #1 for PR #24",
+        "detail": "Scheduled one-shot reminder \"Retry Miro Stage 1 Spec Check for Issue #23 after quota reset\" for 2026-12-02 13:52 HKT (05:52 UTC, ~2m..."
       },
       {
         "turnId": "factory-23-04",
@@ -5547,8 +6499,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T05:52:55.812Z",
         "endedAt": "2026-12-02T05:53:28.298Z",
         "durationMs": 32486,
-        "headline": "Ara consolidates Stage Dossier #2 for PR #24",
-        "detail": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification."
+        "headline": "Ara consolidates Stage step #2 for PR #24",
+        "detail": "Quota reset window passed (13:52 HKT / 05:52 UTC). Re-dispatched Stage 1 Spec Check for Issue #23 to NAS Strategist (Miro)."
       },
       {
         "turnId": "factory-23-05",
@@ -5562,7 +6514,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-02T06:01:00.000Z",
         "durationMs": 458000,
         "headline": "Ara dispatches Miro for Issue #23 (Pass 2)",
-        "detail": "Ara scopes Visual Viewport Container Lock, Portrait Framing, and Clip Safety assignment 2 to Miro for PR #24.",
+        "detail": "One-shot quota-reset reminder fired at 13:52 HKT; re-dispatched Issue #23 Stage 1 Spec Check to Miro",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
         "toAgentId": "miro"
@@ -5579,7 +6531,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-02T06:01:56.000Z",
         "durationMs": 70000,
         "headline": "Miro returns Spec Dossier to Ara",
-        "detail": "Miro seals Gate 1 planning contract for Visual Viewport Container Lock, Portrait Framing, and Clip Safety and routes handoff to Ara.",
+        "detail": "Spec Dossier ready (Gate 1 CLEAR, Kai solo): 1D zero-width probe, @container desktop-shell compaction, stage-relative #propTooltip...",
         "targetAgentId": "ara",
         "fromAgentId": "miro",
         "toAgentId": "ara",
@@ -5596,8 +6548,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T06:00:46.875Z",
         "endedAt": "2026-12-02T06:02:02.995Z",
         "durationMs": 76120,
-        "headline": "Ara consolidates Stage Dossier #3 for PR #24",
-        "detail": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification."
+        "headline": "Ara integrates Miro Dossier #3 (PR #24)",
+        "detail": "Stage 1 complete: NAS Strategist (Miro) delivered the Spec Dossier (Gate 1 CLEAR, Kai solo, zero product/ADR ambiguity; locked 4..."
       },
       {
         "turnId": "factory-23-08",
@@ -5611,7 +6563,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-02T06:50:36.000Z",
         "durationMs": 2920000,
         "headline": "Ara dispatches Kai for Issue #23",
-        "detail": "Ara scopes Visual Viewport Container Lock, Portrait Framing, and Clip Safety assignment 1 to Kai for PR #24.",
+        "detail": "Stage 2 solo compile: 2D resolveVisibleAppBox, root containment, @container compaction, ?debugViewport=1, viewportContainmentGate, Hard...",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
         "toAgentId": "kai"
@@ -5627,8 +6579,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T06:50:29.000Z",
         "endedAt": "2026-12-02T06:52:10.000Z",
         "durationMs": 101000,
-        "headline": "Kai completes Run Pass 1 for PR #24",
-        "detail": "Kai finishes scoped implementation pass 1 on Visual Viewport Container Lock, Portrait Framing, and Clip Safety and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 1 for PR #24",
+        "detail": "Stage 2 complete (0 prompts): PR #24 open at e364a4e, 81/81 Vitest, 17/17 E2E, all 8 canonical controls 0.00%, ui-evidence/pr-24 @...",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
         "toAgentId": "ara"
@@ -5645,7 +6597,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-02T06:55:43.000Z",
         "durationMs": 213000,
         "headline": "Ara dispatches Leo for Issue #23",
-        "detail": "Ara scopes Visual Viewport Container Lock, Portrait Framing, and Clip Safety assignment 1 to Leo for PR #24.",
+        "detail": "Stage 3 independent audit + multimodal inspection of 13 ui-evidence/pr-24 PNG pairs under owner-approved Hard Rule 12 fallback (antigravity)",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
         "toAgentId": "leo"
@@ -5662,7 +6614,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-02T06:56:17.000Z",
         "durationMs": 44000,
         "headline": "Leo stamps PR #24 PASS (Round 1)",
-        "detail": "Leo verifies Issue #23 contracts for Visual Viewport Container Lock, Portrait Framing, and Clip Safety and clears Gate 2 readiness.",
+        "detail": "Independent audit PASS on PR #24 @ e364a4e: 2-entry allowlist verified, all 8 controls 0.000%, 81/81 Vitest, 17/17 E2E, CI & 5173...",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -5680,8 +6632,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T06:55:33.339Z",
         "endedAt": "2026-12-02T06:56:24.479Z",
         "durationMs": 51140,
-        "headline": "Ara consolidates Stage Dossier #4 for PR #24",
-        "detail": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification."
+        "headline": "Ara integrates Leo Dossier #4 (PR #24)",
+        "detail": "Gate 2 (Merge & Live-Preview Gate) — PR #24 (e364a4e) for Issue #23 (Fix iOS Chrome (WKWebView) dual-monitor whole-screen horizontal..."
       },
       {
         "turnId": "factory-23-13",
@@ -5694,8 +6646,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T07:09:59.000Z",
         "endedAt": "2026-12-02T07:32:50.498Z",
         "durationMs": 1371498,
-        "headline": "Kai completes Run Pass 2 for PR #24",
-        "detail": "Kai finishes scoped implementation pass 2 on Visual Viewport Container Lock, Portrait Framing, and Clip Safety and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 2 for PR #24",
+        "detail": "Gate 2 Revision 1 complete (0 prompts): 698a13b, 82/82 Vitest, 18/18 E2E, ui-evidence/pr-24 @ d07842e, CI & 5173 green",
         "targetAgentId": "ara"
       },
       {
@@ -5709,8 +6661,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T07:35:02.987Z",
         "endedAt": "2026-12-02T07:35:21.780Z",
         "durationMs": 18793,
-        "headline": "Ara consolidates Stage Dossier #5 for PR #24",
-        "detail": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification."
+        "headline": "Ara integrates Kai Dossier #5 (PR #24)",
+        "detail": "Ara reviews returned Kai Stage findings before Gate transition on PR #24."
       },
       {
         "turnId": "factory-23-15",
@@ -5723,8 +6675,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T08:22:05.248Z",
         "endedAt": "2026-12-02T08:24:30.913Z",
         "durationMs": 145665,
-        "headline": "Ara consolidates Stage Dossier #6 for PR #24",
-        "detail": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification."
+        "headline": "Ara integrates Kai Dossier #6 (PR #24)",
+        "detail": "Thanks — IMG_7610.PNG was super revealing! Look at what it proved right away:"
       },
       {
         "turnId": "factory-23-16",
@@ -5737,8 +6689,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T08:40:05.000Z",
         "endedAt": "2026-12-02T08:41:20.000Z",
         "durationMs": 75000,
-        "headline": "Kai completes Run Pass 3 for PR #24",
-        "detail": "Kai finishes scoped implementation pass 3 on Visual Viewport Container Lock, Portrait Framing, and Clip Safety and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 3 for PR #24",
+        "detail": "Kai completes scoped Run Pass 3 for Issue #23 and reports to Ara.",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
         "toAgentId": "ara"
@@ -5754,8 +6706,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T08:50:09.762Z",
         "endedAt": "2026-12-02T08:50:24.129Z",
         "durationMs": 14367,
-        "headline": "Ara consolidates Stage Dossier #7 for PR #24",
-        "detail": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification."
+        "headline": "Ara integrates Kai Dossier #7 (PR #24)",
+        "detail": "Ara reviews returned Kai Stage findings before Gate transition on PR #24."
       },
       {
         "turnId": "factory-23-18",
@@ -5768,8 +6720,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T09:10:50.575Z",
         "endedAt": "2026-12-02T09:12:04.702Z",
         "durationMs": 74127,
-        "headline": "Ara consolidates Stage Dossier #8 for PR #24",
-        "detail": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification."
+        "headline": "Ara integrates Kai Dossier #8 (PR #24)",
+        "detail": "Gate 2 Revision 2 complete (46aa345, 0 manual prompts on Kai's retained session dispatch: ): broke the html, body vertical oscillation..."
       },
       {
         "turnId": "factory-23-19",
@@ -5782,8 +6734,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T09:18:49.673Z",
         "endedAt": "2026-12-02T09:19:42.704Z",
         "durationMs": 53031,
-        "headline": "Ara consolidates Stage Dossier #9 for PR #24",
-        "detail": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification."
+        "headline": "Ara integrates Kai Dossier #9 (PR #24)",
+        "detail": "Owner switched NAS Auditor (Leo) to a Gemini model per Hard Rule 12. Re-dispatched Stage 3 focused Gate 2 Revision 2 re-audit for PR #24..."
       },
       {
         "turnId": "factory-23-20",
@@ -5796,8 +6748,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T09:24:26.571Z",
         "endedAt": "2026-12-02T09:24:59.340Z",
         "durationMs": 32769,
-        "headline": "Ara consolidates Stage Dossier #10 for PR #24",
-        "detail": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification."
+        "headline": "Ara integrates Kai Dossier #10 (PR #24)",
+        "detail": "Ara reviews returned Kai Stage findings before Gate transition on PR #24."
       },
       {
         "turnId": "factory-23-21",
@@ -5810,8 +6762,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T09:29:25.649Z",
         "endedAt": "2026-12-02T09:32:31.731Z",
         "durationMs": 186082,
-        "headline": "Ara consolidates Stage Dossier #11 for PR #24",
-        "detail": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification."
+        "headline": "Ara integrates Kai Dossier #11 (PR #24)",
+        "detail": "this time, flicking disappear, but the bottom tabs disappear too"
       },
       {
         "turnId": "factory-23-22",
@@ -5824,8 +6776,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T09:45:03.778Z",
         "endedAt": "2026-12-02T09:46:15.337Z",
         "durationMs": 71559,
-        "headline": "Ara consolidates Stage Dossier #12 for PR #24",
-        "detail": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification."
+        "headline": "Ara integrates Kai Dossier #12 (PR #24)",
+        "detail": "Gate 2 Revision 3 complete (495d021, 0 manual prompts on Kai's retained session dispatch: ): kept the zero-flicker html, body lock &..."
       },
       {
         "turnId": "factory-23-23",
@@ -5839,7 +6791,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-02T09:50:08.000Z",
         "durationMs": 65000,
         "headline": "Leo stamps PR #24 PASS (Round 2)",
-        "detail": "Leo verifies Issue #23 contracts for Visual Viewport Container Lock, Portrait Framing, and Clip Safety and clears Gate 2 readiness.",
+        "detail": "Gate 2 Rev 3 re-audit PASS on PR #24 @ 495d021: 0.000% consecutive-After across all 14 scenes, 83/83 Vitest, 19/19 E2E, CI & 5173 green",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -5857,8 +6809,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T09:50:23.176Z",
         "endedAt": "2026-12-02T09:50:38.076Z",
         "durationMs": 14900,
-        "headline": "Ara consolidates Stage Dossier #13 for PR #24",
-        "detail": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification."
+        "headline": "Ara integrates Leo Dossier #13 (PR #24)",
+        "detail": "Ara reviews returned Leo Stage findings before Gate transition on PR #24."
       },
       {
         "turnId": "factory-23-25",
@@ -5872,7 +6824,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-02T10:02:16.316Z",
         "durationMs": 240360,
         "headline": "Ara opens Gate 2 review for PR #24",
-        "detail": "PR #24 (2D Visual Viewport Lock and Containment Guard) enters Approval Gate awaiting explicit Owner sign-off."
+        "detail": "Both screenshots (Cyber + Daylight) look crisp — zero horizontal scroll, zero flicker, and all 5 bottom tabs + dispatch bar are cleanly..."
       },
       {
         "turnId": "factory-23-26",
@@ -5886,7 +6838,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-02T10:02:16.316Z",
         "durationMs": 0,
         "headline": "Owner approves Gate 2 for PR #24",
-        "detail": "Approval Gate signed off for PR #24; Ara transitions Issue #23 to teardown.",
+        "detail": "Owner confirmed zero flicker & visible bottom tabs in Cyber + Daylight on physical iPhone Duo and approved merging PR #24",
         "decision": "approved"
       },
       {
@@ -5900,8 +6852,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-02T10:02:16.338Z",
         "endedAt": "2026-12-02T10:06:30.741Z",
         "durationMs": 254403,
-        "headline": "Ara executes Post-Gate Teardown Step 1 (PR #24)",
-        "detail": "Ara completes post-Gate verification and archives Field Report continuity for Issue #23."
+        "headline": "Ara executes Teardown Step 1 (PR #24)",
+        "detail": "PR #24 squashed & merged to main (b35257d). Executed Hard Rule 8 (bash scripts/sync-nas-Agents.sh synced all 5 NAS Agent homes), handed..."
       },
       {
         "turnId": "factory-23-28",
@@ -5933,8 +6885,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 41254,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara initializes Issue #23 coordination",
-        "summary": "Issue #23 (2D Visual Viewport Lock and Containment Guard) opens under Orchestrator governance targeting Visual Viewport Container Lock, Portrait Framing, and Clip Safety.",
+        "headline": "Ara opens Issue #23 coordination",
+        "summary": "Claimed single-flight slot via queue poll, swapped factory:queued -> factory:in-flight, and dispatched Issue #23 (WKWebView 2D...",
         "sourceEntryId": "factory-23-01",
         "logs": [
           {
@@ -5944,12 +6896,21 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "kind": "comms",
             "actorId": "ara",
             "summary": "Ara initialized Issue #23 item record"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796187141000,
+            "offsetMs": 39663,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Claimed single-flight slot via queue poll, swapped factory:queued -> factory:in-flight, and dispatched Issue #23 (WKWebView 2D...",
+            "targetRef": "docs/factory/traces/issue-23.jsonl"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -5962,7 +6923,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Opening Issue #23 workflow for Visual Viewport Container Lock, Portrait Framing, and Clip Safety.",
+              "text": "Claimed single-flight slot via queue poll, swapped factory:queued -> factory:in-flight, and dispatched Issue #23...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.08,
@@ -5985,7 +6946,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara dispatches Miro for Issue #23",
-        "summary": "Ara scopes Visual Viewport Container Lock, Portrait Framing, and Clip Safety assignment 1 to Miro for PR #24.",
+        "summary": "Ara assigns scoped Pass 1 on PR #24 to Miro.",
         "sourceEntryId": "factory-23-02",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
@@ -5997,17 +6958,53 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Miro for Visual Viewport Container Lock, Portrait Framing, and Clip Safety",
+            "summary": "Dispatched Miro for Issue #23 pass",
             "targetRef": "docs/factory/traces/issue-23.jsonl"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796187145000,
+            "offsetMs": 3000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796187160000,
+            "offsetMs": 18000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796187166000,
+            "offsetMs": 24000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796187172000,
+            "offsetMs": 30000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 5,
           "countsByKind": {
             "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
-            "command": 0,
+            "command": 4,
             "test_check": 0,
             "verdict": 0,
             "git": 0
@@ -6018,7 +7015,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "miro",
-              "text": "Routing Visual Viewport Container Lock, Portrait Framing, and Clip Safety scope to Miro.",
+              "text": "Dispatching Pass 1 for PR #24 to Miro.",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -6027,7 +7024,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #23 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #23.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -6049,17 +7046,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 57375,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #1 for PR #24",
-        "summary": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification.",
+        "headline": "Ara consolidates Stage step #1 for PR #24",
+        "summary": "Scheduled one-shot reminder \"Retry Miro Stage 1 Spec Check for Issue #23 after quota reset\" for 2026-12-02 13:52 HKT (05:52 UTC, ~2m...",
         "sourceEntryId": "factory-23-03",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796188039877,
-            "offsetMs": 57375,
+            "tsMs": 1796188034697,
+            "offsetMs": 52195,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Scheduled one-shot reminder \"Retry Miro Stage 1 Spec Check for Issue #23 after quota reset\" for 2026-12-02 13:52 HKT (05:52 UTC, ~2m..."
           }
         ],
         "logSummary": {
@@ -6078,7 +7075,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #24.",
+              "text": "Scheduled one-shot reminder \"Retry Miro Stage 1 Spec Check for Issue #23 after quota reset\" for 2026-12-02 13:52...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -6100,26 +7097,44 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 32486,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #2 for PR #24",
-        "summary": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification.",
+        "headline": "Ara consolidates Stage step #2 for PR #24",
+        "summary": "Quota reset window passed (13:52 HKT / 05:52 UTC). Re-dispatched Stage 1 Spec Check for Issue #23 to NAS Strategist (Miro).",
         "sourceEntryId": "factory-23-04",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796190808298,
-            "offsetMs": 32486,
+            "tsMs": 1796190800000,
+            "offsetMs": 24188,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "One-shot quota-reset reminder fired at 13:52 HKT; re-dispatched Issue #23 Stage 1 Spec Check to Miro",
+            "targetRef": "docs/factory/traces/issue-23.jsonl"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796190802387,
+            "offsetMs": 26575,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Quota reset window passed (13:52 HKT / 05:52 UTC). Re-dispatched Stage 1 Spec Check for Issue #23 to NAS Strategist (Miro)."
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796190805000,
+            "offsetMs": 29188,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
-            "command": 0,
+            "command": 1,
             "test_check": 0,
             "verdict": 0,
             "git": 0
@@ -6129,7 +7144,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #24.",
+              "text": "Quota reset window passed (13:52 HKT / 05:52 UTC). Re-dispatched Stage 1 Spec Check for Issue #23 to NAS...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -6152,7 +7167,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara dispatches Miro for Issue #23 (Pass 2)",
-        "summary": "Ara scopes Visual Viewport Container Lock, Portrait Framing, and Clip Safety assignment 2 to Miro for PR #24.",
+        "summary": "One-shot quota-reset reminder fired at 13:52 HKT; re-dispatched Issue #23 Stage 1 Spec Check to Miro",
         "sourceEntryId": "factory-23-05",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
@@ -6160,21 +7175,83 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796190802000,
-            "offsetMs": 0,
+            "tsMs": 1796190802387,
+            "offsetMs": 387,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Miro for Visual Viewport Container Lock, Portrait Framing, and Clip Safety",
-            "targetRef": "docs/factory/traces/issue-23.jsonl"
+            "summary": "Quota reset window passed (13:52 HKT / 05:52 UTC). Re-dispatched Stage 1 Spec Check for Issue #23 to NAS Strategist (Miro)."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796190805000,
+            "offsetMs": 3000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796190818000,
+            "offsetMs": 16000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796190852000,
+            "offsetMs": 50000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796190859000,
+            "offsetMs": 57000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796190877000,
+            "offsetMs": 75000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796190899000,
+            "offsetMs": 97000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796190945000,
+            "offsetMs": 143000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 8,
           "countsByKind": {
             "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
-            "command": 0,
+            "command": 7,
             "test_check": 0,
             "verdict": 0,
             "git": 0
@@ -6185,7 +7262,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "miro",
-              "text": "Routing Visual Viewport Container Lock, Portrait Framing, and Clip Safety scope to Miro.",
+              "text": "One-shot quota-reset reminder fired at 13:52 HKT; re-dispatched Issue #23 Stage 1 Spec Check to Miro",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -6194,7 +7271,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #23 execution now.",
+              "text": "Acknowledged; executing Pass 2 for Issue #23.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -6217,7 +7294,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "pitch_board",
         "headline": "Miro returns Spec Dossier to Ara",
-        "summary": "Miro seals Gate 1 planning contract for Visual Viewport Container Lock, Portrait Framing, and Clip Safety and routes handoff to Ara.",
+        "summary": "Spec Dossier ready (Gate 1 CLEAR, Kai solo): 1D zero-width probe, @container desktop-shell compaction, stage-relative #propTooltip...",
         "sourceEntryId": "factory-23-06",
         "targetAgentId": "ara",
         "fromAgentId": "miro",
@@ -6230,22 +7307,14 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "comms",
             "actorId": "miro",
-            "summary": "Trace logged dossier.relayed for Issue #23",
+            "summary": "Spec Dossier ready (Gate 1 CLEAR, Kai solo): 1D zero-width probe, @container desktop-shell compaction, stage-relative #propTooltip...",
             "targetRef": "docs/factory/traces/issue-23.jsonl"
-          },
-          {
-            "seq": 2,
-            "tsMs": 1796191316000,
-            "offsetMs": 70000,
-            "kind": "comms",
-            "actorId": "miro",
-            "summary": "Miro relayed Stage Dossier to Ara"
           }
         ],
         "logSummary": {
-          "total": 2,
+          "total": 1,
           "countsByKind": {
-            "comms": 2,
+            "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -6259,7 +7328,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for Visual Viewport Container Lock, Portrait Framing, and Clip Safety onward.",
+              "text": "Spec Dossier ready (Gate 1 CLEAR, Kai solo): 1D zero-width probe, @container desktop-shell compaction...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -6281,23 +7350,32 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 76120,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #3 for PR #24",
-        "summary": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification.",
+        "headline": "Ara integrates Miro Dossier #3 (PR #24)",
+        "summary": "Stage 1 complete: NAS Strategist (Miro) delivered the Spec Dossier (Gate 1 CLEAR, Kai solo, zero product/ADR ambiguity; locked 4...",
         "sourceEntryId": "factory-23-07",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796191322995,
-            "offsetMs": 76120,
+            "tsMs": 1796191314000,
+            "offsetMs": 67125,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Stage 2 solo compile: 2D resolveVisibleAppBox, root containment, @container compaction, ?debugViewport=1, viewportContainmentGate, Hard...",
+            "targetRef": "docs/factory/traces/issue-23.jsonl"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796191316780,
+            "offsetMs": 69905,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Stage 1 complete: NAS Strategist (Miro) delivered the Spec Dossier (Gate 1 CLEAR, Kai solo, zero product/ADR ambiguity; locked 4..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -6310,7 +7388,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #24.",
+              "text": "Stage 1 complete: NAS Strategist (Miro) delivered the Spec Dossier (Gate 1 CLEAR, Kai solo, zero product/ADR...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -6333,7 +7411,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara dispatches Kai for Issue #23",
-        "summary": "Ara scopes Visual Viewport Container Lock, Portrait Framing, and Clip Safety assignment 1 to Kai for PR #24.",
+        "summary": "Stage 2 solo compile: 2D resolveVisibleAppBox, root containment, @container compaction, ?debugViewport=1, viewportContainmentGate, Hard...",
         "sourceEntryId": "factory-23-08",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
@@ -6341,18 +7419,26 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796191316000,
-            "offsetMs": 0,
+            "tsMs": 1796191316780,
+            "offsetMs": 780,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Kai for Visual Viewport Container Lock, Portrait Framing, and Clip Safety",
-            "targetRef": "docs/factory/traces/issue-23.jsonl"
+            "summary": "Stage 1 complete: NAS Strategist (Miro) delivered the Spec Dossier (Gate 1 CLEAR, Kai solo, zero product/ADR ambiguity; locked 4..."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796194173000,
+            "offsetMs": 2857000,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Checked PR and issue status",
+            "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -6366,7 +7452,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "kai",
-              "text": "Routing Visual Viewport Container Lock, Portrait Framing, and Clip Safety scope to Kai.",
+              "text": "Stage 2 solo compile: 2D resolveVisibleAppBox, root containment, @container compaction, ?debugViewport=1...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -6375,7 +7461,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #23 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #23.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -6397,8 +7483,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 101000,
         "laneIndex": 0,
         "station": "deep_focus",
-        "headline": "Kai completes Run Pass 1 for PR #24",
-        "summary": "Kai finishes scoped implementation pass 1 on Visual Viewport Container Lock, Portrait Framing, and Clip Safety and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 1 for PR #24",
+        "summary": "Stage 2 complete (0 prompts): PR #24 open at e364a4e, 81/81 Vitest, 17/17 E2E, all 8 canonical controls 0.00%, ui-evidence/pr-24 @...",
         "sourceEntryId": "factory-23-09",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
@@ -6410,7 +7496,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 32000,
             "kind": "comms",
             "actorId": "kai",
-            "summary": "Trace logged dossier.relayed for Issue #23",
+            "summary": "Stage 2 complete (0 prompts): PR #24 open at e364a4e, 81/81 Vitest, 17/17 E2E, all 8 canonical controls 0.00%, ui-evidence/pr-24 @...",
             "targetRef": "docs/factory/traces/issue-23.jsonl"
           },
           {
@@ -6419,22 +7505,14 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 32000,
             "kind": "git",
             "actorId": "kai",
-            "summary": "Recorded Issue #23 observation",
+            "summary": "Commit e364a4e recorded for Issue #23",
             "targetRef": "docs/factory/traces/issue-23.jsonl"
-          },
-          {
-            "seq": 3,
-            "tsMs": 1796194330000,
-            "offsetMs": 101000,
-            "kind": "comms",
-            "actorId": "kai",
-            "summary": "Kai relayed Stage Dossier to Ara"
           }
         ],
         "logSummary": {
-          "total": 3,
+          "total": 2,
           "countsByKind": {
-            "comms": 2,
+            "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -6448,7 +7526,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for Visual Viewport Container Lock, Portrait Framing, and Clip Safety onward.",
+              "text": "Stage 2 complete (0 prompts): PR #24 open at e364a4e, 81/81 Vitest, 17/17 E2E, all 8 canonical controls 0.00%...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -6471,7 +7549,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Leo for Issue #23",
-        "summary": "Ara scopes Visual Viewport Container Lock, Portrait Framing, and Clip Safety assignment 1 to Leo for PR #24.",
+        "summary": "Stage 3 independent audit + multimodal inspection of 13 ui-evidence/pr-24 PNG pairs under owner-approved Hard Rule 12 fallback (antigravity)",
         "sourceEntryId": "factory-23-10",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
@@ -6479,21 +7557,90 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796194330000,
-            "offsetMs": 0,
+            "tsMs": 1796194330508,
+            "offsetMs": 508,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Leo for Visual Viewport Container Lock, Portrait Framing, and Clip Safety",
-            "targetRef": "docs/factory/traces/issue-23.jsonl"
+            "summary": "Stage 2 complete: NAS Builder (Kai) opened PR #24 (e364a4e, 0 manual approval prompts, 0.00% diff across all 8 canonical controls, 81/81..."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796194333000,
+            "offsetMs": 3000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796194358000,
+            "offsetMs": 28000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796194406000,
+            "offsetMs": 76000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796194420000,
+            "offsetMs": 90000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796194437000,
+            "offsetMs": 107000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796194445000,
+            "offsetMs": 115000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796194458000,
+            "offsetMs": 128000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 9,
+            "tsMs": 1796194464000,
+            "offsetMs": 134000,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 9,
           "countsByKind": {
             "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
-            "command": 0,
+            "command": 8,
             "test_check": 0,
             "verdict": 0,
             "git": 0
@@ -6504,7 +7651,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Routing Visual Viewport Container Lock, Portrait Framing, and Clip Safety scope to Leo.",
+              "text": "Stage 3 independent audit + multimodal inspection of 13 ui-evidence/pr-24 PNG pairs under owner-approved Hard Rule...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -6513,7 +7660,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #23 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #23.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -6536,7 +7683,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "fuzz_rig",
         "headline": "Leo stamps PR #24 PASS (Round 1)",
-        "summary": "Leo verifies Issue #23 contracts for Visual Viewport Container Lock, Portrait Framing, and Clip Safety and clears Gate 2 readiness.",
+        "summary": "Independent audit PASS on PR #24 @ e364a4e: 2-entry allowlist verified, all 8 controls 0.000%, 81/81 Vitest, 17/17 E2E, CI & 5173...",
         "sourceEntryId": "factory-23-11",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -6550,7 +7697,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "verdict",
             "actorId": "leo",
-            "summary": "Trace recorded Audit verdict PASS on PR #24",
+            "summary": "Independent audit PASS on PR #24 @ e364a4e: 2-entry allowlist verified, all 8 controls 0.000%, 81/81 Vitest, 17/17 E2E, CI & 5173...",
             "targetRef": "docs/factory/traces/issue-23.jsonl",
             "outcome": "ok"
           },
@@ -6560,7 +7707,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "git",
             "actorId": "leo",
-            "summary": "Recorded Issue #23 observation",
+            "summary": "Commit e364a4e recorded for Issue #23",
             "targetRef": "docs/factory/traces/issue-23.jsonl"
           }
         ],
@@ -6581,7 +7728,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Checks passed for PR #24; stamping QA PASS.",
+              "text": "Independent audit PASS on PR #24 @ e364a4e: 2-entry allowlist verified, all 8 controls 0.000%, 81/81 Vitest, 17/17...",
               "mood": "approved",
               "channel": "co_room",
               "offsetRatio": 0.1,
@@ -6603,23 +7750,32 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 51140,
         "laneIndex": 1,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #4 for PR #24",
-        "summary": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #4 (PR #24)",
+        "summary": "Gate 2 (Merge & Live-Preview Gate) — PR #24 (e364a4e) for Issue #23 (Fix iOS Chrome (WKWebView) dual-monitor whole-screen horizontal...",
         "sourceEntryId": "factory-23-12",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796194584479,
-            "offsetMs": 51140,
+            "tsMs": 1796194575000,
+            "offsetMs": 41661,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Gate 2 Needs you: physical iPhone Duo Chrome/Safari check at ?debugViewport=1 Tailscale preview",
+            "targetRef": "docs/factory/traces/issue-23.jsonl"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796194577371,
+            "offsetMs": 44032,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Gate 2 (Merge & Live-Preview Gate) — PR #24 (e364a4e) for Issue #23 (Fix iOS Chrome (WKWebView) dual-monitor whole-screen horizontal..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -6632,7 +7788,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #24.",
+              "text": "Gate 2 (Merge & Live-Preview Gate) — PR #24 (e364a4e) for Issue #23 (Fix iOS Chrome (WKWebView) dual-monitor...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -6654,31 +7810,115 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 1371498,
         "laneIndex": 0,
         "station": "deep_focus",
-        "headline": "Kai completes Run Pass 2 for PR #24",
-        "summary": "Kai finishes scoped implementation pass 2 on Visual Viewport Container Lock, Portrait Framing, and Clip Safety and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 2 for PR #24",
+        "summary": "Gate 2 Revision 1 complete (0 prompts): 698a13b, 82/82 Vitest, 18/18 E2E, ui-evidence/pr-24 @ d07842e, CI & 5173 green",
         "sourceEntryId": "factory-23-13",
         "targetAgentId": "ara",
         "logs": [
           {
             "seq": 1,
+            "tsMs": 1796195399000,
+            "offsetMs": 0,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/hooks/useViewportMode.ts",
+            "targetRef": "src/hooks/useViewportMode.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796195399000,
+            "offsetMs": 0,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/index.css",
+            "targetRef": "src/index.css",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796195478000,
+            "offsetMs": 79000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796195789000,
+            "offsetMs": 390000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/hooks/useViewportMode.ts",
+            "targetRef": "src/hooks/useViewportMode.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796195789000,
+            "offsetMs": 390000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/App.tsx",
+            "targetRef": "src/App.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796195974000,
+            "offsetMs": 575000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/components/mobile/__tests__/mobileShellPhase2.test.tsx",
+            "targetRef": "src/components/mobile/__tests__/mobileShellPhase2.test.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796196196000,
+            "offsetMs": 797000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796196299000,
+            "offsetMs": 900000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Captured visual parity screenshots"
+          },
+          {
+            "seq": 9,
+            "tsMs": 1796196421000,
+            "offsetMs": 1022000,
+            "kind": "git",
+            "actorId": "kai",
+            "summary": "Checked repository branch and diff state",
+            "outcome": "ok"
+          },
+          {
+            "seq": 10,
             "tsMs": 1796196770498,
             "offsetMs": 1371498,
             "kind": "comms",
             "actorId": "kai",
-            "summary": "Kai relayed Stage Dossier to Ara",
+            "summary": "Gate 2 Revision 1 complete (0 prompts): 698a13b, 82/82 Vitest, 18/18 E2E, ui-evidence/pr-24 @ d07842e, CI & 5173 green",
             "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 10,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
-            "tool_edit": 0,
-            "command": 0,
-            "test_check": 0,
+            "tool_read": 3,
+            "tool_edit": 2,
+            "command": 2,
+            "test_check": 1,
             "verdict": 0,
-            "git": 0
+            "git": 1
           }
         },
         "dialogue": {
@@ -6686,7 +7926,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for Visual Viewport Container Lock, Portrait Framing, and Clip Safety onward.",
+              "text": "Gate 2 Revision 1 complete (0 prompts): 698a13b, 82/82 Vitest, 18/18 E2E, ui-evidence/pr-24 @ d07842e, CI & 5173 green",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -6708,8 +7948,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 18793,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #5 for PR #24",
-        "summary": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #5 (PR #24)",
+        "summary": "Ara reviews returned Kai Stage findings before Gate transition on PR #24.",
         "sourceEntryId": "factory-23-14",
         "logs": [
           {
@@ -6718,7 +7958,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 18793,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Kai Stage Dossier for PR #24"
           }
         ],
         "logSummary": {
@@ -6737,7 +7977,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #24.",
+              "text": "Consolidated Kai findings for PR #24.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -6759,24 +7999,74 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 145665,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #6 for PR #24",
-        "summary": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #6 (PR #24)",
+        "summary": "Thanks — IMG_7610.PNG was super revealing! Look at what it proved right away:",
         "sourceEntryId": "factory-23-15",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796199870913,
-            "offsetMs": 145665,
+            "tsMs": 1796199729000,
+            "offsetMs": 3752,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected src/hooks/useViewportMode.ts",
+            "targetRef": "src/hooks/useViewportMode.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796199729000,
+            "offsetMs": 3752,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected src/components/debug/ViewportDebugPill.tsx",
+            "targetRef": "src/components/debug/ViewportDebugPill.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796199765000,
+            "offsetMs": 39752,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected src/hooks/useViewportMode.ts",
+            "targetRef": "src/hooks/useViewportMode.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796199775000,
+            "offsetMs": 49752,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected src/index.css",
+            "targetRef": "src/index.css",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796199799000,
+            "offsetMs": 73752,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected src/App.tsx",
+            "targetRef": "src/App.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796199861497,
+            "offsetMs": 136249,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Thanks — IMG_7610.PNG was super revealing! Look at what it proved right away:"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 6,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
+            "tool_read": 5,
             "tool_edit": 0,
             "command": 0,
             "test_check": 0,
@@ -6788,7 +8078,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #24.",
+              "text": "Thanks — IMG_7610.PNG was super revealing! Look at what it proved right away:",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -6810,8 +8100,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 75000,
         "laneIndex": 0,
         "station": "deep_focus",
-        "headline": "Kai completes Run Pass 3 for PR #24",
-        "summary": "Kai finishes scoped implementation pass 3 on Visual Viewport Container Lock, Portrait Framing, and Clip Safety and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 3 for PR #24",
+        "summary": "Kai completes scoped Run Pass 3 for Issue #23 and reports to Ara.",
         "sourceEntryId": "factory-23-16",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
@@ -6843,7 +8133,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for Visual Viewport Container Lock, Portrait Framing, and Clip Safety onward.",
+              "text": "Kai completed Pass 3 for PR #24.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -6865,8 +8155,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 14367,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #7 for PR #24",
-        "summary": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #7 (PR #24)",
+        "summary": "Ara reviews returned Kai Stage findings before Gate transition on PR #24.",
         "sourceEntryId": "factory-23-17",
         "logs": [
           {
@@ -6875,7 +8165,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 14367,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Kai Stage Dossier for PR #24"
           }
         ],
         "logSummary": {
@@ -6894,7 +8184,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #24.",
+              "text": "Consolidated Kai findings for PR #24.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -6916,26 +8206,35 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 74127,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #8 for PR #24",
-        "summary": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #8 (PR #24)",
+        "summary": "Gate 2 Revision 2 complete (46aa345, 0 manual prompts on Kai's retained session dispatch: ): broke the html, body vertical oscillation...",
         "sourceEntryId": "factory-23-18",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796202724702,
-            "offsetMs": 74127,
+            "tsMs": 1796202713301,
+            "offsetMs": 62726,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Gate 2 Revision 2 complete (46aa345, 0 manual prompts on Kai's retained session dispatch: ): broke the html, body vertical oscillation..."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796202717000,
+            "offsetMs": 66425,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
             "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
-            "command": 0,
+            "command": 1,
             "test_check": 0,
             "verdict": 0,
             "git": 0
@@ -6945,7 +8244,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #24.",
+              "text": "Gate 2 Revision 2 complete (46aa345, 0 manual prompts on Kai's retained session dispatch: ): broke the html, body...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -6967,17 +8266,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 53031,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #9 for PR #24",
-        "summary": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #9 (PR #24)",
+        "summary": "Owner switched NAS Auditor (Leo) to a Gemini model per Hard Rule 12. Re-dispatched Stage 3 focused Gate 2 Revision 2 re-audit for PR #24...",
         "sourceEntryId": "factory-23-19",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796203182704,
-            "offsetMs": 53031,
+            "tsMs": 1796203168096,
+            "offsetMs": 38423,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Owner switched NAS Auditor (Leo) to a Gemini model per Hard Rule 12. Re-dispatched Stage 3 focused Gate 2 Revision 2 re-audit for PR #24..."
           }
         ],
         "logSummary": {
@@ -6996,7 +8295,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #24.",
+              "text": "Owner switched NAS Auditor (Leo) to a Gemini model per Hard Rule 12. Re-dispatched Stage 3 focused Gate 2 Revision...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -7018,8 +8317,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 32769,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #10 for PR #24",
-        "summary": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #10 (PR #24)",
+        "summary": "Ara reviews returned Kai Stage findings before Gate transition on PR #24.",
         "sourceEntryId": "factory-23-20",
         "logs": [
           {
@@ -7028,7 +8327,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 32769,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Kai Stage Dossier for PR #24"
           }
         ],
         "logSummary": {
@@ -7047,7 +8346,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #24.",
+              "text": "Consolidated Kai findings for PR #24.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -7069,23 +8368,40 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 186082,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #11 for PR #24",
-        "summary": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #11 (PR #24)",
+        "summary": "this time, flicking disappear, but the bottom tabs disappear too",
         "sourceEntryId": "factory-23-21",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796203951731,
-            "offsetMs": 186082,
+            "tsMs": 1796203786838,
+            "offsetMs": 21189,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "this time, flicking disappear, but the bottom tabs disappear too"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796203934000,
+            "offsetMs": 168351,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Gate 2 Revision 3 on retained session: keep zero-flicker html/body height:100% lock & enforce strict heightPx <= vv.height clip safety",
+            "targetRef": "docs/factory/traces/issue-23.jsonl"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796203936566,
+            "offsetMs": 170917,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Awesome real-device confirmation! System 4.png proved two definitive facts on physical iPhone Duo Chrome dual-monitor portrait:"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -7098,7 +8414,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #24.",
+              "text": "this time, flicking disappear, but the bottom tabs disappear too",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -7120,26 +8436,35 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 71559,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #12 for PR #24",
-        "summary": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #12 (PR #24)",
+        "summary": "Gate 2 Revision 3 complete (495d021, 0 manual prompts on Kai's retained session dispatch: ): kept the zero-flicker html, body lock &...",
         "sourceEntryId": "factory-23-22",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796204775337,
-            "offsetMs": 71559,
+            "tsMs": 1796204758000,
+            "offsetMs": 54222,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796204758553,
+            "offsetMs": 54775,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Gate 2 Revision 3 complete (495d021, 0 manual prompts on Kai's retained session dispatch: ): kept the zero-flicker html, body lock &..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
             "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
-            "command": 0,
+            "command": 1,
             "test_check": 0,
             "verdict": 0,
             "git": 0
@@ -7149,7 +8474,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #24.",
+              "text": "Gate 2 Revision 3 complete (495d021, 0 manual prompts on Kai's retained session dispatch: ): kept the zero-flicker...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -7172,7 +8497,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "fuzz_rig",
         "headline": "Leo stamps PR #24 PASS (Round 2)",
-        "summary": "Leo verifies Issue #23 contracts for Visual Viewport Container Lock, Portrait Framing, and Clip Safety and clears Gate 2 readiness.",
+        "summary": "Gate 2 Rev 3 re-audit PASS on PR #24 @ 495d021: 0.000% consecutive-After across all 14 scenes, 83/83 Vitest, 19/19 E2E, CI & 5173 green",
         "sourceEntryId": "factory-23-23",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -7186,7 +8511,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "verdict",
             "actorId": "leo",
-            "summary": "Trace recorded Audit verdict PASS on PR #24",
+            "summary": "Gate 2 Rev 3 re-audit PASS on PR #24 @ 495d021: 0.000% consecutive-After across all 14 scenes, 83/83 Vitest, 19/19 E2E, CI & 5173 green",
             "targetRef": "docs/factory/traces/issue-23.jsonl",
             "outcome": "ok"
           },
@@ -7196,14 +8521,22 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "git",
             "actorId": "leo",
-            "summary": "Recorded Issue #23 observation",
+            "summary": "Commit 495d021 recorded for Issue #23",
             "targetRef": "docs/factory/traces/issue-23.jsonl"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796205007907,
+            "offsetMs": 64907,
+            "kind": "comms",
+            "actorId": "leo",
+            "summary": "Gate 2 (Final Check after Revision 3) — PR #24 (495d021) for Issue #23 (Fix iOS Chrome (WKWebView) dual-monitor whole-screen horizontal..."
           }
         ],
         "logSummary": {
-          "total": 2,
+          "total": 3,
           "countsByKind": {
-            "comms": 0,
+            "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -7217,7 +8550,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Checks passed for PR #24; stamping QA PASS.",
+              "text": "Gate 2 Rev 3 re-audit PASS on PR #24 @ 495d021: 0.000% consecutive-After across all 14 scenes, 83/83 Vitest, 19/19...",
               "mood": "approved",
               "channel": "co_room",
               "offsetRatio": 0.1,
@@ -7239,8 +8572,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 14900,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #13 for PR #24",
-        "summary": "Ara reconciles returned Stage findings for Visual Viewport Container Lock, Portrait Framing, and Clip Safety ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #13 (PR #24)",
+        "summary": "Ara reviews returned Leo Stage findings before Gate transition on PR #24.",
         "sourceEntryId": "factory-23-24",
         "logs": [
           {
@@ -7249,7 +8582,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 14900,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Leo Stage Dossier for PR #24"
           }
         ],
         "logSummary": {
@@ -7268,7 +8601,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #24.",
+              "text": "Consolidated Leo findings for PR #24.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -7291,22 +8624,38 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara opens Gate 2 review for PR #24",
-        "summary": "PR #24 (2D Visual Viewport Lock and Containment Guard) enters Approval Gate awaiting explicit Owner sign-off.",
+        "summary": "Both screenshots (Cyber + Daylight) look crisp — zero horizontal scroll, zero flicker, and all 5 bottom tabs + dispatch bar are cleanly...",
         "sourceEntryId": "factory-23-25",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796205495956,
-            "offsetMs": 0,
+            "tsMs": 1796205575459,
+            "offsetMs": 79503,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara paused Sprint #23 at Gate 2 awaiting explicit Owner sign-off"
+            "summary": "Item entered NEEDS YOU Owner Gate wait for Issue #23"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796205575459,
+            "offsetMs": 79503,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Both screenshots (Cyber + Daylight) look crisp — zero horizontal scroll, zero flicker, and all 5 bottom tabs + dispatch bar are cleanly..."
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796205736316,
+            "offsetMs": 240360,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Approve & merge PR #24 (sync Agents, teardown & Field Report #0008)"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -7319,7 +8668,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "PR #24 awaits Owner Gate 2 sign-off.",
+              "text": "Both screenshots (Cyber + Daylight) look crisp — zero horizontal scroll, zero flicker, and all 5 bottom tabs +...",
               "mood": "question",
               "channel": "holo_comms",
               "offsetRatio": 0.1,
@@ -7342,7 +8691,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Owner approves Gate 2 for PR #24",
-        "summary": "Approval Gate signed off for PR #24; Ara transitions Issue #23 to teardown.",
+        "summary": "Owner confirmed zero flicker & visible bottom tabs in Cyber + Daylight on physical iPhone Duo and approved merging PR #24",
         "sourceEntryId": "factory-23-26",
         "isMilestone": true,
         "decision": "approved",
@@ -7353,15 +8702,22 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "verdict",
             "actorId": "ara",
-            "summary": "Owner approved Gate 2 for PR #24",
-            "targetRef": "docs/factory/traces/issue-23.jsonl",
+            "summary": "Owner cleared NEEDS YOU Gate wait for Issue #23",
             "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796205736316,
+            "offsetMs": 0,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Approve & merge PR #24 (sync Agents, teardown & Field Report #0008)"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 0,
+            "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -7374,7 +8730,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Gate 2 approved for PR #24; clearing Outbox transition.",
+              "text": "Owner confirmed zero flicker & visible bottom tabs in Cyber + Daylight on physical iPhone Duo and approved merging...",
               "mood": "approved",
               "channel": "holo_comms",
               "offsetRatio": 0.1,
@@ -7396,29 +8752,56 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 254403,
         "laneIndex": 0,
         "station": "compaction_lounge",
-        "headline": "Ara executes Post-Gate Teardown Step 1 (PR #24)",
-        "summary": "Ara completes post-Gate verification and archives Field Report continuity for Issue #23.",
+        "headline": "Ara executes Teardown Step 1 (PR #24)",
+        "summary": "PR #24 squashed & merged to main (b35257d). Executed Hard Rule 8 (bash scripts/sync-nas-Agents.sh synced all 5 NAS Agent homes), handed...",
         "sourceEntryId": "factory-23-27",
         "logs": [
           {
             "seq": 1,
+            "tsMs": 1796205840000,
+            "offsetMs": 103662,
+            "kind": "verdict",
+            "actorId": "ara",
+            "summary": "Trace recorded Outbox archival for PR #24",
+            "targetRef": "docs/factory/traces/issue-23.jsonl",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
             "tsMs": 1796205900000,
             "offsetMs": 163662,
             "kind": "comms",
             "actorId": "ara",
             "summary": "Recorded SIM ledger continuity entry for Issue #23",
             "targetRef": "docs/factory/sim-ledger.jsonl"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796205981000,
+            "offsetMs": 244662,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796205981940,
+            "offsetMs": 245602,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "PR #24 squashed & merged to main (b35257d). Executed Hard Rule 8 (bash scripts/sync-nas-Agents.sh synced all 5 NAS Agent homes), handed..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 4,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
-            "command": 0,
+            "command": 1,
             "test_check": 0,
-            "verdict": 0,
+            "verdict": 1,
             "git": 0
           }
         }
@@ -7476,7 +8859,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Ara seals PR #24: Visual Viewport Lock and Guard cleanly at Command Outbox.",
+              "text": "Ara seals PR #24: Visual Viewport Lock and Guard at Command Outbox.",
               "mood": "celebrate",
               "channel": "holo_comms",
               "offsetRatio": 0.12,
@@ -7827,8 +9210,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T04:55:25.614Z",
         "endedAt": "2026-12-03T04:55:25.766Z",
         "durationMs": 152,
-        "headline": "Ara initializes Issue #28 coordination",
-        "detail": "Issue #28 (Deterministic Factory Gates and Dual-Context Audit) opens under Orchestrator governance targeting AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger."
+        "headline": "Ara opens Issue #28 coordination",
+        "detail": "Issue #28 (Deterministic Factory Gates and Dual-Context Audit) enters Single-Flight Queue governance for PR #30."
       },
       {
         "turnId": "factory-28-02",
@@ -7842,7 +9225,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T05:00:56.000Z",
         "durationMs": 281000,
         "headline": "Ara dispatches Miro for Issue #28",
-        "detail": "Ara scopes AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger assignment 1 to Miro for PR #30.",
+        "detail": "Claimed Single-Flight Queue slot for Issue #28 (factory:queued factory:in-flight) off clean main (e5ce8ec). Dispatched Stage 1 Spec...",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
         "toAgentId": "miro"
@@ -7858,8 +9241,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T05:06:20.116Z",
         "endedAt": "2026-12-03T05:12:28.527Z",
         "durationMs": 368411,
-        "headline": "Ara consolidates Stage Dossier #1 for PR #30",
-        "detail": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification."
+        "headline": "Ara consolidates Stage step #1 for PR #30",
+        "detail": "Gate 1 resolved per your choices (Ship all 4 together as a one-time bootstrap PR + Yes — skip E2E only for inert Markdown docs, keeping..."
       },
       {
         "turnId": "factory-28-04",
@@ -7873,7 +9256,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T05:45:29.000Z",
         "durationMs": 2003000,
         "headline": "Ara dispatches Kai for Issue #28",
-        "detail": "Ara scopes AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger assignment 1 to Kai for PR #30.",
+        "detail": "Ara assigns scoped Pass 1 on PR #30 to Kai.",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
         "toAgentId": "kai"
@@ -7889,8 +9272,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T05:13:57.000Z",
         "endedAt": "2026-12-03T05:44:41.489Z",
         "durationMs": 1844489,
-        "headline": "Kai completes Run Pass 1 for PR #30",
-        "detail": "Kai finishes scoped implementation pass 1 on AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 1 for PR #30",
+        "detail": "First PR #30 candidate delivered with a one-time owner-approved four-pillar RRSI L0 bootstrap exception covering deterministic gates...",
         "targetAgentId": "ara"
       },
       {
@@ -7904,8 +9287,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T05:13:57.164Z",
         "endedAt": "2026-12-03T05:15:35.133Z",
         "durationMs": 97969,
-        "headline": "Ara consolidates Stage Dossier #2 for PR #30",
-        "detail": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification."
+        "headline": "Ara integrates Kai Dossier #2 (PR #30)",
+        "detail": "Ara integrates Kai Stage Dossier and queues Leo handoff on PR #30."
       },
       {
         "turnId": "factory-28-07",
@@ -7919,7 +9302,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T05:57:54.000Z",
         "durationMs": 524000,
         "headline": "Ara dispatches Leo for Issue #28",
-        "detail": "Ara scopes AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger assignment 1 to Leo for PR #30.",
+        "detail": "Stage 2 complete (PR #30 @ b927f8f, 0 manual approval prompts, 133/133 Vitest, 25/25 E2E, check:factory & --check-pr 30 PASS, CI...",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
         "toAgentId": "leo"
@@ -7935,8 +9318,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T05:49:51.000Z",
         "endedAt": "2026-12-03T05:50:49.406Z",
         "durationMs": 58406,
-        "headline": "Leo logs REVISE findings on PR #30 (Round 1)",
-        "detail": "Leo flags remediation checks across AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger and routes REVISE Dossier back for repair.",
+        "headline": "Leo logs REVISE on PR #30 (Round 1)",
+        "detail": "Leo identifies remediation items in Audit Round 1 on PR #30 and returns REVISE verdict.",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -7955,7 +9338,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T06:10:32.000Z",
         "durationMs": 604000,
         "headline": "Ara dispatches Kai for Issue #28 (Pass 2)",
-        "detail": "Ara scopes AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger assignment 2 to Kai for PR #30.",
+        "detail": "Stage 3 Cross-Engine Audit (pi / openai-codex/gpt-6-sol + isolated Fresh-Context Consensus Challenger ) returned Verdict: REVISE on PR...",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
         "toAgentId": "kai"
@@ -7971,8 +9354,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T06:01:39.000Z",
         "endedAt": "2026-12-03T06:09:40.418Z",
         "durationMs": 481418,
-        "headline": "Kai executes Revision 1 on Issue #28",
-        "detail": "Kai resolves QA findings on AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger and submits updated PR #30 candidate.",
+        "headline": "Kai executes Revision 1 on #28",
+        "detail": "Kai repairs scripts/check-factory.mjs, src/engine/__tests__/factoryHarness.test.ts after REVISE findings and updates PR #30.",
         "targetAgentId": "ara"
       },
       {
@@ -7987,7 +9370,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T06:39:38.000Z",
         "durationMs": 342000,
         "headline": "Ara dispatches Leo for Issue #28 (Pass 2)",
-        "detail": "Ara scopes AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger assignment 2 to Leo for PR #30.",
+        "detail": "Audit Revision 2 complete (eddd1cc on PR #30, 0 manual prompts on retained session , strictly 2 modules modified...",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
         "toAgentId": "leo"
@@ -8003,8 +9386,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T07:46:39.000Z",
         "endedAt": "2026-12-03T07:50:10.129Z",
         "durationMs": 211129,
-        "headline": "Leo logs REVISE findings on PR #30 (Round 2)",
-        "detail": "Leo flags remediation checks across AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger and routes REVISE Dossier back for repair.",
+        "headline": "Leo logs REVISE on PR #30 (Round 2)",
+        "detail": "Leo identifies remediation items in Audit Round 2 on PR #30 and returns REVISE verdict.",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -8022,8 +9405,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T08:10:47.000Z",
         "endedAt": "2026-12-03T08:13:00.616Z",
         "durationMs": 133616,
-        "headline": "Leo logs REVISE findings on PR #30 (Round 3)",
-        "detail": "Leo flags remediation checks across AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger and routes REVISE Dossier back for repair.",
+        "headline": "Leo logs REVISE on PR #30 (Round 3)",
+        "detail": "Leo identifies remediation items in Audit Round 3 on PR #30 and returns REVISE verdict.",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -8041,8 +9424,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T08:40:42.135Z",
         "endedAt": "2026-12-03T08:41:01.215Z",
         "durationMs": 19080,
-        "headline": "Ara consolidates Stage Dossier #3 for PR #30",
-        "detail": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification."
+        "headline": "Ara integrates Leo Dossier #3 (PR #30)",
+        "detail": "Ara reviews returned Leo Stage findings before Gate transition on PR #30."
       },
       {
         "turnId": "factory-28-15",
@@ -8055,8 +9438,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T09:21:22.331Z",
         "endedAt": "2026-12-03T09:21:43.824Z",
         "durationMs": 21493,
-        "headline": "Ara consolidates Stage Dossier #4 for PR #30",
-        "detail": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification."
+        "headline": "Ara integrates Leo Dossier #4 (PR #30)",
+        "detail": "Ara reviews returned Leo Stage findings before Gate transition on PR #30."
       },
       {
         "turnId": "factory-28-16",
@@ -8069,8 +9452,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T09:52:01.752Z",
         "endedAt": "2026-12-03T09:55:12.557Z",
         "durationMs": 190805,
-        "headline": "Ara consolidates Stage Dossier #5 for PR #30",
-        "detail": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification."
+        "headline": "Ara integrates Leo Dossier #5 (PR #30)",
+        "detail": "Stage 3 Focused Re-Audit (Audit Revision 7, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) confirmed .80%/1e2%/-0.06%..."
       },
       {
         "turnId": "factory-28-17",
@@ -8083,8 +9466,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T10:15:03.662Z",
         "endedAt": "2026-12-03T10:17:27.223Z",
         "durationMs": 143561,
-        "headline": "Ara consolidates Stage Dossier #6 for PR #30",
-        "detail": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification."
+        "headline": "Ara integrates Leo Dossier #6 (PR #30)",
+        "detail": "Stage 3 Focused Re-Audit (Audit Revision 8, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1, C4, C5, C6, C7, C8, C10..."
       },
       {
         "turnId": "factory-28-18",
@@ -8097,8 +9480,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T10:33:01.574Z",
         "endedAt": "2026-12-03T10:34:52.381Z",
         "durationMs": 110807,
-        "headline": "Ara consolidates Stage Dossier #7 for PR #30",
-        "detail": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification."
+        "headline": "Ara integrates Leo Dossier #7 (PR #30)",
+        "detail": "Stage 3 Focused Re-Audit (Audit Revision 9, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) closed the Prop/Station polarity..."
       },
       {
         "turnId": "factory-28-19",
@@ -8112,7 +9495,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T11:00:54.000Z",
         "durationMs": 446000,
         "headline": "Miro returns Spec Dossier to Ara",
-        "detail": "Miro seals Gate 1 planning contract for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger and routes handoff to Ara.",
+        "detail": "Stage 3 Focused Re-Audit (Audit Revision 10, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1, C3, C5, C6, C7, C8, C9...",
         "targetAgentId": "ara",
         "fromAgentId": "miro",
         "toAgentId": "ara",
@@ -8130,7 +9513,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T11:03:46.000Z",
         "durationMs": 488000,
         "headline": "Ara dispatches Kai for Issue #28 (Pass 3)",
-        "detail": "Ara scopes AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger assignment 3 to Kai for PR #30.",
+        "detail": "Ara assigns scoped Pass 3 on PR #30 to Kai.",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
         "toAgentId": "kai"
@@ -8147,7 +9530,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T11:23:02.000Z",
         "durationMs": 573000,
         "headline": "Ara dispatches Kai for Issue #28 (Pass 4)",
-        "detail": "Ara scopes AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger assignment 4 to Kai for PR #30.",
+        "detail": "Stage 3 Focused Re-Audit (Audit Revision 11, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1, C3, C5, C6, C7, C8, C9...",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
         "toAgentId": "kai"
@@ -8163,8 +9546,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T11:50:23.865Z",
         "endedAt": "2026-12-03T11:55:13.626Z",
         "durationMs": 289761,
-        "headline": "Ara consolidates Stage Dossier #8 for PR #30",
-        "detail": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification."
+        "headline": "Ara integrates Miro Dossier #8 (PR #30)",
+        "detail": "Scheduled one-time wait \"Retry Leo Stage 3 Re-Audit (Rev 12) for PR #30 after Pi quota reset\" ( ) for 2026-12-03 20:52 HKT (+08:00 /..."
       },
       {
         "turnId": "factory-28-23",
@@ -8177,8 +9560,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T12:27:29.795Z",
         "endedAt": "2026-12-03T12:29:23.905Z",
         "durationMs": 114110,
-        "headline": "Ara consolidates Stage Dossier #9 for PR #30",
-        "detail": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification."
+        "headline": "Ara integrates Miro Dossier #9 (PR #30)",
+        "detail": "Issue #28 / PR #30（027a46e） Option B ，7 CI Gate（Run 47104816852） 5173 （3/3 PASS）"
       },
       {
         "turnId": "factory-28-24",
@@ -8192,7 +9575,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T12:30:45.000Z",
         "durationMs": 45000,
         "headline": "Leo stamps PR #30 PASS (Round 4)",
-        "detail": "Leo verifies Issue #28 contracts for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger and clears Gate 2 readiness.",
+        "detail": "Final Option B Audit PASS on all thirteen claims: 133 Vitest, 25 E2E, seven PR checks, temp-HOME host parity 5/5, CI 47104816852...",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -8211,7 +9594,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T13:01:43.076Z",
         "durationMs": 347230,
         "headline": "Ara opens Gate 2 review for PR #30",
-        "detail": "PR #30 (Deterministic Factory Gates and Dual-Context Audit) enters Approval Gate awaiting explicit Owner sign-off."
+        "detail": "Approval Gate 2 — Merge & Live-Preview Gate for Issue #28: Software Factory Backfill (Harness Evolution)"
       },
       {
         "turnId": "factory-28-26",
@@ -8225,7 +9608,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T13:01:43.076Z",
         "durationMs": 0,
         "headline": "Owner approves Gate 2 for PR #30",
-        "detail": "Approval Gate signed off for PR #30; Ara transitions Issue #28 to teardown.",
+        "detail": "Owner signed off Gate 2 for PR #30; Ara transitions Issue #28 to teardown.",
         "decision": "approved"
       },
       {
@@ -8239,8 +9622,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-03T13:01:43.201Z",
         "endedAt": "2026-12-03T13:11:24.425Z",
         "durationMs": 581224,
-        "headline": "Ara executes Post-Gate Teardown Step 1 (PR #30)",
-        "detail": "Ara completes post-Gate verification and archives Field Report continuity for Issue #28."
+        "headline": "Ara executes Teardown Step 1 (PR #30)",
+        "detail": "Issue #28 merged and archived; port 5173 restored to main, five-Role charters and skills synced, and 31 obsolete memory lines pruned..."
       },
       {
         "turnId": "factory-28-28",
@@ -8254,7 +9637,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T13:20:36.563Z",
         "durationMs": 64758,
         "headline": "Outbox seals PR #30: Factory Harness Evolution Audit",
-        "detail": "Issue #28 seals verified Output (audit_verdict) at Outbox for PR #30.",
+        "detail": "Stage 8 main（commit bf6a2ff：Field Report #0011 SIM-0010 docs/factory/traces/issue-28.jsonl ） pnpm check:factory（12 traces / 156 frozen +...",
         "outputKind": "audit_verdict"
       }
     ],
@@ -8272,8 +9655,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 152,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara initializes Issue #28 coordination",
-        "summary": "Issue #28 (Deterministic Factory Gates and Dual-Context Audit) opens under Orchestrator governance targeting AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger.",
+        "headline": "Ara opens Issue #28 coordination",
+        "summary": "Issue #28 (Deterministic Factory Gates and Dual-Context Audit) enters Single-Flight Queue governance for PR #30.",
         "sourceEntryId": "factory-28-01",
         "logs": [
           {
@@ -8301,7 +9684,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Opening Issue #28 workflow for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger.",
+              "text": "Opening Issue #28 Single-Flight Queue workflow.",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.08,
@@ -8324,7 +9707,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Miro for Issue #28",
-        "summary": "Ara scopes AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger assignment 1 to Miro for PR #30.",
+        "summary": "Claimed Single-Flight Queue slot for Issue #28 (factory:queued factory:in-flight) off clean main (e5ce8ec). Dispatched Stage 1 Spec...",
         "sourceEntryId": "factory-28-02",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
@@ -8332,18 +9715,25 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796273775000,
-            "offsetMs": 0,
+            "tsMs": 1796273776049,
+            "offsetMs": 1049,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Miro for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger",
-            "targetRef": "docs/factory/traces/issue-28.jsonl"
+            "summary": "Claimed Single-Flight Queue slot for Issue #28 (factory:queued factory:in-flight) off clean main (e5ce8ec). Dispatched Stage 1 Spec..."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796274053005,
+            "offsetMs": 278005,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Read-only Spec Dossier and private host plan attached. Gate 1 needs two decisions: approve a one-time four-part bootstrap or split it..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -8357,7 +9747,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "miro",
-              "text": "Routing AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger scope to Miro.",
+              "text": "Claimed Single-Flight Queue slot for Issue #28 (factory:queued factory:in-flight) off clean main (e5ce8ec)...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -8366,7 +9756,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #28 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #28.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -8388,17 +9778,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 368411,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #1 for PR #30",
-        "summary": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification.",
+        "headline": "Ara consolidates Stage step #1 for PR #30",
+        "summary": "Gate 1 resolved per your choices (Ship all 4 together as a one-time bootstrap PR + Yes — skip E2E only for inert Markdown docs, keeping...",
         "sourceEntryId": "factory-28-03",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796274748527,
-            "offsetMs": 368411,
+            "tsMs": 1796274726750,
+            "offsetMs": 346634,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Gate 1 resolved per your choices (Ship all 4 together as a one-time bootstrap PR + Yes — skip E2E only for inert Markdown docs, keeping..."
           }
         ],
         "logSummary": {
@@ -8417,7 +9807,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #30.",
+              "text": "Gate 1 resolved per your choices (Ship all 4 together as a one-time bootstrap PR + Yes — skip E2E only for inert...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -8440,7 +9830,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara dispatches Kai for Issue #28",
-        "summary": "Ara scopes AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger assignment 1 to Kai for PR #30.",
+        "summary": "Ara assigns scoped Pass 1 on PR #30 to Kai.",
         "sourceEntryId": "factory-28-04",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
@@ -8448,12 +9838,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796274726000,
-            "offsetMs": 0,
+            "tsMs": 1796274726750,
+            "offsetMs": 750,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Kai for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger",
-            "targetRef": "docs/factory/traces/issue-28.jsonl"
+            "summary": "Gate 1 resolved per your choices (Ship all 4 together as a one-time bootstrap PR + Yes — skip E2E only for inert Markdown docs, keeping..."
           },
           {
             "seq": 2,
@@ -8461,7 +9850,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 1674000,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Trace logged task.assigned for Issue #28",
+            "summary": "Independent pi Spec and Standards Audit requested for PR #30; verify all executable gates, preview, historical compatibility, and the...",
             "targetRef": "docs/factory/traces/issue-28.jsonl"
           }
         ],
@@ -8482,7 +9871,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "kai",
-              "text": "Routing AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger scope to Kai.",
+              "text": "Dispatching Pass 1 for PR #30 to Kai.",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -8491,7 +9880,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #28 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #28.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -8513,31 +9902,125 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 1844489,
         "laneIndex": 0,
         "station": "deep_focus",
-        "headline": "Kai completes Run Pass 1 for PR #30",
-        "summary": "Kai finishes scoped implementation pass 1 on AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 1 for PR #30",
+        "summary": "First PR #30 candidate delivered with a one-time owner-approved four-pillar RRSI L0 bootstrap exception covering deterministic gates...",
         "sourceEntryId": "factory-28-05",
         "targetAgentId": "ara",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796276681489,
-            "offsetMs": 1844489,
+            "tsMs": 1796274847000,
+            "offsetMs": 10000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected package.json",
+            "targetRef": "package.json",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796274847000,
+            "offsetMs": 10000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected GLOSSARY.md",
+            "targetRef": "GLOSSARY.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796274856000,
+            "offsetMs": 19000,
+            "kind": "git",
+            "actorId": "kai",
+            "summary": "Checked repository branch and diff state",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796274905000,
+            "offsetMs": 68000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite",
+            "outcome": "fail"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796274950000,
+            "offsetMs": 113000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796275487000,
+            "offsetMs": 650000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated package.json",
+            "targetRef": "package.json",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796275494000,
+            "offsetMs": 657000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated scripts/lib/glossary-guard.mjs",
+            "targetRef": "scripts/lib/glossary-guard.mjs",
+            "outcome": "ok"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796275718000,
+            "offsetMs": 881000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite",
+            "outcome": "ok"
+          },
+          {
+            "seq": 9,
+            "tsMs": 1796275744000,
+            "offsetMs": 907000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 10,
+            "tsMs": 1796276380000,
+            "offsetMs": 1543000,
             "kind": "comms",
             "actorId": "kai",
-            "summary": "Kai relayed Stage Dossier to Ara",
-            "outcome": "ok"
+            "summary": "First PR #30 candidate delivered with a one-time owner-approved four-pillar RRSI L0 bootstrap exception covering deterministic gates...",
+            "targetRef": "docs/factory/traces/issue-28.jsonl"
+          },
+          {
+            "seq": 11,
+            "tsMs": 1796276380000,
+            "offsetMs": 1543000,
+            "kind": "git",
+            "actorId": "kai",
+            "summary": "Commit b927f8f recorded for Issue #28",
+            "targetRef": "docs/factory/traces/issue-28.jsonl"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 11,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
-            "tool_edit": 0,
-            "command": 0,
-            "test_check": 0,
+            "tool_read": 2,
+            "tool_edit": 2,
+            "command": 2,
+            "test_check": 2,
             "verdict": 0,
-            "git": 0
+            "git": 2
           }
         },
         "dialogue": {
@@ -8545,7 +10028,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger onward.",
+              "text": "First PR #30 candidate delivered with a one-time owner-approved four-pillar RRSI L0 bootstrap exception covering...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -8567,8 +10050,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 97969,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #2 for PR #30",
-        "summary": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #2 (PR #30)",
+        "summary": "Ara integrates Kai Stage Dossier and queues Leo handoff on PR #30.",
         "sourceEntryId": "factory-28-06",
         "logs": [
           {
@@ -8577,7 +10060,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 97969,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Kai Stage Dossier for PR #30"
           }
         ],
         "logSummary": {
@@ -8596,7 +10079,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #30.",
+              "text": "Integrated Kai Dossier #2; queuing Leo handoff.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -8619,7 +10102,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Leo for Issue #28",
-        "summary": "Ara scopes AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger assignment 1 to Leo for PR #30.",
+        "summary": "Stage 2 complete (PR #30 @ b927f8f, 0 manual approval prompts, 133/133 Vitest, 25/25 E2E, check:factory & --check-pr 30 PASS, CI...",
         "sourceEntryId": "factory-28-07",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
@@ -8627,12 +10110,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796276950000,
-            "offsetMs": 0,
+            "tsMs": 1796276950766,
+            "offsetMs": 766,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Leo for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger",
-            "targetRef": "docs/factory/traces/issue-28.jsonl"
+            "summary": "Stage 2 complete (PR #30 @ b927f8f, 0 manual approval prompts, 133/133 Vitest, 25/25 E2E, check:factory & --check-pr 30 PASS, CI..."
           }
         ],
         "logSummary": {
@@ -8652,7 +10134,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Routing AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger scope to Leo.",
+              "text": "Stage 2 complete (PR #30 @ b927f8f, 0 manual approval prompts, 133/133 Vitest, 25/25 E2E, check:factory &...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -8661,7 +10143,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #28 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #28.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -8683,8 +10165,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 58406,
         "laneIndex": 0,
         "station": "fuzz_rig",
-        "headline": "Leo logs REVISE findings on PR #30 (Round 1)",
-        "summary": "Leo flags remediation checks across AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger and routes REVISE Dossier back for repair.",
+        "headline": "Leo logs REVISE on PR #30 (Round 1)",
+        "summary": "Leo identifies remediation items in Audit Round 1 on PR #30 and returns REVISE verdict.",
         "sourceEntryId": "factory-28-08",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -8783,7 +10265,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Inspection surfaced remediation items on PR #30; returning REVISE Dossier.",
+              "text": "Audit Round 1 surfaced remediation items on PR #30; returning REVISE.",
               "mood": "revise",
               "channel": "co_room",
               "offsetRatio": 0.08,
@@ -8792,7 +10274,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Received REVISE items; scheduling targeted remediation.",
+              "text": "Received Audit Round 1 REVISE items; scheduling targeted repair.",
               "mood": "question",
               "channel": "holo_comms",
               "offsetRatio": 0.56,
@@ -8815,7 +10297,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Kai for Issue #28 (Pass 2)",
-        "summary": "Ara scopes AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger assignment 2 to Kai for PR #30.",
+        "summary": "Stage 3 Cross-Engine Audit (pi / openai-codex/gpt-6-sol + isolated Fresh-Context Consensus Challenger ) returned Verdict: REVISE on PR...",
         "sourceEntryId": "factory-28-09",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
@@ -8823,18 +10305,26 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796277628000,
-            "offsetMs": 0,
+            "tsMs": 1796277628729,
+            "offsetMs": 729,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Kai for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger",
-            "targetRef": "docs/factory/traces/issue-28.jsonl"
+            "summary": "Stage 3 Cross-Engine Audit (pi / openai-codex/gpt-6-sol + isolated Fresh-Context Consensus Challenger ) returned Verdict: REVISE on PR..."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796278180000,
+            "offsetMs": 552000,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Checked PR and issue status",
+            "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -8848,7 +10338,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "kai",
-              "text": "Routing AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger scope to Kai.",
+              "text": "Stage 3 Cross-Engine Audit (pi / openai-codex/gpt-6-sol + isolated Fresh-Context Consensus Challenger ) returned...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -8857,7 +10347,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #28 execution now.",
+              "text": "Acknowledged; executing Pass 2 for Issue #28.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -8879,13 +10369,89 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 481418,
         "laneIndex": 0,
         "station": "fuzz_rig",
-        "headline": "Kai executes Revision 1 on Issue #28",
-        "summary": "Kai resolves QA findings on AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger and submits updated PR #30 candidate.",
+        "headline": "Kai executes Revision 1 on #28",
+        "summary": "Kai repairs scripts/check-factory.mjs, src/engine/__tests__/factoryHarness.test.ts after REVISE findings and updates PR #30.",
         "sourceEntryId": "factory-28-10",
         "targetAgentId": "ara",
         "logs": [
           {
             "seq": 1,
+            "tsMs": 1796277699000,
+            "offsetMs": 0,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected scripts/check-factory.mjs",
+            "targetRef": "scripts/check-factory.mjs",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796277699000,
+            "offsetMs": 0,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/engine/__tests__/factoryHarness.test.ts",
+            "targetRef": "src/engine/__tests__/factoryHarness.test.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796277731000,
+            "offsetMs": 32000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/engine/__tests__/factoryHarness.test.ts",
+            "targetRef": "src/engine/__tests__/factoryHarness.test.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796277860000,
+            "offsetMs": 161000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated scripts/check-factory.mjs",
+            "targetRef": "scripts/check-factory.mjs",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796277918000,
+            "offsetMs": 219000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/engine/__tests__/factoryHarness.test.ts",
+            "targetRef": "src/engine/__tests__/factoryHarness.test.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796277970000,
+            "offsetMs": 271000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796278014000,
+            "offsetMs": 315000,
+            "kind": "git",
+            "actorId": "kai",
+            "summary": "Checked repository branch and diff state",
+            "outcome": "ok"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796278041000,
+            "offsetMs": 342000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 9,
             "tsMs": 1796278180418,
             "offsetMs": 481418,
             "kind": "comms",
@@ -8895,15 +10461,15 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 9,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
-            "tool_edit": 0,
-            "command": 0,
-            "test_check": 0,
+            "tool_read": 3,
+            "tool_edit": 2,
+            "command": 1,
+            "test_check": 1,
             "verdict": 0,
-            "git": 0
+            "git": 1
           }
         },
         "dialogue": {
@@ -8911,7 +10477,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Refining AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger fixes before re-submitting PR #30.",
+              "text": "Revision 1 updated scripts/check-factory.mjs, src/engine/__tests__/factoryHarness.test.ts for PR #30.",
               "mood": "revise",
               "channel": "co_room",
               "offsetRatio": 0.1,
@@ -8934,7 +10500,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Leo for Issue #28 (Pass 2)",
-        "summary": "Ara scopes AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger assignment 2 to Leo for PR #30.",
+        "summary": "Audit Revision 2 complete (eddd1cc on PR #30, 0 manual prompts on retained session , strictly 2 modules modified...",
         "sourceEntryId": "factory-28-11",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
@@ -8942,12 +10508,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796279636000,
-            "offsetMs": 0,
+            "tsMs": 1796279637031,
+            "offsetMs": 1031,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Leo for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger",
-            "targetRef": "docs/factory/traces/issue-28.jsonl"
+            "summary": "Audit Revision 2 complete (eddd1cc on PR #30, 0 manual prompts on retained session , strictly 2 modules modified..."
           }
         ],
         "logSummary": {
@@ -8967,7 +10532,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Routing AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger scope to Leo.",
+              "text": "Audit Revision 2 complete (eddd1cc on PR #30, 0 manual prompts on retained session , strictly 2 modules modified...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -8976,7 +10541,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #28 execution now.",
+              "text": "Acknowledged; executing Pass 2 for Issue #28.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -8998,8 +10563,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 211129,
         "laneIndex": 0,
         "station": "fuzz_rig",
-        "headline": "Leo logs REVISE findings on PR #30 (Round 2)",
-        "summary": "Leo flags remediation checks across AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger and routes REVISE Dossier back for repair.",
+        "headline": "Leo logs REVISE on PR #30 (Round 2)",
+        "summary": "Leo identifies remediation items in Audit Round 2 on PR #30 and returns REVISE verdict.",
         "sourceEntryId": "factory-28-12",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -9035,7 +10600,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Inspection surfaced remediation items on PR #30; returning REVISE Dossier.",
+              "text": "Audit Round 2 surfaced remediation items on PR #30; returning REVISE.",
               "mood": "revise",
               "channel": "co_room",
               "offsetRatio": 0.08,
@@ -9044,7 +10609,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Received REVISE items; scheduling targeted remediation.",
+              "text": "Received Audit Round 2 REVISE items; scheduling targeted repair.",
               "mood": "question",
               "channel": "holo_comms",
               "offsetRatio": 0.56,
@@ -9066,8 +10631,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 133616,
         "laneIndex": 0,
         "station": "fuzz_rig",
-        "headline": "Leo logs REVISE findings on PR #30 (Round 3)",
-        "summary": "Leo flags remediation checks across AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger and routes REVISE Dossier back for repair.",
+        "headline": "Leo logs REVISE on PR #30 (Round 3)",
+        "summary": "Leo identifies remediation items in Audit Round 3 on PR #30 and returns REVISE verdict.",
         "sourceEntryId": "factory-28-13",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -9103,7 +10668,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Inspection surfaced remediation items on PR #30; returning REVISE Dossier.",
+              "text": "Audit Round 3 surfaced remediation items on PR #30; returning REVISE.",
               "mood": "revise",
               "channel": "co_room",
               "offsetRatio": 0.08,
@@ -9112,7 +10677,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Received REVISE items; scheduling targeted remediation.",
+              "text": "Received Audit Round 3 REVISE items; scheduling targeted repair.",
               "mood": "question",
               "channel": "holo_comms",
               "offsetRatio": 0.56,
@@ -9134,8 +10699,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 19080,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #3 for PR #30",
-        "summary": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #3 (PR #30)",
+        "summary": "Ara reviews returned Leo Stage findings before Gate transition on PR #30.",
         "sourceEntryId": "factory-28-14",
         "logs": [
           {
@@ -9144,7 +10709,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 19080,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Leo Stage Dossier for PR #30"
           }
         ],
         "logSummary": {
@@ -9163,7 +10728,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #30.",
+              "text": "Consolidated Leo findings for PR #30.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -9185,8 +10750,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 21493,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #4 for PR #30",
-        "summary": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #4 (PR #30)",
+        "summary": "Ara reviews returned Leo Stage findings before Gate transition on PR #30.",
         "sourceEntryId": "factory-28-15",
         "logs": [
           {
@@ -9195,7 +10760,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 21493,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Leo Stage Dossier for PR #30"
           }
         ],
         "logSummary": {
@@ -9214,7 +10779,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #30.",
+              "text": "Consolidated Leo findings for PR #30.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -9236,17 +10801,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 190805,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #5 for PR #30",
-        "summary": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #5 (PR #30)",
+        "summary": "Stage 3 Focused Re-Audit (Audit Revision 7, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) confirmed .80%/1e2%/-0.06%...",
         "sourceEntryId": "factory-28-16",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796291712557,
-            "offsetMs": 190805,
+            "tsMs": 1796291702032,
+            "offsetMs": 180280,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Stage 3 Focused Re-Audit (Audit Revision 7, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) confirmed .80%/1e2%/-0.06%..."
           }
         ],
         "logSummary": {
@@ -9265,7 +10830,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #30.",
+              "text": "Stage 3 Focused Re-Audit (Audit Revision 7, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) confirmed...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -9287,17 +10852,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 143561,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #6 for PR #30",
-        "summary": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #6 (PR #30)",
+        "summary": "Stage 3 Focused Re-Audit (Audit Revision 8, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1, C4, C5, C6, C7, C8, C10...",
         "sourceEntryId": "factory-28-17",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796293047223,
-            "offsetMs": 143561,
+            "tsMs": 1796293037817,
+            "offsetMs": 134155,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Stage 3 Focused Re-Audit (Audit Revision 8, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1, C4, C5, C6, C7, C8, C10..."
           }
         ],
         "logSummary": {
@@ -9316,7 +10881,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #30.",
+              "text": "Stage 3 Focused Re-Audit (Audit Revision 8, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -9338,17 +10903,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 110807,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #7 for PR #30",
-        "summary": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #7 (PR #30)",
+        "summary": "Stage 3 Focused Re-Audit (Audit Revision 9, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) closed the Prop/Station polarity...",
         "sourceEntryId": "factory-28-18",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796294092381,
-            "offsetMs": 110807,
+            "tsMs": 1796294085175,
+            "offsetMs": 103601,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Stage 3 Focused Re-Audit (Audit Revision 9, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) closed the Prop/Station polarity..."
           }
         ],
         "logSummary": {
@@ -9367,7 +10932,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #30.",
+              "text": "Stage 3 Focused Re-Audit (Audit Revision 9, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) closed the...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -9390,7 +10955,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "pitch_board",
         "headline": "Miro returns Spec Dossier to Ara",
-        "summary": "Miro seals Gate 1 planning contract for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger and routes handoff to Ara.",
+        "summary": "Stage 3 Focused Re-Audit (Audit Revision 10, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1, C3, C5, C6, C7, C8, C9...",
         "sourceEntryId": "factory-28-19",
         "targetAgentId": "ara",
         "fromAgentId": "miro",
@@ -9435,11 +11000,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           },
           {
             "seq": 5,
-            "tsMs": 1796295654000,
-            "offsetMs": 446000,
+            "tsMs": 1796295338499,
+            "offsetMs": 130499,
             "kind": "comms",
             "actorId": "miro",
-            "summary": "Miro relayed Stage Dossier to Ara"
+            "summary": "Stage 3 Focused Re-Audit (Audit Revision 10, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1, C3, C5, C6, C7, C8, C9..."
           }
         ],
         "logSummary": {
@@ -9459,7 +11024,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger onward.",
+              "text": "Stage 3 Focused Re-Audit (Audit Revision 10, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -9482,7 +11047,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Kai for Issue #28 (Pass 3)",
-        "summary": "Ara scopes AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger assignment 3 to Kai for PR #30.",
+        "summary": "Ara assigns scoped Pass 3 on PR #30 to Kai.",
         "sourceEntryId": "factory-28-20",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
@@ -9490,18 +11055,26 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796295338000,
-            "offsetMs": 0,
+            "tsMs": 1796295338499,
+            "offsetMs": 499,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Kai for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger",
-            "targetRef": "docs/factory/traces/issue-28.jsonl"
+            "summary": "Stage 3 Focused Re-Audit (Audit Revision 10, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1, C3, C5, C6, C7, C8, C9..."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796295783000,
+            "offsetMs": 445000,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Checked PR and issue status",
+            "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -9515,7 +11088,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "kai",
-              "text": "Routing AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger scope to Kai.",
+              "text": "Dispatching Pass 3 for PR #30 to Kai.",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -9524,7 +11097,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #28 execution now.",
+              "text": "Acknowledged; executing Pass 3 for Issue #28.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -9547,7 +11120,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Kai for Issue #28 (Pass 4)",
-        "summary": "Ara scopes AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger assignment 4 to Kai for PR #30.",
+        "summary": "Stage 3 Focused Re-Audit (Audit Revision 11, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1, C3, C5, C6, C7, C8, C9...",
         "sourceEntryId": "factory-28-21",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
@@ -9555,18 +11128,35 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796296409000,
-            "offsetMs": 0,
+            "tsMs": 1796296409379,
+            "offsetMs": 379,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Kai for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger",
+            "summary": "Stage 3 Focused Re-Audit (Audit Revision 11, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1, C3, C5, C6, C7, C8, C9..."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796296780000,
+            "offsetMs": 371000,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "After twelve focused REVISE rounds, halted automatic repair routing and requested an owner decision on the audit approach and quota...",
             "targetRef": "docs/factory/traces/issue-28.jsonl"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796296940000,
+            "offsetMs": 531000,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Checked PR and issue status",
+            "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -9580,7 +11170,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "kai",
-              "text": "Routing AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger scope to Kai.",
+              "text": "Stage 3 Focused Re-Audit (Audit Revision 11, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -9589,7 +11179,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #28 execution now.",
+              "text": "Acknowledged; executing Pass 4 for Issue #28.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -9611,17 +11201,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 289761,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #8 for PR #30",
-        "summary": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification.",
+        "headline": "Ara integrates Miro Dossier #8 (PR #30)",
+        "summary": "Scheduled one-time wait \"Retry Leo Stage 3 Re-Audit (Rev 12) for PR #30 after Pi quota reset\" ( ) for 2026-12-03 20:52 HKT (+08:00 /...",
         "sourceEntryId": "factory-28-22",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796298913626,
-            "offsetMs": 289761,
+            "tsMs": 1796298906640,
+            "offsetMs": 282775,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Scheduled one-time wait \"Retry Leo Stage 3 Re-Audit (Rev 12) for PR #30 after Pi quota reset\" ( ) for 2026-12-03 20:52 HKT (+08:00 /..."
           }
         ],
         "logSummary": {
@@ -9640,7 +11230,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #30.",
+              "text": "Scheduled one-time wait \"Retry Leo Stage 3 Re-Audit (Rev 12) for PR #30 after Pi quota reset\" ( ) for 2026-12-03...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -9662,17 +11252,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 114110,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #9 for PR #30",
-        "summary": "Ara reconciles returned Stage findings for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger ahead of verification.",
+        "headline": "Ara integrates Miro Dossier #9 (PR #30)",
+        "summary": "Issue #28 / PR #30（027a46e） Option B ，7 CI Gate（Run 47104816852） 5173 （3/3 PASS）",
         "sourceEntryId": "factory-28-23",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796300963905,
-            "offsetMs": 114110,
+            "tsMs": 1796300957743,
+            "offsetMs": 107948,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Issue #28 / PR #30（027a46e） Option B ，7 CI Gate（Run 47104816852） 5173 （3/3 PASS）"
           }
         ],
         "logSummary": {
@@ -9691,7 +11281,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #30.",
+              "text": "Issue #28 / PR #30（027a46e） Option B ，7 CI Gate（Run 47104816852） 5173 （3/3 PASS）",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -9714,7 +11304,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "fuzz_rig",
         "headline": "Leo stamps PR #30 PASS (Round 4)",
-        "summary": "Leo verifies Issue #28 contracts for AST Glossary Validation, Audit Circuit Breakers, and SIM Ledger and clears Gate 2 readiness.",
+        "summary": "Final Option B Audit PASS on all thirteen claims: 133 Vitest, 25 E2E, seven PR checks, temp-HOME host parity 5/5, CI 47104816852...",
         "sourceEntryId": "factory-28-24",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -9728,7 +11318,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "verdict",
             "actorId": "leo",
-            "summary": "Trace recorded Audit verdict PASS on PR #30",
+            "summary": "Final Option B Audit PASS on all thirteen claims: 133 Vitest, 25 E2E, seven PR checks, temp-HOME host parity 5/5, CI 47104816852...",
             "targetRef": "docs/factory/traces/issue-28.jsonl",
             "outcome": "ok"
           },
@@ -9738,7 +11328,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "git",
             "actorId": "leo",
-            "summary": "Recorded Issue #28 observation",
+            "summary": "Commit 027a46e recorded for Issue #28",
             "targetRef": "docs/factory/traces/issue-28.jsonl"
           }
         ],
@@ -9759,7 +11349,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Checks passed for PR #30; stamping QA PASS.",
+              "text": "Final Option B Audit PASS on all thirteen claims: 133 Vitest, 25 E2E, seven PR checks, temp-HOME host parity 5/5...",
               "mood": "approved",
               "channel": "co_room",
               "offsetRatio": 0.1,
@@ -9782,22 +11372,30 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara opens Gate 2 review for PR #30",
-        "summary": "PR #30 (Deterministic Factory Gates and Dual-Context Audit) enters Approval Gate awaiting explicit Owner sign-off.",
+        "summary": "Approval Gate 2 — Merge & Live-Preview Gate for Issue #28: Software Factory Backfill (Harness Evolution)",
         "sourceEntryId": "factory-28-25",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796302555846,
-            "offsetMs": 0,
+            "tsMs": 1796302631210,
+            "offsetMs": 75364,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara paused Sprint #28 at Gate 2 awaiting explicit Owner sign-off"
+            "summary": "Item entered NEEDS YOU Owner Gate wait for Issue #28"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796302631210,
+            "offsetMs": 75364,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Approval Gate 2 — Merge & Live-Preview Gate for Issue #28: Software Factory Backfill (Harness Evolution)"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -9810,7 +11408,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "PR #30 awaits Owner Gate 2 sign-off.",
+              "text": "Approval Gate 2 — Merge & Live-Preview Gate for Issue #28: Software Factory Backfill (Harness Evolution)",
               "mood": "question",
               "channel": "holo_comms",
               "offsetRatio": 0.1,
@@ -9833,7 +11431,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Owner approves Gate 2 for PR #30",
-        "summary": "Approval Gate signed off for PR #30; Ara transitions Issue #28 to teardown.",
+        "summary": "Owner signed off Gate 2 for PR #30; Ara transitions Issue #28 to teardown.",
         "sourceEntryId": "factory-28-26",
         "isMilestone": true,
         "decision": "approved",
@@ -9844,8 +11442,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "verdict",
             "actorId": "ara",
-            "summary": "Owner approved Gate 2 for PR #30",
-            "targetRef": "docs/factory/traces/issue-28.jsonl",
+            "summary": "Owner cleared NEEDS YOU Gate wait for Issue #28",
             "outcome": "ok"
           }
         ],
@@ -9887,29 +11484,123 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 581224,
         "laneIndex": 0,
         "station": "compaction_lounge",
-        "headline": "Ara executes Post-Gate Teardown Step 1 (PR #30)",
-        "summary": "Ara completes post-Gate verification and archives Field Report continuity for Issue #28.",
+        "headline": "Ara executes Teardown Step 1 (PR #30)",
+        "summary": "Issue #28 merged and archived; port 5173 restored to main, five-Role charters and skills synced, and 31 obsolete memory lines pruned...",
         "sourceEntryId": "factory-28-27",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796302903201,
-            "offsetMs": 0,
+            "tsMs": 1796302962000,
+            "offsetMs": 58799,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected docs/factory/schemas/field-report.template.md",
+            "targetRef": "docs/factory/schemas/field-report.template.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796302962000,
+            "offsetMs": 58799,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected scripts/check-factory.mjs",
+            "targetRef": "scripts/check-factory.mjs",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796303009000,
+            "offsetMs": 105799,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected scripts/check-factory.mjs",
+            "targetRef": "scripts/check-factory.mjs",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796303032000,
+            "offsetMs": 128799,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected scripts/check-factory.mjs",
+            "targetRef": "scripts/check-factory.mjs",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796303162000,
+            "offsetMs": 258799,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796303178000,
+            "offsetMs": 274799,
+            "kind": "verdict",
+            "actorId": "ara",
+            "summary": "Issue #28 merged and archived; port 5173 restored to main, five-Role charters and skills synced, and 31 obsolete memory lines pruned...",
+            "targetRef": "docs/factory/traces/issue-28.jsonl",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796303182000,
+            "offsetMs": 278799,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected scripts/check-factory.mjs",
+            "targetRef": "scripts/check-factory.mjs",
+            "outcome": "ok"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796303211000,
+            "offsetMs": 307799,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 9,
+            "tsMs": 1796303235000,
+            "offsetMs": 331799,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 10,
+            "tsMs": 1796303300000,
+            "offsetMs": 396799,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 11,
+            "tsMs": 1796303471904,
+            "offsetMs": 568703,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara executed post-Gate teardown pass for Issue #28",
-            "targetRef": "docs/factory/field-reports/0011-issue-28-factory-harness-evolution.md"
+            "summary": "1. Squash-Merge & Issue ： PR #30（027a46e）squash-merge main（merge commit 7b1607c）， chore/issue-28-factory-harness-evolution；Issue #28..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 11,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
+            "tool_read": 5,
             "tool_edit": 0,
-            "command": 0,
+            "command": 4,
             "test_check": 0,
-            "verdict": 0,
+            "verdict": 1,
             "git": 0
           }
         }
@@ -9928,7 +11619,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Outbox seals PR #30: Factory Harness Evolution Audit",
-        "summary": "Issue #28 seals verified Output (audit_verdict) at Outbox for PR #30.",
+        "summary": "Stage 8 main（commit bf6a2ff：Field Report #0011 SIM-0010 docs/factory/traces/issue-28.jsonl ） pnpm check:factory（12 traces / 156 frozen +...",
         "sourceEntryId": "factory-28-28",
         "outputKind": "audit_verdict",
         "logs": [
@@ -9943,6 +11634,14 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           },
           {
             "seq": 2,
+            "tsMs": 1796304031444,
+            "offsetMs": 59639,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Stage 8 main（commit bf6a2ff：Field Report #0011 SIM-0010 docs/factory/traces/issue-28.jsonl ） pnpm check:factory（12 traces / 156 frozen +..."
+          },
+          {
+            "seq": 3,
             "tsMs": 1796304036563,
             "offsetMs": 64758,
             "kind": "verdict",
@@ -9952,9 +11651,9 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           }
         ],
         "logSummary": {
-          "total": 2,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -9967,7 +11666,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Ara seals PR #30: Factory Harness Evolution Audit cleanly at Command Outbox.",
+              "text": "Stage 8 main（commit bf6a2ff：Field Report #0011 SIM-0010 docs/factory/traces/issue-28.jsonl ） pnpm check:factory（12...",
               "mood": "celebrate",
               "channel": "holo_comms",
               "offsetRatio": 0.12,
@@ -10319,8 +12018,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T07:14:42.488Z",
         "endedAt": "2026-12-04T07:14:42.670Z",
         "durationMs": 182,
-        "headline": "Ara initializes Issue #31 coordination",
-        "detail": "Issue #31 (Spatial Choreography, Thread Replay and Outputs Provenance) opens under Orchestrator governance targeting Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance."
+        "headline": "Ara opens Issue #31 coordination",
+        "detail": "Issue #31 (Spatial Choreography, Thread Replay and Outputs Provenance) enters Single-Flight Queue governance for PR #37."
       },
       {
         "turnId": "factory-31-02",
@@ -10334,7 +12033,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T07:18:51.000Z",
         "durationMs": 225000,
         "headline": "Ara dispatches Miro for Issue #31",
-        "detail": "Ara scopes Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance assignment 1 to Miro for PR #37.",
+        "detail": "Issue #31（factory:queued -> factory:in-flight， main @ 6d99d83）， Core + NAS-Web Adapter ， Stage 1 Turn-0 （ Zoe/Kai choreography.ts...",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
         "toAgentId": "miro"
@@ -10350,8 +12049,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T07:18:51.588Z",
         "endedAt": "2026-12-04T07:23:32.445Z",
         "durationMs": 280857,
-        "headline": "Ara consolidates Stage Dossier #1 for PR #37",
-        "detail": "Ara reconciles returned Stage findings for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance ahead of verification."
+        "headline": "Ara consolidates Stage step #1 for PR #37",
+        "detail": "NAS Strategist (Miro)（pi） Spec Dossier — Issue #31（Gate 1: CLEAR，Turn-0 C1..C11， ADR-0002 8 70 Store 16 urlHarness， Phase 1 Zoe -> Phase..."
       },
       {
         "turnId": "factory-31-04",
@@ -10365,7 +12064,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T07:37:56.000Z",
         "durationMs": 879000,
         "headline": "Ara dispatches Zoe for Issue #31",
-        "detail": "Ara scopes Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance assignment 1 to Zoe for PR #37.",
+        "detail": "Stage 2 Phase 1 Implementation Dossier — Issue #31 Visual Kit",
         "targetAgentId": "zoe",
         "fromAgentId": "ara",
         "toAgentId": "zoe"
@@ -10381,8 +12080,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T07:25:15.000Z",
         "endedAt": "2026-12-04T07:37:04.292Z",
         "durationMs": 709292,
-        "headline": "Zoe completes Run Pass 1 for PR #37",
-        "detail": "Zoe finishes scoped implementation pass 1 on Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and relays Dossier to Ara.",
+        "headline": "Zoe completes Pass 1 for PR #37",
+        "detail": "Delivered five independent visual, style and test modules for three themes, without integrating them into live runtime state.",
         "targetAgentId": "ara"
       },
       {
@@ -10397,7 +12096,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T07:40:27.000Z",
         "durationMs": 159000,
         "headline": "Zoe delivers Design Kit to Ara",
-        "detail": "Zoe finalizes Ligne Claire layout components for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance on PR #37.",
+        "detail": "NAS Creator (Zoe) Stage 2 Phase 1 origin/feat/issue-31-spatial-choreography-replay（d30f543， 5 / / ，174/174 ，0 ） Hard Rule 7 Stage 2...",
         "targetAgentId": "ara",
         "fromAgentId": "zoe",
         "toAgentId": "ara",
@@ -10414,8 +12113,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T07:37:48.090Z",
         "endedAt": "2026-12-04T07:40:27.045Z",
         "durationMs": 158955,
-        "headline": "Ara consolidates Stage Dossier #2 for PR #37",
-        "detail": "Ara reconciles returned Stage findings for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance ahead of verification."
+        "headline": "Ara integrates Zoe Dossier #2 (PR #37)",
+        "detail": "Ara integrates Zoe Stage Dossier and queues Kai handoff on PR #37."
       },
       {
         "turnId": "factory-31-08",
@@ -10429,7 +12128,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T08:51:05.000Z",
         "durationMs": 4244000,
         "headline": "Ara dispatches Kai for Issue #31",
-        "detail": "Ara scopes Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance assignment 1 to Kai for PR #37.",
+        "detail": "Integrate the visual kit with pure event choreography, dual-plane replay, live parallel activity, Output provenance and current preview...",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
         "toAgentId": "kai"
@@ -10445,8 +12144,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T07:42:35.000Z",
         "endedAt": "2026-12-04T08:50:09.066Z",
         "durationMs": 4054066,
-        "headline": "Kai completes Run Pass 1 for PR #37",
-        "detail": "Kai finishes scoped implementation pass 1 on Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 1 for PR #37",
+        "detail": "Opened PR #37 with spatial choreography, Thread replay, concurrent Agent activity, Output provenance and published visual evidence.",
         "targetAgentId": "ara"
       },
       {
@@ -10460,8 +12159,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T08:50:30.436Z",
         "endedAt": "2026-12-04T08:51:05.878Z",
         "durationMs": 35442,
-        "headline": "Ara consolidates Stage Dossier #3 for PR #37",
-        "detail": "Ara reconciles returned Stage findings for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance ahead of verification."
+        "headline": "Ara integrates Kai Dossier #3 (PR #37)",
+        "detail": "Ara integrates Kai Stage Dossier and queues Leo handoff on PR #37."
       },
       {
         "turnId": "factory-31-11",
@@ -10475,7 +12174,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T09:03:18.000Z",
         "durationMs": 632000,
         "headline": "Ara dispatches Leo for Issue #31",
-        "detail": "Ara scopes Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance assignment 1 to Leo for PR #37.",
+        "detail": "PR #37（ HEAD c628f28， Zoe Phase 1 d30f543 --check-pr 37 --check-host 5/5 CI 47299488399 SUCCESS :5173 3/3 ）， NAS Auditor (Leo)（pi） Stage...",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
         "toAgentId": "leo"
@@ -10491,8 +12190,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T08:53:28.000Z",
         "endedAt": "2026-12-04T08:56:09.367Z",
         "durationMs": 161367,
-        "headline": "Leo logs REVISE findings on PR #37 (Round 1)",
-        "detail": "Leo flags remediation checks across Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and routes REVISE Dossier back for repair.",
+        "headline": "Leo logs REVISE on PR #37 (Round 1)",
+        "detail": "Leo identifies remediation items in Audit Round 1 on PR #37 and returns REVISE verdict.",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -10510,8 +12209,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T08:53:28.000Z",
         "endedAt": "2026-12-04T08:57:30.215Z",
         "durationMs": 242215,
-        "headline": "Leo logs REVISE findings on PR #37 (Round 2)",
-        "detail": "Leo flags remediation checks across Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and routes REVISE Dossier back for repair.",
+        "headline": "Leo logs REVISE on PR #37 (Round 2)",
+        "detail": "Leo identifies remediation items in Audit Round 2 on PR #37 and returns REVISE verdict.",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -10529,8 +12228,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T08:54:19.300Z",
         "endedAt": "2026-12-04T08:54:43.286Z",
         "durationMs": 23986,
-        "headline": "Ara consolidates Stage Dossier #4 for PR #37",
-        "detail": "Ara reconciles returned Stage findings for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance ahead of verification."
+        "headline": "Ara integrates Leo Dossier #4 (PR #37)",
+        "detail": "Ara integrates Leo Stage Dossier and queues Kai handoff on PR #37."
       },
       {
         "turnId": "factory-31-15",
@@ -10543,8 +12242,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T09:07:32.000Z",
         "endedAt": "2026-12-04T09:27:35.000Z",
         "durationMs": 1203000,
-        "headline": "Ara dispatches Kai for Issue #31 (Pass 2)",
-        "detail": "Ara scopes Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance assignment 2 to Kai for PR #37.",
+        "headline": "Ara dispatches Kai for Issue #31 (Rev 1)",
+        "detail": "Repair four Round 1 regressions with retained-run dedupe, atomic archive reservation, stable elapsed timer and exact Output linkage.",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
         "toAgentId": "kai"
@@ -10560,8 +12259,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T09:08:21.000Z",
         "endedAt": "2026-12-04T09:26:44.335Z",
         "durationMs": 1103335,
-        "headline": "Kai executes Revision 1 on Issue #31",
-        "detail": "Kai resolves QA findings on Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and submits updated PR #37 candidate.",
+        "headline": "Kai executes Revision 1 (6c578c3) on #31",
+        "detail": "Revision 1 closed four prior findings with targeted fixtures, green CI and refreshed visual evidence.",
         "targetAgentId": "ara"
       },
       {
@@ -10576,7 +12275,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T09:36:44.000Z",
         "durationMs": 465000,
         "headline": "Ara dispatches Leo for Issue #31 (Pass 2)",
-        "detail": "Ara scopes Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance assignment 2 to Leo for PR #37.",
+        "detail": "PR #37 1 HEAD 6c578c3（--check-pr 37 --check-host 5/5 CI 47305957827 SUCCESS :5173 3/3 ）， NAS Auditor (Leo)（pi） Stage 3 After",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
         "toAgentId": "leo"
@@ -10592,8 +12291,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T09:30:43.000Z",
         "endedAt": "2026-12-04T09:33:32.085Z",
         "durationMs": 169085,
-        "headline": "Leo logs REVISE findings on PR #37 (Round 3)",
-        "detail": "Leo flags remediation checks across Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and routes REVISE Dossier back for repair.",
+        "headline": "Leo logs REVISE on PR #37 (Round 3)",
+        "detail": "Leo identifies remediation items in Audit Round 3 on PR #37 and returns REVISE verdict.",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -10611,8 +12310,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T09:32:27.710Z",
         "endedAt": "2026-12-04T09:32:47.290Z",
         "durationMs": 19580,
-        "headline": "Ara consolidates Stage Dossier #5 for PR #37",
-        "detail": "Ara reconciles returned Stage findings for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance ahead of verification."
+        "headline": "Ara integrates Leo Dossier #5 (PR #37)",
+        "detail": "Ara reviews returned Leo Stage findings before Gate transition on PR #37."
       },
       {
         "turnId": "factory-31-20",
@@ -10625,8 +12324,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T09:46:33.937Z",
         "endedAt": "2026-12-04T09:49:39.237Z",
         "durationMs": 185300,
-        "headline": "Ara consolidates Stage Dossier #6 for PR #37",
-        "detail": "Ara reconciles returned Stage findings for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance ahead of verification."
+        "headline": "Ara integrates Leo Dossier #6 (PR #37)",
+        "detail": "： dispatch: NAS Builder (Kai) 1 （ src/store/slices/runtimeSlice.ts gateId/ clearActorQueueForGate outbox_seal ， / ， ui-evidence/pr-37..."
       },
       {
         "turnId": "factory-31-21",
@@ -10639,8 +12338,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T09:50:13.000Z",
         "endedAt": "2026-12-04T09:58:48.054Z",
         "durationMs": 515054,
-        "headline": "Kai executes Revision 2 on Issue #31",
-        "detail": "Kai resolves QA findings on Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and submits updated PR #37 candidate.",
+        "headline": "Kai executes Revision 2 (dc45e5d) on #31",
+        "detail": "Revision 2 updated runtime gate and seal correlation with 60fps and frozen fixtures; consecutive visual scenes remained identical.",
         "targetAgentId": "ara"
       },
       {
@@ -10655,7 +12354,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T10:08:09.000Z",
         "durationMs": 416000,
         "headline": "Ara dispatches Leo for Issue #31 (Pass 3)",
-        "detail": "Ara scopes Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance assignment 3 to Leo for PR #37.",
+        "detail": "PR #37 HEAD dc45e5d（ runtimeSlice.ts choreographyReplay.test.ts ，--check-pr 37 ui-evidence/pr-37 6c578c3/ dc45e5d/ --check-host 5/5 CI...",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
         "toAgentId": "leo"
@@ -10672,7 +12371,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T10:04:00.280Z",
         "durationMs": 149280,
         "headline": "Leo stamps PR #37 PASS (Round 4)",
-        "detail": "Leo verifies Issue #31 contracts for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and clears Gate 2 readiness.",
+        "detail": "Leo verifies PR #37 gates and clears Gate 2 readiness in Audit Round 4.",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -10690,8 +12389,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T10:08:09.484Z",
         "endedAt": "2026-12-04T10:10:15.840Z",
         "durationMs": 126356,
-        "headline": "Ara consolidates Stage Dossier #7 for PR #37",
-        "detail": "Ara reconciles returned Stage findings for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance ahead of verification."
+        "headline": "Ara integrates Leo Dossier #7 (PR #37)",
+        "detail": "1. 8 （1A）： src/engine/choreography.ts 8 ADR-0002 （ ）， StageReplayPill（2x/3x/4x 3x 100% ）"
       },
       {
         "turnId": "factory-31-25",
@@ -10705,7 +12404,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T10:11:10.957Z",
         "durationMs": 181473,
         "headline": "Ara opens Gate 2 review for PR #37",
-        "detail": "PR #37 (Spatial Choreography, Thread Replay and Outputs Provenance) enters Approval Gate awaiting explicit Owner sign-off."
+        "detail": "Requested distinct owner Gate 2 merge approval after Round 3 PASS, current visual evidence and live preview verification."
       },
       {
         "turnId": "factory-31-26",
@@ -10719,7 +12418,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T10:11:10.957Z",
         "durationMs": 0,
         "headline": "Owner approves Gate 2 for PR #37",
-        "detail": "Approval Gate signed off for PR #37; Ara transitions Issue #31 to teardown.",
+        "detail": "Owner signed off Gate 2 for PR #37; Ara transitions Issue #31 to teardown.",
         "decision": "approved"
       },
       {
@@ -10733,8 +12432,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T10:11:11.118Z",
         "endedAt": "2026-12-04T10:16:19.545Z",
         "durationMs": 308427,
-        "headline": "Ara executes Post-Gate Teardown Step 1 (PR #37)",
-        "detail": "Ara completes post-Gate verification and archives Field Report continuity for Issue #31."
+        "headline": "Ara executes Teardown Step 1 (PR #37)",
+        "detail": "PR #37 merged, main preview restored and temporary cycle worktrees removed; Field Report #0015, SIM-0014 and canonical Issue #31 trace..."
       },
       {
         "turnId": "factory-31-28",
@@ -10748,7 +12447,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T10:23:09.146Z",
         "durationMs": 81365,
         "headline": "Outbox seals PR #37: Spatial Choreography and Thread Replay",
-        "detail": "Issue #31 seals verified Output (code_pr) at Outbox for PR #37.",
+        "detail": "main Stage 8 dadd93f（docs/factory/field-reports/0015-issue-31-spatial-choreography-replay-provenance.md SIM-0014...",
         "outputKind": "code_pr"
       }
     ],
@@ -10766,8 +12465,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 182,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara initializes Issue #31 coordination",
-        "summary": "Issue #31 (Spatial Choreography, Thread Replay and Outputs Provenance) opens under Orchestrator governance targeting Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance.",
+        "headline": "Ara opens Issue #31 coordination",
+        "summary": "Issue #31 (Spatial Choreography, Thread Replay and Outputs Provenance) enters Single-Flight Queue governance for PR #37.",
         "sourceEntryId": "factory-31-01",
         "logs": [
           {
@@ -10795,7 +12494,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Opening Issue #31 workflow for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance.",
+              "text": "Opening Issue #31 Single-Flight Queue workflow.",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.08,
@@ -10818,7 +12517,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Miro for Issue #31",
-        "summary": "Ara scopes Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance assignment 1 to Miro for PR #37.",
+        "summary": "Issue #31（factory:queued -> factory:in-flight， main @ 6d99d83）， Core + NAS-Web Adapter ， Stage 1 Turn-0 （ Zoe/Kai choreography.ts...",
         "sourceEntryId": "factory-31-02",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
@@ -10826,18 +12525,25 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796368506000,
-            "offsetMs": 0,
+            "tsMs": 1796368507154,
+            "offsetMs": 1154,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Miro for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance",
-            "targetRef": "docs/factory/traces/issue-31.jsonl"
+            "summary": "Issue #31（factory:queued -> factory:in-flight， main @ 6d99d83）， Core + NAS-Web Adapter ， Stage 1 Turn-0 （ Zoe/Kai choreography.ts..."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796368720662,
+            "offsetMs": 214662,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Gate 1 CLEAR. Zoe owns additive visual modules; Kai owns store/runtime and integration. The Dossier preserves the eight-event contract..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -10851,7 +12557,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "miro",
-              "text": "Routing Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance scope to Miro.",
+              "text": "Issue #31（factory:queued -> factory:in-flight， main @ 6d99d83）， Core + NAS-Web Adapter ， Stage 1 Turn-0 （ Zoe/Kai...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -10860,7 +12566,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #31 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #31.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -10882,24 +12588,34 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 280857,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #1 for PR #37",
-        "summary": "Ara reconciles returned Stage findings for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance ahead of verification.",
+        "headline": "Ara consolidates Stage step #1 for PR #37",
+        "summary": "NAS Strategist (Miro)（pi） Spec Dossier — Issue #31（Gate 1: CLEAR，Turn-0 C1..C11， ADR-0002 8 70 Store 16 urlHarness， Phase 1 Zoe -> Phase...",
         "sourceEntryId": "factory-31-03",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796369012445,
-            "offsetMs": 280857,
+            "tsMs": 1796368854000,
+            "offsetMs": 122412,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected src/engine/__tests__/viewportContainmentGate.test.ts",
+            "targetRef": "src/engine/__tests__/viewportContainmentGate.test.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796368997380,
+            "offsetMs": 265792,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "NAS Strategist (Miro)（pi） Spec Dossier — Issue #31（Gate 1: CLEAR，Turn-0 C1..C11， ADR-0002 8 70 Store 16 urlHarness， Phase 1 Zoe -> Phase..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
+            "tool_read": 1,
             "tool_edit": 0,
             "command": 0,
             "test_check": 0,
@@ -10911,7 +12627,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #37.",
+              "text": "NAS Strategist (Miro)（pi） Spec Dossier — Issue #31（Gate 1: CLEAR，Turn-0 C1..C11， ADR-0002 8 70 Store 16...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -10934,7 +12650,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara dispatches Zoe for Issue #31",
-        "summary": "Ara scopes Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance assignment 1 to Zoe for PR #37.",
+        "summary": "Stage 2 Phase 1 Implementation Dossier — Issue #31 Visual Kit",
         "sourceEntryId": "factory-31-04",
         "targetAgentId": "zoe",
         "fromAgentId": "ara",
@@ -10942,18 +12658,25 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796368997000,
-            "offsetMs": 0,
+            "tsMs": 1796368997380,
+            "offsetMs": 380,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Zoe for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance",
-            "targetRef": "docs/factory/traces/issue-31.jsonl"
+            "summary": "NAS Strategist (Miro)（pi） Spec Dossier — Issue #31（Gate 1: CLEAR，Turn-0 C1..C11， ADR-0002 8 70 Store 16 urlHarness， Phase 1 Zoe -> Phase..."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796369867776,
+            "offsetMs": 870776,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Stage 2 Phase 1 Implementation Dossier — Issue #31 Visual Kit"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -10967,7 +12690,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "zoe",
-              "text": "Routing Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance scope to Zoe.",
+              "text": "Stage 2 Phase 1 Implementation Dossier — Issue #31 Visual Kit",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -10976,7 +12699,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "zoe",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #31 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #31.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -10998,31 +12721,125 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 709292,
         "laneIndex": 0,
         "station": "roundtable",
-        "headline": "Zoe completes Run Pass 1 for PR #37",
-        "summary": "Zoe finishes scoped implementation pass 1 on Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and relays Dossier to Ara.",
+        "headline": "Zoe completes Pass 1 for PR #37",
+        "summary": "Delivered five independent visual, style and test modules for three themes, without integrating them into live runtime state.",
         "sourceEntryId": "factory-31-05",
         "targetAgentId": "ara",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796369824292,
-            "offsetMs": 709292,
+            "tsMs": 1796369121000,
+            "offsetMs": 6000,
+            "kind": "tool_read",
+            "actorId": "zoe",
+            "summary": "Inspected GLOSSARY.md",
+            "targetRef": "GLOSSARY.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796369121000,
+            "offsetMs": 6000,
+            "kind": "tool_read",
+            "actorId": "zoe",
+            "summary": "Inspected src/engine/types.ts",
+            "targetRef": "src/engine/types.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796369156000,
+            "offsetMs": 41000,
+            "kind": "tool_read",
+            "actorId": "zoe",
+            "summary": "Inspected src/components/panels/WorkflowPanels.tsx",
+            "targetRef": "src/components/panels/WorkflowPanels.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796369532000,
+            "offsetMs": 417000,
+            "kind": "git",
+            "actorId": "zoe",
+            "summary": "Checked repository branch and diff state",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796369544000,
+            "offsetMs": 429000,
+            "kind": "tool_edit",
+            "actorId": "zoe",
+            "summary": "Updated src/components/choreography.css",
+            "targetRef": "src/components/choreography.css",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796369544000,
+            "offsetMs": 429000,
+            "kind": "tool_edit",
+            "actorId": "zoe",
+            "summary": "Updated src/components/stage/StageReplayChrome.tsx",
+            "targetRef": "src/components/stage/StageReplayChrome.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796369678000,
+            "offsetMs": 563000,
+            "kind": "test_check",
+            "actorId": "zoe",
+            "summary": "Executed verification check suite",
+            "outcome": "fail"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796369767000,
+            "offsetMs": 652000,
+            "kind": "test_check",
+            "actorId": "zoe",
+            "summary": "Executed verification check suite"
+          },
+          {
+            "seq": 9,
+            "tsMs": 1796369787000,
+            "offsetMs": 672000,
+            "kind": "command",
+            "actorId": "zoe",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 10,
+            "tsMs": 1796369820000,
+            "offsetMs": 705000,
             "kind": "comms",
             "actorId": "zoe",
-            "summary": "Zoe relayed Stage Dossier to Ara",
-            "outcome": "ok"
+            "summary": "Delivered five independent visual, style and test modules for three themes, without integrating them into live runtime state.",
+            "targetRef": "docs/factory/traces/issue-31.jsonl"
+          },
+          {
+            "seq": 11,
+            "tsMs": 1796369820000,
+            "offsetMs": 705000,
+            "kind": "git",
+            "actorId": "zoe",
+            "summary": "Commit d30f543 recorded for Issue #31",
+            "targetRef": "docs/factory/traces/issue-31.jsonl"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 11,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
-            "tool_edit": 0,
-            "command": 0,
-            "test_check": 0,
+            "tool_read": 3,
+            "tool_edit": 2,
+            "command": 1,
+            "test_check": 2,
             "verdict": 0,
-            "git": 0
+            "git": 2
           }
         },
         "dialogue": {
@@ -11030,7 +12847,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "zoe",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance onward.",
+              "text": "Delivered five independent visual, style and test modules for three themes, without integrating them into live...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -11053,7 +12870,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "roundtable",
         "headline": "Zoe delivers Design Kit to Ara",
-        "summary": "Zoe finalizes Ligne Claire layout components for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance on PR #37.",
+        "summary": "NAS Creator (Zoe) Stage 2 Phase 1 origin/feat/issue-31-spatial-choreography-replay（d30f543， 5 / / ，174/174 ，0 ） Hard Rule 7 Stage 2...",
         "sourceEntryId": "factory-31-06",
         "targetAgentId": "ara",
         "fromAgentId": "zoe",
@@ -11062,11 +12879,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796370027000,
-            "offsetMs": 159000,
+            "tsMs": 1796370021835,
+            "offsetMs": 153835,
             "kind": "comms",
             "actorId": "zoe",
-            "summary": "Zoe relayed Stage Dossier to Ara"
+            "summary": "NAS Creator (Zoe) Stage 2 Phase 1 origin/feat/issue-31-spatial-choreography-replay（d30f543， 5 / / ，174/174 ，0 ） Hard Rule 7 Stage 2..."
           }
         ],
         "logSummary": {
@@ -11086,7 +12903,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "zoe",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance onward.",
+              "text": "NAS Creator (Zoe) Stage 2 Phase 1 origin/feat/issue-31-spatial-choreography-replay（d30f543， 5 / / ，174/174 ，0 ）...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -11108,23 +12925,32 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 158955,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #2 for PR #37",
-        "summary": "Ara reconciles returned Stage findings for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance ahead of verification.",
+        "headline": "Ara integrates Zoe Dossier #2 (PR #37)",
+        "summary": "Ara integrates Zoe Stage Dossier and queues Kai handoff on PR #37.",
         "sourceEntryId": "factory-31-07",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796370027045,
-            "offsetMs": 158955,
+            "tsMs": 1796370000000,
+            "offsetMs": 131910,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Integrate the visual kit with pure event choreography, dual-plane replay, live parallel activity, Output provenance and current preview...",
+            "targetRef": "docs/factory/traces/issue-31.jsonl"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796370021835,
+            "offsetMs": 153745,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "NAS Creator (Zoe) Stage 2 Phase 1 origin/feat/issue-31-spatial-choreography-replay（d30f543， 5 / / ，174/174 ，0 ） Hard Rule 7 Stage 2..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -11137,7 +12963,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #37.",
+              "text": "Integrated Zoe Dossier #2; queuing Kai handoff.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -11160,7 +12986,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara dispatches Kai for Issue #31",
-        "summary": "Ara scopes Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance assignment 1 to Kai for PR #37.",
+        "summary": "Integrate the visual kit with pure event choreography, dual-plane replay, live parallel activity, Output provenance and current preview...",
         "sourceEntryId": "factory-31-08",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
@@ -11168,12 +12994,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796370021000,
-            "offsetMs": 0,
+            "tsMs": 1796370021835,
+            "offsetMs": 835,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Kai for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance",
-            "targetRef": "docs/factory/traces/issue-31.jsonl"
+            "summary": "NAS Creator (Zoe) Stage 2 Phase 1 origin/feat/issue-31-spatial-choreography-replay（d30f543， 5 / / ，174/174 ，0 ） Hard Rule 7 Stage 2..."
           },
           {
             "seq": 2,
@@ -11181,7 +13006,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 3819000,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Trace logged task.assigned for Issue #31",
+            "summary": "Audit the frozen PR on Spec and Standards axes with isolated visual inspection and a fresh-context Consensus Challenger.",
             "targetRef": "docs/factory/traces/issue-31.jsonl"
           },
           {
@@ -11190,7 +13015,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 3819000,
             "kind": "git",
             "actorId": "ara",
-            "summary": "Recorded Issue #31 observation",
+            "summary": "Commit c628f28 recorded for Issue #31",
             "targetRef": "docs/factory/traces/issue-31.jsonl"
           }
         ],
@@ -11211,7 +13036,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "kai",
-              "text": "Routing Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance scope to Kai.",
+              "text": "Integrate the visual kit with pure event choreography, dual-plane replay, live parallel activity, Output...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -11220,7 +13045,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #31 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #31.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -11242,31 +13067,134 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 4054066,
         "laneIndex": 0,
         "station": "deep_focus",
-        "headline": "Kai completes Run Pass 1 for PR #37",
-        "summary": "Kai finishes scoped implementation pass 1 on Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 1 for PR #37",
+        "summary": "Opened PR #37 with spatial choreography, Thread replay, concurrent Agent activity, Output provenance and published visual evidence.",
         "sourceEntryId": "factory-31-09",
         "targetAgentId": "ara",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796374209066,
-            "offsetMs": 4054066,
+            "tsMs": 1796370161000,
+            "offsetMs": 6000,
             "kind": "comms",
             "actorId": "kai",
-            "summary": "Kai relayed Stage Dossier to Ara",
+            "summary": "Checked PR and issue status",
             "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796370161000,
+            "offsetMs": 6000,
+            "kind": "git",
+            "actorId": "kai",
+            "summary": "Checked repository branch and diff state",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796370176000,
+            "offsetMs": 21000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected GLOSSARY.md",
+            "targetRef": "GLOSSARY.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796370196000,
+            "offsetMs": 41000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/engine/types.ts",
+            "targetRef": "src/engine/types.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796370270000,
+            "offsetMs": 115000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796370721000,
+            "offsetMs": 566000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/engine/types.ts",
+            "targetRef": "src/engine/types.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796370752000,
+            "offsetMs": 597000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/engine/choreography.ts",
+            "targetRef": "src/engine/choreography.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796371136000,
+            "offsetMs": 981000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite",
+            "outcome": "ok"
+          },
+          {
+            "seq": 9,
+            "tsMs": 1796371149000,
+            "offsetMs": 994000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite",
+            "outcome": "fail"
+          },
+          {
+            "seq": 10,
+            "tsMs": 1796373406000,
+            "offsetMs": 3251000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Executed verification step",
+            "outcome": "fail"
+          },
+          {
+            "seq": 11,
+            "tsMs": 1796373725000,
+            "offsetMs": 3570000,
+            "kind": "comms",
+            "actorId": "kai",
+            "summary": "Opened PR #37 with spatial choreography, Thread replay, concurrent Agent activity, Output provenance and published visual evidence.",
+            "targetRef": "docs/factory/traces/issue-31.jsonl"
+          },
+          {
+            "seq": 12,
+            "tsMs": 1796373725000,
+            "offsetMs": 3570000,
+            "kind": "git",
+            "actorId": "kai",
+            "summary": "Commit c628f28 recorded for Issue #31",
+            "targetRef": "docs/factory/traces/issue-31.jsonl"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 12,
           "countsByKind": {
-            "comms": 1,
-            "tool_read": 0,
-            "tool_edit": 0,
-            "command": 0,
-            "test_check": 0,
+            "comms": 2,
+            "tool_read": 2,
+            "tool_edit": 2,
+            "command": 2,
+            "test_check": 2,
             "verdict": 0,
-            "git": 0
+            "git": 2
           }
         },
         "dialogue": {
@@ -11274,7 +13202,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance onward.",
+              "text": "Opened PR #37 with spatial choreography, Thread replay, concurrent Agent activity, Output provenance and published...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -11296,8 +13224,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 35442,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #3 for PR #37",
-        "summary": "Ara reconciles returned Stage findings for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #3 (PR #37)",
+        "summary": "Ara integrates Kai Stage Dossier and queues Leo handoff on PR #37.",
         "sourceEntryId": "factory-31-10",
         "logs": [
           {
@@ -11306,7 +13234,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 35442,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Kai Stage Dossier for PR #37"
           }
         ],
         "logSummary": {
@@ -11325,7 +13253,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #37.",
+              "text": "Integrated Kai Dossier #3; queuing Leo handoff.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -11348,7 +13276,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Leo for Issue #31",
-        "summary": "Ara scopes Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance assignment 1 to Leo for PR #37.",
+        "summary": "PR #37（ HEAD c628f28， Zoe Phase 1 d30f543 --check-pr 37 --check-host 5/5 CI 47299488399 SUCCESS :5173 3/3 ）， NAS Auditor (Leo)（pi） Stage...",
         "sourceEntryId": "factory-31-11",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
@@ -11356,12 +13284,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796374366000,
-            "offsetMs": 0,
+            "tsMs": 1796374366683,
+            "offsetMs": 683,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Leo for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance",
-            "targetRef": "docs/factory/traces/issue-31.jsonl"
+            "summary": "PR #37（ HEAD c628f28， Zoe Phase 1 d30f543 --check-pr 37 --check-host 5/5 CI 47299488399 SUCCESS :5173 3/3 ）， NAS Auditor (Leo)（pi） Stage..."
           }
         ],
         "logSummary": {
@@ -11381,7 +13308,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Routing Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance scope to Leo.",
+              "text": "PR #37（ HEAD c628f28， Zoe Phase 1 d30f543 --check-pr 37 --check-host 5/5 CI 47299488399 SUCCESS :5173 3/3 ）， NAS...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -11390,7 +13317,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #31 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #31.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -11412,8 +13339,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 161367,
         "laneIndex": 0,
         "station": "fuzz_rig",
-        "headline": "Leo logs REVISE findings on PR #37 (Round 1)",
-        "summary": "Leo flags remediation checks across Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and routes REVISE Dossier back for repair.",
+        "headline": "Leo logs REVISE on PR #37 (Round 1)",
+        "summary": "Leo identifies remediation items in Audit Round 1 on PR #37 and returns REVISE verdict.",
         "sourceEntryId": "factory-31-12",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -11449,7 +13376,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Inspection surfaced remediation items on PR #37; returning REVISE Dossier.",
+              "text": "Audit Round 1 surfaced remediation items on PR #37; returning REVISE.",
               "mood": "revise",
               "channel": "co_room",
               "offsetRatio": 0.08,
@@ -11458,7 +13385,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Received REVISE items; scheduling targeted remediation.",
+              "text": "Received Audit Round 1 REVISE items; scheduling targeted repair.",
               "mood": "question",
               "channel": "holo_comms",
               "offsetRatio": 0.56,
@@ -11480,8 +13407,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 242215,
         "laneIndex": 1,
         "station": "fuzz_rig",
-        "headline": "Leo logs REVISE findings on PR #37 (Round 2)",
-        "summary": "Leo flags remediation checks across Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and routes REVISE Dossier back for repair.",
+        "headline": "Leo logs REVISE on PR #37 (Round 2)",
+        "summary": "Leo identifies remediation items in Audit Round 2 on PR #37 and returns REVISE verdict.",
         "sourceEntryId": "factory-31-13",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -11535,7 +13462,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Inspection surfaced remediation items on PR #37; returning REVISE Dossier.",
+              "text": "Audit Round 2 surfaced remediation items on PR #37; returning REVISE.",
               "mood": "revise",
               "channel": "co_room",
               "offsetRatio": 0.08,
@@ -11544,7 +13471,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Received REVISE items; scheduling targeted remediation.",
+              "text": "Received Audit Round 2 REVISE items; scheduling targeted repair.",
               "mood": "question",
               "channel": "holo_comms",
               "offsetRatio": 0.56,
@@ -11566,8 +13493,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 23986,
         "laneIndex": 1,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #4 for PR #37",
-        "summary": "Ara reconciles returned Stage findings for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #4 (PR #37)",
+        "summary": "Ara integrates Leo Stage Dossier and queues Kai handoff on PR #37.",
         "sourceEntryId": "factory-31-14",
         "logs": [
           {
@@ -11576,7 +13503,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 23986,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Leo Stage Dossier for PR #37"
           }
         ],
         "logSummary": {
@@ -11595,7 +13522,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #37.",
+              "text": "Integrated Leo Dossier #4; queuing Kai handoff.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -11617,8 +13544,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 1203000,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara dispatches Kai for Issue #31 (Pass 2)",
-        "summary": "Ara scopes Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance assignment 2 to Kai for PR #37.",
+        "headline": "Ara dispatches Kai for Issue #31 (Rev 1)",
+        "summary": "Repair four Round 1 regressions with retained-run dedupe, atomic archive reservation, stable elapsed timer and exact Output linkage.",
         "sourceEntryId": "factory-31-15",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
@@ -11626,36 +13553,44 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796375252000,
-            "offsetMs": 0,
+            "tsMs": 1796375253092,
+            "offsetMs": 1092,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Kai for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance",
-            "targetRef": "docs/factory/traces/issue-31.jsonl"
+            "summary": "NAS Auditor (Leo)（pi / openai-codex/gpt-6-sol） PR #37 Verdict: REVISE（ 1/2；C1/C2/C6/C8/C9 8/8 0.00% ， 4 Phase 2 / ： / Approval Gate..."
           },
           {
             "seq": 2,
-            "tsMs": 1796376420000,
-            "offsetMs": 1168000,
+            "tsMs": 1796376404000,
+            "offsetMs": 1152000,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Trace logged task.assigned for Issue #31",
-            "targetRef": "docs/factory/traces/issue-31.jsonl"
+            "summary": "Checked PR and issue status",
+            "outcome": "ok"
           },
           {
             "seq": 3,
             "tsMs": 1796376420000,
             "offsetMs": 1168000,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Re-audit the frozen revision and run the final permitted fresh-context Challenger against realistic live gate and Output races.",
+            "targetRef": "docs/factory/traces/issue-31.jsonl"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796376420000,
+            "offsetMs": 1168000,
             "kind": "git",
             "actorId": "ara",
-            "summary": "Recorded Issue #31 observation",
+            "summary": "Commit 6c578c3 recorded for Issue #31",
             "targetRef": "docs/factory/traces/issue-31.jsonl"
           }
         ],
         "logSummary": {
-          "total": 3,
+          "total": 4,
           "countsByKind": {
-            "comms": 2,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -11669,7 +13604,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "kai",
-              "text": "Routing Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance scope to Kai.",
+              "text": "Repair four Round 1 regressions with retained-run dedupe, atomic archive reservation, stable elapsed timer and...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -11678,7 +13613,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #31 execution now.",
+              "text": "Acknowledged; executing Rev 1 Pass 2 for Issue #31.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -11700,31 +13635,124 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 1103335,
         "laneIndex": 0,
         "station": "fuzz_rig",
-        "headline": "Kai executes Revision 1 on Issue #31",
-        "summary": "Kai resolves QA findings on Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and submits updated PR #37 candidate.",
+        "headline": "Kai executes Revision 1 (6c578c3) on #31",
+        "summary": "Revision 1 closed four prior findings with targeted fixtures, green CI and refreshed visual evidence.",
         "sourceEntryId": "factory-31-16",
         "targetAgentId": "ara",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796376404335,
-            "offsetMs": 1103335,
+            "tsMs": 1796375301000,
+            "offsetMs": 0,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/store/slices/runtimeSlice.ts",
+            "targetRef": "src/store/slices/runtimeSlice.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796375301000,
+            "offsetMs": 0,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/components/panels/WorkflowPanels.tsx",
+            "targetRef": "src/components/panels/WorkflowPanels.tsx",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796375343000,
+            "offsetMs": 42000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796375733000,
+            "offsetMs": 432000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/engine/types.ts",
+            "targetRef": "src/engine/types.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796375746000,
+            "offsetMs": 445000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/store/slices/runtimeSlice.ts",
+            "targetRef": "src/store/slices/runtimeSlice.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796375785000,
+            "offsetMs": 484000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/store/slices/runtimeSlice.ts",
+            "targetRef": "src/store/slices/runtimeSlice.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796375935000,
+            "offsetMs": 634000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796376142000,
+            "offsetMs": 841000,
+            "kind": "git",
+            "actorId": "kai",
+            "summary": "Checked repository branch and diff state",
+            "outcome": "ok"
+          },
+          {
+            "seq": 9,
+            "tsMs": 1796376160000,
+            "offsetMs": 859000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Captured visual parity screenshots"
+          },
+          {
+            "seq": 10,
+            "tsMs": 1796376310000,
+            "offsetMs": 1009000,
             "kind": "comms",
             "actorId": "kai",
-            "summary": "Kai delivered updated revision Dossier for Issue #31",
-            "outcome": "ok"
+            "summary": "Revision 1 closed four prior findings with targeted fixtures, green CI and refreshed visual evidence.",
+            "targetRef": "docs/factory/traces/issue-31.jsonl"
+          },
+          {
+            "seq": 11,
+            "tsMs": 1796376310000,
+            "offsetMs": 1009000,
+            "kind": "git",
+            "actorId": "kai",
+            "summary": "Commit 6c578c3 recorded for Issue #31",
+            "targetRef": "docs/factory/traces/issue-31.jsonl"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 11,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
-            "tool_edit": 0,
-            "command": 0,
-            "test_check": 0,
+            "tool_read": 3,
+            "tool_edit": 2,
+            "command": 2,
+            "test_check": 1,
             "verdict": 0,
-            "git": 0
+            "git": 2
           }
         },
         "dialogue": {
@@ -11732,7 +13760,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Refining Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance fixes before re-submitting PR #37.",
+              "text": "Revision 1 closed four prior findings with targeted fixtures, green CI and refreshed visual evidence.",
               "mood": "revise",
               "channel": "co_room",
               "offsetRatio": 0.1,
@@ -11755,7 +13783,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Leo for Issue #31 (Pass 2)",
-        "summary": "Ara scopes Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance assignment 2 to Leo for PR #37.",
+        "summary": "PR #37 1 HEAD 6c578c3（--check-pr 37 --check-host 5/5 CI 47305957827 SUCCESS :5173 3/3 ）， NAS Auditor (Leo)（pi） Stage 3 After",
         "sourceEntryId": "factory-31-17",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
@@ -11763,12 +13791,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796376539000,
-            "offsetMs": 0,
+            "tsMs": 1796376539415,
+            "offsetMs": 415,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Leo for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance",
-            "targetRef": "docs/factory/traces/issue-31.jsonl"
+            "summary": "PR #37 1 HEAD 6c578c3（--check-pr 37 --check-host 5/5 CI 47305957827 SUCCESS :5173 3/3 ）， NAS Auditor (Leo)（pi） Stage 3 After"
           }
         ],
         "logSummary": {
@@ -11788,7 +13815,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Routing Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance scope to Leo.",
+              "text": "PR #37 1 HEAD 6c578c3（--check-pr 37 --check-host 5/5 CI 47305957827 SUCCESS :5173 3/3 ）， NAS Auditor (Leo)（pi）...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -11797,7 +13824,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #31 execution now.",
+              "text": "Acknowledged; executing Pass 2 for Issue #31.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -11819,8 +13846,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 169085,
         "laneIndex": 0,
         "station": "fuzz_rig",
-        "headline": "Leo logs REVISE findings on PR #37 (Round 3)",
-        "summary": "Leo flags remediation checks across Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and routes REVISE Dossier back for repair.",
+        "headline": "Leo logs REVISE on PR #37 (Round 3)",
+        "summary": "Leo identifies remediation items in Audit Round 3 on PR #37 and returns REVISE verdict.",
         "sourceEntryId": "factory-31-18",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -11887,6 +13914,15 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           },
           {
             "seq": 7,
+            "tsMs": 1796376791696,
+            "offsetMs": 148696,
+            "kind": "command",
+            "actorId": "leo",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 8,
             "tsMs": 1796376812085,
             "offsetMs": 169085,
             "kind": "verdict",
@@ -11897,12 +13933,12 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           }
         ],
         "logSummary": {
-          "total": 7,
+          "total": 8,
           "countsByKind": {
             "comms": 0,
             "tool_read": 3,
             "tool_edit": 0,
-            "command": 2,
+            "command": 3,
             "test_check": 0,
             "verdict": 1,
             "git": 1
@@ -11913,7 +13949,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Inspection surfaced remediation items on PR #37; returning REVISE Dossier.",
+              "text": "Audit Round 3 surfaced remediation items on PR #37; returning REVISE.",
               "mood": "revise",
               "channel": "co_room",
               "offsetRatio": 0.08,
@@ -11922,7 +13958,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Received REVISE items; scheduling targeted remediation.",
+              "text": "Received Audit Round 3 REVISE items; scheduling targeted repair.",
               "mood": "question",
               "channel": "holo_comms",
               "offsetRatio": 0.56,
@@ -11944,8 +13980,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 19580,
         "laneIndex": 1,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #5 for PR #37",
-        "summary": "Ara reconciles returned Stage findings for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #5 (PR #37)",
+        "summary": "Ara reviews returned Leo Stage findings before Gate transition on PR #37.",
         "sourceEntryId": "factory-31-19",
         "logs": [
           {
@@ -11954,7 +13990,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 19580,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Leo Stage Dossier for PR #37"
           }
         ],
         "logSummary": {
@@ -11973,7 +14009,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #37.",
+              "text": "Consolidated Leo findings for PR #37.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -11995,26 +14031,84 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 185300,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #6 for PR #37",
-        "summary": "Ara reconciles returned Stage findings for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #6 (PR #37)",
+        "summary": "： dispatch: NAS Builder (Kai) 1 （ src/store/slices/runtimeSlice.ts gateId/ clearActorQueueForGate outbox_seal ， / ， ui-evidence/pr-37...",
         "sourceEntryId": "factory-31-20",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796377779237,
-            "offsetMs": 185300,
+            "tsMs": 1796377594000,
+            "offsetMs": 63,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected src/store/slices/runtimeSlice.ts",
+            "targetRef": "src/store/slices/runtimeSlice.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796377613000,
+            "offsetMs": 19063,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796377626000,
+            "offsetMs": 32063,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected src/store/slices/runtimeSlice.ts",
+            "targetRef": "src/store/slices/runtimeSlice.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796377634000,
+            "offsetMs": 40063,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected src/store/slices/runtimeSlice.ts",
+            "targetRef": "src/store/slices/runtimeSlice.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796377642000,
+            "offsetMs": 48063,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796377681000,
+            "offsetMs": 87063,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected src/store/slices/runtimeSlice.ts",
+            "targetRef": "src/store/slices/runtimeSlice.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796377773122,
+            "offsetMs": 179185,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "： dispatch: NAS Builder (Kai) 1 （ src/store/slices/runtimeSlice.ts gateId/ clearActorQueueForGate outbox_seal ， / ， ui-evidence/pr-37..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 7,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
+            "tool_read": 4,
             "tool_edit": 0,
-            "command": 0,
+            "command": 2,
             "test_check": 0,
             "verdict": 0,
             "git": 0
@@ -12024,7 +14118,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #37.",
+              "text": "： dispatch: NAS Builder (Kai) 1 （ src/store/slices/runtimeSlice.ts gateId/ clearActorQueueForGate outbox_seal ， /...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -12046,31 +14140,122 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 515054,
         "laneIndex": 0,
         "station": "fuzz_rig",
-        "headline": "Kai executes Revision 2 on Issue #31",
-        "summary": "Kai resolves QA findings on Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and submits updated PR #37 candidate.",
+        "headline": "Kai executes Revision 2 (dc45e5d) on #31",
+        "summary": "Revision 2 updated runtime gate and seal correlation with 60fps and frozen fixtures; consecutive visual scenes remained identical.",
         "sourceEntryId": "factory-31-21",
         "targetAgentId": "ara",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796378328054,
-            "offsetMs": 515054,
+            "tsMs": 1796377814000,
+            "offsetMs": 1000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected src/store/slices/runtimeSlice.ts",
+            "targetRef": "src/store/slices/runtimeSlice.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796377814000,
+            "offsetMs": 1000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected scripts/capture-ui-evidence.mjs",
+            "targetRef": "scripts/capture-ui-evidence.mjs",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796377834000,
+            "offsetMs": 21000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796377942000,
+            "offsetMs": 129000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/store/slices/runtimeSlice.ts",
+            "targetRef": "src/store/slices/runtimeSlice.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796377972000,
+            "offsetMs": 159000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/store/__tests__/choreographyReplay.test.ts",
+            "targetRef": "src/store/__tests__/choreographyReplay.test.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796377996000,
+            "offsetMs": 183000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796378061000,
+            "offsetMs": 248000,
+            "kind": "git",
+            "actorId": "kai",
+            "summary": "Checked repository branch and diff state",
+            "outcome": "ok"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796378083000,
+            "offsetMs": 270000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Captured visual parity screenshots"
+          },
+          {
+            "seq": 9,
+            "tsMs": 1796378205000,
+            "offsetMs": 392000,
             "kind": "comms",
             "actorId": "kai",
-            "summary": "Kai delivered updated revision Dossier for Issue #31",
-            "outcome": "ok"
+            "summary": "Revision 2 updated runtime gate and seal correlation with 60fps and frozen fixtures; consecutive visual scenes remained identical.",
+            "targetRef": "docs/factory/traces/issue-31.jsonl"
+          },
+          {
+            "seq": 10,
+            "tsMs": 1796378205000,
+            "offsetMs": 392000,
+            "kind": "git",
+            "actorId": "kai",
+            "summary": "Commit dc45e5d recorded for Issue #31",
+            "targetRef": "docs/factory/traces/issue-31.jsonl"
+          },
+          {
+            "seq": 11,
+            "tsMs": 1796378222000,
+            "offsetMs": 409000,
+            "kind": "git",
+            "actorId": "kai",
+            "summary": "Checked repository branch and diff state"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 11,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
-            "tool_edit": 0,
-            "command": 0,
-            "test_check": 0,
+            "tool_read": 2,
+            "tool_edit": 2,
+            "command": 2,
+            "test_check": 1,
             "verdict": 0,
-            "git": 0
+            "git": 3
           }
         },
         "dialogue": {
@@ -12078,7 +14263,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Refining Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance fixes before re-submitting PR #37.",
+              "text": "Revision 2 updated runtime gate and seal correlation with 60fps and frozen fixtures; consecutive visual scenes...",
               "mood": "revise",
               "channel": "co_room",
               "offsetRatio": 0.1,
@@ -12101,7 +14286,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Leo for Issue #31 (Pass 3)",
-        "summary": "Ara scopes Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance assignment 3 to Leo for PR #37.",
+        "summary": "PR #37 HEAD dc45e5d（ runtimeSlice.ts choreographyReplay.test.ts ，--check-pr 37 ui-evidence/pr-37 6c578c3/ dc45e5d/ --check-host 5/5 CI...",
         "sourceEntryId": "factory-31-22",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
@@ -12109,12 +14294,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796378473000,
-            "offsetMs": 0,
+            "tsMs": 1796378474189,
+            "offsetMs": 1189,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Leo for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance",
-            "targetRef": "docs/factory/traces/issue-31.jsonl"
+            "summary": "PR #37 HEAD dc45e5d（ runtimeSlice.ts choreographyReplay.test.ts ，--check-pr 37 ui-evidence/pr-37 6c578c3/ dc45e5d/ --check-host 5/5 CI..."
           }
         ],
         "logSummary": {
@@ -12134,7 +14318,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Routing Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance scope to Leo.",
+              "text": "PR #37 HEAD dc45e5d（ runtimeSlice.ts choreographyReplay.test.ts ，--check-pr 37 ui-evidence/pr-37 6c578c3/ dc45e5d/...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -12143,7 +14327,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #31 execution now.",
+              "text": "Acknowledged; executing Pass 3 for Issue #31.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -12166,7 +14350,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "fuzz_rig",
         "headline": "Leo stamps PR #37 PASS (Round 4)",
-        "summary": "Leo verifies Issue #31 contracts for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance and clears Gate 2 readiness.",
+        "summary": "Leo verifies PR #37 gates and clears Gate 2 readiness in Audit Round 4.",
         "sourceEntryId": "factory-31-23",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -12202,7 +14386,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Checks passed for PR #37; stamping QA PASS.",
+              "text": "Audit Round 4 passed for PR #37; stamping PASS.",
               "mood": "approved",
               "channel": "co_room",
               "offsetRatio": 0.1,
@@ -12224,23 +14408,41 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 126356,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #7 for PR #37",
-        "summary": "Ara reconciles returned Stage findings for Multi-Agent Spatial Beats, Thread Replay, and Outbox Provenance ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #7 (PR #37)",
+        "summary": "1. 8 （1A）： src/engine/choreography.ts 8 ADR-0002 （ ）， StageReplayPill（2x/3x/4x 3x 100% ）",
         "sourceEntryId": "factory-31-24",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796379015840,
-            "offsetMs": 126356,
+            "tsMs": 1796378911000,
+            "offsetMs": 21516,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Checked PR and issue status",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796378940000,
+            "offsetMs": 50516,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Requested distinct owner Gate 2 merge approval after Round 3 PASS, current visual evidence and live preview verification.",
+            "targetRef": "docs/factory/traces/issue-31.jsonl"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796379010928,
+            "offsetMs": 121444,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "1. 8 （1A）： src/engine/choreography.ts 8 ADR-0002 （ ）， StageReplayPill（2x/3x/4x 3x 100% ）"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -12253,7 +14455,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #37.",
+              "text": "1. 8 （1A）： src/engine/choreography.ts 8 ADR-0002 （ ）， StageReplayPill（2x/3x/4x 3x 100% ）",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -12276,7 +14478,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara opens Gate 2 review for PR #37",
-        "summary": "PR #37 (Spatial Choreography, Thread Replay and Outputs Provenance) enters Approval Gate awaiting explicit Owner sign-off.",
+        "summary": "Requested distinct owner Gate 2 merge approval after Round 3 PASS, current visual evidence and live preview verification.",
         "sourceEntryId": "factory-31-25",
         "logs": [
           {
@@ -12285,14 +14487,30 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 50516,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Trace opened Gate 2 wait for PR #37",
+            "summary": "Requested distinct owner Gate 2 merge approval after Round 3 PASS, current visual evidence and live preview verification.",
             "targetRef": "docs/factory/traces/issue-31.jsonl"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796379010928,
+            "offsetMs": 121444,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Item entered NEEDS YOU Owner Gate wait for Issue #31"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796379010928,
+            "offsetMs": 121444,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "1. 8 （1A）： src/engine/choreography.ts 8 ADR-0002 （ ）， StageReplayPill（2x/3x/4x 3x 100% ）"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -12305,7 +14523,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "PR #37 awaits Owner Gate 2 sign-off.",
+              "text": "Requested distinct owner Gate 2 merge approval after Round 3 PASS, current visual evidence and live preview...",
               "mood": "question",
               "channel": "holo_comms",
               "offsetRatio": 0.1,
@@ -12328,7 +14546,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Owner approves Gate 2 for PR #37",
-        "summary": "Approval Gate signed off for PR #37; Ara transitions Issue #31 to teardown.",
+        "summary": "Owner signed off Gate 2 for PR #37; Ara transitions Issue #31 to teardown.",
         "sourceEntryId": "factory-31-26",
         "isMilestone": true,
         "decision": "approved",
@@ -12339,8 +14557,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "verdict",
             "actorId": "ara",
-            "summary": "Owner approved Gate 2 for PR #37",
-            "targetRef": "docs/factory/traces/issue-31.jsonl",
+            "summary": "Owner cleared NEEDS YOU Gate wait for Issue #31",
             "outcome": "ok"
           }
         ],
@@ -12382,29 +14599,68 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 308427,
         "laneIndex": 0,
         "station": "compaction_lounge",
-        "headline": "Ara executes Post-Gate Teardown Step 1 (PR #37)",
-        "summary": "Ara completes post-Gate verification and archives Field Report continuity for Issue #31.",
+        "headline": "Ara executes Teardown Step 1 (PR #37)",
+        "summary": "PR #37 merged, main preview restored and temporary cycle worktrees removed; Field Report #0015, SIM-0014 and canonical Issue #31 trace...",
         "sourceEntryId": "factory-31-27",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796379071118,
-            "offsetMs": 0,
+            "tsMs": 1796379156000,
+            "offsetMs": 84882,
+            "kind": "git",
+            "actorId": "ara",
+            "summary": "Checked repository branch and diff state",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796379315000,
+            "offsetMs": 243882,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected docs/factory/schemas/field-report.template.md",
+            "targetRef": "docs/factory/schemas/field-report.template.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796379315000,
+            "offsetMs": 243882,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected docs/factory/field-reports/0014-issue-32-single-row-command-dock.md",
+            "targetRef": "docs/factory/field-reports/0014-issue-32-single-row-command-dock.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796379360000,
+            "offsetMs": 288882,
+            "kind": "verdict",
+            "actorId": "ara",
+            "summary": "PR #37 merged, main preview restored and temporary cycle worktrees removed; Field Report #0015, SIM-0014 and canonical Issue #31 trace...",
+            "targetRef": "docs/factory/traces/issue-31.jsonl",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796379375925,
+            "offsetMs": 304807,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara executed post-Gate teardown pass for Issue #31"
+            "summary": "Gate 2 PR #37 squash （695dade） Issue #31 ， 6 （ main :5173 main 3/3 Zoe/Kai ui-evidence/pr-37 --check-teardown --check-host 5/5 ）； （ ），..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 5,
           "countsByKind": {
             "comms": 1,
-            "tool_read": 0,
+            "tool_read": 2,
             "tool_edit": 0,
             "command": 0,
             "test_check": 0,
-            "verdict": 0,
-            "git": 0
+            "verdict": 1,
+            "git": 1
           }
         }
       },
@@ -12422,7 +14678,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Outbox seals PR #37: Spatial Choreography and Thread Replay",
-        "summary": "Issue #31 seals verified Output (code_pr) at Outbox for PR #37.",
+        "summary": "main Stage 8 dadd93f（docs/factory/field-reports/0015-issue-31-spatial-choreography-replay-provenance.md SIM-0014...",
         "sourceEntryId": "factory-31-28",
         "outputKind": "code_pr",
         "logs": [
@@ -12436,6 +14692,14 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           },
           {
             "seq": 2,
+            "tsMs": 1796379764051,
+            "offsetMs": 56270,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "main Stage 8 dadd93f（docs/factory/field-reports/0015-issue-31-spatial-choreography-replay-provenance.md SIM-0014..."
+          },
+          {
+            "seq": 3,
             "tsMs": 1796379789146,
             "offsetMs": 81365,
             "kind": "verdict",
@@ -12445,9 +14709,9 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           }
         ],
         "logSummary": {
-          "total": 2,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -12460,7 +14724,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Ara seals PR #37: Spatial Choreography and Thread Replay cleanly at Command Outbox.",
+              "text": "main Stage 8 dadd93f（docs/factory/field-reports/0015-issue-31-spatial-choreography-replay-provenance.md SIM-0014...",
               "mood": "celebrate",
               "channel": "holo_comms",
               "offsetRatio": 0.12,
@@ -12831,8 +15095,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T02:50:54.811Z",
         "endedAt": "2026-12-04T02:52:09.084Z",
         "durationMs": 74273,
-        "headline": "Ara initializes Issue #32 coordination",
-        "detail": "Issue #32 (Single-Row Command Dock and Segmented Squad Toggle) opens under Orchestrator governance targeting Single-Row Command Dock, Inspector Grid, and Squad Switcher."
+        "headline": "Ara opens Issue #32 coordination",
+        "detail": "Claimed Issue #32 as next Single-Flight ticket (factory:in-flight, base main @ 0616d93 following Owner-approved #32 -> #31 -> #6 order)..."
       },
       {
         "turnId": "factory-32-02",
@@ -12846,7 +15110,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T02:55:45.000Z",
         "durationMs": 217000,
         "headline": "Ara dispatches Miro for Issue #32",
-        "detail": "Ara scopes Single-Row Command Dock, Inspector Grid, and Squad Switcher assignment 1 to Miro for PR #35.",
+        "detail": "Gate 1 CLEAR. Solo Builder; keep all 61 action names and 14 discovered replays, separate Agent and Presets disclosures, and migrate...",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
         "toAgentId": "miro"
@@ -12863,7 +15127,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T03:43:10.000Z",
         "durationMs": 2701000,
         "headline": "Ara dispatches Kai for Issue #32",
-        "detail": "Ara scopes Single-Row Command Dock, Inspector Grid, and Squad Switcher assignment 1 to Kai for PR #35.",
+        "detail": "NAS Strategist (Miro) (pi) delivered Spec Dossier — Issue #32 (Gate 1: CLEAR, Turn-0 C1..C9, solo NAS Builder (Kai) on...",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
         "toAgentId": "kai"
@@ -12879,8 +15143,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T02:59:28.000Z",
         "endedAt": "2026-12-04T03:42:00.847Z",
         "durationMs": 2552847,
-        "headline": "Kai completes Run Pass 1 for PR #35",
-        "detail": "Kai finishes scoped implementation pass 1 on Single-Row Command Dock, Inspector Grid, and Squad Switcher and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 1 for PR #35",
+        "detail": "Delivered single-row commands, replay-safe Agent targeting and five Inspector Station shortcuts with 14 Before/After scene pairs and...",
         "targetAgentId": "ara"
       },
       {
@@ -12894,8 +15158,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T02:59:29.010Z",
         "endedAt": "2026-12-04T03:00:58.472Z",
         "durationMs": 89462,
-        "headline": "Ara consolidates Stage Dossier #1 for PR #35",
-        "detail": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification."
+        "headline": "Ara integrates Kai Dossier #1 (PR #35)",
+        "detail": "Ara reviews returned Kai Stage findings before Gate transition on PR #35."
       },
       {
         "turnId": "factory-32-06",
@@ -12908,8 +15172,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T03:13:12.586Z",
         "endedAt": "2026-12-04T03:15:21.547Z",
         "durationMs": 128961,
-        "headline": "Ara consolidates Stage Dossier #2 for PR #35",
-        "detail": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification."
+        "headline": "Ara integrates Kai Dossier #2 (PR #35)",
+        "detail": "Ara reviews returned Kai Stage findings before Gate transition on PR #35."
       },
       {
         "turnId": "factory-32-07",
@@ -12922,8 +15186,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T03:42:26.320Z",
         "endedAt": "2026-12-04T03:43:27.628Z",
         "durationMs": 61308,
-        "headline": "Ara consolidates Stage Dossier #3 for PR #35",
-        "detail": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification."
+        "headline": "Ara integrates Kai Dossier #3 (PR #35)",
+        "detail": "Ara reviews returned Kai Stage findings before Gate transition on PR #35."
       },
       {
         "turnId": "factory-32-08",
@@ -12936,8 +15200,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T03:43:27.631Z",
         "endedAt": "2026-12-04T03:45:50.840Z",
         "durationMs": 143209,
-        "headline": "Ara consolidates Stage Dossier #4 for PR #35",
-        "detail": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification."
+        "headline": "Ara integrates Kai Dossier #4 (PR #35)",
+        "detail": "Stage 2 completed on PR #35 (eb09a6f on feat/issue-32-single-row-command-dock, 0 prompts, 164/164 Vitest + 32/32 E2E + CI..."
       },
       {
         "turnId": "factory-32-09",
@@ -12951,7 +15215,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T03:52:31.000Z",
         "durationMs": 412000,
         "headline": "Ara dispatches Leo for Issue #32",
-        "detail": "Ara scopes Single-Row Command Dock, Inspector Grid, and Squad Switcher assignment 1 to Leo for PR #35.",
+        "detail": "Audit frozen PR #35 on Spec and Standards axes with local checks, isolated visual inspection and one fresh-context Consensus Challenger.",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
         "toAgentId": "leo"
@@ -12968,7 +15232,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T03:46:48.545Z",
         "durationMs": 31545,
         "headline": "Leo stamps PR #35 PASS (Round 1)",
-        "detail": "Leo verifies Issue #32 contracts for Single-Row Command Dock, Inspector Grid, and Squad Switcher and clears Gate 2 readiness.",
+        "detail": "Leo verifies PR #35 gates and clears Gate 2 readiness in Audit Round 1.",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -12987,7 +15251,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T03:46:48.708Z",
         "durationMs": 31708,
         "headline": "Leo stamps PR #35 PASS (Round 2)",
-        "detail": "Leo verifies Issue #32 contracts for Single-Row Command Dock, Inspector Grid, and Squad Switcher and clears Gate 2 readiness.",
+        "detail": "Leo verifies PR #35 gates and clears Gate 2 readiness in Audit Round 2.",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -13005,8 +15269,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T03:46:17.987Z",
         "endedAt": "2026-12-04T03:47:19.881Z",
         "durationMs": 61894,
-        "headline": "Ara consolidates Stage Dossier #5 for PR #35",
-        "detail": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification."
+        "headline": "Ara integrates Leo Dossier #5 (PR #35)",
+        "detail": "Ara integrates Leo Stage Dossier and queues Ara handoff on PR #35."
       },
       {
         "turnId": "factory-32-13",
@@ -13020,7 +15284,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T03:48:57.241Z",
         "durationMs": 123241,
         "headline": "Leo stamps PR #35 PASS (Round 3)",
-        "detail": "Leo verifies Issue #32 contracts for Single-Row Command Dock, Inspector Grid, and Squad Switcher and clears Gate 2 readiness.",
+        "detail": "Leo verifies PR #35 gates and clears Gate 2 readiness in Audit Round 3.",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -13039,7 +15303,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T03:50:17.557Z",
         "durationMs": 203557,
         "headline": "Leo stamps PR #35 PASS (Round 4)",
-        "detail": "Leo verifies Issue #32 contracts for Single-Row Command Dock, Inspector Grid, and Squad Switcher and clears Gate 2 readiness.",
+        "detail": "Leo verifies PR #35 gates and clears Gate 2 readiness in Audit Round 4.",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara",
@@ -13057,8 +15321,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T03:47:19.884Z",
         "endedAt": "2026-12-04T03:47:43.476Z",
         "durationMs": 23592,
-        "headline": "Ara consolidates Stage Dossier #6 for PR #35",
-        "detail": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification."
+        "headline": "Ara integrates Leo Dossier #6 (PR #35)",
+        "detail": "Ara reviews returned Leo Stage findings before Gate transition on PR #35."
       },
       {
         "turnId": "factory-32-16",
@@ -13071,8 +15335,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T03:47:43.479Z",
         "endedAt": "2026-12-04T03:48:07.461Z",
         "durationMs": 23982,
-        "headline": "Ara consolidates Stage Dossier #7 for PR #35",
-        "detail": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification."
+        "headline": "Ara integrates Leo Dossier #7 (PR #35)",
+        "detail": "Ara reviews returned Leo Stage findings before Gate transition on PR #35."
       },
       {
         "turnId": "factory-32-17",
@@ -13085,8 +15349,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T03:48:07.471Z",
         "endedAt": "2026-12-04T03:48:27.819Z",
         "durationMs": 20348,
-        "headline": "Ara consolidates Stage Dossier #8 for PR #35",
-        "detail": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification."
+        "headline": "Ara integrates Leo Dossier #8 (PR #35)",
+        "detail": "Ara reviews returned Leo Stage findings before Gate transition on PR #35."
       },
       {
         "turnId": "factory-32-18",
@@ -13099,8 +15363,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T03:52:31.008Z",
         "endedAt": "2026-12-04T03:54:30.012Z",
         "durationMs": 119004,
-        "headline": "Ara consolidates Stage Dossier #9 for PR #35",
-        "detail": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification."
+        "headline": "Ara integrates Leo Dossier #9 (PR #35)",
+        "detail": "Gate 2: Merge & Live-Preview Gate — PR #35 (Issue #32 @ eb09a6f)"
       },
       {
         "turnId": "factory-32-19",
@@ -13114,7 +15378,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T04:07:45.194Z",
         "durationMs": 914186,
         "headline": "Ara opens Gate 2 review for PR #35",
-        "detail": "PR #35 (Single-Row Command Dock and Segmented Squad Toggle) enters Approval Gate awaiting explicit Owner sign-off."
+        "detail": "Requested owner Gate 2 sign-off after independent PASS Audit, published Desktop/Mobile evidence and live preview verification."
       },
       {
         "turnId": "factory-32-20",
@@ -13128,7 +15392,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T04:07:45.194Z",
         "durationMs": 0,
         "headline": "Owner approves Gate 2 for PR #35",
-        "detail": "Approval Gate signed off for PR #35; Ara transitions Issue #32 to teardown.",
+        "detail": "Owner approved PR #35 merge and full post-merge teardown before the Issue #32 Field Report archive.",
         "decision": "approved"
       },
       {
@@ -13142,8 +15406,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T04:07:45.288Z",
         "endedAt": "2026-12-04T04:11:21.267Z",
         "durationMs": 215979,
-        "headline": "Ara executes Post-Gate Teardown Step 1 (PR #35)",
-        "detail": "Ara completes post-Gate verification and archives Field Report continuity for Issue #32."
+        "headline": "Ara executes Teardown Step 1 (PR #35)",
+        "detail": "PR #35 merged, main preview restored and temporary cycle checkout removed; Field Report #0014, SIM-0013 and canonical Issue #32 trace..."
       },
       {
         "turnId": "factory-32-22",
@@ -13156,8 +15420,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "startedAt": "2026-12-04T04:11:10.000Z",
         "endedAt": "2026-12-04T04:13:54.000Z",
         "durationMs": 164000,
-        "headline": "Ara executes Post-Gate Teardown Step 2 (PR #35)",
-        "detail": "Ara completes post-Gate verification and archives Field Report continuity for Issue #32.",
+        "headline": "Ara executes Teardown Step 2 (PR #35)",
+        "detail": "Ara runs post-Gate hygiene and Field Report archival step 2 for Issue #32.",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
         "toAgentId": "leo"
@@ -13174,7 +15438,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T04:20:22.915Z",
         "durationMs": 388485,
         "headline": "Outbox seals PR #35: Single-Row Command Dock and Inspector Grid",
-        "detail": "Issue #32 seals verified Output (code_pr) at Outbox for PR #35.",
+        "detail": "Stage 8 main（c45dd1d：docs/factory/field-reports/0014-issue-32-single-row-command-dock.md SIM-0013 docs/factory/traces/issue-32.jsonl），...",
         "outputKind": "code_pr"
       }
     ],
@@ -13192,8 +15456,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 74273,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara initializes Issue #32 coordination",
-        "summary": "Issue #32 (Single-Row Command Dock and Segmented Squad Toggle) opens under Orchestrator governance targeting Single-Row Command Dock, Inspector Grid, and Squad Switcher.",
+        "headline": "Ara opens Issue #32 coordination",
+        "summary": "Claimed Issue #32 as next Single-Flight ticket (factory:in-flight, base main @ 0616d93 following Owner-approved #32 -> #31 -> #6 order)...",
         "sourceEntryId": "factory-32-01",
         "logs": [
           {
@@ -13203,12 +15467,20 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "kind": "comms",
             "actorId": "ara",
             "summary": "Ara initialized Issue #32 item record"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796352729084,
+            "offsetMs": 74273,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Claimed Issue #32 as next Single-Flight ticket (factory:in-flight, base main @ 0616d93 following Owner-approved #32 -> #31 -> #6 order)..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -13221,7 +15493,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Opening Issue #32 workflow for Single-Row Command Dock, Inspector Grid, and Squad Switcher.",
+              "text": "Claimed Issue #32 as next Single-Flight ticket (factory:in-flight, base main @ 0616d93 following Owner-approved...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.08,
@@ -13244,7 +15516,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara dispatches Miro for Issue #32",
-        "summary": "Ara scopes Single-Row Command Dock, Inspector Grid, and Squad Switcher assignment 1 to Miro for PR #35.",
+        "summary": "Gate 1 CLEAR. Solo Builder; keep all 61 action names and 14 discovered replays, separate Agent and Presets disclosures, and migrate...",
         "sourceEntryId": "factory-32-02",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
@@ -13252,18 +15524,25 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796352728000,
-            "offsetMs": 0,
+            "tsMs": 1796352729084,
+            "offsetMs": 1084,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Miro for Single-Row Command Dock, Inspector Grid, and Squad Switcher",
-            "targetRef": "docs/factory/traces/issue-32.jsonl"
+            "summary": "Claimed Issue #32 as next Single-Flight ticket (factory:in-flight, base main @ 0616d93 following Owner-approved #32 -> #31 -> #6 order)..."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796352938050,
+            "offsetMs": 210050,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Gate 1 CLEAR. Solo Builder; keep all 61 action names and 14 discovered replays, separate Agent and Presets disclosures, and migrate..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 2,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -13277,7 +15556,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "miro",
-              "text": "Routing Single-Row Command Dock, Inspector Grid, and Squad Switcher scope to Miro.",
+              "text": "Gate 1 CLEAR. Solo Builder; keep all 61 action names and 14 discovered replays, separate Agent and Presets...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -13286,7 +15565,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #32 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #32.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -13309,7 +15588,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Kai for Issue #32",
-        "summary": "Ara scopes Single-Row Command Dock, Inspector Grid, and Squad Switcher assignment 1 to Kai for PR #35.",
+        "summary": "NAS Strategist (Miro) (pi) delivered Spec Dossier — Issue #32 (Gate 1: CLEAR, Turn-0 C1..C9, solo NAS Builder (Kai) on...",
         "sourceEntryId": "factory-32-03",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
@@ -13317,18 +15596,34 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796353089000,
-            "offsetMs": 0,
+            "tsMs": 1796353089911,
+            "offsetMs": 911,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Kai for Single-Row Command Dock, Inspector Grid, and Squad Switcher",
-            "targetRef": "docs/factory/traces/issue-32.jsonl"
+            "summary": "NAS Strategist (Miro) (pi) delivered Spec Dossier — Issue #32 (Gate 1: CLEAR, Turn-0 C1..C9, solo NAS Builder (Kai) on..."
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796354384835,
+            "offsetMs": 1295835,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Stage 3 Audit Routing & Post-Stage-8 Queue Alignment"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796355746000,
+            "offsetMs": 2657000,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Checked PR and issue status",
+            "outcome": "ok"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -13342,7 +15637,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "kai",
-              "text": "Routing Single-Row Command Dock, Inspector Grid, and Squad Switcher scope to Kai.",
+              "text": "NAS Strategist (Miro) (pi) delivered Spec Dossier — Issue #32 (Gate 1: CLEAR, Turn-0 C1..C9, solo NAS Builder...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -13351,7 +15646,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #32 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #32.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -13373,31 +15668,133 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 2552847,
         "laneIndex": 0,
         "station": "deep_focus",
-        "headline": "Kai completes Run Pass 1 for PR #35",
-        "summary": "Kai finishes scoped implementation pass 1 on Single-Row Command Dock, Inspector Grid, and Squad Switcher and relays Dossier to Ara.",
+        "headline": "Kai completes Pass 1 for PR #35",
+        "summary": "Delivered single-row commands, replay-safe Agent targeting and five Inspector Station shortcuts with 14 Before/After scene pairs and...",
         "sourceEntryId": "factory-32-04",
         "targetAgentId": "ara",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796355720847,
-            "offsetMs": 2552847,
+            "tsMs": 1796353179000,
+            "offsetMs": 11000,
+            "kind": "git",
+            "actorId": "kai",
+            "summary": "Checked repository branch and diff state",
+            "outcome": "ok"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796353179000,
+            "offsetMs": 11000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected GLOSSARY.md",
+            "targetRef": "GLOSSARY.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796353179000,
+            "offsetMs": 11000,
+            "kind": "tool_read",
+            "actorId": "kai",
+            "summary": "Inspected docs/factory/adapters/nas-web/README.md",
+            "targetRef": "docs/factory/adapters/nas-web/README.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796353197000,
+            "offsetMs": 29000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796353299000,
+            "offsetMs": 131000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796353940000,
+            "offsetMs": 772000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/engine/types.ts",
+            "targetRef": "src/engine/types.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796353964000,
+            "offsetMs": 796000,
+            "kind": "tool_edit",
+            "actorId": "kai",
+            "summary": "Updated src/engine/agentRuntime.ts",
+            "targetRef": "src/engine/agentRuntime.ts",
+            "outcome": "ok"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796354185000,
+            "offsetMs": 1017000,
+            "kind": "command",
+            "actorId": "kai",
+            "summary": "Executed verification step",
+            "outcome": "fail"
+          },
+          {
+            "seq": 9,
+            "tsMs": 1796354343000,
+            "offsetMs": 1175000,
+            "kind": "test_check",
+            "actorId": "kai",
+            "summary": "Executed verification check suite",
+            "outcome": "fail"
+          },
+          {
+            "seq": 10,
+            "tsMs": 1796354384835,
+            "offsetMs": 1216835,
             "kind": "comms",
             "actorId": "kai",
-            "summary": "Kai relayed Stage Dossier to Ara",
-            "outcome": "ok"
+            "summary": "Stage 3 Audit Routing & Post-Stage-8 Queue Alignment"
+          },
+          {
+            "seq": 11,
+            "tsMs": 1796355510000,
+            "offsetMs": 2342000,
+            "kind": "comms",
+            "actorId": "kai",
+            "summary": "Delivered single-row commands, replay-safe Agent targeting and five Inspector Station shortcuts with 14 Before/After scene pairs and...",
+            "targetRef": "docs/factory/traces/issue-32.jsonl"
+          },
+          {
+            "seq": 12,
+            "tsMs": 1796355510000,
+            "offsetMs": 2342000,
+            "kind": "git",
+            "actorId": "kai",
+            "summary": "Commit eb09a6f recorded for Issue #32",
+            "targetRef": "docs/factory/traces/issue-32.jsonl"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 12,
           "countsByKind": {
-            "comms": 1,
-            "tool_read": 0,
-            "tool_edit": 0,
-            "command": 0,
-            "test_check": 0,
+            "comms": 2,
+            "tool_read": 2,
+            "tool_edit": 2,
+            "command": 2,
+            "test_check": 2,
             "verdict": 0,
-            "git": 0
+            "git": 2
           }
         },
         "dialogue": {
@@ -13405,7 +15802,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Handing verified Dossier for Single-Row Command Dock, Inspector Grid, and Squad Switcher onward.",
+              "text": "Delivered single-row commands, replay-safe Agent targeting and five Inspector Station shortcuts with 14...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -13427,8 +15824,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 89462,
         "laneIndex": 1,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #1 for PR #35",
-        "summary": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #1 (PR #35)",
+        "summary": "Ara reviews returned Kai Stage findings before Gate transition on PR #35.",
         "sourceEntryId": "factory-32-05",
         "logs": [
           {
@@ -13437,7 +15834,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 89462,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Kai Stage Dossier for PR #35"
           }
         ],
         "logSummary": {
@@ -13456,7 +15853,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #35.",
+              "text": "Consolidated Kai findings for PR #35.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -13478,8 +15875,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 128961,
         "laneIndex": 1,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #2 for PR #35",
-        "summary": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #2 (PR #35)",
+        "summary": "Ara reviews returned Kai Stage findings before Gate transition on PR #35.",
         "sourceEntryId": "factory-32-06",
         "logs": [
           {
@@ -13488,7 +15885,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 128961,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Kai Stage Dossier for PR #35"
           }
         ],
         "logSummary": {
@@ -13507,7 +15904,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #35.",
+              "text": "Consolidated Kai findings for PR #35.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -13529,8 +15926,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 61308,
         "laneIndex": 1,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #3 for PR #35",
-        "summary": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #3 (PR #35)",
+        "summary": "Ara reviews returned Kai Stage findings before Gate transition on PR #35.",
         "sourceEntryId": "factory-32-07",
         "logs": [
           {
@@ -13539,7 +15936,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 61308,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Kai Stage Dossier for PR #35"
           }
         ],
         "logSummary": {
@@ -13558,7 +15955,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #35.",
+              "text": "Consolidated Kai findings for PR #35.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -13580,36 +15977,54 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 143209,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #4 for PR #35",
-        "summary": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification.",
+        "headline": "Ara integrates Kai Dossier #4 (PR #35)",
+        "summary": "Stage 2 completed on PR #35 (eb09a6f on feat/issue-32-single-row-command-dock, 0 prompts, 164/164 Vitest + 32/32 E2E + CI...",
         "sourceEntryId": "factory-32-08",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796355950840,
-            "offsetMs": 143209,
+            "tsMs": 1796355900000,
+            "offsetMs": 92369,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Audit frozen PR #35 on Spec and Standards axes with local checks, isolated visual inspection and one fresh-context Consensus Challenger.",
+            "targetRef": "docs/factory/traces/issue-32.jsonl"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796355900000,
+            "offsetMs": 92369,
+            "kind": "git",
+            "actorId": "ara",
+            "summary": "Commit eb09a6f recorded for Issue #32",
+            "targetRef": "docs/factory/traces/issue-32.jsonl"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796355940046,
+            "offsetMs": 132415,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Stage 2 completed on PR #35 (eb09a6f on feat/issue-32-single-row-command-dock, 0 prompts, 164/164 Vitest + 32/32 E2E + CI..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
             "test_check": 0,
             "verdict": 0,
-            "git": 0
+            "git": 1
           }
         },
         "dialogue": {
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #35.",
+              "text": "Stage 2 completed on PR #35 (eb09a6f on feat/issue-32-single-row-command-dock, 0 prompts, 164/164 Vitest + 32/32...",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -13632,7 +16047,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara dispatches Leo for Issue #32",
-        "summary": "Ara scopes Single-Row Command Dock, Inspector Grid, and Squad Switcher assignment 1 to Leo for PR #35.",
+        "summary": "Audit frozen PR #35 on Spec and Standards axes with local checks, isolated visual inspection and one fresh-context Consensus Challenger.",
         "sourceEntryId": "factory-32-09",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
@@ -13640,12 +16055,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796355939000,
-            "offsetMs": 0,
+            "tsMs": 1796355940046,
+            "offsetMs": 1046,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Dispatched Leo for Single-Row Command Dock, Inspector Grid, and Squad Switcher",
-            "targetRef": "docs/factory/traces/issue-32.jsonl"
+            "summary": "Stage 2 completed on PR #35 (eb09a6f on feat/issue-32-single-row-command-dock, 0 prompts, 164/164 Vitest + 32/32 E2E + CI..."
           }
         ],
         "logSummary": {
@@ -13665,7 +16079,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "leo",
-              "text": "Routing Single-Row Command Dock, Inspector Grid, and Squad Switcher scope to Leo.",
+              "text": "Audit frozen PR #35 on Spec and Standards axes with local checks, isolated visual inspection and one fresh-context...",
               "mood": "focus",
               "channel": "holo_comms",
               "offsetRatio": 0.05,
@@ -13674,7 +16088,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Acknowledged; starting Issue #32 execution now.",
+              "text": "Acknowledged; executing Pass 1 for Issue #32.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.52,
@@ -13697,7 +16111,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "fuzz_rig",
         "headline": "Leo stamps PR #35 PASS (Round 1)",
-        "summary": "Leo verifies Issue #32 contracts for Single-Row Command Dock, Inspector Grid, and Squad Switcher and clears Gate 2 readiness.",
+        "summary": "Leo verifies PR #35 gates and clears Gate 2 readiness in Audit Round 1.",
         "sourceEntryId": "factory-32-10",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -13769,7 +16183,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Checks passed for PR #35; stamping QA PASS.",
+              "text": "Audit Round 1 passed for PR #35; stamping PASS.",
               "mood": "approved",
               "channel": "co_room",
               "offsetRatio": 0.1,
@@ -13792,7 +16206,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "fuzz_rig",
         "headline": "Leo stamps PR #35 PASS (Round 2)",
-        "summary": "Leo verifies Issue #32 contracts for Single-Row Command Dock, Inspector Grid, and Squad Switcher and clears Gate 2 readiness.",
+        "summary": "Leo verifies PR #35 gates and clears Gate 2 readiness in Audit Round 2.",
         "sourceEntryId": "factory-32-11",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -13864,7 +16278,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Checks passed for PR #35; stamping QA PASS.",
+              "text": "Audit Round 2 passed for PR #35; stamping PASS.",
               "mood": "approved",
               "channel": "co_room",
               "offsetRatio": 0.1,
@@ -13886,8 +16300,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 61894,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #5 for PR #35",
-        "summary": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #5 (PR #35)",
+        "summary": "Ara integrates Leo Stage Dossier and queues Ara handoff on PR #35.",
         "sourceEntryId": "factory-32-12",
         "logs": [
           {
@@ -13896,7 +16310,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 61894,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Leo Stage Dossier for PR #35"
           }
         ],
         "logSummary": {
@@ -13915,7 +16329,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #35.",
+              "text": "Integrated Leo Dossier #5; queuing Ara handoff.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -13938,7 +16352,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "fuzz_rig",
         "headline": "Leo stamps PR #35 PASS (Round 3)",
-        "summary": "Leo verifies Issue #32 contracts for Single-Row Command Dock, Inspector Grid, and Squad Switcher and clears Gate 2 readiness.",
+        "summary": "Leo verifies PR #35 gates and clears Gate 2 readiness in Audit Round 3.",
         "sourceEntryId": "factory-32-13",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -13974,7 +16388,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Checks passed for PR #35; stamping QA PASS.",
+              "text": "Audit Round 3 passed for PR #35; stamping PASS.",
               "mood": "approved",
               "channel": "co_room",
               "offsetRatio": 0.1,
@@ -13997,7 +16411,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "fuzz_rig",
         "headline": "Leo stamps PR #35 PASS (Round 4)",
-        "summary": "Leo verifies Issue #32 contracts for Single-Row Command Dock, Inspector Grid, and Squad Switcher and clears Gate 2 readiness.",
+        "summary": "Leo verifies PR #35 gates and clears Gate 2 readiness in Audit Round 4.",
         "sourceEntryId": "factory-32-14",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -14110,7 +16524,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "leo",
               "listenerId": "ara",
-              "text": "Checks passed for PR #35; stamping QA PASS.",
+              "text": "Audit Round 4 passed for PR #35; stamping PASS.",
               "mood": "approved",
               "channel": "co_room",
               "offsetRatio": 0.1,
@@ -14132,8 +16546,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 23592,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #6 for PR #35",
-        "summary": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #6 (PR #35)",
+        "summary": "Ara reviews returned Leo Stage findings before Gate transition on PR #35.",
         "sourceEntryId": "factory-32-15",
         "logs": [
           {
@@ -14142,7 +16556,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 23592,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Leo Stage Dossier for PR #35"
           }
         ],
         "logSummary": {
@@ -14161,7 +16575,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #35.",
+              "text": "Consolidated Leo findings for PR #35.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -14183,8 +16597,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 23982,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #7 for PR #35",
-        "summary": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #7 (PR #35)",
+        "summary": "Ara reviews returned Leo Stage findings before Gate transition on PR #35.",
         "sourceEntryId": "factory-32-16",
         "logs": [
           {
@@ -14193,7 +16607,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 23982,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Leo Stage Dossier for PR #35"
           }
         ],
         "logSummary": {
@@ -14212,7 +16626,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #35.",
+              "text": "Consolidated Leo findings for PR #35.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -14234,8 +16648,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 20348,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #8 for PR #35",
-        "summary": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #8 (PR #35)",
+        "summary": "Ara reviews returned Leo Stage findings before Gate transition on PR #35.",
         "sourceEntryId": "factory-32-17",
         "logs": [
           {
@@ -14244,7 +16658,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 20348,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Ara reconciled Leo Stage Dossier for PR #35"
           }
         ],
         "logSummary": {
@@ -14263,7 +16677,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #35.",
+              "text": "Consolidated Leo findings for PR #35.",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -14285,17 +16699,17 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 119004,
         "laneIndex": 0,
         "station": "command",
-        "headline": "Ara consolidates Stage Dossier #9 for PR #35",
-        "summary": "Ara reconciles returned Stage findings for Single-Row Command Dock, Inspector Grid, and Squad Switcher ahead of verification.",
+        "headline": "Ara integrates Leo Dossier #9 (PR #35)",
+        "summary": "Gate 2: Merge & Live-Preview Gate — PR #35 (Issue #32 @ eb09a6f)",
         "sourceEntryId": "factory-32-18",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796356470012,
-            "offsetMs": 119004,
+            "tsMs": 1796356458505,
+            "offsetMs": 107497,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara relayed Stage Dossier to Ara"
+            "summary": "Gate 2: Merge & Live-Preview Gate — PR #35 (Issue #32 @ eb09a6f)"
           }
         ],
         "logSummary": {
@@ -14314,7 +16728,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Reconciling returned Station findings for PR #35.",
+              "text": "Gate 2: Merge & Live-Preview Gate — PR #35 (Issue #32 @ eb09a6f)",
               "mood": "focus",
               "channel": "co_room",
               "offsetRatio": 0.12,
@@ -14337,23 +16751,39 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara opens Gate 2 review for PR #35",
-        "summary": "PR #35 (Single-Row Command Dock and Segmented Squad Toggle) enters Approval Gate awaiting explicit Owner sign-off.",
+        "summary": "Requested owner Gate 2 sign-off after independent PASS Audit, published Desktop/Mobile evidence and live preview verification.",
         "sourceEntryId": "factory-32-19",
         "logs": [
           {
             "seq": 1,
+            "tsMs": 1796356458505,
+            "offsetMs": 107497,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Item entered NEEDS YOU Owner Gate wait for Issue #32"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796356458505,
+            "offsetMs": 107497,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Gate 2: Merge & Live-Preview Gate — PR #35 (Issue #32 @ eb09a6f)"
+          },
+          {
+            "seq": 3,
             "tsMs": 1796356800000,
             "offsetMs": 448992,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Trace opened Gate 2 wait for PR #35",
+            "summary": "Requested owner Gate 2 sign-off after independent PASS Audit, published Desktop/Mobile evidence and live preview verification.",
             "targetRef": "docs/factory/traces/issue-32.jsonl"
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
-            "comms": 1,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -14366,7 +16796,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "PR #35 awaits Owner Gate 2 sign-off.",
+              "text": "Requested owner Gate 2 sign-off after independent PASS Audit, published Desktop/Mobile evidence and live preview...",
               "mood": "question",
               "channel": "holo_comms",
               "offsetRatio": 0.1,
@@ -14389,7 +16819,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Owner approves Gate 2 for PR #35",
-        "summary": "Approval Gate signed off for PR #35; Ara transitions Issue #32 to teardown.",
+        "summary": "Owner approved PR #35 merge and full post-merge teardown before the Issue #32 Field Report archive.",
         "sourceEntryId": "factory-32-20",
         "isMilestone": true,
         "decision": "approved",
@@ -14400,8 +16830,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 0,
             "kind": "verdict",
             "actorId": "ara",
-            "summary": "Owner approved Gate 2 for PR #35",
-            "targetRef": "docs/factory/traces/issue-32.jsonl",
+            "summary": "Owner cleared NEEDS YOU Gate wait for Issue #32",
             "outcome": "ok"
           }
         ],
@@ -14421,7 +16850,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Gate 2 approved for PR #35; clearing Outbox transition.",
+              "text": "Owner approved PR #35 merge and full post-merge teardown before the Issue #32 Field Report archive.",
               "mood": "approved",
               "channel": "holo_comms",
               "offsetRatio": 0.1,
@@ -14443,29 +16872,46 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 215979,
         "laneIndex": 0,
         "station": "compaction_lounge",
-        "headline": "Ara executes Post-Gate Teardown Step 1 (PR #35)",
-        "summary": "Ara completes post-Gate verification and archives Field Report continuity for Issue #32.",
+        "headline": "Ara executes Teardown Step 1 (PR #35)",
+        "summary": "PR #35 merged, main preview restored and temporary cycle checkout removed; Field Report #0014, SIM-0013 and canonical Issue #32 trace...",
         "sourceEntryId": "factory-32-21",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796357265288,
-            "offsetMs": 0,
+            "tsMs": 1796357368000,
+            "offsetMs": 102712,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step"
+          },
+          {
+            "seq": 2,
+            "tsMs": 1796357460000,
+            "offsetMs": 194712,
+            "kind": "verdict",
+            "actorId": "ara",
+            "summary": "PR #35 merged, main preview restored and temporary cycle checkout removed; Field Report #0014, SIM-0013 and canonical Issue #32 trace...",
+            "targetRef": "docs/factory/traces/issue-32.jsonl",
+            "outcome": "ok"
+          },
+          {
+            "seq": 3,
+            "tsMs": 1796357471283,
+            "offsetMs": 205995,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara executed post-Gate teardown pass for Issue #32",
-            "targetRef": "docs/factory/field-reports/0014-issue-32-single-row-command-dock.md"
+            "summary": "Gate 2 PR #35（squash commit 202797e，Issue #32 factory:in-flight）， 6 （ :5173 main（ ） 3/3 ui-evidence/pr-35 --check-host 5/5 ）， NAS..."
           }
         ],
         "logSummary": {
-          "total": 1,
+          "total": 3,
           "countsByKind": {
             "comms": 1,
             "tool_read": 0,
             "tool_edit": 0,
-            "command": 0,
+            "command": 1,
             "test_check": 0,
-            "verdict": 0,
+            "verdict": 1,
             "git": 0
           }
         }
@@ -14483,8 +16929,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "durationMs": 164000,
         "laneIndex": 1,
         "station": "compaction_lounge",
-        "headline": "Ara executes Post-Gate Teardown Step 2 (PR #35)",
-        "summary": "Ara completes post-Gate verification and archives Field Report continuity for Issue #32.",
+        "headline": "Ara executes Teardown Step 2 (PR #35)",
+        "summary": "Ara runs post-Gate hygiene and Field Report archival step 2 for Issue #32.",
         "sourceEntryId": "factory-32-22",
         "targetAgentId": "leo",
         "fromAgentId": "ara",
@@ -14492,12 +16938,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796357470000,
-            "offsetMs": 0,
+            "tsMs": 1796357471283,
+            "offsetMs": 1283,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Ara executed post-Gate teardown pass for Issue #32",
-            "targetRef": "docs/factory/field-reports/0014-issue-32-single-row-command-dock.md"
+            "summary": "Gate 2 PR #35（squash commit 202797e，Issue #32 factory:in-flight）， 6 （ :5173 main（ ） 3/3 ui-evidence/pr-35 --check-host 5/5 ）， NAS..."
           }
         ],
         "logSummary": {
@@ -14527,7 +16972,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Outbox seals PR #35: Single-Row Command Dock and Inspector Grid",
-        "summary": "Issue #32 seals verified Output (code_pr) at Outbox for PR #35.",
+        "summary": "Stage 8 main（c45dd1d：docs/factory/field-reports/0014-issue-32-single-row-command-dock.md SIM-0013 docs/factory/traces/issue-32.jsonl），...",
         "sourceEntryId": "factory-32-23",
         "outputKind": "code_pr",
         "logs": [
@@ -14551,6 +16996,100 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           },
           {
             "seq": 3,
+            "tsMs": 1796357790000,
+            "offsetMs": 155570,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 4,
+            "tsMs": 1796357841000,
+            "offsetMs": 206570,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 5,
+            "tsMs": 1796357852000,
+            "offsetMs": 217570,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 6,
+            "tsMs": 1796357858000,
+            "offsetMs": 223570,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected docs/factory/core/governance.md",
+            "targetRef": "docs/factory/core/governance.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 7,
+            "tsMs": 1796357873000,
+            "offsetMs": 238570,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected docs/factory/skills/audit-checks/references/host-config-audit.md",
+            "targetRef": "docs/factory/skills/audit-checks/references/host-config-audit.md",
+            "outcome": "fail"
+          },
+          {
+            "seq": 8,
+            "tsMs": 1796357884000,
+            "offsetMs": 249570,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected docs/factory/skills/audit-checks/SKILL.md",
+            "targetRef": "docs/factory/skills/audit-checks/SKILL.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 9,
+            "tsMs": 1796357892000,
+            "offsetMs": 257570,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected docs/factory/skills/audit-checks/host-config-audit.md",
+            "targetRef": "docs/factory/skills/audit-checks/host-config-audit.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 10,
+            "tsMs": 1796357902000,
+            "offsetMs": 267570,
+            "kind": "command",
+            "actorId": "ara",
+            "summary": "Executed verification step",
+            "outcome": "ok"
+          },
+          {
+            "seq": 11,
+            "tsMs": 1796357913000,
+            "offsetMs": 278570,
+            "kind": "tool_read",
+            "actorId": "ara",
+            "summary": "Inspected GLOSSARY.md",
+            "targetRef": "GLOSSARY.md",
+            "outcome": "ok"
+          },
+          {
+            "seq": 12,
+            "tsMs": 1796358009076,
+            "offsetMs": 374646,
+            "kind": "comms",
+            "actorId": "ara",
+            "summary": "Stage 8 main（c45dd1d：docs/factory/field-reports/0014-issue-32-single-row-command-dock.md SIM-0013 docs/factory/traces/issue-32.jsonl），..."
+          },
+          {
+            "seq": 13,
             "tsMs": 1796358022915,
             "offsetMs": 388485,
             "kind": "verdict",
@@ -14560,12 +17099,12 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           }
         ],
         "logSummary": {
-          "total": 3,
+          "total": 13,
           "countsByKind": {
-            "comms": 2,
-            "tool_read": 0,
+            "comms": 3,
+            "tool_read": 5,
             "tool_edit": 0,
-            "command": 0,
+            "command": 4,
             "test_check": 0,
             "verdict": 1,
             "git": 0
@@ -14575,7 +17114,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Ara seals PR #35: Single-Row Command Dock and Inspector Grid cleanly at Command Outbox.",
+              "text": "Stage 8 main（c45dd1d：docs/factory/field-reports/0014-issue-32-single-row-command-dock.md SIM-0013...",
               "mood": "celebrate",
               "channel": "holo_comms",
               "offsetRatio": 0.12,

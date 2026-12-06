@@ -25,6 +25,11 @@ const SQLITE_SPECIFIER = ['node', 'sqlite'].join(':');
 const SAMPLE_HOST_ROOT = ['', 'home', 'node'].join('/');
 const SAMPLE_HOST_CONFIG = ['.config', 'orca'].join('/');
 const SAMPLE_PI_DIR = ['.', 'pi', 'sessions'].join('/');
+const SAMPLE_BRAIN_ROOT = ['.', 'gemini'].join('') + '/' + ['antigravity', 'cli'].join('-') + '/brain';
+const SAMPLE_SYS_LOG_REL = ['.system_generated', 'logs', 'transcript.jsonl'].join('/');
+const SYNTHETIC_CONV_UUID = ['11112222', '3333', '4444', '5555', '666677778888'].join('-');
+const SYNTHETIC_SESS_KEY = ['sess', 'kai'].join('-');
+const SYNTHETIC_ORCA_PREFIX = ['orca', 'session', 'id'].join('_');
 
 interface SqliteStatement {
   run: (...params: unknown[]) => void;
@@ -52,6 +57,8 @@ async function buildSyntheticOrcaDir(opts: {
   conflictFirstAuditVerdictForIssue?: number;
   nullOutcomeForMiroHandoffIssue?: number;
   directSpecialistHandoffForIssue?: { issueNumber: number; from: 'zoe'; to: 'kai' };
+  snakeCaseGateForIssue?: number;
+  commentForIssue?: { issueNumber: number; offset: number; text: string };
 } = {}): Promise<string> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nas-extractor-test-'));
   TEMP_DIRS.push(dir);
@@ -292,19 +299,31 @@ async function buildSyntheticOrcaDir(opts: {
       });
 
       if (opts.omitGateForIssue !== spec.issueNumber) {
+        const gateStatus =
+          opts.snakeCaseGateForIssue === spec.issueNumber ? 'needs_you' : 'needs-you';
         insEv.run(
           itemUid,
           'status',
           araBot,
-          JSON.stringify({ from: 'working', to: 'needs-you' }),
+          JSON.stringify({ from: 'working', to: gateStatus }),
           t0 + 1_100_000,
         );
         insEv.run(
           itemUid,
           'status',
           'owner',
-          JSON.stringify({ from: 'needs-you', to: 'done' }),
+          JSON.stringify({ from: gateStatus, to: 'done' }),
           t0 + 1_450_000,
+        );
+      }
+
+      if (opts.commentForIssue?.issueNumber === spec.issueNumber) {
+        insEv.run(
+          itemUid,
+          'commented',
+          kaiBot,
+          JSON.stringify({ text: opts.commentForIssue.text }),
+          t0 + opts.commentForIssue.offset,
         );
       }
 
@@ -615,13 +634,16 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
     expect(scanGeneratedBytes(cleanSample, glossaryMarkdown)).toEqual([]);
 
     expect(
-      scanGeneratedBytes(`id: "a1b2c3d4-e5f6-4789-8012-3456789abcde"`, glossaryMarkdown).length,
+      scanGeneratedBytes(`id: "${['a1b2c3d4', 'e5f6', '4789', '8012', '3456789abcde'].join('-')}"`, glossaryMarkdown).length,
     ).toBeGreaterThan(0);
     expect(
       scanGeneratedBytes(`root: "${SAMPLE_HOST_ROOT}/${SAMPLE_HOST_CONFIG}/${ITEMS_DB_FILENAME}"`, glossaryMarkdown).length,
     ).toBeGreaterThan(0);
     expect(
       scanGeneratedBytes(`sessions: "${SAMPLE_HOST_ROOT}/${SAMPLE_PI_DIR}/log"`, glossaryMarkdown).length,
+    ).toBeGreaterThan(0);
+    expect(
+      scanGeneratedBytes(`transcript: "${SAMPLE_HOST_ROOT}/${SAMPLE_BRAIN_ROOT}/conv"`, glossaryMarkdown).length,
     ).toBeGreaterThan(0);
     expect(
       scanGeneratedBytes(`driver: "${SQLITE_SPECIFIER}"`, glossaryMarkdown).length,
@@ -748,6 +770,282 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
     }
   });
 
+  it('handles both snake_case needs_you and hyphenated needs-you status events plus commented milestones cleanly', async () => {
+    const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
+    const t0Issue14 = Date.UTC(2026, 3, 1, 10, 0, 0);
+    const dir = await buildSyntheticOrcaDir({
+      snakeCaseGateForIssue: 14,
+      commentForIssue: {
+        issueNumber: 14,
+        offset: 600_000, // strictly inside Kai's second work block [540_000, 700_000]
+        text: `\u6D4B\u8BD5\u8BB0\u5F55: Verified Stage layout geometry and 42/42 Playwright gates passed`,
+      },
+    });
+
+    const res = await extractOrcaCorpusFromDir(dir, glossaryMarkdown, {
+      repoRoot: null,
+      piSessionsDir: null,
+      antigravityBrainDir: null,
+    });
+    expect(res.ok).toBe(true);
+    const seedsList = (res.seeds ?? []) as unknown as typeof NAS_FACTORY_THREAD_SEEDS;
+    const f14 = seedsList.find((s) => s.threadId === 'factory-14')!;
+    const gateReq = f14.blocks!.find((b) => b.eventType === 'hitl.requested')!;
+    const gateRes = f14.blocks!.find((b) => b.eventType === 'hitl.resolved')!;
+
+    expect(
+      gateReq.logs!.some((l) => l.tsMs === t0Issue14 + 1_100_000 && /NEEDS YOU/.test(l.summary)),
+    ).toBe(true);
+    expect(
+      gateRes.logs!.some((l) => l.tsMs === t0Issue14 + 1_450_000 && /NEEDS YOU/.test(l.summary)),
+    ).toBe(true);
+
+    // Ensure no raw snake_case token leaks anywhere in extracted visible copy
+    const allStrings = seedsList.flatMap((s) =>
+      s.blocks!.flatMap((b) => [
+        b.headline,
+        b.summary,
+        ...(b.logs ?? []).map((l) => l.summary),
+        ...(b.dialogue?.lines ?? []).map((d) => d.text),
+      ]),
+    );
+    expect(allStrings.some((txt) => /\bneeds_you\b/i.test(txt))).toBe(false);
+    expect(allStrings.some((txt) => /Ara relayed .* to Ara/i.test(txt))).toBe(false);
+
+    // Commented milestone at exact UTC timestamp appears inside Kai's work block cleanly sanitized
+    const kaiBlock = f14.blocks!.find(
+      (b) =>
+        b.trackAgentId === 'kai' &&
+        Date.parse(b.startedAt) <= t0Issue14 + 600_000 &&
+        Date.parse(b.endedAt) >= t0Issue14 + 600_000,
+    )!;
+    expect(kaiBlock).toBeDefined();
+    expect(
+      kaiBlock.logs!.some(
+        (l) =>
+          l.tsMs === t0Issue14 + 600_000 &&
+          /Verified Stage layout geometry/i.test(l.summary),
+      ),
+    ).toBe(true);
+  });
+
+  it('propagates repo trace ev.summary into captions, BlockLogEntry rows, and DialogueLine beats', async () => {
+    const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
+    const dir = await buildSyntheticOrcaDir();
+    const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'nas-trace-prop-'));
+    TEMP_DIRS.push(tmpRepo);
+
+    const traceDir = path.join(tmpRepo, 'docs', 'factory', 'traces');
+    fs.mkdirSync(traceDir, { recursive: true });
+    const t0 = Date.UTC(2026, 3, 1, 10, 0, 0);
+    const traceRows = [
+      {
+        ts: new Date(t0 + 25_000).toISOString(),
+        issue: 14,
+        event: 'task.assigned',
+        from: 'ara',
+        to: 'miro',
+        summary: 'Assigned Gate 1 Spec Dossier review for mobile canvas layout',
+      },
+      {
+        ts: new Date(t0 + 190_000).toISOString(),
+        issue: 14,
+        event: 'dossier.relayed',
+        from: 'zoe',
+        to: 'ara',
+        summary: 'Authored Ligne Claire MobileDock component tokens and swipe sheet',
+      },
+      {
+        ts: new Date(t0 + 860_000).toISOString(),
+        issue: 14,
+        event: 'qa.completed',
+        from: 'leo',
+        to: 'ara',
+        verdict: 'PASS',
+        pr: 15,
+        summary: 'Cross-engine audit PASS on PR #15 with 42 E2E checks green',
+      },
+    ];
+    fs.writeFileSync(
+      path.join(traceDir, 'issue-14.jsonl'),
+      traceRows.map((r) => JSON.stringify(r)).join('\n'),
+      'utf8',
+    );
+
+    const res = await extractOrcaCorpusFromDir(dir, glossaryMarkdown, {
+      repoRoot: tmpRepo,
+      piSessionsDir: null,
+      antigravityBrainDir: null,
+    });
+    expect(res.ok).toBe(true);
+    const f14 = (res.seeds ?? []).find((s: { threadId: string }) => s.threadId === 'factory-14')!;
+    const allLogs = f14.blocks!.flatMap((b: { logs?: Array<{ summary: string }> }) => b.logs ?? []);
+    expect(allLogs.some((l: { summary: string }) => /^Trace logged /i.test(l.summary))).toBe(false);
+    expect(
+      allLogs.some((l: { summary: string }) => /Authored Ligne Claire MobileDock/i.test(l.summary)),
+    ).toBe(true);
+    expect(
+      f14.blocks!.some((b: { summary: string }) => /Authored Ligne Claire MobileDock/i.test(b.summary)),
+    ).toBe(true);
+    expect(
+      f14.blocks!.some((b: { summary: string }) => /Cross-engine audit PASS on PR #15/i.test(b.summary)),
+    ).toBe(true);
+  });
+
+  it('extracts opt-in allowlisted transcript tool calls with grounded outcomes while staying empty under empty-HOME / disabled mode', async () => {
+    const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
+    const dir = await buildSyntheticOrcaDir();
+    const tmpBrain = fs.mkdtempSync(path.join(os.tmpdir(), 'nas-brain-obs-'));
+    TEMP_DIRS.push(tmpBrain);
+
+    const convLogPath = path.join(tmpBrain, SYNTHETIC_CONV_UUID, SAMPLE_SYS_LOG_REL);
+    fs.mkdirSync(path.dirname(convLogPath), { recursive: true });
+    const t0 = Date.UTC(2026, 3, 1, 10, 0, 0);
+    const repoPrefix = [
+      '',
+      'workspaces',
+      'projects',
+      'experiments',
+      'neuet-agent-studio',
+    ].join('/');
+    const scratchPath = [SAMPLE_HOST_ROOT, SAMPLE_BRAIN_ROOT, SYNTHETIC_CONV_UUID, 'scratch', 'notes.md'].join('/');
+
+    const rows = [
+      {
+        type: 'USER_INPUT',
+        created_at: new Date(t0 + 150_000).toISOString(),
+        content: `You are a dispatched worker.\nYour Orca session ID is: ${SYNTHETIC_ORCA_PREFIX}:${SYNTHETIC_SESS_KEY}\nneuet-agent-studio Stage 2`,
+      },
+      {
+        type: 'PLANNER_RESPONSE',
+        created_at: new Date(t0 + 170_000).toISOString(),
+        tool_calls: [{ name: 'read_file', args: { Path: JSON.stringify(`${repoPrefix}/src/engine/choreography.ts`) } }],
+      },
+      {
+        type: 'GENERIC',
+        status: 'DONE',
+        content: 'Showing lines 1-20 of 100',
+      },
+      {
+        type: 'PLANNER_RESPONSE',
+        created_at: new Date(t0 + 190_000).toISOString(),
+        tool_calls: [{ name: 'edit_file', args: { Path: JSON.stringify(`${repoPrefix}/src/engine/types.ts`) } }],
+      },
+      {
+        type: 'GENERIC',
+        status: 'DONE',
+        content: 'Made 1 replacement in src/engine/types.ts',
+      },
+      {
+        type: 'PLANNER_RESPONSE',
+        created_at: new Date(t0 + 210_000).toISOString(),
+        tool_calls: [{ name: 'run_command', args: { CommandLine: JSON.stringify('pnpm test') } }],
+      },
+      {
+        type: 'GENERIC',
+        status: 'DONE',
+        content: 'Command exited with code 0.',
+      },
+      {
+        type: 'PLANNER_RESPONSE',
+        created_at: new Date(t0 + 230_000).toISOString(),
+        tool_calls: [{ name: 'run_command', args: { CommandLine: JSON.stringify('pnpm typecheck') } }],
+      },
+      {
+        type: 'GENERIC',
+        status: 'DONE',
+        content: 'Command exited with code 1.',
+      },
+      {
+        type: 'PLANNER_RESPONSE',
+        created_at: new Date(t0 + 250_000).toISOString(),
+        tool_calls: [{ name: 'run_command', args: { CommandLine: JSON.stringify('pnpm test:e2e') } }],
+      },
+      {
+        type: 'GENERIC',
+        status: 'RUNNING',
+        content: 'Tool is running as a background task with task id: mock/task-bg-1',
+      },
+      // Scratch/brain read MUST be filtered out completely
+      {
+        type: 'PLANNER_RESPONSE',
+        created_at: new Date(t0 + 270_000).toISOString(),
+        tool_calls: [{ name: 'read_file', args: { Path: JSON.stringify(scratchPath) } }],
+      },
+      {
+        type: 'GENERIC',
+        status: 'DONE',
+        content: 'Showing lines 1-5 of 5',
+      },
+    ];
+    fs.writeFileSync(convLogPath, rows.map((r) => JSON.stringify(r)).join('\n'), 'utf8');
+
+    const withBrain = await extractOrcaCorpusFromDir(dir, glossaryMarkdown, {
+      repoRoot: null,
+      piSessionsDir: null,
+      antigravityBrainDir: tmpBrain,
+    });
+    expect(withBrain.ok).toBe(true);
+    const f14With = (withBrain.seeds ?? []).find((s: { threadId: string }) => s.threadId === 'factory-14')!;
+    const kaiWork = f14With.blocks!.find(
+      (b: { trackAgentId: string; startedAt: string }) =>
+        b.trackAgentId === 'kai' && Date.parse(b.startedAt) === t0 + 150_000,
+    )!;
+    expect(kaiWork).toBeDefined();
+
+    expect(
+      kaiWork.logs!.some(
+        (l: { tsMs: number; kind: string; targetRef?: string; outcome?: string }) =>
+          l.tsMs === t0 + 170_000 &&
+          l.kind === 'tool_read' &&
+          l.targetRef === 'src/engine/choreography.ts' &&
+          l.outcome === 'ok',
+      ),
+    ).toBe(true);
+    expect(
+      kaiWork.logs!.some(
+        (l: { tsMs: number; kind: string; targetRef?: string; outcome?: string }) =>
+          l.tsMs === t0 + 190_000 &&
+          l.kind === 'tool_edit' &&
+          l.targetRef === 'src/engine/types.ts' &&
+          l.outcome === 'ok',
+      ),
+    ).toBe(true);
+    expect(
+      kaiWork.logs!.some(
+        (l: { tsMs: number; kind: string; outcome?: string }) =>
+          l.tsMs === t0 + 210_000 && l.kind === 'test_check' && l.outcome === 'ok',
+      ),
+    ).toBe(true);
+    expect(
+      kaiWork.logs!.some(
+        (l: { tsMs: number; kind: string; outcome?: string }) =>
+          l.tsMs === t0 + 230_000 && l.kind === 'test_check' && l.outcome === 'fail',
+      ),
+    ).toBe(true);
+    expect(
+      kaiWork.logs!.some(
+        (l: { tsMs: number; kind: string; outcome?: string }) =>
+          l.tsMs === t0 + 250_000 && l.kind === 'test_check' && l.outcome === undefined,
+      ),
+    ).toBe(true);
+    expect(kaiWork.logs!.some((l: { tsMs: number }) => l.tsMs === t0 + 270_000)).toBe(false);
+
+    // Disabled / empty-HOME parity: without explicit antigravityBrainDir, zero transcript logs are emitted
+    const withoutBrain = await extractOrcaCorpusFromDir(dir, glossaryMarkdown, {
+      repoRoot: null,
+      piSessionsDir: null,
+    });
+    expect(withoutBrain.ok).toBe(true);
+    const f14Without = (withoutBrain.seeds ?? []).find(
+      (s: { threadId: string }) => s.threadId === 'factory-14',
+    )!;
+    for (const blk of f14Without.blocks ?? []) {
+      expect(blk.logSummary?.countsByKind.test_check).toBe(0);
+      expect(blk.logSummary?.countsByKind.tool_edit).toBe(0);
+    }
+  });
+
   it('commits six validated Ara-anchored NAS Factory Thread fixtures passing clean byte scan, grounded verdicts, logs, dialogue, and causal edges', () => {
     const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
     const matcher = createGlossaryMatcher(glossaryMarkdown);
@@ -814,6 +1112,20 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
       expect(seed.turns.length).toBeGreaterThanOrEqual(MIN_RECORDED_TURNS);
       expect(seed.turns.length).toBeLessThanOrEqual(MAX_RECORDED_TURNS);
       expect(validateSprintSeed(seed, matcher)).toEqual([]);
+
+      const uniqueSummaries = new Set(seed.blocks!.map((b) => b.summary)).size;
+      const dialogueTexts = seed.blocks!.flatMap((b) => (b.dialogue?.lines ?? []).map((l) => l.text));
+      const uniqueDialogues = new Set(dialogueTexts).size;
+      expect(uniqueSummaries / seed.blocks!.length).toBeGreaterThanOrEqual(0.75);
+      expect(uniqueDialogues / dialogueTexts.length).toBeGreaterThanOrEqual(0.65);
+
+      for (const blk of seed.blocks ?? []) {
+        for (const l of blk.logs ?? []) {
+          expect(l.summary).not.toMatch(/Ara relayed .* to Ara/i);
+          expect(l.summary).not.toMatch(/^Trace logged /i);
+          expect(l.summary).not.toMatch(/\bneeds_you\b/i);
+        }
+      }
 
       const gateReqBlk = seed.blocks!.find((b) => b.eventType === 'hitl.requested')!;
       const gateResBlk = seed.blocks!.find((b) => b.eventType === 'hitl.resolved')!;

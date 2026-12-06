@@ -7,8 +7,9 @@
  * - Dynamically imports `node:sqlite` ONLY inside `openReadOnlyDatabases`.
  * - Never uses `immutable=1`, never copies bare SQLite files without WAL/SHM,
  *   never executes writes, PRAGMA journal changes, or ATTACH statements.
- * - Pi session JSONL inspection runs ONLY when `--from-host`, `--pi-sessions-dir`,
- *   or explicit `opts.piSessionsDir` is supplied (never implicitly via $HOME).
+ * - Pi session JSONL and Antigravity transcript inspection run ONLY when `--from-host`,
+ *   `--pi-sessions-dir`, `--antigravity-brain-dir`, or explicit `opts.piSessionsDir` /
+ *   `opts.antigravityBrainDir` are supplied (never implicitly via $HOME).
  * - Fails closed on missing/ambiguous correlation, unpaired/negative timings,
  *   incomplete governance spines, invalid DAG edges, or post-serialization leaks.
  */
@@ -23,6 +24,7 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_REPO_ROOT = path.resolve(SCRIPT_DIR, '..');
 export const ALLOWLISTED_HOST_ORCA_DIR = '/home/node/.config/orca';
 export const ALLOWLISTED_HOST_PI_SESSIONS_DIR = '/home/node/.pi/agent/sessions';
+export const ALLOWLISTED_HOST_ANTIGRAVITY_BRAIN_DIR = '/home/node/.gemini/antigravity-cli/brain';
 export const REQUIRED_SQLITE_FILES = ['bot-items.sqlite', 'orchestration.db'];
 export const OPTIONAL_SQLITE_FILES = ['bot-work.sqlite', 'agent-session-domain.db'];
 
@@ -127,7 +129,7 @@ export const TARGET_SPRINTS = [
 
 const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
 const SESSION_TOKEN_RE = /\b(?:orca_session_id|bot-group-member|ctx_[0-9a-f]{6,}|task_[0-9a-f]{6,}|bot-item:[0-9a-f-]{8,})\b/i;
-const HOST_PATH_RE = /(?:\/home\/node|\/Users\/|\.config\/orca|\.orca\/|\.pi(?:\/|\\|$)|\.sqlite\b|agent-session-domain\.db|orchestration\.db|bot-items\.sqlite|bot-work\.sqlite|\bnode:sqlite\b)/i;
+const HOST_PATH_RE = /(?:\/home\/node|\/Users\/|\.config\/orca|\.orca\/|\.pi(?:\/|\\|$)|\.gemini\b|antigravity-cli|\.sqlite\b|agent-session-domain\.db|orchestration\.db|bot-items\.sqlite|bot-work\.sqlite|\bnode:sqlite\b)/i;
 const SECRET_OR_URL_RE = /(?:https?:\/\/|tail[0-9a-f]+\.ts\.net|\bghp_[A-Za-z0-9]{10,}|\bgho_[A-Za-z0-9]{10,}|\bsk-[A-Za-z0-9_-]{10,}|\bBearer\s+[A-Za-z0-9._-]+|\[[^\]]+\]\([^)]+\))/i;
 const CJK_RE = /[\u3000-\u303F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
 const UNICODE_ARROW_OR_GLYPH_RE = /[\u2190-\u21FF\u25A0-\u27BF]/;
@@ -392,11 +394,21 @@ function sanitizeHeadlineOrSummary(rawText, glossaryMatcher, fallbackText) {
   if (!text) return fallbackText;
   text = text
     .replace(UNICODE_ARROW_OR_GLYPH_RE, '->')
+    .replace(/\bneeds_you\b/gi, 'NEEDS YOU')
     .replace(/\b(?:orchestrator|strategist|creator|builder|auditor)\b/g, (m) =>
       m.charAt(0).toUpperCase() + m.slice(1),
     )
     .replace(/\bdeliverables\b/gi, 'Outputs')
     .replace(/\bdeliverable\b/gi, 'Output')
+    .replace(/\bbot\s+pipelines?\b/gi, 'Software Factory')
+    .replace(/\bagent\s+swarms?\b/gi, 'Squad')
+    .replace(/\bCI\s+workflows?\b/gi, 'verification gate')
+    .replace(/\bstage\s+grids?\b/gi, 'Floorplan')
+    .replace(/\bdesk\s+groups?\b/gi, 'Station')
+    .replace(/\bchat\s+logs?\b/gi, 'transcript')
+    .replace(/\bretro\s+notes?\b/gi, 'Field Report')
+    .replace(/\bpostmortems\b/gi, 'Field Reports')
+    .replace(/\bpostmortem\b/gi, 'Field Report')
     .replace(/\bbots\b/gi, 'Agents')
     .replace(/\bbot\b/gi, 'Agent')
     .replace(/\bworkers\b/gi, 'helpers')
@@ -423,6 +435,20 @@ function sanitizeHeadlineOrSummary(rawText, glossaryMatcher, fallbackText) {
     .replace(/\bmap\b/gi, 'Floorplan')
     .replace(/\bnodes\b/gi, 'Stations')
     .replace(/\bnode\b/gi, 'Station')
+    .replace(/\banchors\b/gi, 'pins')
+    .replace(/\banchor\b/gi, 'pin')
+    .replace(/\bseats\b/gi, 'Slots')
+    .replace(/\bseat\b/gi, 'Slot')
+    .replace(/\btiles\b/gi, 'cells')
+    .replace(/\btile\b/gi, 'cell')
+    .replace(/\bwidgets\b/gi, 'panels')
+    .replace(/\bwidget\b/gi, 'panel')
+    .replace(/\bpopups\b/gi, 'Gate prompts')
+    .replace(/\bpopup\b/gi, 'Gate prompt')
+    .replace(/\bplugins\b/gi, 'modules')
+    .replace(/\bplugin\b/gi, 'module')
+    .replace(/\bgears?\b/gi, 'equipment')
+    .replace(/\binventory\b/gi, 'Loadout')
     .replace(/\bbriefs\b/gi, 'Dossiers')
     .replace(/\bbrief\b/gi, 'Dossier')
     .replace(/\bpackets\b/gi, 'Dossiers')
@@ -436,8 +462,73 @@ function sanitizeHeadlineOrSummary(rawText, glossaryMatcher, fallbackText) {
 
   const errs = assertCleanVisibleCopy(text, glossaryMatcher, 'copy');
   if (errs.length === 0) return text;
+  if (!fallbackText) return '';
   const fallbackErrs = assertCleanVisibleCopy(fallbackText, glossaryMatcher, 'fallback');
   return fallbackErrs.length === 0 ? fallbackText : 'Recorded factory milestone';
+}
+
+function extractCleanSnippetFromText(rawText, glossaryMatcher, maxLen = 140) {
+  if (typeof rawText !== 'string' || !rawText.trim()) return null;
+  let cleaned = rawText
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\[([^\]]+)\]\((?:[^)]+)\)/g, '$1')
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/\btail[0-9a-f]+\.ts\.net\S*/gi, ' ')
+    .replace(/\borca_session_id:\S+/gi, ' ')
+    .replace(/\bbot-group-member-\S+/gi, ' ')
+    .replace(/\bbot-item:[0-9a-f-]{6,}/gi, ' ')
+    .replace(/\b(?:term|ctx|task|msg)_[0-9a-f_-]{6,}\b/gi, ' ')
+    .replace(/\b(?:term_|mcp_|proto_|role_)[a-z0-9_]+\b/gi, ' ')
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, ' ')
+    .replace(/(?:\/home\/node|\/Users\/|\/workspaces\/orca)[^\s),;"']*/gi, ' ')
+    .replace(/\/workspaces\/projects\/[A-Za-z0-9._/-]+\//gi, '')
+    .replace(/\.(?:gemini|orca|pi|config\/orca)[^\s),;"']*/gi, ' ')
+    .replace(/\b(?:bot-items\.sqlite|bot-work\.sqlite|orchestration\.db|agent-session-domain\.db)\b/gi, 'store')
+    .replace(/\b([0-9a-f]{7})[0-9a-f]{33}\b/gi, '$1')
+    .replace(/[\u3000-\u303F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]+/g, ' ')
+    .replace(ZERO_EMOJI_VIOLATION_RE, ' ')
+    .replace(UNICODE_ARROW_OR_GLYPH_RE, '->')
+    .replace(/needs[_-]you/gi, 'NEEDS YOU');
+
+  const lines = cleaned
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/^\s{0,3}#{1,6}\s+/, '')
+        .replace(/^\s*[-*•]\s+/, '')
+        .replace(/[*`]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter((line) => (line.match(/[A-Za-z]/g)?.length ?? 0) >= 12);
+
+  if (lines.length === 0) return null;
+
+  let chosen = lines[0];
+  if (chosen.length < 48 && lines.length > 1) {
+    const joined = `${chosen}; ${lines[1]}`;
+    chosen = joined;
+  }
+
+  let safe = sanitizeHeadlineOrSummary(chosen, glossaryMatcher, '');
+  if (!safe && lines.length > 1) {
+    for (let i = 1; i < Math.min(lines.length, 5); i++) {
+      safe = sanitizeHeadlineOrSummary(lines[i], glossaryMatcher, '');
+      if (safe) break;
+    }
+  }
+  if (!safe) return null;
+
+  if (safe.length > maxLen) {
+    const sliced = safe.slice(0, maxLen - 3);
+    const lastSpace = sliced.lastIndexOf(' ');
+    safe = `${(lastSpace > 24 ? sliced.slice(0, lastSpace) : sliced).replace(/[,:;.\-\s]+$/, '')}...`;
+    safe = sanitizeHeadlineOrSummary(safe, glossaryMatcher, '');
+  }
+
+  if (!safe || (safe.match(/[A-Za-z]/g)?.length ?? 0) < 12) return null;
+  if (assertCleanVisibleCopy(safe, glossaryMatcher, 'snippet').length > 0) return null;
+  return safe;
 }
 
 function summarizeBlockLogsLocal(logs) {
@@ -654,6 +745,228 @@ function loadAllowlistedPiToolCalls(piSessionsDir, glossaryMatcher) {
   return records;
 }
 
+function resolveTranscriptActorHint(rows, sessionToAgent) {
+  const firstUser = String(rows.find((r) => r.type === 'USER_INPUT')?.content ?? '');
+  const sidMatch = firstUser.match(/Your Orca session ID is:\s*orca_session_id:([a-z0-9-]+)/i);
+  if (sidMatch && sessionToAgent) {
+    const mapped = sessionToAgent.get(normalizeSessionKey(sidMatch[1]));
+    if (mapped) return mapped;
+  }
+
+  const headText = rows
+    .slice(0, 6)
+    .map((r) => String(r.content ?? ''))
+    .join('\n');
+  const taskPart = firstUser.split('=== TASK ===')[1] ?? firstUser;
+  const taskHeader = taskPart.slice(0, 500);
+
+  if (!sidMatch && /(?:nas-orchestrator-ara|Orchestrator \(Ara\))/i.test(headText.slice(0, 800))) {
+    return 'ara';
+  }
+  if (/(?:Stage 2A|Phase 1\b|Creator Phase|Creator \(Zoe\)|nas-creator-zoe)/i.test(taskHeader)) {
+    return 'zoe';
+  }
+  if (/(?:Stage 2B|Stage 2 Solo|Phase 2\b|Builder Phase|Builder \(Kai\)|nas-builder-kai)/i.test(taskHeader)) {
+    return 'kai';
+  }
+  if (/(?:Spec Check|Strategist \(Miro\)|nas-strategist-miro)/i.test(taskHeader)) {
+    return 'miro';
+  }
+  if (/(?:Fallback Audit|Cross-Engine Audit|Auditor \(Leo\)|nas-auditor-leo)/i.test(taskHeader)) {
+    return 'leo';
+  }
+  return null;
+}
+
+function unquoteTranscriptArg(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
+    const parsed = parseJsonSafe(trimmed);
+    if (typeof parsed === 'string') return parsed.trim();
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function loadAllowlistedAntigravityToolCalls(brainDir, sessionToAgent, glossaryMatcher) {
+  if (!brainDir || !fs.existsSync(brainDir)) {
+    return [];
+  }
+  const realRoot = fs.realpathSync(brainDir);
+  const subdirs = fs
+    .readdirSync(realRoot, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort();
+
+  const records = [];
+  for (const subdir of subdirs) {
+    const logPath = path.resolve(realRoot, subdir, '.system_generated', 'logs', 'transcript.jsonl');
+    if (!fs.existsSync(logPath)) continue;
+    const realFile = fs.realpathSync(logPath);
+    const rel = path.relative(realRoot, realFile);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) continue;
+
+    const rawContent = fs.readFileSync(realFile, 'utf8');
+    if (!/neuet-agent-studio/i.test(rawContent)) continue;
+
+    const lines = rawContent.split('\n');
+    const rows = [];
+    const bgOutcomeByTaskId = new Map();
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line.trim()) continue;
+      const obj = parseJsonSafe(line);
+      if (!obj) continue;
+      rows.push(obj);
+      if (obj.type === 'SYSTEM_MESSAGE' && typeof obj.content === 'string') {
+        const tm = obj.content.match(/Task id "([^"]+)" finished with result:/);
+        if (tm) {
+          if (/Command exited with code 0\b/i.test(obj.content)) {
+            bgOutcomeByTaskId.set(tm[1], 'ok');
+          } else if (/Command exited with code [1-9]\d*/i.test(obj.content)) {
+            bgOutcomeByTaskId.set(tm[1], 'fail');
+          }
+        }
+      }
+    }
+
+    const actorHint = resolveTranscriptActorHint(rows, sessionToAgent);
+    if (!actorHint) continue;
+
+    for (let rowIdx = 0; rowIdx < rows.length; rowIdx++) {
+      const row = rows[rowIdx];
+      if (row.type !== 'PLANNER_RESPONSE' || !Array.isArray(row.tool_calls)) continue;
+      const tsMs = parseUtcMs(row.created_at);
+      if (tsMs === null) continue;
+
+      const resultBatch = [];
+      for (
+        let j = rowIdx + 1;
+        j < rows.length && (rows[j].type === 'GENERIC' || rows[j].type === 'ERROR_MESSAGE');
+        j++
+      ) {
+        resultBatch.push(rows[j]);
+      }
+
+      for (let k = 0; k < row.tool_calls.length; k++) {
+        const tc = row.tool_calls[k];
+        if (!tc || typeof tc.name !== 'string') continue;
+
+        if (tc.name === 'read_file' || tc.name === 'edit_file' || tc.name === 'write_file') {
+          const rawPath = unquoteTranscriptArg(tc.args?.Path);
+          if (
+            !rawPath ||
+            /(?:\.gemini|antigravity-cli|\/brain\/|\/scratch\/|\.orca|\.pi(?:\/|$)|\/tmp\/|\/workspaces\/orca)/i.test(
+              rawPath,
+            ) ||
+            (/(?:\/workspaces\/|\/home\/node\/)/i.test(rawPath) &&
+              !/neuet-agent-studio/i.test(rawPath))
+          ) {
+            continue;
+          }
+          const targetRef = sanitizeRepoTargetRef(rawPath, glossaryMatcher);
+          if (!targetRef) continue;
+
+          const candRes =
+            row.tool_calls.length === 1
+              ? resultBatch[0]
+              : resultBatch[k] && !/Command exited with code|background task/i.test(String(resultBatch[k].content ?? ''))
+                ? resultBatch[k]
+                : resultBatch.find((r) => String(r.content ?? '').includes(path.basename(rawPath)));
+
+          let outcome;
+          if (candRes) {
+            const resText = String(candRes.content ?? '');
+            if (candRes.type === 'ERROR_MESSAGE' || candRes.status === 'ERROR') {
+              outcome = 'fail';
+            } else if (
+              candRes.type === 'GENERIC' &&
+              candRes.status === 'DONE' &&
+              /(?:Showing lines|Made \d+ replacement|Applied \d+ edits?|Created file|Overwrote)/i.test(
+                resText,
+              )
+            ) {
+              outcome = 'ok';
+            }
+          }
+
+          const kind = tc.name === 'read_file' ? 'tool_read' : 'tool_edit';
+          const summary = sanitizeHeadlineOrSummary(
+            kind === 'tool_read' ? `Inspected ${targetRef}` : `Updated ${targetRef}`,
+            glossaryMatcher,
+            kind === 'tool_read' ? 'Inspected Stage module' : 'Updated Stage module',
+          );
+          records.push({
+            tsMs,
+            actorHint,
+            kind,
+            summary,
+            targetRef,
+            ...(outcome ? { outcome } : {}),
+            sourceOrder: rowIdx * 100 + k,
+          });
+        } else if (tc.name === 'run_command') {
+          const cmd = unquoteTranscriptArg(tc.args?.CommandLine);
+          if (
+            !cmd ||
+            /(?:orca\s+orchestration|\/workspaces\/orca|\.gemini|antigravity-cli|transcript\.jsonl|bot-items|orchestration\.db|\.config\/orca|\.pi(?:\/|$))/i.test(
+              cmd,
+            )
+          ) {
+            continue;
+          }
+          const classified = classifyPiBashCommand(cmd);
+          const candRes =
+            row.tool_calls.length === 1
+              ? resultBatch[0]
+              : resultBatch[k] &&
+                  /(?:Command exited with code|background task|ERROR)/i.test(
+                    String(resultBatch[k].content ?? ''),
+                  )
+                ? resultBatch[k]
+                : undefined;
+
+          let outcome;
+          if (candRes) {
+            const resText = String(candRes.content ?? '');
+            if (candRes.type === 'ERROR_MESSAGE' || candRes.status === 'ERROR') {
+              outcome = 'fail';
+            } else if (/Command exited with code 0\b/i.test(resText)) {
+              outcome = 'ok';
+            } else if (/Command exited with code [1-9]\d*/i.test(resText)) {
+              outcome = 'fail';
+            } else {
+              const bgMatch = resText.match(/Task id "([^"]+)"/);
+              if (bgMatch && bgOutcomeByTaskId.has(bgMatch[1])) {
+                outcome = bgOutcomeByTaskId.get(bgMatch[1]);
+              }
+            }
+          }
+
+          const summary = sanitizeHeadlineOrSummary(
+            classified.summary,
+            glossaryMatcher,
+            'Executed verification step',
+          );
+          records.push({
+            tsMs,
+            actorHint,
+            kind: classified.kind,
+            summary,
+            ...(outcome ? { outcome } : {}),
+            sourceOrder: rowIdx * 100 + k,
+          });
+        }
+      }
+    }
+  }
+
+  records.sort((a, b) => a.tsMs - b.tsMs || a.sourceOrder - b.sourceOrder);
+  return records;
+}
+
 function buildBotSessionMaps(orchDb) {
   const sessionToAgent = new Map();
   const botIdToAgent = new Map(KNOWN_BOT_IDS);
@@ -692,6 +1005,56 @@ function buildBotSessionMaps(orchDb) {
       const agentId = botIdToAgent.get(row.acts_for);
       if (agentId && row.session_id) {
         sessionToAgent.set(normalizeSessionKey(row.session_id), agentId);
+      }
+    }
+  }
+
+  // Correlate dispatched child worker sessions via dispatch_contexts + bot_group_messages
+  const turnBotByOp = new Map();
+  if (
+    orchDb
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='bot_group_messages'")
+      .get()
+  ) {
+    for (const row of orchDb.prepare('SELECT record FROM bot_group_messages').all()) {
+      const rec = parseJsonSafe(row.record);
+      if (!rec) continue;
+      for (const turn of rec.turns || []) {
+        if (turn.operationId && turn.botId) {
+          const ag = botIdToAgent.get(turn.botId);
+          if (ag) turnBotByOp.set(turn.operationId, ag);
+        }
+      }
+    }
+  }
+  const gwOpByDc = new Map();
+  if (
+    orchDb
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='bot_group_worker_operations'",
+      )
+      .get()
+  ) {
+    for (const row of orchDb
+      .prepare('SELECT dispatch_id, operation_id FROM bot_group_worker_operations')
+      .all()) {
+      gwOpByDc.set(row.dispatch_id, row.operation_id);
+    }
+  }
+  if (
+    orchDb
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='dispatch_contexts'")
+      .get()
+  ) {
+    for (const dc of orchDb
+      .prepare('SELECT id, assignee_orca_session_id FROM dispatch_contexts')
+      .all()) {
+      const sid = normalizeSessionKey(dc.assignee_orca_session_id);
+      if (!sid || sessionToAgent.has(sid)) continue;
+      const op = gwOpByDc.get(dc.id);
+      const opActor = op ? turnBotByOp.get(op) : null;
+      if (opActor) {
+        sessionToAgent.set(sid, opActor);
       }
     }
   }
@@ -812,43 +1175,237 @@ function parseExplicitDbVerdicts(recordObj) {
   return found;
 }
 
-function buildSprintCaption(spec, turn, roundCounters, glossaryMatcher) {
+function correlateTurnContext(
+  turn,
+  idx,
+  selectedTurns,
+  repoContext,
+  itemEvents,
+  allToolCalls,
+  botIdToAgent,
+  usedState,
+  glossaryMatcher,
+) {
+  const startMs = turn.startedAtMs;
+  const endMs = Math.max(startMs, turn.endedAtMs);
+  const traceEvents = repoContext.traceEvents ?? [];
+
+  const matchesTraceRoleAndEvent = (ev) => {
+    const evActor = ev.from ?? ev.agentId ?? null;
+    const evTarget = ev.to ?? ev.targetAgentId ?? null;
+    if (turn.phase === 'gate') return ev.event === turn.eventType;
+    if (turn.phase === 'outbox_seal') return ev.event === 'output.archived';
+    if (turn.phase === 'kickoff') {
+      return ev.event === 'run.started' || (ev.event === 'task.assigned' && evActor === 'ara');
+    }
+    if (turn.phase === 'dispatch') {
+      return (
+        ev.event === 'task.assigned' &&
+        (turn.targetAgentId ? evTarget === turn.targetAgentId : evActor === 'ara')
+      );
+    }
+    if (turn.phase === 'audit') {
+      return (
+        ev.event === 'qa.completed' &&
+        (!turn.verdict || !ev.verdict || ev.verdict === turn.verdict)
+      );
+    }
+    if (turn.phase === 'revise') {
+      return (
+        ev.event === 'dossier.relayed' &&
+        (evActor === turn.actorId || (turn.actorId === 'kai' && Boolean(ev.revision)))
+      );
+    }
+    if (turn.phase === 'dossier_receipt') {
+      if (turn.actorId === 'ara') {
+        return false;
+      }
+      return ev.event === 'dossier.relayed' && evActor === turn.actorId;
+    }
+    return evActor === turn.actorId;
+  };
+
+  let matchedTrace = null;
+  let bestDist = Infinity;
+  // Pass 1: strictly inside [startMs, endMs], unused preferred
+  for (let i = 0; i < traceEvents.length; i++) {
+    if (usedState.traceIndices.has(i)) continue;
+    const ev = traceEvents[i];
+    if (ev.tsMs < startMs || ev.tsMs > endMs) continue;
+    if (!matchesTraceRoleAndEvent(ev)) continue;
+    const dist = Math.abs(ev.tsMs - startMs);
+    if (dist < bestDist) {
+      bestDist = dist;
+      matchedTrace = { ev, idx: i };
+    }
+  }
+  // Pass 2: +/- 90s proximity (ONLY for caption & dialogue correlation, NEVER for BlockLogEntry timestamps)
+  if (!matchedTrace) {
+    for (let i = 0; i < traceEvents.length; i++) {
+      if (usedState.traceIndices.has(i)) continue;
+      const ev = traceEvents[i];
+      if (ev.tsMs < startMs - 90_000 || ev.tsMs > endMs + 90_000) continue;
+      if (!matchesTraceRoleAndEvent(ev)) continue;
+      const dist =
+        ev.tsMs < startMs ? startMs - ev.tsMs : ev.tsMs > endMs ? ev.tsMs - endMs : 0;
+      if (dist < bestDist) {
+        bestDist = dist;
+        matchedTrace = { ev, idx: i };
+      }
+    }
+  }
+  if (matchedTrace) {
+    usedState.traceIndices.add(matchedTrace.idx);
+  }
+
+  const traceSnippet = matchedTrace?.ev?.summary
+    ? extractCleanSnippetFromText(matchedTrace.ev.summary, glossaryMatcher, 140)
+    : null;
+
+  let commentSnippet = null;
+  const safeItemEvents = itemEvents ?? [];
+  for (let i = 0; i < safeItemEvents.length; i++) {
+    if (usedState.commentIndices.has(i)) continue;
+    const ev = safeItemEvents[i];
+    if (ev.kind !== 'commented') continue;
+    const evMs = parseUtcMs(ev.created_at);
+    if (evMs === null || evMs < startMs || evMs > endMs) continue;
+    const evActor = botIdToAgent?.get(ev.actor) ?? null;
+    if (evActor && evActor !== turn.actorId && turn.actorId !== 'ara') continue;
+    const parsed = parseJsonSafe(ev.data);
+    const snippet = extractCleanSnippetFromText(
+      parsed?.text ?? parsed?.ask ?? '',
+      glossaryMatcher,
+      140,
+    );
+    if (snippet) {
+      usedState.commentIndices.add(i);
+      commentSnippet = snippet;
+      break;
+    }
+  }
+
+  const matchedTools =
+    turn.phase === 'gate'
+      ? []
+      : allToolCalls.filter(
+          (call) => call.tsMs >= startMs && call.tsMs <= endMs && call.actorHint === turn.actorId,
+        );
+  const topToolRefs = [];
+  const seenRefs = new Set();
+  for (const t of matchedTools) {
+    if (t.targetRef && !seenRefs.has(t.targetRef)) {
+      seenRefs.add(t.targetRef);
+      topToolRefs.push(t.targetRef);
+      if (topToolRefs.length >= 2) break;
+    }
+  }
+
+  let prevSpecialist = null;
+  for (let p = idx - 1; p >= 0; p--) {
+    if (selectedTurns[p].actorId !== 'ara') {
+      prevSpecialist = selectedTurns[p].actorId;
+      break;
+    }
+  }
+  const nextTurn = idx + 1 < selectedTurns.length ? selectedTurns[idx + 1] : null;
+
+  return {
+    matchedTrace: matchedTrace?.ev ?? null,
+    traceSnippet,
+    commentSnippet,
+    revision:
+      typeof matchedTrace?.ev?.revision === 'number' ? matchedTrace.ev.revision : undefined,
+    commitShort:
+      typeof matchedTrace?.ev?.commit === 'string' && matchedTrace.ev.commit.length >= 7
+        ? matchedTrace.ev.commit.slice(0, 7)
+        : undefined,
+    dossierKind: matchedTrace?.ev?.dossierKind,
+    topToolRefs,
+    toolCount: matchedTools.length,
+    testCheckOk: matchedTools.filter((t) => t.kind === 'test_check' && t.outcome === 'ok').length,
+    testCheckFail: matchedTools.filter((t) => t.kind === 'test_check' && t.outcome === 'fail').length,
+    prevSpecialist,
+    nextTurn,
+  };
+}
+
+function buildSprintCaption(spec, turn, roundCounters, turnContext, glossaryMatcher) {
   const actor = AGENT_META[turn.actorId]?.name ?? turn.actorId;
   const target = turn.targetAgentId
     ? (AGENT_META[turn.targetAgentId]?.name ?? turn.targetAgentId)
     : null;
+  const groundedSnippet = turnContext?.traceSnippet ?? turnContext?.commentSnippet ?? null;
+  const revTag =
+    typeof turnContext?.revision === 'number' ? ` (Rev ${turnContext.revision})` : '';
+  const prevSpecName = turnContext?.prevSpecialist
+    ? (AGENT_META[turnContext.prevSpecialist]?.name ?? turnContext.prevSpecialist)
+    : null;
+  const nextTargetName = turnContext?.nextTurn?.targetAgentId
+    ? (AGENT_META[turnContext.nextTurn.targetAgentId]?.name ?? turnContext.nextTurn.targetAgentId)
+    : null;
+  const refsNote =
+    turnContext?.topToolRefs?.length > 0 ? turnContext.topToolRefs.join(', ') : null;
 
   let rawHeadline = '';
   let rawDetail = '';
 
   switch (turn.phase) {
     case 'kickoff':
-      rawHeadline = `Ara initializes Issue #${spec.issueNumber} coordination`;
-      rawDetail = `Issue #${spec.issueNumber} (${spec.scopeTag}) opens under Orchestrator governance targeting ${spec.focusArea}.`;
+      rawHeadline = `Ara opens Issue #${spec.issueNumber} coordination`;
+      rawDetail =
+        groundedSnippet ??
+        `Issue #${spec.issueNumber} (${spec.scopeTag}) enters Single-Flight Queue governance for PR #${spec.prNumber}.`;
       break;
     case 'dispatch': {
       const count = (roundCounters.dispatchByTarget.get(turn.targetAgentId ?? 'ara') ?? 0) + 1;
       roundCounters.dispatchByTarget.set(turn.targetAgentId ?? 'ara', count);
-      const passSuffix = count > 1 ? ` (Pass ${count})` : '';
+      const passSuffix = turnContext?.revision
+        ? ` (Rev ${turnContext.revision})`
+        : count > 1
+          ? ` (Pass ${count})`
+          : '';
       rawHeadline = `${actor} dispatches ${target ?? 'specialist'} for Issue #${spec.issueNumber}${passSuffix}`;
-      rawDetail = `${actor} scopes ${spec.focusArea} assignment ${count} to ${target ?? 'specialist'} for PR #${spec.prNumber}.`;
+      rawDetail =
+        groundedSnippet ??
+        (refsNote
+          ? `${actor} routes PR #${spec.prNumber} scope across ${refsNote} to ${target ?? 'specialist'}.`
+          : `${actor} assigns scoped Pass ${count} on PR #${spec.prNumber} to ${target ?? 'specialist'}.`);
       break;
     }
     case 'dossier_receipt': {
       const count = (roundCounters.receiptByActor.get(turn.actorId) ?? 0) + 1;
       roundCounters.receiptByActor.set(turn.actorId, count);
       if (turn.actorId === 'ara') {
-        rawHeadline = `Ara consolidates Stage Dossier #${count} for PR #${spec.prNumber}`;
-        rawDetail = `Ara reconciles returned Stage findings for ${spec.focusArea} ahead of verification.`;
+        rawHeadline = prevSpecName
+          ? `Ara integrates ${prevSpecName} Dossier #${count} (PR #${spec.prNumber})`
+          : `Ara consolidates Stage step #${count} for PR #${spec.prNumber}`;
+        rawDetail =
+          turnContext?.commentSnippet ??
+          (prevSpecName && nextTargetName
+            ? `Ara integrates ${prevSpecName} Stage Dossier and queues ${nextTargetName} handoff on PR #${spec.prNumber}.`
+            : prevSpecName
+              ? `Ara reviews returned ${prevSpecName} Stage findings before Gate transition on PR #${spec.prNumber}.`
+              : `Ara advances coordinator checkpoint ${count} for Issue #${spec.issueNumber}.`);
       } else if (turn.outputKind === 'spec_dossier') {
         rawHeadline = `${actor} returns Spec Dossier to ${target ?? 'Ara'}`;
-        rawDetail = `${actor} seals Gate 1 planning contract for ${spec.focusArea} and routes handoff to ${target ?? 'Ara'}.`;
+        rawDetail =
+          groundedSnippet ??
+          `${actor} seals Gate 1 planning contract for Issue #${spec.issueNumber} and routes Dossier to ${target ?? 'Ara'}.`;
       } else if (turn.outputKind === 'design_kit') {
-        rawHeadline = `${actor} delivers Design Kit to ${target ?? 'Ara'}`;
-        rawDetail = `${actor} finalizes Ligne Claire layout components for ${spec.focusArea} on PR #${spec.prNumber}.`;
+        rawHeadline = `${actor} delivers Design Kit${revTag} to ${target ?? 'Ara'}`;
+        rawDetail =
+          groundedSnippet ??
+          (refsNote
+            ? `${actor} updates ${refsNote} components for PR #${spec.prNumber} and returns Dossier.`
+            : `${actor} completes layout pass ${count} for PR #${spec.prNumber}.`);
       } else {
-        rawHeadline = `${actor} completes Run Pass ${count} for PR #${spec.prNumber}`;
-        rawDetail = `${actor} finishes scoped implementation pass ${count} on ${spec.focusArea} and relays Dossier to ${target ?? 'Ara'}.`;
+        rawHeadline = `${actor} completes Pass ${count}${revTag} for PR #${spec.prNumber}`;
+        rawDetail =
+          groundedSnippet ??
+          (refsNote
+            ? `${actor} updates ${refsNote} in Pass ${count} and relays Dossier to ${target ?? 'Ara'}.`
+            : `${actor} completes scoped Run Pass ${count} for Issue #${spec.issueNumber} and reports to ${target ?? 'Ara'}.`);
       }
       break;
     }
@@ -856,47 +1413,65 @@ function buildSprintCaption(spec, turn, roundCounters, glossaryMatcher) {
       const count = (roundCounters.auditCount ?? 0) + 1;
       roundCounters.auditCount = count;
       if (turn.verdict === 'REVISE') {
-        rawHeadline = `${actor} logs REVISE findings on PR #${spec.prNumber} (Round ${count})`;
-        rawDetail = `${actor} flags remediation checks across ${spec.focusArea} and routes REVISE Dossier back for repair.`;
+        rawHeadline = `${actor} logs REVISE${revTag} on PR #${spec.prNumber} (Round ${count})`;
+        rawDetail =
+          groundedSnippet ??
+          `${actor} identifies remediation items in Audit Round ${count} on PR #${spec.prNumber} and returns REVISE verdict.`;
       } else if (turn.verdict === 'PASS') {
-        rawHeadline = `${actor} stamps PR #${spec.prNumber} PASS (Round ${count})`;
-        rawDetail = `${actor} verifies Issue #${spec.issueNumber} contracts for ${spec.focusArea} and clears Gate 2 readiness.`;
+        rawHeadline = `${actor} stamps PR #${spec.prNumber} PASS${revTag} (Round ${count})`;
+        rawDetail =
+          groundedSnippet ??
+          `${actor} verifies PR #${spec.prNumber} gates and clears Gate 2 readiness in Audit Round ${count}.`;
       } else {
-        rawHeadline = `${actor} completes Audit inspection Round ${count} on PR #${spec.prNumber}`;
-        rawDetail = `${actor} records verification telemetry on ${spec.focusArea} awaiting settled verdict correlation.`;
+        rawHeadline = `${actor} runs Audit Round ${count} on PR #${spec.prNumber}`;
+        rawDetail =
+          groundedSnippet ??
+          `${actor} records independent inspection Round ${count} for PR #${spec.prNumber} with unresolved verdict.`;
       }
       break;
     }
     case 'revise': {
       const count = (roundCounters.reviseCount ?? 0) + 1;
       roundCounters.reviseCount = count;
-      rawHeadline = `${actor} executes Revision ${count} on Issue #${spec.issueNumber}`;
-      rawDetail = `${actor} resolves QA findings on ${spec.focusArea} and submits updated PR #${spec.prNumber} candidate.`;
+      rawHeadline = `${actor} executes Revision ${count}${turnContext?.commitShort ? ` (${turnContext.commitShort})` : ''} on #${spec.issueNumber}`;
+      rawDetail =
+        groundedSnippet ??
+        (refsNote
+          ? `${actor} repairs ${refsNote} after REVISE findings and updates PR #${spec.prNumber}.`
+          : `${actor} resolves QA findings in Revision ${count} for PR #${spec.prNumber}.`);
       break;
     }
     case 'gate':
       if (turn.eventType === 'hitl.resolved') {
         rawHeadline = `Owner approves Gate 2 for PR #${spec.prNumber}`;
-        rawDetail = `Approval Gate signed off for PR #${spec.prNumber}; Ara transitions Issue #${spec.issueNumber} to teardown.`;
+        rawDetail =
+          groundedSnippet ??
+          `Owner signed off Gate 2 for PR #${spec.prNumber}; Ara transitions Issue #${spec.issueNumber} to teardown.`;
       } else {
         rawHeadline = `Ara opens Gate 2 review for PR #${spec.prNumber}`;
-        rawDetail = `PR #${spec.prNumber} (${spec.scopeTag}) enters Approval Gate awaiting explicit Owner sign-off.`;
+        rawDetail =
+          groundedSnippet ??
+          `PR #${spec.prNumber} (${spec.scopeTag}) enters pending Approval Gate awaiting explicit Owner sign-off.`;
       }
       break;
     case 'teardown': {
       const count = (roundCounters.teardownCount ?? 0) + 1;
       roundCounters.teardownCount = count;
-      rawHeadline = `${actor} executes Post-Gate Teardown Step ${count} (PR #${spec.prNumber})`;
-      rawDetail = `${actor} completes post-Gate verification and archives Field Report continuity for Issue #${spec.issueNumber}.`;
+      rawHeadline = `${actor} executes Teardown Step ${count} (PR #${spec.prNumber})`;
+      rawDetail =
+        groundedSnippet ??
+        `${actor} runs post-Gate hygiene and Field Report archival step ${count} for Issue #${spec.issueNumber}.`;
       break;
     }
     case 'outbox_seal':
       rawHeadline = `Outbox seals ${spec.outputTitle}`;
-      rawDetail = `Issue #${spec.issueNumber} seals verified Output (${spec.outputKind}) at Outbox for PR #${spec.prNumber}.`;
+      rawDetail =
+        groundedSnippet ??
+        `Issue #${spec.issueNumber} seals verified Output (${spec.outputKind}) at Outbox for PR #${spec.prNumber}.`;
       break;
     default:
       rawHeadline = `${actor} logs Issue #${spec.issueNumber} milestone`;
-      rawDetail = `${actor} advances ${spec.focusArea} milestone on PR #${spec.prNumber}.`;
+      rawDetail = groundedSnippet ?? `${actor} advances PR #${spec.prNumber} execution.`;
       break;
   }
 
@@ -1010,7 +1585,50 @@ function resolveGroundedAuditVerdict(cand, repoContext, sprintWindowStartMs, spr
   return undefined;
 }
 
-function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossaryMatcher) {
+function sampleDiverseToolCalls(matchedTools, maxCount = 10) {
+  if (matchedTools.length <= maxCount) return matchedTools;
+  const selectedIdx = new Set();
+  const seenKindSummary = new Set();
+  const priorityOrder = ['test_check', 'tool_edit', 'git', 'command', 'tool_read'];
+
+  for (const kind of priorityOrder) {
+    for (let i = 0; i < matchedTools.length && selectedIdx.size < maxCount; i++) {
+      const t = matchedTools[i];
+      if (t.kind !== kind) continue;
+      const ks = `${t.kind}|${t.summary}|${t.outcome ?? ''}`;
+      if (seenKindSummary.has(ks)) continue;
+      seenKindSummary.add(ks);
+      selectedIdx.add(i);
+      if ([...selectedIdx].filter((idx) => matchedTools[idx].kind === kind).length >= 2) {
+        break;
+      }
+    }
+  }
+
+  const remainingSlots = maxCount - selectedIdx.size;
+  if (remainingSlots > 0) {
+    const step = matchedTools.length / remainingSlots;
+    for (let k = 0; k < remainingSlots && selectedIdx.size < maxCount; k++) {
+      const idx = Math.min(matchedTools.length - 1, Math.floor(k * step));
+      selectedIdx.add(idx);
+    }
+  }
+
+  return [...selectedIdx]
+    .sort((a, b) => a - b)
+    .map((idx) => matchedTools[idx]);
+}
+
+function buildBlockLogs(
+  turn,
+  spec,
+  allToolCalls,
+  repoContext,
+  itemEvents,
+  botIdToAgent,
+  turnContext,
+  glossaryMatcher,
+) {
   const rawLogs = [];
   const seenKeys = new Set();
   const startMs = turn.startedAtMs;
@@ -1018,6 +1636,9 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
   const actorName = AGENT_META[turn.actorId]?.name ?? turn.actorId;
   const targetName = turn.targetAgentId
     ? (AGENT_META[turn.targetAgentId]?.name ?? turn.targetAgentId)
+    : null;
+  const prevSpecName = turnContext?.prevSpecialist
+    ? (AGENT_META[turnContext.prevSpecialist]?.name ?? turnContext.prevSpecialist)
     : null;
   const traceRelPath = `docs/factory/traces/issue-${spec.issueNumber}.jsonl`;
   const frName = repoContext.fieldReportMeta?.fileName;
@@ -1056,16 +1677,14 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
     });
   };
 
-  // 1. Real timestamp-matched Pi toolCall + toolResult observations strictly within [startMs, endMs]
-  if (piToolCalls.length > 0 && turn.phase !== 'gate') {
-    const matchedPi = piToolCalls.filter(
+  // 1. Real timestamp-matched Pi + Antigravity transcript tool observations strictly within [startMs, endMs]
+  if (allToolCalls.length > 0 && turn.phase !== 'gate') {
+    const matchedTools = allToolCalls.filter(
       (call) => call.tsMs >= startMs && call.tsMs <= endMs && call.actorHint === turn.actorId,
     );
-    const maxSample = Math.min(8, matchedPi.length);
-    for (let i = 0; i < maxSample; i++) {
-      const idx =
-        maxSample === matchedPi.length ? i : Math.floor((i * matchedPi.length) / maxSample);
-      const item = matchedPi[idx];
+    const sampled = sampleDiverseToolCalls(matchedTools, 10);
+    for (let i = 0; i < sampled.length; i++) {
+      const item = sampled[i];
       pushObservedLog(
         item.tsMs,
         item.kind,
@@ -1083,13 +1702,23 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
   for (let i = 0; i < traceEvents.length; i++) {
     const ev = traceEvents[i];
     if (ev.tsMs < startMs || ev.tsMs > endMs) continue;
+    const evActor = ev.from ?? ev.agentId ?? null;
+    const evTarget = ev.to ?? ev.targetAgentId ?? null;
     const eventMatchesBlock =
       turn.phase === 'gate'
         ? ev.event === turn.eventType
         : turn.phase === 'outbox_seal'
-          ? ev.event === 'output.archived' || ev.agentId === turn.actorId
-          : ev.agentId === turn.actorId || ev.event === turn.eventType;
+          ? ev.event === 'output.archived' || evActor === turn.actorId
+          : evActor === turn.actorId ||
+            (turn.phase === 'dispatch' &&
+              ev.event === 'task.assigned' &&
+              turn.targetAgentId &&
+              evTarget === turn.targetAgentId) ||
+            (turn.phase === 'audit' && ev.event === 'qa.completed') ||
+            ev.event === turn.eventType;
     if (!eventMatchesBlock) continue;
+
+    const cleanTraceSummary = extractCleanSnippetFromText(ev.summary, glossaryMatcher, 140);
 
     if (ev.event === 'qa.completed') {
       const verdictOut =
@@ -1098,9 +1727,10 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
         ev.tsMs,
         'verdict',
         turn.actorId,
-        ev.verdict
-          ? `Trace recorded Audit verdict ${ev.verdict} on PR #${spec.prNumber}`
-          : `Trace recorded Audit completion on PR #${spec.prNumber}`,
+        cleanTraceSummary ??
+          (ev.verdict
+            ? `Trace recorded Audit verdict ${ev.verdict} on PR #${spec.prNumber}`
+            : `Trace recorded Audit completion on PR #${spec.prNumber}`),
         traceRelPath,
         verdictOut,
         200 + i,
@@ -1116,9 +1746,10 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
         ev.tsMs,
         'verdict',
         'ara',
-        ev.decision === 'revisions_requested' || ev.decision === 'rejected'
-          ? `Owner requested revisions at Gate 2 for PR #${spec.prNumber}`
-          : `Owner approved Gate 2 for PR #${spec.prNumber}`,
+        cleanTraceSummary ??
+          (ev.decision === 'revisions_requested' || ev.decision === 'rejected'
+            ? `Owner requested revisions at Gate 2 for PR #${spec.prNumber}`
+            : `Owner approved Gate 2 for PR #${spec.prNumber}`),
         traceRelPath,
         decOut,
         200 + i,
@@ -1128,7 +1759,7 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
         ev.tsMs,
         'verdict',
         turn.actorId,
-        `Trace recorded Outbox archival for PR #${spec.prNumber}`,
+        cleanTraceSummary ?? `Trace recorded Outbox archival for PR #${spec.prNumber}`,
         traceRelPath,
         'ok',
         200 + i,
@@ -1138,7 +1769,7 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
         ev.tsMs,
         'comms',
         'ara',
-        `Trace opened Gate 2 wait for PR #${spec.prNumber}`,
+        cleanTraceSummary ?? `Trace opened Gate 2 wait for PR #${spec.prNumber}`,
         traceRelPath,
         undefined,
         200 + i,
@@ -1148,7 +1779,8 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
         ev.tsMs,
         'comms',
         turn.actorId,
-        `Trace logged ${String(ev.event || turn.eventType)} for Issue #${spec.issueNumber}`,
+        cleanTraceSummary ??
+          `Trace logged ${String(ev.event || turn.eventType)} for Issue #${spec.issueNumber}`,
         traceRelPath,
         mapObservedOutcome(ev.outcome),
         200 + i,
@@ -1160,7 +1792,7 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
         ev.tsMs,
         'git',
         turn.actorId,
-        `Trace recorded commit anchor for Issue #${spec.issueNumber}`,
+        `Commit ${ev.commit.trim().slice(0, 7)} recorded for Issue #${spec.issueNumber}`,
         traceRelPath,
         undefined,
         250 + i,
@@ -1170,6 +1802,7 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
 
   // 3. Real matched Orca SQLite item_events strictly within [startMs, endMs]
   const safeItemEvents = itemEvents ?? [];
+  let commentEmittedCount = 0;
   for (let i = 0; i < safeItemEvents.length; i++) {
     const ev = safeItemEvents[i];
     const evMs = parseUtcMs(ev.created_at);
@@ -1187,7 +1820,11 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
       );
     } else if (ev.kind === 'status') {
       const parsed = parseJsonSafe(ev.data);
-      if (parsed?.to === 'needs-you' && turn.eventType === 'hitl.requested') {
+      const fromStatus = String(parsed?.from ?? '').toLowerCase();
+      const toStatus = String(parsed?.to ?? '').toLowerCase();
+      const isToNeedsYou = toStatus === 'needs-you' || toStatus === 'needs_you';
+      const isFromNeedsYou = fromStatus === 'needs-you' || fromStatus === 'needs_you';
+      if (isToNeedsYou && turn.eventType === 'hitl.requested') {
         pushObservedLog(
           evMs,
           'comms',
@@ -1197,7 +1834,7 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
           undefined,
           300 + i,
         );
-      } else if (parsed?.from === 'needs-you' && turn.eventType === 'hitl.resolved') {
+      } else if (isFromNeedsYou && turn.eventType === 'hitl.resolved') {
         const resOutcome =
           turn.decision === 'rejected'
             ? 'warn'
@@ -1210,11 +1847,33 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
           'ara',
           turn.decision === 'rejected'
             ? `Owner moved Issue #${spec.issueNumber} to revisions requested`
-            : `Owner cleared Gate wait for Issue #${spec.issueNumber}`,
+            : `Owner cleared NEEDS YOU Gate wait for Issue #${spec.issueNumber}`,
           undefined,
           resOutcome,
           300 + i,
         );
+      }
+    } else if (ev.kind === 'commented' && commentEmittedCount < 3) {
+      const evAgent = botIdToAgent?.get(ev.actor) ?? null;
+      if (!evAgent || evAgent === turn.actorId || turn.actorId === 'ara') {
+        const parsed = parseJsonSafe(ev.data);
+        const cleanComment = extractCleanSnippetFromText(
+          parsed?.text ?? parsed?.ask ?? '',
+          glossaryMatcher,
+          140,
+        );
+        if (cleanComment) {
+          pushObservedLog(
+            evMs,
+            'comms',
+            evAgent ?? turn.actorId,
+            cleanComment,
+            undefined,
+            undefined,
+            320 + i,
+          );
+          commentEmittedCount++;
+        }
       }
     } else if (ev.kind === 'linked' && (turn.phase === 'teardown' || turn.phase === 'outbox_seal')) {
       const prs = extractPrNumbersFromText(String(ev.data ?? ''));
@@ -1268,16 +1927,19 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
       );
     }
   } else if (turn.phase === 'dispatch') {
-    pushObservedLog(
-      startMs,
-      'comms',
-      turn.actorId,
-      `Dispatched ${targetName ?? 'specialist'} for ${spec.focusArea}`,
-      traceEvents.length > 0 ? traceRelPath : undefined,
-      undefined,
-      500,
-    );
-    if (endMs > startMs && groundedOutcome) {
+    if (!hasObservedKind('comms')) {
+      pushObservedLog(
+        startMs,
+        'comms',
+        turn.actorId,
+        turnContext?.traceSnippet ??
+          `Dispatched ${targetName ?? 'specialist'} for Issue #${spec.issueNumber} pass`,
+        traceEvents.length > 0 ? traceRelPath : undefined,
+        undefined,
+        500,
+      );
+    }
+    if (endMs > startMs && groundedOutcome && rawLogs.length <= 1) {
       pushObservedLog(
         endMs,
         'comms',
@@ -1289,15 +1951,24 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
       );
     }
   } else if (turn.phase === 'dossier_receipt') {
-    pushObservedLog(
-      endMs,
-      'comms',
-      turn.actorId,
-      `${actorName} relayed Stage Dossier to ${targetName ?? 'Ara'}`,
-      undefined,
-      groundedOutcome,
-      500,
-    );
+    if (!hasObservedKind('comms')) {
+      const summaryLine =
+        turn.actorId === 'ara' && (!turn.targetAgentId || turn.targetAgentId === 'ara')
+          ? turnContext?.commentSnippet ??
+            `Ara reconciled ${prevSpecName ? `${prevSpecName} Stage Dossier` : 'coordinator checkpoint'} for PR #${spec.prNumber}`
+          : turnContext?.traceSnippet ??
+            turnContext?.commentSnippet ??
+            `${actorName} relayed ${turn.outputKind === 'spec_dossier' ? 'Spec Dossier' : turn.outputKind === 'design_kit' ? 'Design Kit' : 'Stage Dossier'} to ${targetName ?? 'Ara'}`;
+      pushObservedLog(
+        endMs,
+        'comms',
+        turn.actorId,
+        summaryLine,
+        undefined,
+        groundedOutcome,
+        500,
+      );
+    }
   } else if (turn.phase === 'audit') {
     if (turn.verdict === 'PASS' || turn.verdict === 'REVISE') {
       if (!hasObservedKind('verdict')) {
@@ -1418,7 +2089,7 @@ function buildBlockLogs(turn, spec, piToolCalls, repoContext, itemEvents, glossa
   return { logs, logSummary };
 }
 
-function buildBlockDialogue(turn, spec, validActorsSet, glossaryMatcher) {
+function buildBlockDialogue(turn, spec, validActorsSet, turnContext, roundCounters, glossaryMatcher) {
   const actorId = turn.actorId;
   const rawListener =
     turn.toAgentId && turn.toAgentId !== actorId && validActorsSet.has(turn.toAgentId)
@@ -1429,6 +2100,18 @@ function buildBlockDialogue(turn, spec, validActorsSet, glossaryMatcher) {
 
   const actorName = AGENT_META[actorId]?.name ?? actorId;
   const listenerName = rawListener ? (AGENT_META[rawListener]?.name ?? rawListener) : null;
+  const snippet = turnContext?.traceSnippet ?? turnContext?.commentSnippet ?? null;
+  const shortSnippet = snippet ? extractCleanSnippetFromText(snippet, glossaryMatcher, 118) : null;
+  const prevSpecName = turnContext?.prevSpecialist
+    ? (AGENT_META[turnContext.prevSpecialist]?.name ?? turnContext.prevSpecialist)
+    : null;
+  const nextTargetName = turnContext?.nextTurn?.targetAgentId
+    ? (AGENT_META[turnContext.nextTurn.targetAgentId]?.name ?? turnContext.nextTurn.targetAgentId)
+    : null;
+  const refsNote =
+    turnContext?.topToolRefs?.length > 0 ? turnContext.topToolRefs.join(', ') : null;
+  const revTag =
+    typeof turnContext?.revision === 'number' ? `Rev ${turnContext.revision} ` : '';
 
   const mkLine = (speakerId, listenerId, rawText, mood, channel, offsetRatio, durationRatio) => ({
     speakerId,
@@ -1452,7 +2135,7 @@ function buildBlockDialogue(turn, spec, validActorsSet, glossaryMatcher) {
         mkLine(
           actorId,
           undefined,
-          `Opening Issue #${spec.issueNumber} workflow for ${spec.focusArea}.`,
+          shortSnippet ?? `Opening Issue #${spec.issueNumber} Single-Flight Queue workflow.`,
           'focus',
           'holo_comms',
           0.08,
@@ -1462,38 +2145,45 @@ function buildBlockDialogue(turn, spec, validActorsSet, glossaryMatcher) {
     };
   }
   if (turn.phase === 'dispatch' && rawListener) {
+    const passCount = roundCounters.dispatchByTarget.get(turn.targetAgentId ?? 'ara') ?? 1;
+    const dispatchText =
+      shortSnippet ??
+      (refsNote
+        ? `Routing ${revTag}scope across ${refsNote} to ${listenerName}.`
+        : `Dispatching ${revTag}Pass ${passCount} for PR #${spec.prNumber} to ${listenerName}.`);
+    const ackText = refsNote
+      ? `Confirmed; updating ${refsNote} for PR #${spec.prNumber}.`
+      : `Acknowledged; executing ${revTag}Pass ${passCount} for Issue #${spec.issueNumber}.`;
     return {
       lines: [
-        mkLine(
-          actorId,
-          rawListener,
-          `Routing ${spec.focusArea} scope to ${listenerName}.`,
-          'focus',
-          'holo_comms',
-          0.05,
-          0.4,
-        ),
-        mkLine(
-          rawListener,
-          actorId,
-          `Acknowledged; starting Issue #${spec.issueNumber} execution now.`,
-          'focus',
-          'co_room',
-          0.52,
-          0.4,
-        ),
+        mkLine(actorId, rawListener, dispatchText, 'focus', 'holo_comms', 0.05, 0.4),
+        mkLine(rawListener, actorId, ackText, 'focus', 'co_room', 0.52, 0.4),
       ],
     };
   }
   if (turn.phase === 'dossier_receipt') {
+    const count = roundCounters.receiptByActor.get(turn.actorId) ?? 1;
+    let lineText = shortSnippet;
+    if (!lineText) {
+      if (turn.actorId === 'ara') {
+        lineText =
+          prevSpecName && nextTargetName
+            ? `Integrated ${prevSpecName} Dossier #${count}; queuing ${nextTargetName} handoff.`
+            : prevSpecName
+              ? `Consolidated ${prevSpecName} findings for PR #${spec.prNumber}.`
+              : `Logged coordinator checkpoint #${count} for PR #${spec.prNumber}.`;
+      } else if (refsNote) {
+        lineText = `${revTag}Pass ${count} complete across ${refsNote}; relaying Dossier.`;
+      } else {
+        lineText = `${actorName} completed ${revTag}Pass ${count} for PR #${spec.prNumber}.`;
+      }
+    }
     return {
       lines: [
         mkLine(
           actorId,
           rawListener,
-          turn.actorId === 'ara'
-            ? `Reconciling returned Station findings for PR #${spec.prNumber}.`
-            : `Handing verified Dossier for ${spec.focusArea} onward.`,
+          lineText,
           'focus',
           'co_room',
           0.12,
@@ -1503,13 +2193,15 @@ function buildBlockDialogue(turn, spec, validActorsSet, glossaryMatcher) {
     };
   }
   if (turn.phase === 'audit') {
+    const auditRound = roundCounters.auditCount ?? 1;
     if (turn.verdict === 'REVISE') {
       return {
         lines: [
           mkLine(
             actorId,
             rawListener,
-            `Inspection surfaced remediation items on PR #${spec.prNumber}; returning REVISE Dossier.`,
+            shortSnippet ??
+              `Audit Round ${auditRound} surfaced remediation items on PR #${spec.prNumber}; returning REVISE.`,
             'revise',
             'co_room',
             0.08,
@@ -1520,7 +2212,7 @@ function buildBlockDialogue(turn, spec, validActorsSet, glossaryMatcher) {
                 mkLine(
                   rawListener,
                   actorId,
-                  `Received REVISE items; scheduling targeted remediation.`,
+                  `Received Audit Round ${auditRound} REVISE items; scheduling targeted repair.`,
                   'question',
                   'holo_comms',
                   0.56,
@@ -1536,9 +2228,10 @@ function buildBlockDialogue(turn, spec, validActorsSet, glossaryMatcher) {
         mkLine(
           actorId,
           rawListener,
-          turn.verdict === 'PASS'
-            ? `Checks passed for PR #${spec.prNumber}; stamping QA PASS.`
-            : `Completed independent inspection scan on PR #${spec.prNumber}.`,
+          shortSnippet ??
+            (turn.verdict === 'PASS'
+              ? `Audit Round ${auditRound} passed for PR #${spec.prNumber}; stamping PASS.`
+              : `Completed inspection Round ${auditRound} on PR #${spec.prNumber}.`),
           turn.verdict === 'PASS' ? 'approved' : 'focus',
           'co_room',
           0.1,
@@ -1548,12 +2241,16 @@ function buildBlockDialogue(turn, spec, validActorsSet, glossaryMatcher) {
     };
   }
   if (turn.phase === 'revise') {
+    const revCount = roundCounters.reviseCount ?? 1;
     return {
       lines: [
         mkLine(
           actorId,
           rawListener,
-          `Refining ${spec.focusArea} fixes before re-submitting PR #${spec.prNumber}.`,
+          shortSnippet ??
+            (refsNote
+              ? `Revision ${revCount} updated ${refsNote} for PR #${spec.prNumber}.`
+              : `Completed Revision ${revCount} fixes ahead of re-audit on PR #${spec.prNumber}.`),
           'revise',
           'co_room',
           0.1,
@@ -1568,9 +2265,10 @@ function buildBlockDialogue(turn, spec, validActorsSet, glossaryMatcher) {
         mkLine(
           actorId,
           undefined,
-          turn.eventType === 'hitl.resolved'
-            ? `Gate 2 approved for PR #${spec.prNumber}; clearing Outbox transition.`
-            : `PR #${spec.prNumber} awaits Owner Gate 2 sign-off.`,
+          shortSnippet ??
+            (turn.eventType === 'hitl.resolved'
+              ? `Gate 2 approved for PR #${spec.prNumber}; clearing Outbox transition.`
+              : `PR #${spec.prNumber} awaits Owner Gate 2 sign-off.`),
           turn.eventType === 'hitl.resolved' ? 'approved' : 'question',
           'holo_comms',
           0.1,
@@ -1585,7 +2283,7 @@ function buildBlockDialogue(turn, spec, validActorsSet, glossaryMatcher) {
         mkLine(
           actorId,
           undefined,
-          `${actorName} seals ${spec.outputTitle} cleanly at Command Outbox.`,
+          shortSnippet ?? `${actorName} seals ${spec.outputTitle} at Command Outbox.`,
           'celebrate',
           'holo_comms',
           0.12,
@@ -1801,7 +2499,15 @@ function buildCausalEdges(blocks, spec) {
   return edges;
 }
 
-function selectBoundedSpineTurns(candidates, spec, repoContext, piToolCalls, itemEvents, glossaryMatcher) {
+function selectBoundedSpineTurns(
+  candidates,
+  spec,
+  repoContext,
+  allToolCalls,
+  itemEvents,
+  botIdToAgent,
+  glossaryMatcher,
+) {
   const eventRank = (ev) => (ev === 'hitl.requested' ? 0 : ev === 'hitl.resolved' ? 1 : 2);
   const sorted = [...candidates].sort((a, b) => {
     if (a.startedAtMs !== b.startedAtMs) return a.startedAtMs - b.startedAtMs;
@@ -1926,12 +2632,33 @@ function selectBoundedSpineTurns(candidates, spec, repoContext, piToolCalls, ite
 
   const turns = [];
   const rawBlocks = [];
+  const usedState = {
+    traceIndices: new Set(),
+    commentIndices: new Set(),
+  };
 
   for (let idx = 0; idx < selected.length; idx++) {
     const c = selected[idx];
     const seq = idx + 1;
     const blockId = `${spec.threadId}-${String(seq).padStart(2, '0')}`;
-    const { headline, detail } = buildSprintCaption(spec, c, roundCounters, glossaryMatcher);
+    const turnContext = correlateTurnContext(
+      c,
+      idx,
+      selected,
+      repoContext,
+      itemEvents,
+      allToolCalls,
+      botIdToAgent,
+      usedState,
+      glossaryMatcher,
+    );
+    const { headline, detail } = buildSprintCaption(
+      spec,
+      c,
+      roundCounters,
+      turnContext,
+      glossaryMatcher,
+    );
     const durationMs = c.endedAtMs - c.startedAtMs;
     const startedAt = new Date(c.startedAtMs).toISOString();
     const endedAt = new Date(c.endedAtMs).toISOString();
@@ -1941,12 +2668,21 @@ function selectBoundedSpineTurns(candidates, spec, repoContext, piToolCalls, ite
     const { logs, logSummary } = buildBlockLogs(
       c,
       spec,
-      piToolCalls,
+      allToolCalls,
       repoContext,
       itemEvents,
+      botIdToAgent,
+      turnContext,
       glossaryMatcher,
     );
-    const dialogue = buildBlockDialogue(c, spec, validActorsSet, glossaryMatcher);
+    const dialogue = buildBlockDialogue(
+      c,
+      spec,
+      validActorsSet,
+      turnContext,
+      roundCounters,
+      glossaryMatcher,
+    );
 
     const turn = {
       turnId: blockId,
@@ -2014,7 +2750,7 @@ function selectBoundedSpineTurns(candidates, spec, repoContext, piToolCalls, ite
   };
 }
 
-function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatcher) {
+function extractSingleSprint(dbs, spec, repoContext, allToolCalls, glossaryMatcher) {
   const gaps = [];
   const biDb = dbs['bot-items.sqlite'];
   const orchDb = dbs['orchestration.db'];
@@ -2670,7 +3406,15 @@ function extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatche
   }
 
   const { turns, blocks, causalEdges, participantAgentIds, rawCandidateCount } =
-    selectBoundedSpineTurns(candidates, spec, repoContext, piToolCalls, itemEvents, glossaryMatcher);
+    selectBoundedSpineTurns(
+      candidates,
+      spec,
+      repoContext,
+      allToolCalls,
+      itemEvents,
+      botIdToAgent,
+      glossaryMatcher,
+    );
 
   const seed = {
     threadId: spec.threadId,
@@ -3038,7 +3782,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = ${
 /**
  * @param {string} sqliteDir
  * @param {string | null} [glossaryMarkdown]
- * @param {{ repoRoot?: string | null; piSessionsDir?: string | null }} [opts]
+ * @param {{ repoRoot?: string | null; piSessionsDir?: string | null; antigravityBrainDir?: string | null }} [opts]
  */
 export async function extractOrcaCorpusFromDir(sqliteDir, glossaryMarkdown = null, opts = {}) {
   let dbs = {};
@@ -3064,9 +3808,17 @@ export async function extractOrcaCorpusFromDir(sqliteDir, glossaryMarkdown = nul
     const glossaryMatcher = glossaryMarkdown ? createGlossaryMatcher(glossaryMarkdown) : null;
     const repoRoot = opts.repoRoot === undefined ? DEFAULT_REPO_ROOT : opts.repoRoot;
     const piSessionsDir = opts.piSessionsDir ?? null;
+    const antigravityBrainDir = opts.antigravityBrainDir ?? null;
+    const { sessionToAgent } = buildBotSessionMaps(dbs['orchestration.db']);
     const piToolCalls = piSessionsDir
       ? loadAllowlistedPiToolCalls(piSessionsDir, glossaryMatcher)
       : [];
+    const agToolCalls = antigravityBrainDir
+      ? loadAllowlistedAntigravityToolCalls(antigravityBrainDir, sessionToAgent, glossaryMatcher)
+      : [];
+    const allToolCalls = [...piToolCalls, ...agToolCalls].sort(
+      (a, b) => a.tsMs - b.tsMs || a.sourceOrder - b.sourceOrder,
+    );
 
     const seeds = [];
     const diagnostics = [];
@@ -3074,7 +3826,7 @@ export async function extractOrcaCorpusFromDir(sqliteDir, glossaryMarkdown = nul
 
     for (const spec of TARGET_SPRINTS) {
       const repoContext = loadRepoSprintContext(repoRoot, spec);
-      const res = extractSingleSprint(dbs, spec, repoContext, piToolCalls, glossaryMatcher);
+      const res = extractSingleSprint(dbs, spec, repoContext, allToolCalls, glossaryMatcher);
       diagnostics.push(res.diagnostics);
       if (res.gaps.length > 0 || !res.seed) {
         gapReports.push({
@@ -3114,6 +3866,7 @@ function parseCliArgs(argv) {
     fromHost: false,
     sqliteDir: null,
     piSessionsDir: null,
+    antigravityBrainDir: null,
     repoRoot: undefined,
     outPath: null,
     checkOnly: false,
@@ -3128,6 +3881,8 @@ function parseCliArgs(argv) {
       args.sqliteDir = argv[++i] ?? null;
     } else if (token === '--pi-sessions-dir') {
       args.piSessionsDir = argv[++i] ?? null;
+    } else if (token === '--antigravity-brain-dir') {
+      args.antigravityBrainDir = argv[++i] ?? null;
     } else if (token === '--repo-root') {
       args.repoRoot = argv[++i] ?? null;
     } else if (token === '--out') {
@@ -3147,12 +3902,15 @@ async function runCli() {
     throw new Error('Provide --from-host or --sqlite-dir <dir>.');
   }
   const piDir = args.piSessionsDir ?? (args.fromHost ? ALLOWLISTED_HOST_PI_SESSIONS_DIR : null);
+  const agBrainDir =
+    args.antigravityBrainDir ?? (args.fromHost ? ALLOWLISTED_HOST_ANTIGRAVITY_BRAIN_DIR : null);
   const glossaryPath = path.join(DEFAULT_REPO_ROOT, 'GLOSSARY.md');
   const glossaryMarkdown = fs.existsSync(glossaryPath) ? fs.readFileSync(glossaryPath, 'utf8') : null;
 
   const result = await extractOrcaCorpusFromDir(sourceDir, glossaryMarkdown, {
     repoRoot: args.repoRoot,
     piSessionsDir: piDir,
+    antigravityBrainDir: agBrainDir,
   });
   if (!result.ok) {
     console.error(
