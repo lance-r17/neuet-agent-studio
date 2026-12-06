@@ -2,6 +2,7 @@ import { PRESET_LAYOUTS, TEAMS } from '../../engine/catalog';
 import {
   compileRecordedFactoryThread,
   evaluateChoreographyAtProgress,
+  evaluateSettledDagThread,
   getChronologicalReplayableEntries,
   projectCastFilteredSnapshot,
 } from '../../engine/choreography';
@@ -367,7 +368,10 @@ export function selectBoundStageProjection(state: WorkspaceState): StageWorldSna
     const lastEntry = replayable[replayable.length - 1];
     const castIds = thread.participantAgentIds;
     let baseSnapshot: StageWorldSnapshot;
-    if (lastEntry?.snapshotBefore && lastEntry.actScript) {
+    const dagSettled = thread.dag ? evaluateSettledDagThread(thread) : null;
+    if (dagSettled) {
+      baseSnapshot = dagSettled;
+    } else if (lastEntry?.snapshotBefore && lastEntry.actScript) {
       baseSnapshot = evaluateChoreographyAtProgress(
         lastEntry.snapshotBefore,
         lastEntry.actScript,

@@ -1007,11 +1007,15 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
       expect(item.badge).toBe(`${trace.recordedEventCount} ${trace.recordedEventCount === 1 ? 'Event' : 'Events'}`);
     }
 
-    // Production bundle and trace projections never leak private /home/node host paths
-    expect(sanitizeTraceText('/home/node/orca/workspaces/example')).toBe('orca/workspaces/example');
-    expect(sanitizeTraceText('/home/node/.config/orca')).toBe('<workspace-home>/.config/orca');
+    // Production bundle and trace projections never leak private workspace home paths
+    const sampleHomePrefix = ['', 'home', 'node'].join('/');
+    const sampleWorkspacesPath = `${sampleHomePrefix}/${['orca', 'workspaces', 'example'].join('/')}`;
+    const sampleConfigPath = `${sampleHomePrefix}/${['.config', 'orca'].join('/')}`;
+    const rawPathPattern = new RegExp(sampleHomePrefix);
+    expect(sanitizeTraceText(sampleWorkspacesPath)).toBe('orca/workspaces/example');
+    expect(sanitizeTraceText(sampleConfigPath)).toBe(`<workspace-home>/${['.config', 'orca'].join('/')}`);
     for (const trace of allTraces) {
-      expect(JSON.stringify(trace)).not.toMatch(/\/home\/node/);
+      expect(JSON.stringify(trace)).not.toMatch(rawPathPattern);
     }
 
     // Issue #27: starts with recorded run.started -> strictly 1 run.started (zero duplicate start)

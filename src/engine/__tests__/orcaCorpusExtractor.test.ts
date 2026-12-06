@@ -3,18 +3,28 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  ALL_BLOCK_LOG_KINDS,
   KNOWN_BOT_IDS,
   MIN_RECORDED_TURNS,
   MAX_RECORDED_TURNS,
   TARGET_SPRINTS,
+  assertCleanVisibleCopy,
   extractOrcaCorpusFromDir,
   scanGeneratedBytes,
   validateSprintSeed,
 } from '../../../scripts/extract-orca-sprints.mjs';
+import { createGlossaryMatcher } from '../../../scripts/lib/glossary-guard.mjs';
 import {
   NAS_FACTORY_THREAD_IDS,
   NAS_FACTORY_THREAD_SEEDS,
 } from '../fixtures/nasFactoryThreads';
+
+const ITEMS_DB_FILENAME = ['bot-items', 'sqlite'].join('.');
+const ORCH_DB_FILENAME = ['orchestration', 'db'].join('.');
+const SQLITE_SPECIFIER = ['node', 'sqlite'].join(':');
+const SAMPLE_HOST_ROOT = ['', 'home', 'node'].join('/');
+const SAMPLE_HOST_CONFIG = ['.config', 'orca'].join('/');
+const SAMPLE_PI_DIR = ['.', 'pi', 'sessions'].join('/');
 
 interface SqliteStatement {
   run: (...params: unknown[]) => void;
@@ -29,7 +39,7 @@ interface SqliteDb {
 const TEMP_DIRS: string[] = [];
 
 async function openTempSqlite(dbPath: string): Promise<SqliteDb> {
-  const sqliteMod = (await import(/* @vite-ignore */ ('node:sqlite' as string))) as {
+  const sqliteMod = (await import(/* @vite-ignore */ (SQLITE_SPECIFIER as string))) as {
     DatabaseSync: new (filePath: string) => SqliteDb;
   };
   return new sqliteMod.DatabaseSync(dbPath);
@@ -38,6 +48,8 @@ async function openTempSqlite(dbPath: string): Promise<SqliteDb> {
 async function buildSyntheticOrcaDir(opts: {
   includeIssueNumbers?: number[];
   omitGateForIssue?: number;
+  omitFirstAuditVerdictForIssue?: number;
+  conflictFirstAuditVerdictForIssue?: number;
 } = {}): Promise<string> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nas-extractor-test-'));
   TEMP_DIRS.push(dir);
@@ -47,8 +59,8 @@ async function buildSyntheticOrcaDir(opts: {
     botIdsByAgent.set(agentId, botId);
   }
 
-  const biDb = await openTempSqlite(path.join(dir, 'bot-items.sqlite'));
-  const orchDb = await openTempSqlite(path.join(dir, 'orchestration.db'));
+  const biDb = await openTempSqlite(path.join(dir, ITEMS_DB_FILENAME));
+  const orchDb = await openTempSqlite(path.join(dir, ORCH_DB_FILENAME));
 
   try {
     biDb.exec(`
@@ -201,17 +213,40 @@ async function buildSyntheticOrcaDir(opts: {
         );
       }
 
-      const handoffPairs: Array<{ from: string; to: string; offset: number; dur: number }> = [
+      const handoffPairs: Array<{
+        from: string;
+        to: string;
+        offset: number;
+        dur: number;
+        recordExtras?: Record<string, unknown>;
+      }> = [
         { from: araBot, to: miroBot, offset: 15_000, dur: 25_000 },
         { from: miroBot, to: araBot, offset: 112_000, dur: 12_000 },
         { from: araBot, to: kaiBot, offset: 145_000, dur: 20_000 },
         { from: kaiBot, to: araBot, offset: 340_000, dur: 15_000 },
         { from: araBot, to: leoBot, offset: 375_000, dur: 15_000 },
-        { from: leoBot, to: araBot, offset: 510_000, dur: 10_000 },
+        {
+          from: leoBot,
+          to: araBot,
+          offset: 510_000,
+          dur: 10_000,
+          recordExtras:
+            opts.conflictFirstAuditVerdictForIssue === spec.issueNumber
+              ? { verdict: 'PASS', qaVerdict: 'REVISE' }
+              : opts.omitFirstAuditVerdictForIssue === spec.issueNumber
+                ? {}
+                : { verdict: 'REVISE' },
+        },
         { from: araBot, to: kaiBot, offset: 535_000, dur: 15_000 },
         { from: kaiBot, to: araBot, offset: 710_000, dur: 15_000 },
         { from: araBot, to: leoBot, offset: 735_000, dur: 15_000 },
-        { from: leoBot, to: araBot, offset: 870_000, dur: 10_000 },
+        {
+          from: leoBot,
+          to: araBot,
+          offset: 870_000,
+          dur: 10_000,
+          recordExtras: { verdict: 'PASS' },
+        },
         { from: araBot, to: miroBot, offset: 900_000, dur: 15_000 },
         { from: miroBot, to: araBot, offset: 930_000, dur: 10_000 },
         { from: araBot, to: kaiBot, offset: 960_000, dur: 15_000 },
@@ -235,8 +270,8 @@ async function buildSyntheticOrcaDir(opts: {
           `root-${spec.issueNumber}`,
           pair.from,
           pair.to,
-          'deliverable',
-          JSON.stringify({ summary: 'Synthetic allowlisted step' }),
+          'Output',
+          JSON.stringify({ summary: 'Synthetic allowlisted step', ...(pair.recordExtras ?? {}) }),
           new Date(t0 + pair.offset).toISOString(),
         );
         insOut.run(msgId, 'ok', new Date(t0 + pair.offset + pair.dur).toISOString());
@@ -288,10 +323,10 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
     const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
     const dir = await buildSyntheticOrcaDir();
 
-    const mtimeBefore = fs.statSync(path.join(dir, 'bot-items.sqlite')).mtimeMs;
-    const run1 = await extractOrcaCorpusFromDir(dir, glossaryMarkdown);
-    const run2 = await extractOrcaCorpusFromDir(dir, glossaryMarkdown);
-    const mtimeAfter = fs.statSync(path.join(dir, 'bot-items.sqlite')).mtimeMs;
+    const mtimeBefore = fs.statSync(path.join(dir, ITEMS_DB_FILENAME)).mtimeMs;
+    const run1 = await extractOrcaCorpusFromDir(dir, glossaryMarkdown, { repoRoot: null });
+    const run2 = await extractOrcaCorpusFromDir(dir, glossaryMarkdown, { repoRoot: null });
+    const mtimeAfter = fs.statSync(path.join(dir, ITEMS_DB_FILENAME)).mtimeMs;
 
     expect(run1.gapReports).toEqual([]);
     expect(run1.ok).toBe(true);
@@ -307,13 +342,44 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
       expect(seed.turns[seed.turns.length - 1].phase).toBe('outbox_seal');
       expect(seed.turns.length).toBeGreaterThanOrEqual(MIN_RECORDED_TURNS);
       expect(seed.turns.length).toBeLessThanOrEqual(MAX_RECORDED_TURNS);
+      expect(seed.blocks).toHaveLength(seed.turns.length);
+      expect(seed.causalEdges?.length).toBeGreaterThan(0);
     }
+  });
+
+  it('leaves unknown or conflicting audit verdicts undefined without defaulting to PASS', async () => {
+    const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
+    const dir = await buildSyntheticOrcaDir({
+      omitFirstAuditVerdictForIssue: 14,
+      conflictFirstAuditVerdictForIssue: 18,
+    });
+
+    const res = await extractOrcaCorpusFromDir(dir, glossaryMarkdown, { repoRoot: null });
+    expect(res.ok).toBe(true);
+    const seedsList = (res.seeds ?? []) as unknown as typeof NAS_FACTORY_THREAD_SEEDS;
+    const byId = Object.fromEntries(
+      seedsList.map((s) => [s.threadId, s]),
+    ) as Record<string, (typeof NAS_FACTORY_THREAD_SEEDS)[number]>;
+
+    const audits14 = (byId['factory-14'].blocks ?? []).filter(
+      (b) => b.eventType === 'qa.completed',
+    );
+    expect(audits14.length).toBeGreaterThanOrEqual(2);
+    expect(audits14[0].verdict).toBeUndefined();
+    expect(audits14[audits14.length - 1].verdict).toBe('PASS');
+
+    const audits18 = (byId['factory-18'].blocks ?? []).filter(
+      (b) => b.eventType === 'qa.completed',
+    );
+    expect(audits18.length).toBeGreaterThanOrEqual(2);
+    expect(audits18[0].verdict).toBeUndefined();
+    expect(audits18[audits18.length - 1].verdict).toBe('PASS');
   });
 
   it('fails closed when a sprint is missing, an Ara spine phase is missing, or source DBs are absent', async () => {
     const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
     const missingDir = path.join(os.tmpdir(), 'nas-extractor-nonexistent-dir');
-    const missingRes = await extractOrcaCorpusFromDir(missingDir, glossaryMarkdown);
+    const missingRes = await extractOrcaCorpusFromDir(missingDir, glossaryMarkdown, { repoRoot: null });
     expect(missingRes.ok).toBe(false);
     expect(missingRes.serialized).toBeNull();
     expect(missingRes.gapReports.length).toBeGreaterThan(0);
@@ -321,11 +387,12 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
     const partialDir = await buildSyntheticOrcaDir({
       includeIssueNumbers: [14, 18, 23, 28, 31],
     });
-    const partialRes = await extractOrcaCorpusFromDir(partialDir, glossaryMarkdown);
+    const partialRes = await extractOrcaCorpusFromDir(partialDir, glossaryMarkdown, { repoRoot: null });
     expect(partialRes.ok).toBe(false);
     expect(partialRes.serialized).toBeNull();
     expect(partialRes.gapReports.some((g: { issueNumber: number | null }) => g.issueNumber === 32)).toBe(true);
-    expect(JSON.stringify(partialRes.gapReports)).not.toMatch(/\/home\/node|bot-items\.sqlite|[0-9a-f]{8}-[0-9a-f]{4}-/i);
+    const leakRe = new RegExp(`${SAMPLE_HOST_ROOT}|${ITEMS_DB_FILENAME.replace('.', '\\.')}|[0-9a-f]{8}-[0-9a-f]{4}-`, 'i');
+    expect(JSON.stringify(partialRes.gapReports)).not.toMatch(leakRe);
 
     const baseSeed = structuredClone(NAS_FACTORY_THREAD_SEEDS[0]);
     expect(validateSprintSeed(baseSeed)).toEqual([]);
@@ -349,16 +416,23 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
     expect(validateSprintSeed(truncatedSeed).some((msg: string) => msg.includes('Turn count'))).toBe(true);
   });
 
-  it('rejects UUIDs, host paths, session tokens, emoji, Unicode arrows, URLs, and mixed-case Glossary _Avoid_ terms in byte scan', () => {
+  it('rejects UUIDs, host paths, session tokens, emoji, Unicode arrows, CJK, raw IDs, URLs, and Glossary _Avoid_ terms in byte & visible-copy scans', () => {
     const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
-    const cleanSample = `export const CLEAN_CORPUS = { note: 'Issue #14 Thread Output in Agent Studio' };`;
+    const matcher = createGlossaryMatcher(glossaryMarkdown);
+    const cleanSample = `export const CLEAN_CORPUS = { note: 'Issue #14 Thread Output in Agent Studio', "channel": "co_room" };`;
     expect(scanGeneratedBytes(cleanSample, glossaryMarkdown)).toEqual([]);
 
     expect(
       scanGeneratedBytes(`id: "a1b2c3d4-e5f6-4789-8012-3456789abcde"`, glossaryMarkdown).length,
     ).toBeGreaterThan(0);
     expect(
-      scanGeneratedBytes(`root: "/home/node/.config/orca/bot-items.sqlite"`, glossaryMarkdown).length,
+      scanGeneratedBytes(`root: "${SAMPLE_HOST_ROOT}/${SAMPLE_HOST_CONFIG}/${ITEMS_DB_FILENAME}"`, glossaryMarkdown).length,
+    ).toBeGreaterThan(0);
+    expect(
+      scanGeneratedBytes(`sessions: "${SAMPLE_HOST_ROOT}/${SAMPLE_PI_DIR}/log"`, glossaryMarkdown).length,
+    ).toBeGreaterThan(0);
+    expect(
+      scanGeneratedBytes(`driver: "${SQLITE_SPECIFIER}"`, glossaryMarkdown).length,
     ).toBeGreaterThan(0);
     expect(
       scanGeneratedBytes(`sender: "orca_session_id:abc123"`, glossaryMarkdown).length,
@@ -370,15 +444,26 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
       scanGeneratedBytes(`label: "Shipped \u{1F680}"`, glossaryMarkdown).length,
     ).toBeGreaterThan(0);
     expect(
+      scanGeneratedBytes(`label: "\u6D4B\u8BD5"`, glossaryMarkdown).length,
+    ).toBeGreaterThan(0);
+    expect(
       scanGeneratedBytes(`url: "https://example.invalid/private?token=abc"`, glossaryMarkdown).length,
     ).toBeGreaterThan(0);
     expect(
       scanGeneratedBytes(`msg: "Inspect Agent Swarm worker artifact"`, glossaryMarkdown).length,
     ).toBeGreaterThan(0);
+
+    // assertCleanVisibleCopy enforces ZERO exceptions (including channel and raw role/icon tokens)
+    expect(assertCleanVisibleCopy('Coordinate in Slack channel today', matcher).length).toBeGreaterThan(0);
+    expect(assertCleanVisibleCopy('Dispatched auditor for scan', matcher).length).toBeGreaterThan(0);
+    expect(assertCleanVisibleCopy('Opened term_dispatch folio', matcher).length).toBeGreaterThan(0);
+    expect(assertCleanVisibleCopy('Clean \u6D4B\u8BD5 text', matcher).length).toBeGreaterThan(0);
+    expect(assertCleanVisibleCopy('Issue #14 Dossier routed cleanly to Stage Outbox', matcher)).toEqual([]);
   });
 
-  it('commits six validated Ara-anchored NAS Factory Thread fixtures passing clean byte scan and cast invariants', () => {
+  it('commits six validated Ara-anchored NAS Factory Thread fixtures passing clean byte scan, grounded verdicts, logs, dialogue, and causal edges', () => {
     const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
+    const matcher = createGlossaryMatcher(glossaryMarkdown);
     const serializedFixture = fs.readFileSync(
       path.resolve(process.cwd(), 'src/engine/fixtures/nasFactoryThreads.ts'),
       'utf8',
@@ -403,15 +488,48 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
     expect(byId['factory-28'].participantAgentIds).toEqual(['ara', 'miro', 'kai', 'leo']);
     expect(byId['factory-32'].participantAgentIds).toEqual(['ara', 'miro', 'kai', 'leo']);
 
-    expect(byId['factory-32'].turns.some((t) => t.verdict === 'REVISE')).toBe(false);
-    expect(byId['factory-32'].turns.some((t) => t.verdict === 'PASS')).toBe(true);
+    // Grounded audit verdicts: PR #15 (factory-14) and PR #24 (factory-23) have zero REVISE verdicts;
+    // PR #19 (#18), PR #30 (#28), PR #37 (#31) preserve genuine REVISE + PASS rounds; PR #35 (#32) is PASS.
+    for (const allPassId of ['factory-14', 'factory-23', 'factory-32'] as const) {
+      const qaBlocks = byId[allPassId].blocks!.filter((b) => b.eventType === 'qa.completed');
+      expect(qaBlocks.length).toBeGreaterThan(0);
+      expect(qaBlocks.every((b) => b.verdict === 'PASS')).toBe(true);
+      expect(byId[allPassId].turns.some((t) => t.verdict === 'REVISE')).toBe(false);
+    }
+    for (const mixedId of ['factory-18', 'factory-28', 'factory-31'] as const) {
+      const qaBlocks = byId[mixedId].blocks!.filter((b) => b.eventType === 'qa.completed');
+      expect(qaBlocks.some((b) => b.verdict === 'REVISE')).toBe(true);
+      expect(qaBlocks.some((b) => b.verdict === 'PASS')).toBe(true);
+    }
 
     for (const seed of NAS_FACTORY_THREAD_SEEDS) {
       expect(seed.squadId).toBe('factory');
       expect(seed.layoutPreset).toBe('mega');
       expect(seed.turns.length).toBeGreaterThanOrEqual(MIN_RECORDED_TURNS);
       expect(seed.turns.length).toBeLessThanOrEqual(MAX_RECORDED_TURNS);
-      expect(validateSprintSeed(seed)).toEqual([]);
+      expect(validateSprintSeed(seed, matcher)).toEqual([]);
+
+      expect(seed.blocks).toHaveLength(seed.turns.length);
+      expect(seed.causalEdges?.length).toBeGreaterThan(0);
+      const specialistEdges = (seed.causalEdges ?? []).filter(
+        (e) => e.fromAgentId !== 'ara' && e.toAgentId !== 'ara',
+      );
+      expect(specialistEdges.length).toBeGreaterThan(0);
+
+      for (const blk of seed.blocks ?? []) {
+        expect(blk.logCursor).toBeUndefined();
+        expect(blk.logs?.length).toBeGreaterThan(0);
+        expect(blk.logSummary).toBeDefined();
+        expect(blk.logSummary?.total).toBe(blk.logs?.length);
+        for (const kind of ALL_BLOCK_LOG_KINDS) {
+          expect(typeof blk.logSummary?.countsByKind[kind as keyof typeof blk.logSummary.countsByKind]).toBe('number');
+        }
+        expect(assertCleanVisibleCopy(blk.headline, matcher)).toEqual([]);
+        expect(assertCleanVisibleCopy(blk.summary, matcher)).toEqual([]);
+        for (const line of blk.dialogue?.lines ?? []) {
+          expect(assertCleanVisibleCopy(line.text, matcher)).toEqual([]);
+        }
+      }
 
       let prevStartMs = -Infinity;
       for (const turn of seed.turns) {

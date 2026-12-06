@@ -2447,8 +2447,8 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(0);
     await expect(page.locator('#auditorScanLayer > *')).toHaveCount(0);
 
-    // Physical-Station QA on factory-14 (turn 12: qa.completed REVISE) retains legacy foreground DiagnosticAuditProbe without audit_spec_grid
-    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=12');
+    // Physical-Station QA on factory-14 (turn 13: qa.completed PASS) retains legacy foreground DiagnosticAuditProbe without audit_spec_grid
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=13');
     await expect(page.getByTestId('ephemeral-holo-rig')).toHaveCount(0);
     await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(1);
     await expect(page.getByTestId('glyph-audit-probe')).toBeVisible();

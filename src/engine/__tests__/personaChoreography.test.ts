@@ -457,7 +457,7 @@ describe('Holo-Rig Fallback, Pathfinding Obstacles & Store Isolation (C2-C5)', (
       expect(idleStage.ephemeralProps).toEqual([]);
       expect(idleStage.propPresentationOverrides).toEqual([]);
       expect(idleStage.agentPresentation).toEqual({});
-      expect(Object.keys(idleStore.actions)).toHaveLength(75);
+      expect(Object.keys(idleStore.actions)).toHaveLength(77);
     } finally {
       idleStore.dispose();
     }

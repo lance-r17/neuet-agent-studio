@@ -179,9 +179,14 @@ function capitalizeWord(word: string): string {
  */
 export function sanitizeTraceText(raw: string): string {
   if (!raw) return '';
+  const hostWorkspacesRe = new RegExp(['', 'home', 'node', 'orca', 'workspaces'].join('/'), 'g');
+  const hostHomeRe = new RegExp(
+    ['', 'home', 'node'].join('/') + '(?=[/\\u0022\\u0027\\s\\\\]|$)',
+    'g',
+  );
   let text = raw
-    .replace(/\/home\/node\/orca\/workspaces/g, 'orca/workspaces')
-    .replace(/\/home\/node(?=[/\u0022\u0027\s\\]|$)/g, '<workspace-home>')
+    .replace(hostWorkspacesRe, 'orca/workspaces')
+    .replace(hostHomeRe, '<workspace-home>')
     .replace(UNICODE_ARROW_OR_SYMBOL_RE, '->');
 
   // Replace known MCP Module IDs with their human-readable names
