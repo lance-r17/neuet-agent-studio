@@ -1,10 +1,18 @@
-import type { ChangeEvent, CSSProperties, PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  ChangeEvent,
+  CSSProperties,
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactElement,
+  ReactNode,
+} from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AGENT_ROSTER } from '../../engine/catalog';
 import { mapAxisPxToSimMs, mapSimMsToAxisPx } from '../../engine/choreography';
 import { ROLES_SPEC } from '../../engine/roles';
 import type {
   AgentId,
+  BlockLogEntry,
   DagCausalEdge,
   DagTrackBlock,
   ReplayMode,
@@ -65,10 +73,18 @@ export interface StageTimelineDeckProps {
   maxUpperHeightPx?: number;
 }
 
+type TimelineLinksMode = 'off' | 'focus' | 'all';
+
 const AXIS_ZOOM_OPTIONS: ReadonlyArray<{ value: TimelineAxisZoomLevel; label: string; testId: string }> = [
   { value: 1, label: 'Fit', testId: 'timeline-zoom-fit' },
   { value: 2, label: '2x', testId: 'timeline-zoom-2x' },
   { value: 4, label: '4x', testId: 'timeline-zoom-4x' },
+];
+
+const LINKS_MODE_OPTIONS: ReadonlyArray<{ id: TimelineLinksMode; label: string }> = [
+  { id: 'off', label: 'Off' },
+  { id: 'focus', label: 'Focus' },
+  { id: 'all', label: 'All' },
 ];
 
 const REPLAY_MODE_OPTIONS: ReadonlyArray<{ id: ReplayMode; label: string }> = [
@@ -77,12 +93,57 @@ const REPLAY_MODE_OPTIONS: ReadonlyArray<{ id: ReplayMode; label: string }> = [
   { id: 'loop', label: 'Loop' },
 ];
 
+const ROLE_TRACK_TOKENS: Record<RoleId, { readonly color: string; readonly tint: string; readonly glow: string }> = {
+  orchestrator: {
+    color: '#2563eb',
+    tint: 'rgba(37, 99, 235, 0.14)',
+    glow: 'rgba(37, 99, 235, 0.24)',
+  },
+  strategist: {
+    color: '#0891b2',
+    tint: 'rgba(8, 145, 178, 0.14)',
+    glow: 'rgba(8, 145, 178, 0.22)',
+  },
+  creator: {
+    color: '#db2777',
+    tint: 'rgba(219, 39, 119, 0.14)',
+    glow: 'rgba(219, 39, 119, 0.22)',
+  },
+  builder: {
+    color: '#10b981',
+    tint: 'rgba(16, 185, 129, 0.14)',
+    glow: 'rgba(16, 185, 129, 0.22)',
+  },
+  auditor: {
+    color: '#d97706',
+    tint: 'rgba(217, 119, 6, 0.15)',
+    glow: 'rgba(217, 119, 6, 0.24)',
+  },
+};
+
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
 function formatTimecodeMmSs(ms: number): string {
   const safeMs = Number.isFinite(ms) && ms > 0 ? ms : 0;
   const totalSeconds = Math.floor(safeMs / 1000);
   const mins = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function formatDurationSummary(durationMs: number): string {
+  const safeMs = Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 0;
+  if (safeMs < 1000) {
+    return `${Math.round(safeMs)}ms`;
+  }
+  if (safeMs < 60_000) {
+    return `${(safeMs / 1000).toFixed(1)}s`;
+  }
+  const totalSec = Math.floor(safeMs / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const remSec = totalSec % 60;
+  return `${mins}m ${String(remSec).padStart(2, '0')}s`;
 }
 
 function resolveBlockEndMs(block: DagTrackBlock, fallbackSimEndMs: number): number {
@@ -110,7 +171,7 @@ function computeTrackRowHeight(
   if (!expanded || maxSubLanes <= 1) {
     return minRowHeightPx;
   }
-  return minRowHeightPx + (maxSubLanes - 1) * 30;
+  return Math.max(minRowHeightPx, 40 + (maxSubLanes - 1) * 32);
 }
 
 export function StageTimelineDeck({
@@ -139,71 +200,24 @@ export function StageTimelineDeck({
 }: StageTimelineDeckProps): ReactElement {
   const activeDag = thread?.dag && thread.dag.blocks.length > 0 ? thread.dag : null;
   const threadKey = thread?.threadId ?? 'empty';
+  const timelineIdKey = activeDag?.timelineId ?? 'no-dag';
   const activeSessionSameThread =
     replaySession && (!thread || replaySession.threadId === thread.threadId)
       ? replaySession
       : null;
 
-  const selectedBlockId = activeSessionSameThread?.selectedDagBlockId ?? null;
+  const storeSelectedBlockId = activeSessionSameThread?.selectedDagBlockId ?? null;
   const playheadSimMs =
     activeSessionSameThread?.playheadSimMs ??
     (activeDag ? activeDag.timeMap.simStartMs : 0);
 
-  const [axisZoom, setAxisZoom] = useState<TimelineAxisZoomLevel>(1);
-  const [expandedTracks, setExpandedTracks] = useState<Set<AgentId>>(() => new Set());
-  const [expandedContainers, setExpandedContainers] = useState<Set<string>>(() => new Set());
-  const [previewBlockId, setPreviewBlockId] = useState<string | null>(null);
-  const [autoFollowPlayhead, setAutoFollowPlayhead] = useState<boolean>(true);
-  const [activeLogFilter, setActiveLogFilter] = useState<BlockLogFilterId>('all');
-  const [scrollerViewportW, setScrollerViewportW] = useState<number>(
-    layoutMode === 'horizontal_split' ? 540 : 300,
-  );
-
-  const scrollerRef = useRef<HTMLDivElement | null>(null);
-  const programmaticScrollRef = useRef(false);
-  const rulerScrubbingRef = useRef(false);
-  const pendingScrollLeftRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    setExpandedTracks(new Set());
-    setExpandedContainers(new Set());
-    setPreviewBlockId(null);
-    setAutoFollowPlayhead(true);
-    setActiveLogFilter('all');
-  }, [threadKey]);
-
-  useEffect(() => {
-    setActiveLogFilter('all');
-  }, [selectedBlockId]);
-
-  useEffect(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const syncWidth = () => {
-      if (el.clientWidth > 0) {
-        setScrollerViewportW(el.clientWidth);
-      }
-    };
-    syncWidth();
-    if (typeof ResizeObserver === 'function') {
-      const ro = new ResizeObserver(syncWidth);
-      ro.observe(el);
-      return () => ro.disconnect();
-    }
-    return undefined;
-  }, [activeDag?.timelineId, layoutMode, logsFolded]);
-
-  const railMetrics = TIMELINE_RAIL_PRESET_METRICS[railPreset];
-
-  const trackData = useMemo(() => {
+  const baseDagData = useMemo(() => {
     if (!activeDag || !thread) {
       return {
-        rows: [] as TimelineTrackRailRow[],
+        castOrder: [] as AgentId[],
         blocksByAgent: new Map<AgentId, DagTrackBlock[]>(),
         childrenByContainer: new Map<string, DagTrackBlock[]>(),
-        rowTopByAgent: new Map<AgentId, number>(),
-        rowHeightByAgent: new Map<AgentId, number>(),
-        totalHeightPx: railMetrics.minRowHeightPx,
+        blockById: new Map<string, DagTrackBlock>(),
       };
     }
 
@@ -224,11 +238,13 @@ export function StageTimelineDeck({
 
     const blocksByAgent = new Map<AgentId, DagTrackBlock[]>();
     const childrenByContainer = new Map<string, DagTrackBlock[]>();
+    const blockById = new Map<string, DagTrackBlock>();
     for (const id of castOrder) {
       blocksByAgent.set(id, []);
     }
 
     for (const b of activeDag.blocks) {
+      blockById.set(b.blockId, b);
       if (b.parentContainerBlockId) {
         const list = childrenByContainer.get(b.parentContainerBlockId);
         if (list) list.push(b);
@@ -239,13 +255,160 @@ export function StageTimelineDeck({
       else blocksByAgent.set(b.trackAgentId, [b]);
     }
 
+    return {
+      castOrder,
+      blocksByAgent,
+      childrenByContainer,
+      blockById,
+    };
+  }, [activeDag, thread]);
+
+  const defaultTrackAgentId: AgentId | null = baseDagData.castOrder.includes('ara')
+    ? 'ara'
+    : (baseDagData.castOrder[0] ?? null);
+
+  const [axisZoom, setAxisZoom] = useState<TimelineAxisZoomLevel>(1);
+  const [linkMode, setLinkMode] = useState<TimelineLinksMode>('focus');
+  const [expandedTracks, setExpandedTracks] = useState<Set<AgentId>>(() => new Set());
+  const [expandedContainers, setExpandedContainers] = useState<Set<string>>(() => new Set());
+  const [previewBlockId, setPreviewBlockId] = useState<string | null>(null);
+  const [selectedTrackAgentId, setSelectedTrackAgentId] = useState<AgentId | null>(
+    defaultTrackAgentId,
+  );
+  const [drilledClipId, setDrilledClipId] = useState<string | null>(null);
+  const [hoveredFoldId, setHoveredFoldId] = useState<string | null>(null);
+  const [focusedFoldId, setFocusedFoldId] = useState<string | null>(null);
+  const [pinnedFoldId, setPinnedFoldId] = useState<string | null>(null);
+  const [lastHudFoldId, setLastHudFoldId] = useState<string | null>(null);
+  const [autoFollowPlayhead, setAutoFollowPlayhead] = useState<boolean>(true);
+  const [activeLogFilter, setActiveLogFilter] = useState<BlockLogFilterId>('all');
+  const [scrollerViewportW, setScrollerViewportW] = useState<number>(
+    layoutMode === 'horizontal_split' ? 540 : 300,
+  );
+
+  const deckRootRef = useRef<HTMLDivElement | null>(null);
+  const nlePaneRef = useRef<HTMLDivElement | null>(null);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const programmaticScrollRef = useRef(false);
+  const rulerScrubbingRef = useRef(false);
+  const pendingScrollLeftRef = useRef<number | null>(null);
+  const dragSplitPctRef = useRef<number | null>(null);
+  const scrollbarReserveRef = useRef<number>(0);
+  const prevStoreSelectedBlockIdRef = useRef<string | null>(storeSelectedBlockId);
+  const prevReplayActiveRef = useRef<boolean>(Boolean(activeSessionSameThread));
+
+  const effectiveSelectedClipId = useMemo(() => {
+    if (!drilledClipId) return null;
+    const found = baseDagData.blockById.get(drilledClipId);
+    return found && !found.isContainer ? found.blockId : null;
+  }, [baseDagData.blockById, drilledClipId]);
+
+  const effectiveSelectedTrackAgentId: AgentId | null = useMemo(() => {
+    if (effectiveSelectedClipId) {
+      const clipBlock = baseDagData.blockById.get(effectiveSelectedClipId);
+      if (clipBlock) return clipBlock.trackAgentId;
+    }
+    if (selectedTrackAgentId && baseDagData.castOrder.includes(selectedTrackAgentId)) {
+      return selectedTrackAgentId;
+    }
+    return defaultTrackAgentId;
+  }, [
+    baseDagData.blockById,
+    baseDagData.castOrder,
+    defaultTrackAgentId,
+    effectiveSelectedClipId,
+    selectedTrackAgentId,
+  ]);
+
+  useEffect(() => {
+    setExpandedTracks(new Set());
+    setExpandedContainers(new Set());
+    setPreviewBlockId(null);
+    setSelectedTrackAgentId(defaultTrackAgentId);
+    setDrilledClipId(null);
+    setHoveredFoldId(null);
+    setFocusedFoldId(null);
+    setPinnedFoldId(null);
+    setLastHudFoldId(null);
+    setAutoFollowPlayhead(true);
+    setActiveLogFilter('all');
+    prevStoreSelectedBlockIdRef.current = storeSelectedBlockId;
+    prevReplayActiveRef.current = Boolean(activeSessionSameThread);
+  }, [threadKey, timelineIdKey]);
+
+  useEffect(() => {
+    const isReplayActive = Boolean(activeSessionSameThread);
+    const replayJustStarted = isReplayActive && !prevReplayActiveRef.current;
+    prevReplayActiveRef.current = isReplayActive;
+    if (replayJustStarted) {
+      setDrilledClipId(null);
+      setSelectedTrackAgentId(defaultTrackAgentId);
+      setPreviewBlockId(null);
+      prevStoreSelectedBlockIdRef.current = storeSelectedBlockId;
+      return;
+    }
+
+    if (storeSelectedBlockId !== prevStoreSelectedBlockIdRef.current) {
+      prevStoreSelectedBlockIdRef.current = storeSelectedBlockId;
+      if (drilledClipId !== null && storeSelectedBlockId) {
+        const nextBlock = baseDagData.blockById.get(storeSelectedBlockId);
+        if (nextBlock && !nextBlock.isContainer) {
+          setDrilledClipId(nextBlock.blockId);
+          setSelectedTrackAgentId(nextBlock.trackAgentId);
+        }
+      }
+    }
+  }, [
+    activeSessionSameThread,
+    baseDagData.blockById,
+    defaultTrackAgentId,
+    drilledClipId,
+    storeSelectedBlockId,
+  ]);
+
+  useEffect(() => {
+    setActiveLogFilter('all');
+  }, [effectiveSelectedClipId, effectiveSelectedTrackAgentId]);
+
+  useIsomorphicLayoutEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return undefined;
+    const syncWidth = () => {
+      if (dragSplitPctRef.current !== null) return;
+      if (el.clientWidth > 0) {
+        setScrollerViewportW((prev) => (prev === el.clientWidth ? prev : el.clientWidth));
+      }
+    };
+    syncWidth();
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(syncWidth);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    return undefined;
+  }, [activeDag?.timelineId, layoutMode, logsFolded]);
+
+  const railMetrics = TIMELINE_RAIL_PRESET_METRICS[railPreset];
+
+  const trackData = useMemo(() => {
+    if (!activeDag || !thread) {
+      return {
+        rows: [] as TimelineTrackRailRow[],
+        blocksByAgent: baseDagData.blocksByAgent,
+        childrenByContainer: baseDagData.childrenByContainer,
+        rowTopByAgent: new Map<AgentId, number>(),
+        rowHeightByAgent: new Map<AgentId, number>(),
+        totalHeightPx: railMetrics.minRowHeightPx,
+      };
+    }
+
     const rows: TimelineTrackRailRow[] = [];
     const rowTopByAgent = new Map<AgentId, number>();
     const rowHeightByAgent = new Map<AgentId, number>();
     let yCursor = 0;
 
-    for (const agentId of castOrder) {
-      const agentBlocks = blocksByAgent.get(agentId) ?? [];
+    for (const agentId of baseDagData.castOrder) {
+      const agentBlocks = baseDagData.blocksByAgent.get(agentId) ?? [];
       const nonContainerBlocks = agentBlocks.filter((b) => !b.isContainer);
       const maxLane = nonContainerBlocks.reduce(
         (maxVal, b) => Math.max(maxVal, b.laneIndex ?? 0),
@@ -253,7 +416,7 @@ export function StageTimelineDeck({
       );
       const containerChildMax = agentBlocks.reduce((maxVal, b) => {
         if (!b.isContainer) return maxVal;
-        const cnt = childrenByContainer.get(b.blockId)?.length ?? 0;
+        const cnt = baseDagData.childrenByContainer.get(b.blockId)?.length ?? 0;
         return Math.max(maxVal, cnt);
       }, 0);
       const overlapCount = Math.max(maxLane + 1, containerChildMax);
@@ -271,19 +434,19 @@ export function StageTimelineDeck({
       const loadoutRole: RoleId =
         thread.participantLoadouts[agentId]?.role ?? firstBlock?.role ?? 'builder';
       const roleSpec = ROLES_SPEC[loadoutRole];
+      const roleTokens = ROLE_TRACK_TOKENS[loadoutRole];
       const meta = AGENT_ROSTER[agentId];
-      const isAgentSelected = agentBlocks.some((b) => b.blockId === selectedBlockId);
 
       rows.push({
         agentId,
         agentName: meta?.name ?? agentId,
         roleId: loadoutRole,
         roleLabel: roleSpec.name,
-        roleColor: roleSpec.color,
+        roleColor: roleTokens.color,
         blockCount: nonContainerBlocks.length || agentBlocks.length,
         overlapCount,
         expanded: isExpanded,
-        selected: isAgentSelected,
+        selected: effectiveSelectedTrackAgentId === agentId,
         rowHeightPx,
       });
 
@@ -294,13 +457,21 @@ export function StageTimelineDeck({
 
     return {
       rows,
-      blocksByAgent,
-      childrenByContainer,
+      blocksByAgent: baseDagData.blocksByAgent,
+      childrenByContainer: baseDagData.childrenByContainer,
       rowTopByAgent,
       rowHeightByAgent,
       totalHeightPx: Math.max(railMetrics.minRowHeightPx, yCursor),
     };
-  }, [activeDag, expandedContainers, expandedTracks, railMetrics.minRowHeightPx, selectedBlockId, thread]);
+  }, [
+    activeDag,
+    baseDagData,
+    effectiveSelectedTrackAgentId,
+    expandedContainers,
+    expandedTracks,
+    railMetrics.minRowHeightPx,
+    thread,
+  ]);
 
   const timeMap = activeDag?.timeMap ?? null;
   const baseFitScale = useMemo(() => {
@@ -411,21 +582,188 @@ export function StageTimelineDeck({
   const idleFoldBridges = useMemo(() => {
     if (!timeMap) return [];
     const seen = new Set<string>();
-    const bridges: Array<{ foldGroupId: string; leftPx: number; durationMs: number }> = [];
+    const bridges: Array<{
+      foldGroupId: string;
+      leftPx: number;
+      durationMs: number;
+      timeRangeLabel: string;
+      summaryLabel: string;
+    }> = [];
     for (const seg of timeMap.segments) {
       if (seg.kind !== 'idle_fold' || !seg.foldGroupId || seen.has(seg.foldGroupId)) continue;
       seen.add(seg.foldGroupId);
+      const startOffsetMs = Math.max(0, seg.simStartMs - timeMap.simStartMs);
+      const endOffsetMs = Math.max(startOffsetMs, seg.simEndMs - timeMap.simStartMs);
       bridges.push({
         foldGroupId: seg.foldGroupId,
         leftPx: Math.round(seg.axisStartPx * axisScale),
         durationMs: Math.max(0, seg.simEndMs - seg.simStartMs),
+        timeRangeLabel: `${formatTimecodeMmSs(startOffsetMs)} - ${formatTimecodeMmSs(endOffsetMs)}`,
+        summaryLabel: 'Compressed to 24px (0.35s at 3x)',
       });
     }
     return bridges;
   }, [axisScale, timeMap]);
 
-  // UI-only spotlight set around hovered/focused previewBlockId
-  const spotlightGraph = useMemo(() => {
+  const activeFoldId = pinnedFoldId ?? hoveredFoldId ?? focusedFoldId;
+  const activeFoldBridge = useMemo(
+    () => (activeFoldId ? idleFoldBridges.find((b) => b.foldGroupId === activeFoldId) ?? null : null),
+    [activeFoldId, idleFoldBridges],
+  );
+  const hudBridge = useMemo(
+    () =>
+      activeFoldBridge ??
+      (lastHudFoldId ? idleFoldBridges.find((b) => b.foldGroupId === lastHudFoldId) ?? null : null) ??
+      idleFoldBridges[0] ??
+      null,
+    [activeFoldBridge, idleFoldBridges, lastHudFoldId],
+  );
+
+  const positionFoldHud = useCallback((foldGroupId: string, pointerClientY?: number) => {
+    const deckEl = deckRootRef.current;
+    if (!deckEl) return;
+    const hudEl = deckEl.querySelector<HTMLElement>('[data-testid="timeline-idle-fold-hud"]');
+    if (!hudEl) return;
+
+    const deckRect = deckEl.getBoundingClientRect();
+    const rootEl = (deckEl.closest('#root') as HTMLElement | null) ?? document.documentElement;
+    const rootRect = rootEl.getBoundingClientRect();
+    const seamEl = deckEl.querySelector<HTMLElement>(
+      `.timeline-deck__lanes [data-fold-group-id="${foldGroupId}"]`,
+    );
+    const fallbackFoldEl =
+      seamEl ?? deckEl.querySelector<HTMLElement>(`[data-fold-group-id="${foldGroupId}"]`);
+    const foldRect = fallbackFoldEl?.getBoundingClientRect();
+
+    const hudW = hudEl.offsetWidth || 228;
+    const hudH = hudEl.offsetHeight || 52;
+    const margin = 8;
+    const minLeft = Math.max(rootRect.left + margin, deckRect.left + margin);
+    const maxLeft = Math.max(
+      minLeft,
+      Math.min(rootRect.right - hudW - margin, deckRect.right - hudW - margin),
+    );
+    const minTop = Math.max(rootRect.top + margin, deckRect.top + margin);
+    const maxTop = Math.max(
+      minTop,
+      Math.min(rootRect.bottom - hudH - margin, deckRect.bottom - hudH - margin),
+    );
+
+    const anchorCenterX = foldRect
+      ? foldRect.left + foldRect.width / 2
+      : deckRect.left + deckRect.width / 2;
+    const desiredLeft = anchorCenterX - hudW / 2;
+    const clampedViewLeft = Math.max(minLeft, Math.min(maxLeft, desiredLeft));
+
+    let desiredTop = typeof pointerClientY === 'number'
+      ? pointerClientY - hudH - 14
+      : (foldRect ? foldRect.top + 8 : deckRect.top + 60);
+    if (desiredTop < deckRect.top + 32) {
+      const belowRulerTop = deckRect.top + 60;
+      if (belowRulerTop <= maxTop) {
+        desiredTop = belowRulerTop;
+      }
+    }
+    const clampedViewTop = Math.max(minTop, Math.min(maxTop, desiredTop));
+
+    hudEl.style.left = `${Math.round(clampedViewLeft - deckRect.left)}px`;
+    hudEl.style.top = `${Math.round(clampedViewTop - deckRect.top)}px`;
+  }, []);
+
+  useIsomorphicLayoutEffect(() => {
+    if (activeFoldBridge) {
+      positionFoldHud(activeFoldBridge.foldGroupId);
+    }
+  }, [activeFoldBridge, positionFoldHud, scrollerViewportW, axisZoom, layoutMode]);
+
+  useEffect(() => {
+    if (!pinnedFoldId || typeof document === 'undefined') return undefined;
+    const handleDocPointerDown = (ev: globalThis.PointerEvent) => {
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest('.timeline-idle-fold')) return;
+      setPinnedFoldId(null);
+      setHoveredFoldId(null);
+      setFocusedFoldId(null);
+    };
+    document.addEventListener('pointerdown', handleDocPointerDown, true);
+    return () => document.removeEventListener('pointerdown', handleDocPointerDown, true);
+  }, [pinnedFoldId]);
+
+  const handleFoldRevealChange = useCallback(
+    (foldGroupId: string, revealed: boolean, source: 'hover' | 'focus' | 'tap' = 'hover') => {
+      if (source === 'hover') {
+        if (revealed) {
+          setHoveredFoldId(foldGroupId);
+          setLastHudFoldId(foldGroupId);
+        } else {
+          setHoveredFoldId((prev) => (prev === foldGroupId ? null : prev));
+        }
+        return;
+      }
+      if (source === 'focus') {
+        if (interactionMode === 'mobile_two_tap') {
+          return;
+        }
+        if (revealed) {
+          setFocusedFoldId(foldGroupId);
+          setLastHudFoldId(foldGroupId);
+        } else {
+          setFocusedFoldId((prev) => (prev === foldGroupId ? null : prev));
+        }
+        return;
+      }
+      setHoveredFoldId(null);
+      setFocusedFoldId(null);
+      if (pinnedFoldId === foldGroupId) {
+        setPinnedFoldId(null);
+      } else {
+        setPinnedFoldId(foldGroupId);
+        setLastHudFoldId(foldGroupId);
+      }
+    },
+    [interactionMode, pinnedFoldId],
+  );
+
+  const handleSelectTrackRole = useCallback((agentId: AgentId) => {
+    setSelectedTrackAgentId(agentId);
+    setDrilledClipId(null);
+    setPreviewBlockId(null);
+    setPinnedFoldId(null);
+    setHoveredFoldId(null);
+    setFocusedFoldId(null);
+  }, []);
+
+  const handleDrillIntoClip = useCallback(
+    (blockId: string, trackAgentId: AgentId) => {
+      setDrilledClipId(blockId);
+      setSelectedTrackAgentId(trackAgentId);
+      setPinnedFoldId(null);
+      setHoveredFoldId(null);
+      setFocusedFoldId(null);
+      onSelectDagBlock(blockId);
+    },
+    [onSelectDagBlock],
+  );
+
+  const focusedBlockId =
+    linkMode === 'off' ? null : (previewBlockId ?? effectiveSelectedClipId ?? null);
+
+  // 1-hop upstream/downstream spotlight set when linkMode === 'focus' and a clip is hovered or drilled
+  const focusNeighbors = useMemo(() => {
+    if (linkMode !== 'focus' || !activeDag || !focusedBlockId) return null;
+    const blockIds = new Set<string>([focusedBlockId]);
+    const edgeIds = new Set<string>();
+    for (const edge of activeDag.causalEdges) {
+      if (edge.fromBlockId === focusedBlockId || edge.toBlockId === focusedBlockId) {
+        edgeIds.add(edge.edgeId);
+        blockIds.add(edge.fromBlockId);
+        blockIds.add(edge.toBlockId);
+      }
+    }
+    return { blockIds, edgeIds };
+  }, [activeDag, focusedBlockId, linkMode]);
+
+  const hoverSpotlight = useMemo(() => {
     if (!activeDag || !previewBlockId) return null;
     const blockIds = new Set<string>([previewBlockId]);
     const edgeIds = new Set<string>();
@@ -442,10 +780,6 @@ export function StageTimelineDeck({
   // Measured scroll-local anchors for explicit causal edges
   const causalAnchors = useMemo((): TimelineCausalAnchor[] => {
     if (!activeDag || !timeMap) return [];
-    const blockById = new Map<string, DagTrackBlock>();
-    for (const b of activeDag.blocks) {
-      blockById.set(b.blockId, b);
-    }
 
     const fanoutCounts = new Map<string, number>();
     const faninCounts = new Map<string, number>();
@@ -459,11 +793,13 @@ export function StageTimelineDeck({
       const endMs = resolveBlockEndMs(block, timeMap.simEndMs);
       const x = toScaledX(side === 'start' ? startMs : endMs);
       const rowTop = trackData.rowTopByAgent.get(block.trackAgentId) ?? 0;
+      const rowHeight = trackData.rowHeightByAgent.get(block.trackAgentId) ?? railMetrics.minRowHeightPx;
       const trackExpanded =
         expandedTracks.has(block.trackAgentId) ||
         (block.parentContainerBlockId ? expandedContainers.has(block.parentContainerBlockId) : false);
-      const laneOffset = trackExpanded ? (block.laneIndex ?? 0) * 30 : 0;
-      const y = rowTop + 18 + laneOffset;
+      const y = trackExpanded
+        ? rowTop + 7 + (block.laneIndex ?? 0) * 32 + 13.5
+        : rowTop + Math.round(rowHeight / 2);
       return { x, y };
     };
 
@@ -479,14 +815,18 @@ export function StageTimelineDeck({
 
     const anchors: TimelineCausalAnchor[] = [];
     for (const edge of activeDag.causalEdges) {
-      const fromBlock = blockById.get(edge.fromBlockId);
-      const toBlock = blockById.get(edge.toBlockId);
+      const fromBlock = baseDagData.blockById.get(edge.fromBlockId);
+      const toBlock = baseDagData.blockById.get(edge.toBlockId);
       if (!fromBlock || !toBlock) continue;
 
       const fromPt = resolveBlockAnchor(fromBlock, 'end');
       const toPt = resolveBlockAnchor(toBlock, 'start');
-      const isHighlighted = spotlightGraph ? spotlightGraph.edgeIds.has(edge.edgeId) : false;
-      const isDimmed = spotlightGraph ? !isHighlighted : false;
+      const isHighlighted =
+        linkMode === 'focus'
+          ? Boolean(focusNeighbors?.edgeIds.has(edge.edgeId))
+          : Boolean(hoverSpotlight?.edgeIds.has(edge.edgeId));
+      const isDimmed =
+        linkMode === 'all' && hoverSpotlight ? !hoverSpotlight.edgeIds.has(edge.edgeId) : false;
 
       let activePipProgress: number | null = null;
       if (activeSessionSameThread) {
@@ -503,6 +843,8 @@ export function StageTimelineDeck({
         toX: toPt.x,
         toY: toPt.y,
         busGroupKey: resolveBusKey(edge),
+        fromRole: fromBlock.role,
+        strokeColor: ROLE_TRACK_TOKENS[fromBlock.role].color,
         highlighted: isHighlighted,
         dimmed: isDimmed,
         activePipProgress,
@@ -512,19 +854,118 @@ export function StageTimelineDeck({
   }, [
     activeDag,
     activeSessionSameThread,
+    baseDagData.blockById,
     expandedContainers,
     expandedTracks,
+    focusNeighbors,
+    hoverSpotlight,
+    linkMode,
     playheadSimMs,
+    railMetrics.minRowHeightPx,
     reducedMotion,
-    spotlightGraph,
     timeMap,
     toScaledX,
+    trackData.rowHeightByAgent,
     trackData.rowTopByAgent,
   ]);
 
+  const roleLogData = useMemo(() => {
+    if (!activeDag || !thread || !effectiveSelectedTrackAgentId) return null;
+    const rawAgentBlocks = baseDagData.blocksByAgent.get(effectiveSelectedTrackAgentId) ?? [];
+    const leafBlocks = rawAgentBlocks.filter((b) => !b.isContainer);
+    const sourceBlocks = leafBlocks.length > 0 ? leafBlocks : rawAgentBlocks;
+
+    const simStartMs = timeMap?.simStartMs ?? 0;
+    const simEndMs = timeMap?.simEndMs ?? simStartMs;
+    const sortedBlocks = [...sourceBlocks].sort((a, b) => {
+      const aStart = resolveBlockStartMs(a, simStartMs);
+      const bStart = resolveBlockStartMs(b, simStartMs);
+      if (aStart !== bStart) return aStart - bStart;
+      const aEnd = resolveBlockEndMs(a, simEndMs);
+      const bEnd = resolveBlockEndMs(b, simEndMs);
+      if (aEnd !== bEnd) return aEnd - bEnd;
+      return a.blockId.localeCompare(b.blockId);
+    });
+
+    type RoleEntryWithChapter = BlockLogEntry & {
+      readonly blockId: string;
+      readonly chapterIndex: number;
+      readonly chapterHeadline: string;
+      readonly chapterStartSimMs: number;
+      readonly chapterTimeLabel: string;
+    };
+
+    const chapters: Array<{
+      blockId: string;
+      chapterIndex: number;
+      headline: string;
+      startSimMs: number;
+      startTimeLabel: string;
+    }> = [];
+    const entries: RoleEntryWithChapter[] = [];
+    let totalDurationMs = 0;
+
+    sortedBlocks.forEach((block, idx) => {
+      const chapterIndex = idx + 1;
+      const startMs = resolveBlockStartMs(block, simStartMs);
+      const startTimeLabel = formatTimecodeMmSs(Math.max(0, startMs - simStartMs));
+      totalDurationMs += Math.max(0, block.durationMs);
+      chapters.push({
+        blockId: block.blockId,
+        chapterIndex,
+        headline: block.headline,
+        startSimMs: startMs,
+        startTimeLabel,
+      });
+
+      for (const log of block.logs ?? []) {
+        const resolvedTsMs = Number.isFinite(log.tsMs)
+          ? log.tsMs
+          : startMs + Math.max(0, log.offsetMs);
+        entries.push({
+          ...log,
+          tsMs: resolvedTsMs,
+          blockId: block.blockId,
+          chapterIndex,
+          chapterHeadline: block.headline,
+          chapterStartSimMs: startMs,
+          chapterTimeLabel: startTimeLabel,
+        });
+      }
+    });
+
+    entries.sort(
+      (a, b) => a.tsMs - b.tsMs || a.seq - b.seq || a.chapterIndex - b.chapterIndex,
+    );
+
+    const loadoutRole: RoleId =
+      thread.participantLoadouts[effectiveSelectedTrackAgentId]?.role ??
+      sortedBlocks[0]?.role ??
+      'builder';
+    const roleSpec = ROLES_SPEC[loadoutRole];
+    const roleTokens = ROLE_TRACK_TOKENS[loadoutRole];
+    const meta = AGENT_ROSTER[effectiveSelectedTrackAgentId];
+
+    return {
+      roleSummary: {
+        agentId: effectiveSelectedTrackAgentId,
+        agentName: meta?.name ?? effectiveSelectedTrackAgentId,
+        roleTitle: roleSpec.name,
+        roleColor: roleTokens.color,
+        clipCount: sortedBlocks.length,
+        logCount: entries.length,
+        totalDurationLabel: formatDurationSummary(totalDurationMs),
+      },
+      chapters,
+      entries,
+    };
+  }, [activeDag, baseDagData.blocksByAgent, effectiveSelectedTrackAgentId, thread, timeMap]);
+
   const selectedBlock = useMemo(() => {
-    if (!activeDag || !selectedBlockId) return null;
-    const found = activeDag.blocks.find((b) => !b.isContainer && b.blockId === selectedBlockId);
+    if (!activeDag || !effectiveSelectedClipId) return null;
+    const found = activeDag.blocks.find(
+      (b) => !b.isContainer && b.blockId === effectiveSelectedClipId,
+    );
     if (!found) return null;
     const meta = AGENT_ROSTER[found.trackAgentId];
     const roleSpec = ROLES_SPEC[found.role];
@@ -537,15 +978,12 @@ export function StageTimelineDeck({
         roleLabel: roleSpec.name,
         title: found.headline,
         summary: found.summary,
-        durationLabel:
-          found.durationMs < 1000
-            ? `${Math.round(found.durationMs)}ms`
-            : `${(found.durationMs / 1000).toFixed(1)}s`,
+        durationLabel: formatDurationSummary(found.durationMs),
       },
       entries: found.logs ?? [],
       hasMoreCursor: Boolean(found.logCursor),
     };
-  }, [activeDag, selectedBlockId]);
+  }, [activeDag, effectiveSelectedClipId]);
 
   const handleRulerSeek = useCallback(
     (ev: ReactPointerEvent<HTMLDivElement>) => {
@@ -563,14 +1001,54 @@ export function StageTimelineDeck({
     [fromScaledX, onSetPlayheadSimMs, timeMap],
   );
 
+  const handleHorizontalDragFrame = useCallback(
+    (nextPct: number, containerPx: number) => {
+      if (dragSplitPctRef.current === null) {
+        const nlePaneW = nlePaneRef.current?.clientWidth ?? 0;
+        const scrollerW = scrollerRef.current?.clientWidth ?? 0;
+        scrollbarReserveRef.current =
+          nlePaneW > 0 && scrollerW > 0
+            ? Math.max(0, nlePaneW - railMetrics.railWidthPx - scrollerW)
+            : 0;
+      }
+      dragSplitPctRef.current = nextPct;
+      deckRootRef.current?.style.setProperty('--timeline-split-pct', `${nextPct.toFixed(4)}%`);
+      if (containerPx > 0) {
+        const syncViewportW = Math.max(
+          120,
+          Math.round(
+            containerPx * (nextPct / 100) -
+              railMetrics.railWidthPx -
+              scrollbarReserveRef.current,
+          ),
+        );
+        setScrollerViewportW((prev) => (prev === syncViewportW ? prev : syncViewportW));
+      }
+    },
+    [railMetrics.railWidthPx],
+  );
+
+  const handleHorizontalDragCommit = useCallback(
+    (finalPct: number) => {
+      dragSplitPctRef.current = null;
+      deckRootRef.current?.style.setProperty('--timeline-split-pct', `${finalPct.toFixed(4)}%`);
+      onSplitRatioChange?.(finalPct);
+    },
+    [onSplitRatioChange],
+  );
+
   const horizontalSplitter = usePaneSplitter({
     orientation: 'vertical',
     value: splitRatioPct,
     min: 45,
     max: 82,
     step: 3,
+    unitMode: 'percent',
+    measureContainerPx: () => deckRootRef.current?.getBoundingClientRect().width ?? 0,
     label: 'Resize timeline and block logs split',
     onChange: (next) => onSplitRatioChange?.(next),
+    onDragFrame: handleHorizontalDragFrame,
+    onDragCommit: handleHorizontalDragCommit,
     onToggleFoldOrReset: onToggleLogsFolded,
   });
 
@@ -584,6 +1062,35 @@ export function StageTimelineDeck({
     onChange: (next) => onUpperHeightChange?.(next),
     onToggleFoldOrReset: onToggleLogsFolded,
   });
+
+  const handleCanvasPointerMove = useCallback(
+    (ev: ReactPointerEvent<HTMLDivElement>) => {
+      if (interactionMode === 'mobile_two_tap' || ev.pointerType === 'touch') return;
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest('.timeline-clip, .timeline-nested-clip')) {
+        if (hoveredFoldId !== null) {
+          setHoveredFoldId(null);
+        }
+        return;
+      }
+      const foldEl = target?.closest<HTMLElement>('[data-fold-group-id]');
+      if (foldEl) {
+        const fid = foldEl.getAttribute('data-fold-group-id');
+        if (fid) {
+          if (hoveredFoldId !== fid) {
+            setHoveredFoldId(fid);
+            setLastHudFoldId(fid);
+          }
+          positionFoldHud(fid, ev.clientY);
+          return;
+        }
+      }
+      if (hoveredFoldId !== null) {
+        setHoveredFoldId(null);
+      }
+    },
+    [hoveredFoldId, interactionMode, positionFoldHud],
+  );
 
   const renderRulerAndTracks = (): ReactElement => {
     if (!activeDag || !timeMap) {
@@ -620,11 +1127,28 @@ export function StageTimelineDeck({
     }
 
     const totalSimMs = Math.max(0, timeMap.simEndMs - timeMap.simStartMs);
-    const currentOffsetMs = Math.max(0, playheadSimMs - timeMap.simStartMs);
     const mobileScrollerClass =
       interactionMode === 'mobile_two_tap'
         ? 'timeline-deck__scroller timeline-deck__scroller--mobile'
         : 'timeline-deck__scroller';
+
+    const tickRatios = canvasWidthPx >= 720
+      ? [0.04, 0.2, 0.36, 0.52, 0.68, 0.84, 0.96]
+      : [0.05, 0.35, 0.65, 0.94];
+    const rulerTicks = tickRatios.map((ratio, idx) => {
+      const targetPx = ratio * canvasWidthPx;
+      const tickOffsetMs =
+        idx === 0
+          ? 0
+          : idx === tickRatios.length - 1
+            ? totalSimMs
+            : Math.max(0, fromScaledX(targetPx) - timeMap.simStartMs);
+      return {
+        key: `tick-${idx}`,
+        leftPct: (ratio * 100).toFixed(2),
+        label: formatTimecodeMmSs(tickOffsetMs),
+      };
+    });
 
     return (
       <div className="timeline-deck__nle-body">
@@ -633,20 +1157,17 @@ export function StageTimelineDeck({
             className="timeline-deck__rail-corner"
             style={{ width: `${railMetrics.railWidthPx}px` }}
           >
-            <span>Cast</span>
+            <span>{railPreset === 'mobile_sticky' ? 'Cast' : 'Cast · Role'}</span>
+            {railPreset !== 'mobile_sticky' ? (
+              <span className="timeline-deck__rail-count">{trackData.rows.length}</span>
+            ) : null}
           </div>
           <TimelineTrackRail
             theme={theme}
             preset={railPreset}
             rows={trackData.rows}
             reducedMotion={reducedMotion}
-            onSelectAgent={(agentId) => {
-              const agentBlocks = trackData.blocksByAgent.get(agentId) ?? [];
-              const firstLeaf = agentBlocks.find((b) => !b.isContainer);
-              if (firstLeaf) {
-                onSelectDagBlock(firstLeaf.blockId);
-              }
-            }}
+            onSelectAgent={handleSelectTrackRole}
             onToggleExpand={handleToggleTrackExpand}
           />
         </div>
@@ -665,6 +1186,10 @@ export function StageTimelineDeck({
           <div
             className="timeline-deck__canvas"
             style={{ width: `${canvasWidthPx}px` }}
+            onPointerMove={handleCanvasPointerMove}
+            onPointerLeave={() => {
+              setHoveredFoldId(null);
+            }}
           >
             <div
               data-testid="timeline-ruler"
@@ -675,6 +1200,10 @@ export function StageTimelineDeck({
               aria-valuemax={timeMap.simEndMs}
               aria-valuenow={Math.round(playheadSimMs)}
               onPointerDown={(ev) => {
+                const target = ev.target as HTMLElement | null;
+                if (target?.closest('[data-fold-variant="ruler"], .timeline-idle-fold')) {
+                  return;
+                }
                 rulerScrubbingRef.current = true;
                 handleRulerSeek(ev);
                 ev.currentTarget.setPointerCapture?.(ev.pointerId);
@@ -703,9 +1232,31 @@ export function StageTimelineDeck({
               }}
               className="timeline-deck__ruler"
             >
-              <span>{formatTimecodeMmSs(0)}</span>
-              <span>{formatTimecodeMmSs(currentOffsetMs)}</span>
-              <span>{formatTimecodeMmSs(totalSimMs)}</span>
+              <div className="timeline-deck__ruler-dots" aria-hidden="true" />
+              {rulerTicks.map((tick) => (
+                <span
+                  key={tick.key}
+                  className="timeline-deck__ruler-tick"
+                  style={{ left: `${tick.leftPct}%` }}
+                >
+                  {tick.label}
+                </span>
+              ))}
+              {idleFoldBridges.map((bridge) => (
+                <TimelineIdleFoldBridge
+                  key={`ruler-${bridge.foldGroupId}`}
+                  variant="ruler"
+                  foldGroupId={bridge.foldGroupId}
+                  leftPx={bridge.leftPx}
+                  durationMs={bridge.durationMs}
+                  theme={theme}
+                  reducedMotion={reducedMotion}
+                  revealed={activeFoldId === bridge.foldGroupId}
+                  timeRangeLabel={bridge.timeRangeLabel}
+                  summaryLabel={bridge.summaryLabel}
+                  onRevealChange={handleFoldRevealChange}
+                />
+              ))}
             </div>
 
             <div
@@ -719,12 +1270,18 @@ export function StageTimelineDeck({
               {idleFoldBridges.map((bridge) => (
                 <TimelineIdleFoldBridge
                   key={bridge.foldGroupId}
+                  variant="seam"
+                  externalHud
                   foldGroupId={bridge.foldGroupId}
                   leftPx={bridge.leftPx}
                   durationMs={bridge.durationMs}
                   theme={theme}
                   heightPx={trackData.totalHeightPx}
                   reducedMotion={reducedMotion}
+                  revealed={activeFoldId === bridge.foldGroupId}
+                  timeRangeLabel={bridge.timeRangeLabel}
+                  summaryLabel={bridge.summaryLabel}
+                  onRevealChange={handleFoldRevealChange}
                 />
               ))}
 
@@ -733,20 +1290,54 @@ export function StageTimelineDeck({
                 const agentBlocks = trackData.blocksByAgent.get(row.agentId) ?? [];
                 const topBlocks = agentBlocks.filter((b) => !b.parentContainerBlockId);
                 const trackExpanded = Boolean(row.expanded);
+                const roleTokens = ROLE_TRACK_TOKENS[row.roleId];
+                const isSelectedRow = effectiveSelectedTrackAgentId === row.agentId;
+                const secondaryBlocks = topBlocks.filter((b) => !b.isContainer && (b.laneIndex ?? 0) > 0);
+                const renderedBlocks = trackExpanded
+                  ? topBlocks
+                  : topBlocks.filter((b) => b.isContainer || (b.laneIndex ?? 0) === 0);
+
+                const laneStyle = {
+                  height: `${rowHeight}px`,
+                  '--timeline-role-color': roleTokens.color,
+                  '--timeline-role-tint': roleTokens.tint,
+                  '--timeline-role-glow': roleTokens.glow,
+                } as CSSProperties;
 
                 return (
                   <div
                     key={row.agentId}
                     data-testid={`timeline-lane-${row.agentId}`}
+                    data-lane-agent={row.agentId}
+                    data-role-id={row.roleId}
+                    data-selected={isSelectedRow ? 'true' : 'false'}
+                    data-expanded={trackExpanded ? 'true' : 'false'}
                     className="timeline-deck__lane"
-                    style={{ height: `${rowHeight}px` }}
+                    style={laneStyle}
+                    onClick={(ev: ReactMouseEvent<HTMLDivElement>) => {
+                      const target = ev.target as HTMLElement | null;
+                      if (
+                        target?.closest(
+                          '.timeline-clip, .timeline-nested-clip, .timeline-idle-fold, button',
+                        )
+                      ) {
+                        return;
+                      }
+                      handleSelectTrackRole(row.agentId);
+                    }}
                   >
-                    {topBlocks.map((block) => {
+                    <div className="timeline-lane__trough" aria-hidden="true" />
+                    {renderedBlocks.map((block) => {
                       const startMs = resolveBlockStartMs(block, timeMap.simStartMs);
                       const endMs = resolveBlockEndMs(block, timeMap.simEndMs);
                       const leftPx = toScaledX(startMs);
                       const rightPx = toScaledX(endMs);
                       const widthPx = Math.max(12, rightPx - leftPx);
+                      const isClipDimmed = Boolean(
+                        focusNeighbors && !focusNeighbors.blockIds.has(block.blockId),
+                      );
+                      const isClipSpotlight =
+                        linkMode === 'focus' && previewBlockId === block.blockId;
 
                       if (block.isContainer) {
                         const childBlocks = trackData.childrenByContainer.get(block.blockId) ?? [];
@@ -761,20 +1352,19 @@ export function StageTimelineDeck({
                             childCount={childBlocks.length}
                             expanded={isContainerOpen}
                             theme={theme}
-                            selected={selectedBlockId === block.blockId}
+                            selected={effectiveSelectedClipId === block.blockId}
                             previewed={previewBlockId === block.blockId}
-                            spotlightActive={
-                              spotlightGraph ? spotlightGraph.blockIds.has(block.blockId) : false
-                            }
-                            dimmed={
-                              spotlightGraph ? !spotlightGraph.blockIds.has(block.blockId) : false
-                            }
+                            spotlightActive={isClipSpotlight}
+                            dimmed={isClipDimmed}
                             reducedMotion={reducedMotion}
                             onToggleExpand={handleToggleContainerExpand}
                             onSelectBlock={(id) => {
                               const firstChild = childBlocks.find((c) => !c.isContainer);
-                              if (firstChild) onSelectDagBlock(firstChild.blockId);
-                              else onSelectDagBlock(id);
+                              if (firstChild) {
+                                handleDrillIntoClip(firstChild.blockId, firstChild.trackAgentId);
+                              } else {
+                                handleDrillIntoClip(id, block.trackAgentId);
+                              }
                             }}
                           >
                             {childBlocks.map((child) => {
@@ -782,6 +1372,11 @@ export function StageTimelineDeck({
                               const cEnd = resolveBlockEndMs(child, endMs);
                               const cLeft = toScaledX(cStart) - leftPx;
                               const cWidth = Math.max(12, toScaledX(cEnd) - toScaledX(cStart));
+                              const isChildDimmed = Boolean(
+                                focusNeighbors && !focusNeighbors.blockIds.has(child.blockId),
+                              );
+                              const isChildSpotlight =
+                                linkMode === 'focus' && previewBlockId === child.blockId;
                               return (
                                 <TimelineClip
                                   key={child.blockId}
@@ -789,26 +1384,22 @@ export function StageTimelineDeck({
                                   leftPx={cLeft}
                                   widthPx={cWidth}
                                   theme={theme}
-                                  selected={selectedBlockId === child.blockId}
+                                  selected={effectiveSelectedClipId === child.blockId}
                                   previewed={previewBlockId === child.blockId}
-                                  spotlightActive={
-                                    spotlightGraph ? spotlightGraph.blockIds.has(child.blockId) : false
-                                  }
-                                  dimmed={
-                                    spotlightGraph ? !spotlightGraph.blockIds.has(child.blockId) : false
-                                  }
+                                  spotlightActive={isChildSpotlight}
+                                  dimmed={isChildDimmed}
+                                  expandedSubLane
                                   interactionMode={interactionMode}
                                   reducedMotion={reducedMotion}
                                   onPreviewBlock={(id) => setPreviewBlockId(id)}
                                   onSelectBlock={(id) => {
                                     setPreviewBlockId(id);
-                                    onSelectDagBlock(id);
+                                    handleDrillIntoClip(id, child.trackAgentId);
                                   }}
-                                  onActivateBlock={(id) => {
+                                  onActivateBlock={() => {
                                     if (interactionMode === 'mobile_two_tap') {
                                       onSetPlayheadSimMs(cStart);
                                     }
-                                    onSelectDagBlock(id);
                                   }}
                                 />
                               );
@@ -817,38 +1408,50 @@ export function StageTimelineDeck({
                         );
                       }
 
-                      const laneOffsetPx = trackExpanded ? (block.laneIndex ?? 0) * 30 : 0;
+                      const overlappingSecondaryCount =
+                        !trackExpanded && secondaryBlocks.length > 0
+                          ? secondaryBlocks.filter((sec) => {
+                              const secStart = resolveBlockStartMs(sec, timeMap.simStartMs);
+                              const secEnd = resolveBlockEndMs(sec, timeMap.simEndMs);
+                              return secStart < endMs && secEnd > startMs;
+                            }).length
+                          : 0;
+                      const concurrentCount =
+                        overlappingSecondaryCount > 0 ? 1 + overlappingSecondaryCount : undefined;
+                      const collapsedTopPx = Math.max(5, Math.floor((rowHeight - 28) / 2));
+                      const slotTopPx = trackExpanded
+                        ? 7 + (block.laneIndex ?? 0) * 32
+                        : collapsedTopPx;
+
                       return (
                         <div
                           key={block.blockId}
+                          data-sublane={trackExpanded ? 'true' : 'false'}
                           className="timeline-deck__clip-slot"
-                          style={{ top: `${5 + laneOffsetPx}px` }}
+                          style={{ top: `${slotTopPx}px` }}
                         >
                           <TimelineClip
                             block={block}
                             leftPx={leftPx}
                             widthPx={widthPx}
                             theme={theme}
-                            selected={selectedBlockId === block.blockId}
+                            selected={effectiveSelectedClipId === block.blockId}
                             previewed={previewBlockId === block.blockId}
-                            spotlightActive={
-                              spotlightGraph ? spotlightGraph.blockIds.has(block.blockId) : false
-                            }
-                            dimmed={
-                              spotlightGraph ? !spotlightGraph.blockIds.has(block.blockId) : false
-                            }
+                            spotlightActive={isClipSpotlight}
+                            dimmed={isClipDimmed}
+                            expandedSubLane={trackExpanded}
+                            concurrentCount={concurrentCount}
                             interactionMode={interactionMode}
                             reducedMotion={reducedMotion}
                             onPreviewBlock={(id) => setPreviewBlockId(id)}
                             onSelectBlock={(id) => {
                               setPreviewBlockId(id);
-                              onSelectDagBlock(id);
+                              handleDrillIntoClip(id, block.trackAgentId);
                             }}
-                            onActivateBlock={(id) => {
+                            onActivateBlock={() => {
                               if (interactionMode === 'mobile_two_tap') {
                                 onSetPlayheadSimMs(startMs);
                               }
-                              onSelectDagBlock(id);
                             }}
                           />
                         </div>
@@ -863,15 +1466,22 @@ export function StageTimelineDeck({
                 widthPx={canvasWidthPx}
                 heightPx={trackData.totalHeightPx}
                 anchors={causalAnchors}
+                linkMode={linkMode}
+                focusedBlockId={focusedBlockId}
                 reducedMotion={reducedMotion}
               />
+            </div>
 
-              <div
-                data-testid="timeline-playhead"
-                data-playhead-sim-ms={String(Math.round(playheadSimMs))}
-                aria-hidden="true"
-                className="timeline-deck__playhead"
-                style={{ left: `${playheadX}px` }}
+            <div
+              data-testid="timeline-playhead"
+              data-playhead-sim-ms={String(Math.round(playheadSimMs))}
+              aria-hidden="true"
+              className="timeline-deck__playhead"
+              style={{ left: `${playheadX}px` }}
+            >
+              <span
+                data-testid="timeline-playhead-cap"
+                className="timeline-deck__playhead-cap"
               />
             </div>
           </div>
@@ -892,15 +1502,52 @@ export function StageTimelineDeck({
       );
     }
 
+    if (effectiveSelectedClipId === null && roleLogData) {
+      return (
+        <div className="timeline-deck__detail-scroll">
+          <BlockLogPanel
+            theme={theme}
+            logScope="role"
+            roleSummary={roleLogData.roleSummary}
+            chapters={roleLogData.chapters}
+            selectedBlock={null}
+            entries={roleLogData.entries}
+            activeFilter={activeLogFilter}
+            onFilterChange={setActiveLogFilter}
+            onSelectChapter={(_blockId, startSimMs) => {
+              onSetPlayheadSimMs(startSimMs);
+            }}
+            reducedMotion={reducedMotion}
+            compact={layoutMode !== 'horizontal_split'}
+          />
+        </div>
+      );
+    }
+
     return (
       <div className="timeline-deck__detail-scroll">
         <BlockLogPanel
           theme={theme}
+          logScope="clip"
+          roleSummary={roleLogData?.roleSummary ?? null}
           selectedBlock={selectedBlock ? selectedBlock.panelSelection : null}
           entries={selectedBlock ? selectedBlock.entries : []}
           activeFilter={activeLogFilter}
           onFilterChange={setActiveLogFilter}
           hasMoreCursor={selectedBlock ? selectedBlock.hasMoreCursor : false}
+          onBackToRoleLogs={
+            roleLogData
+              ? () => {
+                  setDrilledClipId(null);
+                  setPreviewBlockId(null);
+                }
+              : undefined
+          }
+          backToRoleLabel={
+            roleLogData
+              ? `All ${roleLogData.roleSummary.agentName} Logs (${roleLogData.roleSummary.logCount})`
+              : undefined
+          }
           reducedMotion={reducedMotion}
           compact={layoutMode !== 'horizontal_split'}
         />
@@ -908,7 +1555,25 @@ export function StageTimelineDeck({
     );
   };
 
-  const selectedLogCount = selectedBlock ? selectedBlock.entries.length : 0;
+  const selectedLogCount =
+    effectiveSelectedClipId === null && roleLogData
+      ? roleLogData.entries.length
+      : (selectedBlock ? selectedBlock.entries.length : 0);
+
+  const persistentFoldHud = hudBridge ? (
+    <TimelineIdleFoldBridge
+      variant="hud"
+      foldGroupId={hudBridge.foldGroupId}
+      leftPx={hudBridge.leftPx}
+      durationMs={hudBridge.durationMs}
+      theme={theme}
+      reducedMotion={reducedMotion}
+      revealed={Boolean(activeFoldBridge)}
+      timeRangeLabel={hudBridge.timeRangeLabel}
+      summaryLabel={hudBridge.summaryLabel}
+      hudStyle={{ left: '8px', top: '36px' }}
+    />
+  ) : null;
 
   const toolbar = (
     <div
@@ -929,6 +1594,27 @@ export function StageTimelineDeck({
             aria-pressed={axisZoom === opt.value}
             data-active={axisZoom === opt.value ? 'true' : 'false'}
             onClick={() => setAxisZoom(opt.value)}
+            className="timeline-deck__tool-btn"
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
+      <div
+        role="group"
+        aria-label="Causal links mode"
+        className="timeline-deck__links-group"
+      >
+        <span className="timeline-deck__toolbar-label">Links</span>
+        {LINKS_MODE_OPTIONS.map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            data-testid={`timeline-links-${opt.id}`}
+            aria-pressed={linkMode === opt.id}
+            data-active={linkMode === opt.id ? 'true' : 'false'}
+            onClick={() => setLinkMode(opt.id)}
             className="timeline-deck__tool-btn"
           >
             {opt.label}
@@ -1015,16 +1701,25 @@ export function StageTimelineDeck({
   );
 
   if (layoutMode === 'horizontal_split') {
-    const leftWidthPct = logsFolded ? 100 : Math.min(82, Math.max(45, splitRatioPct));
-    const nleStyle: CSSProperties = { width: `${leftWidthPct}%` };
+    const activeSplitPct =
+      horizontalSplitter.isDragging && dragSplitPctRef.current !== null
+        ? dragSplitPctRef.current
+        : Math.min(82, Math.max(45, splitRatioPct));
+    const deckSplitStyle = {
+      '--timeline-split-pct': logsFolded ? '100%' : `${activeSplitPct.toFixed(4)}%`,
+    } as CSSProperties;
     return (
       <div
+        ref={deckRootRef}
         data-testid="stage-timeline-deck"
         data-layout-mode={layoutMode}
         data-theme={theme}
+        data-dragging={horizontalSplitter.isDragging ? 'true' : 'false'}
+        data-logs-folded={logsFolded ? 'true' : 'false'}
         className="timeline-deck timeline-deck--horizontal"
+        style={deckSplitStyle}
       >
-        <div className="timeline-deck__nle-pane" style={nleStyle}>
+        <div ref={nlePaneRef} className="timeline-deck__nle-pane">
           {toolbar}
           {renderRulerAndTracks()}
         </div>
@@ -1045,6 +1740,8 @@ export function StageTimelineDeck({
             </div>
           </>
         ) : null}
+
+        {persistentFoldHud}
       </div>
     );
   }
@@ -1056,12 +1753,14 @@ export function StageTimelineDeck({
       : { height: `${clampedUpper}px`, flex: '0 0 auto' };
     return (
       <div
+        ref={deckRootRef}
         data-testid="stage-timeline-deck"
         data-layout-mode={layoutMode}
         data-theme={theme}
+        data-dragging={verticalSplitter.isDragging ? 'true' : 'false'}
         className="timeline-deck timeline-deck--vertical"
       >
-        <div className="timeline-deck__nle-pane" style={upperStyle}>
+        <div ref={nlePaneRef} className="timeline-deck__nle-pane" style={upperStyle}>
           {toolbar}
           {renderRulerAndTracks()}
         </div>
@@ -1082,6 +1781,8 @@ export function StageTimelineDeck({
             </div>
           </>
         ) : null}
+
+        {persistentFoldHud}
       </div>
     );
   }
@@ -1089,6 +1790,7 @@ export function StageTimelineDeck({
   if (layoutMode === 'mobile_half') {
     return (
       <div
+        ref={deckRootRef}
         data-testid="stage-timeline-deck"
         data-layout-mode={layoutMode}
         data-theme={theme}
@@ -1096,18 +1798,20 @@ export function StageTimelineDeck({
       >
         {toolbar}
         {threadViewOpen && threadPanelSlot ? renderDetailPane() : renderRulerAndTracks()}
+        {!(threadViewOpen && threadPanelSlot) ? persistentFoldHud : null}
       </div>
     );
   }
 
   return (
     <div
+      ref={deckRootRef}
       data-testid="stage-timeline-deck"
       data-layout-mode={layoutMode}
       data-theme={theme}
       className="timeline-deck timeline-deck--mobile-stacked"
     >
-      <div className="timeline-deck__nle-pane timeline-deck__nle-pane--mobile-top">
+      <div ref={nlePaneRef} className="timeline-deck__nle-pane timeline-deck__nle-pane--mobile-top">
         {toolbar}
         {renderRulerAndTracks()}
       </div>
@@ -1117,6 +1821,8 @@ export function StageTimelineDeck({
       >
         {renderDetailPane()}
       </div>
+
+      {persistentFoldHud}
     </div>
   );
 }

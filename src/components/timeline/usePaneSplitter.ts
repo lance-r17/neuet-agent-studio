@@ -11,16 +11,24 @@ export interface PaneSplitterOptions {
   max: number;
   step?: number;
   invertDelta?: boolean;
+  unitMode?: 'px' | 'percent';
+  measureContainerPx?: () => number;
   label: string;
   onChange: (next: number) => void;
+  onDragFrame?: (next: number, containerPx: number) => void;
+  onDragCommit?: (next: number) => void;
   onToggleFoldOrReset?: () => void;
 }
 
-function clampFinite(value: number, min: number, max: number): number {
+function clampFloat(value: number, min: number, max: number): number {
   const safeMin = Math.min(min, max);
   const safeMax = Math.max(min, max);
   if (!Number.isFinite(value)) return safeMin;
-  return Math.round(Math.min(safeMax, Math.max(safeMin, value)));
+  return Math.min(safeMax, Math.max(safeMin, value));
+}
+
+function clampRounded(value: number, min: number, max: number): number {
+  return Math.round(clampFloat(value, min, max));
 }
 
 export function usePaneSplitter({
@@ -30,8 +38,12 @@ export function usePaneSplitter({
   max,
   step = 16,
   invertDelta = false,
+  unitMode = 'px',
+  measureContainerPx,
   label,
   onChange,
+  onDragFrame,
+  onDragCommit,
   onToggleFoldOrReset,
 }: PaneSplitterOptions) {
   const [isDragging, setIsDragging] = useState(false);
@@ -39,28 +51,52 @@ export function usePaneSplitter({
     pointerId: number;
     startCoord: number;
     startValue: number;
+    latestValue: number;
+    containerPx: number;
     target: HTMLElement | null;
   } | null>(null);
+  const rafIdRef = useRef<number | null>(null);
+  const pendingFrameRef = useRef<{ next: number; containerPx: number } | null>(null);
+  const onDragFrameRef = useRef(onDragFrame);
+  onDragFrameRef.current = onDragFrame;
 
-  const clampedValue = clampFinite(value, min, max);
+  const clampedValue = clampRounded(value, min, max);
+  const currentFloatValue = clampFloat(value, min, max);
 
-  const endDrag = useCallback((restoreInitial: boolean) => {
-    const active = dragRef.current;
-    if (!active) return;
-    dragRef.current = null;
-    setIsDragging(false);
-    if (typeof document !== 'undefined' && document.body) {
-      delete document.body.dataset.splitterDragging;
+  const cancelPendingRaf = useCallback(() => {
+    pendingFrameRef.current = null;
+    if (rafIdRef.current !== null && typeof window !== 'undefined') {
+      window.cancelAnimationFrame?.(rafIdRef.current);
+      rafIdRef.current = null;
     }
-    try {
-      active.target?.releasePointerCapture?.(active.pointerId);
-    } catch {
-      // Ignore already released capture
-    }
-    if (restoreInitial) {
-      onChange(clampFinite(active.startValue, min, max));
-    }
-  }, [max, min, onChange]);
+  }, []);
+
+  const endDrag = useCallback(
+    (restoreInitial: boolean) => {
+      const active = dragRef.current;
+      if (!active) return;
+      cancelPendingRaf();
+      const finalValue = restoreInitial ? active.startValue : active.latestValue;
+      dragRef.current = null;
+      setIsDragging(false);
+      if (typeof document !== 'undefined' && document.body) {
+        delete document.body.dataset.splitterDragging;
+      }
+      try {
+        active.target?.releasePointerCapture?.(active.pointerId);
+      } catch {
+        // Ignore already released capture
+      }
+      if (unitMode === 'percent') {
+        onDragFrameRef.current?.(finalValue, active.containerPx);
+        onDragCommit?.(finalValue);
+        onChange(finalValue);
+      } else if (restoreInitial) {
+        onChange(clampRounded(active.startValue, min, max));
+      }
+    },
+    [cancelPendingRaf, max, min, onChange, onDragCommit, unitMode],
+  );
 
   useEffect(() => {
     if (!isDragging || typeof window === 'undefined') {
@@ -81,21 +117,33 @@ export function usePaneSplitter({
 
   useEffect(() => {
     return () => {
+      cancelPendingRaf();
       if (dragRef.current && typeof document !== 'undefined' && document.body) {
         delete document.body.dataset.splitterDragging;
       }
     };
-  }, []);
+  }, [cancelPendingRaf]);
 
   const onPointerDown = useCallback(
     (ev: ReactPointerEvent<HTMLDivElement>) => {
       if (ev.button !== 0 && ev.pointerType === 'mouse') return;
       ev.stopPropagation();
       const coord = orientation === 'vertical' ? ev.clientX : ev.clientY;
+      const measuredPx =
+        unitMode === 'percent'
+          ? (measureContainerPx?.() ||
+              (orientation === 'vertical'
+                ? ev.currentTarget.parentElement?.getBoundingClientRect().width
+                : ev.currentTarget.parentElement?.getBoundingClientRect().height) ||
+              0)
+          : 0;
+      const startValue = unitMode === 'percent' ? currentFloatValue : clampedValue;
       dragRef.current = {
         pointerId: ev.pointerId,
         startCoord: coord,
-        startValue: clampedValue,
+        startValue,
+        latestValue: startValue,
+        containerPx: measuredPx,
         target: ev.currentTarget,
       };
       setIsDragging(true);
@@ -108,7 +156,7 @@ export function usePaneSplitter({
         // Ignore synthetic environments without pointer capture
       }
     },
-    [clampedValue, orientation],
+    [clampedValue, currentFloatValue, measureContainerPx, orientation, unitMode],
   );
 
   const onPointerMove = useCallback(
@@ -118,11 +166,42 @@ export function usePaneSplitter({
       ev.preventDefault();
       ev.stopPropagation();
       const coord = orientation === 'vertical' ? ev.clientX : ev.clientY;
-      const rawDelta = coord - active.startCoord;
-      const signedDelta = invertDelta ? -rawDelta : rawDelta;
-      onChange(clampFinite(active.startValue + signedDelta, min, max));
+      const rawDeltaPx = coord - active.startCoord;
+      const signedDeltaPx = invertDelta ? -rawDeltaPx : rawDeltaPx;
+      if (unitMode === 'percent') {
+        const denom = Math.max(
+          1,
+          active.containerPx > 0 ? active.containerPx : (measureContainerPx?.() ?? 1),
+        );
+        const nextVal = clampFloat(active.startValue + (signedDeltaPx / denom) * 100, min, max);
+        active.latestValue = nextVal;
+        if (onDragFrameRef.current) {
+          pendingFrameRef.current = { next: nextVal, containerPx: denom };
+          if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+            if (rafIdRef.current === null) {
+              rafIdRef.current = window.requestAnimationFrame(() => {
+                rafIdRef.current = null;
+                const frame = pendingFrameRef.current;
+                pendingFrameRef.current = null;
+                if (frame) {
+                  onDragFrameRef.current?.(frame.next, frame.containerPx);
+                }
+              });
+            }
+          } else {
+            pendingFrameRef.current = null;
+            onDragFrameRef.current(nextVal, denom);
+          }
+        } else {
+          onChange(nextVal);
+        }
+        return;
+      }
+      const nextRounded = clampRounded(active.startValue + signedDeltaPx, min, max);
+      active.latestValue = nextRounded;
+      onChange(nextRounded);
     },
-    [invertDelta, max, min, onChange, orientation],
+    [invertDelta, max, measureContainerPx, min, onChange, orientation, unitMode],
   );
 
   const onPointerUp = useCallback(
@@ -153,22 +232,22 @@ export function usePaneSplitter({
 
       if (ev.key === incKey) {
         ev.preventDefault();
-        onChange(clampFinite(clampedValue + signedStep, min, max));
+        onChange(clampRounded(clampedValue + signedStep, min, max));
         return;
       }
       if (ev.key === decKey) {
         ev.preventDefault();
-        onChange(clampFinite(clampedValue - signedStep, min, max));
+        onChange(clampRounded(clampedValue - signedStep, min, max));
         return;
       }
       if (ev.key === 'Home') {
         ev.preventDefault();
-        onChange(clampFinite(min, min, max));
+        onChange(clampRounded(min, min, max));
         return;
       }
       if (ev.key === 'End') {
         ev.preventDefault();
-        onChange(clampFinite(max, min, max));
+        onChange(clampRounded(max, min, max));
         return;
       }
       if (ev.key === 'Enter' && onToggleFoldOrReset) {

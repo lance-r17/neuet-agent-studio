@@ -574,7 +574,16 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
           expect(html).toContain('data-testid="timeline-rail-expand-ara"');
           expect(html).toContain('x2');
           expect(html).toContain('data-testid="timeline-causal-overlay"');
+          expect(html).toContain('data-link-mode="focus"');
+          expect(html).toContain('data-focused-block-id=""');
+          expect(html).not.toContain('data-causal-mode=');
+          expect(html).toContain('data-testid="timeline-links-off"');
+          expect(html).toContain('data-testid="timeline-links-focus"');
+          expect(html).toContain('data-testid="timeline-links-all"');
+          expect(html).toContain('data-testid="timeline-playhead-cap"');
+          expect(html).toContain('data-testid="timeline-lane-ara"');
           expect(html).toContain('timeline-idle-fold');
+          expect(html).toContain('data-testid="timeline-idle-fold-hud"');
           expect(FORBIDDEN_EMOJI_OR_ARROW_RE.test(html)).toBe(false);
           expectRenderedRailWidthAgreement(html, preset);
 
@@ -583,13 +592,14 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
             expect(html).toContain('Logs (7)');
           } else {
             expect(html).toContain('data-testid="block-log-panel"');
+            expect(html).toContain('data-log-scope="role"');
+            expect(html).toContain('Whole Thread');
+            expect(html).toContain('data-testid="block-log-chapter-');
             expect(html).toContain('data-testid="block-log-filter-all"');
             expect(html).toContain('data-testid="block-log-filter-comms"');
             expect(html).toContain('data-testid="block-log-filter-edits"');
             expect(html).toContain('data-testid="block-log-filter-tests"');
             expect(html).toContain('data-testid="block-log-filter-verdict"');
-            expect(html).toContain('data-testid="block-log-more-disabled"');
-            expect(html).toContain('More logs not available in this release');
             expect(html).not.toContain('opaque_cursor_page_2');
             expect(html).toContain('+62:00.4');
             // Ascending (tsMs, seq) verification: seq 1 precedes seq 2 at identical timestamp

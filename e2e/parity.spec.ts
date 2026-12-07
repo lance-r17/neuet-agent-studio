@@ -84,6 +84,7 @@ const DESKTOP_FLOATING_SURFACE_TEST_IDS = [
   'stage-replay-jump-gate',
   'background-gate-chip',
   'viewport-debug-pill',
+  'timeline-idle-fold-hud',
 ] as const;
 
 const INTENTIONAL_PARENT_CHILD_PAIRS = new Set<string>([
@@ -91,6 +92,10 @@ const INTENTIONAL_PARENT_CHILD_PAIRS = new Set<string>([
   'view-switcher-popover::desktop-inspector-dock',
   'studio-right-workbench::view-switcher-popover',
   'view-switcher-popover::studio-right-workbench',
+  'bottom-studio-deck::timeline-idle-fold-hud',
+  'timeline-idle-fold-hud::bottom-studio-deck',
+  'studio-right-workbench::timeline-idle-fold-hud',
+  'timeline-idle-fold-hud::studio-right-workbench',
 ]);
 
 async function selectDesktopView(
@@ -2786,23 +2791,53 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
       }
     };
 
-    const araFirstLane = [
+    // Collapsed tracks hide laneIndex > 0 secondary frames and surface overlap pulse strips on laneIndex === 0
+    for (const hiddenSecondaryId of ['factory-14-02', 'factory-14-05', 'factory-14-08'] as const) {
+      await expect(page.getByTestId(`timeline-clip-${hiddenSecondaryId}`)).toHaveCount(0);
+    }
+    for (const pulsedId of ['factory-14-01', 'factory-14-04', 'factory-14-09', 'factory-14-12'] as const) {
+      await expect(page.getByTestId(`timeline-clip-${pulsedId}`)).toHaveAttribute(
+        'data-concurrent-collapsed',
+        'true',
+      );
+      await expect(page.getByTestId(`timeline-clip-pulse-${pulsedId}`)).toHaveCount(1);
+    }
+    for (const widePulsedId of ['factory-14-04', 'factory-14-09'] as const) {
+      await expect(page.getByTestId(`timeline-clip-pulse-${widePulsedId}`)).toBeVisible();
+    }
+
+    const collapsedAraFirstLane = [
+      'factory-14-01',
+      'factory-14-04',
+      'factory-14-09',
+      'factory-14-12',
+    ] as const;
+    await assertDesktopClipsHitOwnButton(
+      [...collapsedAraFirstLane, 'factory-14-03', 'factory-14-06', 'factory-14-07'],
+      '1440x900 collapsed tracks',
+    );
+
+    await page.getByTestId('timeline-rail-expand-ara').click();
+    const expandedAraClips = [
       'factory-14-01',
       'factory-14-02',
       'factory-14-04',
       'factory-14-05',
       'factory-14-08',
       'factory-14-09',
-      'factory-14-12',
     ] as const;
-    await assertDesktopClipsHitOwnButton(
-      [...araFirstLane, 'factory-14-03', 'factory-14-06', 'factory-14-07'],
-      '1440x900 collapsed tracks',
-    );
-
+    for (const clipId of expandedAraClips) {
+      const box = await page.getByTestId(`timeline-clip-${clipId}`).boundingBox();
+      expect(box, `Expanded clip ${clipId} boundingBox`).not.toBeNull();
+      expect(box!.height).toBeGreaterThanOrEqual(26);
+      expect(box!.height).toBeLessThanOrEqual(28);
+    }
+    const subLane0Box = await page.getByTestId('timeline-clip-factory-14-01').boundingBox();
+    const subLane1Box = await page.getByTestId('timeline-clip-factory-14-02').boundingBox();
+    expect(subLane1Box!.y).toBeGreaterThan(subLane0Box!.y + 20);
+    await assertDesktopClipsHitOwnButton(expandedAraClips, '1440x900 expanded ara sub-lanes');
     await page.getByTestId('timeline-rail-expand-ara').click();
-    await assertDesktopClipsHitOwnButton(araFirstLane.slice(0, 6), '1440x900 expanded ara sub-lanes');
-    await page.getByTestId('timeline-rail-expand-ara').click();
+    await expect(page.getByTestId('timeline-clip-factory-14-02')).toHaveCount(0);
 
     // Early, middle, and late clips select cleanly on single desktop click
     await page.getByTestId('timeline-clip-factory-14-09').click();
@@ -2916,6 +2951,357 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await assertZeroDuplicateIdsAndPrototypeCopy(page, 'Desktop Issue #46 Rev 1 hit-targets & compact header');
     await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #46 Rev 1 hit-targets & compact header');
     await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 Rev 1 hit-targets & compact header');
+    expect(errors).toEqual([]);
+  });
+
+  test('Stage 2 Phase B Rev 2: Option A tokens, zero rail truncation, Links Off/Focus/All, Stealth Idle Fold, 1:1 splitter & decoupled Role logs', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. Option A styling & NLE chrome parity across daylight, watercolor, cyber + zero rail truncation in bottom & right docks
+    for (const theme of ['daylight', 'watercolor', 'cyber'] as const) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`./?freeze=1&clock=09:42&theme=${theme}&thread=factory-14&replay=1&dock=bottom`);
+      await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+
+      const styleAudit = await page.evaluate(() => {
+        const clip = document.querySelector<HTMLElement>('[data-testid="timeline-clip-factory-14-01"]');
+        const ear = clip?.querySelector<HTMLElement>('.timeline-clip__trim-ear');
+        const ruler = document.querySelector<HTMLElement>('.timeline-deck__ruler');
+        const dots = document.querySelector<HTMLElement>('.timeline-deck__ruler-dots');
+        const playhead = document.querySelector<HTMLElement>('[data-testid="timeline-playhead"]');
+        const cap = document.querySelector<HTMLElement>('[data-testid="timeline-playhead-cap"]');
+        const clipCs = clip ? getComputedStyle(clip) : null;
+        const earRect = ear?.getBoundingClientRect() ?? null;
+        const rulerRect = ruler?.getBoundingClientRect() ?? null;
+        const playheadCs = playhead ? getComputedStyle(playhead) : null;
+        const capRect = cap?.getBoundingClientRect() ?? null;
+        return {
+          bgImage: clipCs?.backgroundImage ?? '',
+          borderRadius: clipCs?.borderRadius ?? '',
+          clipH: clip?.getBoundingClientRect().height ?? 0,
+          earW: earRect?.width ?? 0,
+          earH: earRect?.height ?? 0,
+          rulerH: rulerRect?.height ?? 0,
+          hasDots: Boolean(dots),
+          playheadBg: playheadCs?.backgroundColor ?? '',
+          playheadW: playhead?.getBoundingClientRect().width ?? 0,
+          capW: capRect?.width ?? 0,
+          capH: capRect?.height ?? 0,
+        };
+      });
+
+      expect(styleAudit.bgImage, `${theme} gradient clip fill`).toContain('linear-gradient');
+      expect(styleAudit.borderRadius, `${theme} 9px clip radius`).toBe('9px');
+      expect(styleAudit.clipH).toBeGreaterThanOrEqual(27.5);
+      expect(styleAudit.clipH).toBeLessThanOrEqual(28.5);
+      expect(styleAudit.earW).toBeGreaterThanOrEqual(2.5);
+      expect(styleAudit.earW).toBeLessThanOrEqual(3.5);
+      expect(styleAudit.earH).toBeGreaterThanOrEqual(13.5);
+      expect(styleAudit.earH).toBeLessThanOrEqual(14.5);
+      expect(styleAudit.rulerH).toBeGreaterThanOrEqual(25);
+      expect(styleAudit.rulerH).toBeLessThanOrEqual(27);
+      expect(styleAudit.hasDots).toBe(true);
+      expect(styleAudit.playheadBg).toBe('rgb(249, 115, 22)');
+      expect(styleAudit.playheadW).toBeGreaterThanOrEqual(1.5);
+      expect(styleAudit.playheadW).toBeLessThanOrEqual(2.5);
+      expect(styleAudit.capW).toBeGreaterThanOrEqual(8.5);
+      expect(styleAudit.capW).toBeLessThanOrEqual(9.5);
+      expect(styleAudit.capH).toBeGreaterThanOrEqual(15.5);
+      expect(styleAudit.capH).toBeLessThanOrEqual(16.5);
+    }
+
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=bottom');
+    await page.getByTestId('timeline-rail-expand-ara').click();
+    const expandedRowBox = await page.getByTestId('timeline-lane-ara').boundingBox();
+    const expandedClipBox = await page.getByTestId('timeline-clip-factory-14-02').boundingBox();
+    expect(expandedRowBox!.height).toBeGreaterThanOrEqual(71.5);
+    expect(expandedRowBox!.height).toBeLessThanOrEqual(72.5);
+    expect(expandedClipBox!.height).toBeGreaterThanOrEqual(26.5);
+    expect(expandedClipBox!.height).toBeLessThanOrEqual(27.5);
+    await page.getByTestId('timeline-rail-expand-ara').click();
+
+    for (const dock of ['bottom', 'right'] as const) {
+      await page.goto(`./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=${dock}`);
+      await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+      const railAudit = await page.evaluate(() => {
+        const rows = ['ara', 'miro', 'zoe', 'kai', 'leo'].map((id) => {
+          const row = document.querySelector<HTMLElement>(`[data-testid="timeline-rail-row-${id}"]`);
+          const nameEl = row?.querySelector<HTMLElement>('.timeline-rail__name');
+          const roleEl = row?.querySelector<HTMLElement>('.timeline-rail__role');
+          return {
+            id,
+            found: Boolean(row && nameEl && roleEl),
+            nameOverflow: nameEl ? nameEl.scrollWidth - nameEl.clientWidth : 99,
+            roleOverflow: roleEl ? roleEl.scrollWidth - roleEl.clientWidth : 99,
+          };
+        });
+        return rows;
+      });
+      for (const r of railAudit) {
+        expect(r.found, `${dock} rail row ${r.id}`).toBe(true);
+        expect(r.nameOverflow, `${dock} name untruncated (${r.id})`).toBeLessThanOrEqual(1);
+        expect(r.roleOverflow, `${dock} role untruncated (${r.id})`).toBeLessThanOrEqual(1);
+      }
+    }
+
+    // 2. Links: Off | Focus | All semantics
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=bottom');
+    const overlay = page.getByTestId('timeline-causal-overlay');
+    const causalPaths = page.locator('[data-testid="timeline-causal-overlay"] path[data-causal-mode]');
+    const dimmedClips = page.locator('[data-testid^="timeline-clip-"][data-dimmed="true"]');
+
+    await expect(overlay).toHaveAttribute('data-link-mode', 'focus');
+    await expect(overlay).toHaveAttribute('data-focused-block-id', '');
+    await expect(causalPaths).toHaveCount(0);
+    await expect(dimmedClips).toHaveCount(0);
+
+    await page.getByTestId('timeline-rail-select-kai').click();
+    await expect(causalPaths).toHaveCount(0);
+    await expect(dimmedClips).toHaveCount(0);
+
+    await page.getByTestId('timeline-clip-factory-14-01').hover();
+    await expect(overlay).toHaveAttribute('data-focused-block-id', 'factory-14-01');
+    const focusPathCount = await causalPaths.count();
+    expect(focusPathCount).toBeGreaterThan(0);
+    expect(await dimmedClips.count()).toBeGreaterThan(0);
+
+    await page.getByTestId('timeline-links-off').click();
+    await expect(overlay).toHaveAttribute('data-link-mode', 'off');
+    await expect(causalPaths).toHaveCount(0);
+    await expect(dimmedClips).toHaveCount(0);
+
+    await page.getByTestId('timeline-links-all').click();
+    await expect(overlay).toHaveAttribute('data-link-mode', 'all');
+    const allPathCount = await causalPaths.count();
+    expect(allPathCount).toBeGreaterThan(focusPathCount);
+    await expect(dimmedClips).toHaveCount(0);
+    await page.getByTestId('timeline-links-focus').click();
+
+    // 3. Pure Stealth Idle Fold (resting opacity 0, zero MutationObserver childList rebuild, #root/deck clamp, Hard Rule 11)
+    for (const vp of [
+      { width: 1440, height: 900, label: '1440x900' },
+      { width: 1024, height: 664, label: '1024x664' },
+    ] as const) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=bottom');
+      await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+
+      const hud = page.getByTestId('timeline-idle-fold-hud');
+      await expect(hud).toHaveAttribute('data-visible', 'false');
+      await expect(hud).toBeHidden();
+
+      const foldTarget = await page.evaluate(() => {
+        const deck = document.querySelector<HTMLElement>('[data-testid="stage-timeline-deck"]');
+        const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
+        if (!deck || !scroller) return null;
+        const scRect = scroller.getBoundingClientRect();
+        const seams = Array.from(
+          deck.querySelectorAll<HTMLElement>('[data-fold-variant="seam"]'),
+        );
+        const visibleSeam = seams.find((el) => {
+          const r = el.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          return r.width > 0 && cx >= scRect.left + 12 && cx <= scRect.right - 12;
+        });
+        if (!visibleSeam) return null;
+        const veil = visibleSeam.querySelector<HTMLElement>('.timeline-idle-fold__veil');
+        const fid = visibleSeam.getAttribute('data-fold-group-id') ?? '';
+        const rulerFold = deck.querySelector<HTMLElement>(
+          `[data-testid="timeline-idle-fold-ruler-${fid}"]`,
+        );
+        const sr = visibleSeam.getBoundingClientRect();
+        const rr = rulerFold?.getBoundingClientRect() ?? null;
+        return {
+          fid,
+          veilOpacityAtRest: veil ? getComputedStyle(veil).opacity : 'missing',
+          seamX: sr.left + sr.width / 2,
+          seamY: sr.top + sr.height / 2,
+          rulerX: rr ? rr.left + rr.width / 2 : null,
+          rulerY: rr ? rr.top + rr.height / 2 : null,
+        };
+      });
+
+      expect(foldTarget, `Visible seam fold target at ${vp.label}`).not.toBeNull();
+      expect(foldTarget!.veilOpacityAtRest).toBe('0');
+
+      await page.evaluate(() => {
+        const deck = document.querySelector('[data-testid="stage-timeline-deck"]');
+        const w = window as unknown as {
+          __nasFoldMutations?: number;
+          __nasFoldObserver?: MutationObserver;
+        };
+        w.__nasFoldObserver?.disconnect();
+        w.__nasFoldMutations = 0;
+        if (deck) {
+          const obs = new MutationObserver((records) => {
+            for (const rec of records) {
+              if (rec.type === 'childList') {
+                w.__nasFoldMutations = (w.__nasFoldMutations ?? 0) + 1;
+              }
+            }
+          });
+          obs.observe(deck, { childList: true, subtree: true });
+          w.__nasFoldObserver = obs;
+        }
+      });
+
+      await page.mouse.move(foldTarget!.seamX, foldTarget!.seamY - 8);
+      await page.mouse.move(foldTarget!.seamX, foldTarget!.seamY);
+      await page.mouse.move(foldTarget!.seamX, foldTarget!.seamY + 8);
+
+      await expect(hud).toHaveAttribute('data-visible', 'true');
+      await expect(hud).toBeVisible();
+      const foldMutations = await page.evaluate(() => {
+        const w = window as unknown as {
+          __nasFoldMutations?: number;
+          __nasFoldObserver?: MutationObserver;
+        };
+        w.__nasFoldObserver?.disconnect();
+        return w.__nasFoldMutations ?? 0;
+      });
+      expect(foldMutations, `Zero childList mutations across fold pointermove (${vp.label})`).toBe(0);
+
+      const clampBoxes = await page.evaluate(() => {
+        const root = document.getElementById('root')?.getBoundingClientRect();
+        const deck = document
+          .querySelector<HTMLElement>('[data-testid="stage-timeline-deck"]')
+          ?.getBoundingClientRect();
+        const h = document
+          .querySelector<HTMLElement>('[data-testid="timeline-idle-fold-hud"]')
+          ?.getBoundingClientRect();
+        return { root, deck, h };
+      });
+      expect(clampBoxes.h!.left).toBeGreaterThanOrEqual(clampBoxes.deck!.left - 1);
+      expect(clampBoxes.h!.right).toBeLessThanOrEqual(clampBoxes.deck!.right + 1);
+      expect(clampBoxes.h!.top).toBeGreaterThanOrEqual(clampBoxes.deck!.top - 1);
+      expect(clampBoxes.h!.bottom).toBeLessThanOrEqual(clampBoxes.deck!.bottom + 1);
+      expect(clampBoxes.h!.left).toBeGreaterThanOrEqual(clampBoxes.root!.left - 1);
+      expect(clampBoxes.h!.right).toBeLessThanOrEqual(clampBoxes.root!.right + 1);
+      await assertZeroDesktopSurfaceOverlap(page, `Stealth Idle Fold HUD revealed (${vp.label})`);
+
+      if (foldTarget!.rulerX !== null && foldTarget!.rulerY !== null) {
+        const playheadBeforeRulerFold = await page
+          .getByTestId('timeline-playhead')
+          .getAttribute('data-playhead-sim-ms');
+        await page.mouse.click(foldTarget!.rulerX, foldTarget!.rulerY);
+        await expect(page.getByTestId('timeline-playhead')).toHaveAttribute(
+          'data-playhead-sim-ms',
+          playheadBeforeRulerFold!,
+        );
+      }
+
+      // Clicking outside the fold dismisses HUD
+      await page.mouse.click(12, 12);
+      await expect(hud).toHaveAttribute('data-visible', 'false');
+    }
+
+    // 4. Smooth 1:1 horizontal bottom splitter + Fit lockstep scaling at 1440x900 & 1024x664
+    for (const [vw, vh, deltaPx] of [
+      [1440, 900, 120],
+      [1024, 664, 60],
+    ] as const) {
+      await page.setViewportSize({ width: vw, height: vh });
+      await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=bottom');
+      const splitter = page.getByTestId('bottom-deck-splitter');
+      const scroller = page.getByTestId('timeline-track-scroller');
+      const sBox0 = (await splitter.boundingBox())!;
+      const scBox0 = (await scroller.boundingBox())!;
+      const startX = sBox0.x + sBox0.width / 2;
+      const startY = sBox0.y + sBox0.height / 2;
+
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      await page.mouse.move(startX + 5, startY, { steps: 3 });
+      const sBoxPlus5 = (await splitter.boundingBox())!;
+      expect(Math.abs(sBoxPlus5.x - sBox0.x - 5)).toBeLessThanOrEqual(1.5);
+
+      await page.mouse.move(startX + deltaPx, startY, { steps: 6 });
+      const sBoxMoved = (await splitter.boundingBox())!;
+      const scBoxMoved = (await scroller.boundingBox())!;
+      expect(Math.abs(sBoxMoved.x - sBox0.x - deltaPx)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(scBoxMoved.width - scBox0.width - deltaPx)).toBeLessThanOrEqual(4);
+
+      // Escape during drag restores initial width
+      await page.keyboard.press('Escape');
+      const sBoxEsc = (await splitter.boundingBox())!;
+      expect(Math.abs(sBoxEsc.x - sBox0.x)).toBeLessThanOrEqual(1.5);
+      await page.mouse.up();
+
+      // Re-drag and release commits cleanly
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      await page.mouse.move(startX + deltaPx, startY, { steps: 4 });
+      await page.mouse.up();
+      const sBoxCommitted = (await splitter.boundingBox())!;
+      expect(Math.abs(sBoxCommitted.x - sBox0.x - deltaPx)).toBeLessThanOrEqual(1.5);
+    }
+
+    // 5. Decoupled Role Logs, Whole-Row Trough Highlight, Chapter Seek & Clip Drill/Back in both docks
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const dock of ['bottom', 'right'] as const) {
+      await page.goto(`./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=${dock}`);
+      await expect(page.getByTestId('timeline-rail-row-ara')).toHaveAttribute('data-selected', 'true');
+      await expect(page.getByTestId('timeline-lane-ara')).toHaveAttribute('data-selected', 'true');
+      await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'role');
+      await expect(page.locator('[data-testid^="timeline-clip-"][data-selected="true"]')).toHaveCount(0);
+
+      const initialPlayhead = await page.getByTestId('timeline-playhead').getAttribute('data-playhead-sim-ms');
+      await page.getByTestId('timeline-rail-select-kai').click();
+      await expect(page.getByTestId('timeline-rail-row-kai')).toHaveAttribute('data-selected', 'true');
+      await expect(page.getByTestId('timeline-lane-kai')).toHaveAttribute('data-selected', 'true');
+      await expect(page.getByTestId('timeline-rail-row-ara')).toHaveAttribute('data-selected', 'false');
+      await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'role');
+      await expect(page.getByTestId('block-log-panel')).toContainText('Kai');
+      await expect(page.getByTestId('timeline-playhead')).toHaveAttribute('data-playhead-sim-ms', initialPlayhead!);
+
+      // Empty trough click on Zoe row selects Zoe Role without touching playhead
+      const emptyZoePoint = await page.evaluate(() => {
+        const lane = document.querySelector<HTMLElement>('[data-testid="timeline-lane-zoe"]');
+        if (!lane) return null;
+        const lr = lane.getBoundingClientRect();
+        const clipRects = Array.from(lane.querySelectorAll<HTMLElement>('.timeline-clip, button')).map((el) =>
+          el.getBoundingClientRect(),
+        );
+        const y = lr.top + lr.height / 2;
+        for (let x = lr.left + 8; x < lr.right - 8; x += 12) {
+          if (!clipRects.some((cr) => x >= cr.left - 2 && x <= cr.right + 2)) {
+            return { x, y };
+          }
+        }
+        return null;
+      });
+      expect(emptyZoePoint, `Empty trough point in ${dock} Zoe lane`).not.toBeNull();
+      await page.mouse.click(emptyZoePoint!.x, emptyZoePoint!.y);
+      await expect(page.getByTestId('timeline-rail-row-zoe')).toHaveAttribute('data-selected', 'true');
+      await expect(page.getByTestId('timeline-lane-zoe')).toHaveAttribute('data-selected', 'true');
+      await expect(page.getByTestId('block-log-panel')).toContainText('Zoe');
+      await expect(page.getByTestId('timeline-playhead')).toHaveAttribute('data-playhead-sim-ms', initialPlayhead!);
+
+      // Clicking a chapter card seeks playhead while preserving role scope
+      await page.locator('[data-testid^="block-log-chapter-"]').nth(1).click();
+      await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'role');
+      const playheadAfterChapter = await page
+        .getByTestId('timeline-playhead')
+        .getAttribute('data-playhead-sim-ms');
+      expect(playheadAfterChapter).not.toBe(initialPlayhead);
+
+      // Drilling clip factory-14-01 -> back to Ara Role logs -> re-drilling factory-14-01
+      await page.getByTestId('timeline-clip-factory-14-01').click();
+      await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'clip');
+      await expect(page.getByTestId('timeline-clip-factory-14-01')).toHaveAttribute('data-selected', 'true');
+      await page.getByTestId('block-log-back-to-role').click();
+      await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'role');
+      await expect(page.getByTestId('timeline-clip-factory-14-01')).toHaveAttribute('data-selected', 'false');
+      await page.getByTestId('timeline-clip-factory-14-01').click();
+      await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'clip');
+    }
+
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'Desktop Issue #46 Rev 2');
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #46 Rev 2');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 Rev 2');
     expect(errors).toEqual([]);
   });
 });

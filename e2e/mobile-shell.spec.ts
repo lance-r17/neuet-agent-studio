@@ -2260,7 +2260,17 @@ test.describe('WKWebView dual-monitor divergence', () => {
       }
     };
 
-    const visibleAraLaneClips = [
+    // Collapsed tracks omit laneIndex > 0 secondary frames and render overlap pulse strips on laneIndex === 0
+    for (const hiddenSecondaryId of ['factory-14-02', 'factory-14-05', 'factory-14-08'] as const) {
+      await expect(page.getByTestId(`timeline-clip-${hiddenSecondaryId}`)).toHaveCount(0);
+    }
+
+    const visibleCollapsedAraClips = [
+      'factory-14-01',
+      'factory-14-04',
+      'factory-14-09',
+    ] as const;
+    const expandedAraLaneClips = [
       'factory-14-01',
       'factory-14-02',
       'factory-14-04',
@@ -2268,8 +2278,8 @@ test.describe('WKWebView dual-monitor divergence', () => {
       'factory-14-08',
       'factory-14-09',
     ] as const;
-    const allVisibleClips = [
-      ...visibleAraLaneClips,
+    const allCollapsedVisibleClips = [
+      ...visibleCollapsedAraClips,
       'factory-14-03',
       'factory-14-06',
       'factory-14-07',
@@ -2277,24 +2287,34 @@ test.describe('WKWebView dual-monitor divergence', () => {
       'factory-14-11',
     ] as const;
 
-    // Collapsed lane hit targets across 6 visible first-lane Ara clips + cross-lane clips
-    await assertClipCentersHitOwnButton(allVisibleClips, '390x844 collapsed lanes');
+    // Collapsed lane hit targets across visible first-lane Ara clips + cross-lane clips
+    await assertClipCentersHitOwnButton(allCollapsedVisibleClips, '390x844 collapsed lanes');
 
     // Expand Ara sub-lanes (x2) and verify all 6 Ara sub-lane clips remain directly hittable
     await page.getByTestId('timeline-rail-expand-ara').tap();
-    await assertClipCentersHitOwnButton(visibleAraLaneClips, '390x844 expanded ara sub-lanes');
+    await assertClipCentersHitOwnButton(expandedAraLaneClips, '390x844 expanded ara sub-lanes');
     await page.getByTestId('timeline-rail-expand-ara').tap();
+    await expect(page.getByTestId('timeline-clip-factory-14-02')).toHaveCount(0);
 
-    // Real touch two-stage tap semantics: Tap 1 previews only, Tap 2 commits selection & playhead
+    // Rev 2 mounts in whole-thread Role log scope (0 clips drilled): Tap 1 previews clip01, Tap 2 selects it
     const playhead = page.getByTestId('timeline-playhead');
-    const initialPlayhead = await playhead.getAttribute('data-playhead-sim-ms');
     const clip01 = page.getByTestId('timeline-clip-factory-14-01');
     const clip03 = page.getByTestId('timeline-clip-factory-14-03');
     const clip04 = page.getByTestId('timeline-clip-factory-14-04');
 
-    await expect(clip01).toHaveAttribute('data-selected', 'true');
+    await expect(clip01).toHaveAttribute('data-selected', 'false');
     await expect(clip03).toHaveAttribute('data-previewed', 'false');
     await expect(clip03).toHaveAttribute('data-selected', 'false');
+
+    const bootPlayhead = await playhead.getAttribute('data-playhead-sim-ms');
+    await clip01.tap();
+    await expect(clip01).toHaveAttribute('data-previewed', 'true');
+    await expect(clip01).toHaveAttribute('data-selected', 'false');
+    await expect(playhead).toHaveAttribute('data-playhead-sim-ms', bootPlayhead!);
+
+    await clip01.tap();
+    await expect(clip01).toHaveAttribute('data-selected', 'true');
+    const initialPlayhead = await playhead.getAttribute('data-playhead-sim-ms');
 
     // Tap 1 on factory-14-03: preview only, selection & playhead must stay unchanged
     await clip03.tap();
@@ -2344,6 +2364,148 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile Issue #46 Rev 1 tap & hit targets');
     await assertZeroEmojiInDom(page, 'mobile Issue #46 Rev 1 tap & hit targets');
     await assertZeroCjkInDom(page, 'mobile Issue #46 Rev 1 tap & hit targets');
+    expect(errors).toEqual([]);
+  });
+
+  test('Stage 2 Phase B Rev 2 Mobile: Touch Stealth Idle Fold, WKWebView #root clamp, whole-row Role logs & <480 landscape sheet', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    const verifyStealthFoldTouchAtViewport = async (
+      label: string,
+      boundsMinLeft: number,
+      boundsMaxRight: number,
+      boundsMinTop: number,
+      boundsMaxBottom: number,
+    ) => {
+      const hud = page.getByTestId('timeline-idle-fold-hud');
+      await expect(hud).toHaveAttribute('data-visible', 'false');
+
+      const visibleFold = await page.evaluate(() => {
+        const deck = document.querySelector<HTMLElement>('[data-testid="stage-timeline-deck"]');
+        const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
+        if (!deck || !scroller) return null;
+        const seams = Array.from(
+          deck.querySelectorAll<HTMLElement>('[data-fold-variant="seam"]'),
+        );
+        const firstSeam = seams[0];
+        if (!firstSeam) return null;
+        const scRect0 = scroller.getBoundingClientRect();
+        const seamRect0 = firstSeam.getBoundingClientRect();
+        const targetScrollLeft = Math.max(
+          0,
+          scroller.scrollLeft + (seamRect0.left - scRect0.left) - scRect0.width / 2 + seamRect0.width / 2,
+        );
+        scroller.scrollLeft = targetScrollLeft;
+        const scRect = scroller.getBoundingClientRect();
+        const r = firstSeam.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        if (!(r.width > 0 && cx >= scRect.left + 4 && cx <= scRect.right - 4)) {
+          return null;
+        }
+        const fid = firstSeam.getAttribute('data-fold-group-id') ?? '';
+        return { fid };
+      });
+      expect(visibleFold, `Visible fold seam (${label})`).not.toBeNull();
+
+      const seamBtn = page.getByTestId(`timeline-idle-fold-${visibleFold!.fid}`);
+      const rulerFoldBtn = page.getByTestId(`timeline-idle-fold-ruler-${visibleFold!.fid}`);
+
+      await seamBtn.tap();
+      await expect(hud).toHaveAttribute('data-visible', 'true');
+      await expect(hud).toBeVisible();
+
+      const boxes = await page.evaluate(() => {
+        const root = document.getElementById('root')?.getBoundingClientRect();
+        const deck = document
+          .querySelector<HTMLElement>('[data-testid="stage-timeline-deck"]')
+          ?.getBoundingClientRect();
+        const h = document
+          .querySelector<HTMLElement>('[data-testid="timeline-idle-fold-hud"]')
+          ?.getBoundingClientRect();
+        return { root, deck, h };
+      });
+      expect(boxes.h!.left, `${label} HUD left inside root`).toBeGreaterThanOrEqual(boxes.root!.left - 1);
+      expect(boxes.h!.right, `${label} HUD right inside root`).toBeLessThanOrEqual(boxes.root!.right + 1);
+      expect(boxes.h!.top, `${label} HUD top inside root`).toBeGreaterThanOrEqual(boxes.root!.top - 1);
+      expect(boxes.h!.bottom, `${label} HUD bottom inside root`).toBeLessThanOrEqual(boxes.root!.bottom + 1);
+      expect(boxes.h!.left, `${label} HUD left >= vv`).toBeGreaterThanOrEqual(boundsMinLeft - 1);
+      expect(boxes.h!.right, `${label} HUD right <= vv`).toBeLessThanOrEqual(boundsMaxRight + 1);
+      expect(boxes.h!.top, `${label} HUD top >= vv`).toBeGreaterThanOrEqual(boundsMinTop - 1);
+      expect(boxes.h!.bottom, `${label} HUD bottom <= vv`).toBeLessThanOrEqual(boundsMaxBottom + 1);
+
+      // Tapping ruler fold does not scrub playhead and dismisses pinned HUD
+      const playhead = page.getByTestId('timeline-playhead');
+      const playheadMs0 = await playhead.getAttribute('data-playhead-sim-ms');
+      await rulerFoldBtn.tap();
+      await expect(hud).toHaveAttribute('data-visible', 'false');
+      await expect(playhead).toHaveAttribute('data-playhead-sim-ms', playheadMs0!);
+
+      // Second tap on ruler fold reveals without scrubbing, then tapping a clip dismisses HUD
+      await rulerFoldBtn.tap();
+      await expect(hud).toHaveAttribute('data-visible', 'true');
+      await expect(playhead).toHaveAttribute('data-playhead-sim-ms', playheadMs0!);
+
+      await page.getByTestId('timeline-clip-factory-14-03').tap();
+      await expect(hud).toHaveAttribute('data-visible', 'false');
+    };
+
+    // 1. 390x844 Portrait: Stealth Fold tap + Whole-Row Role Logs across half -> full + clip drill + back-to-role
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+    await expect(page.getByTestId('timeline-rail-row-ara')).toHaveAttribute('data-selected', 'true');
+    await expect(page.getByTestId('timeline-lane-ara')).toHaveAttribute('data-selected', 'true');
+
+    await verifyStealthFoldTouchAtViewport('390x844 half', 0, 390, 0, 844);
+
+    // Clear preview selection by tapping Kai rail, then open Logs (half -> full)
+    await page.getByTestId('timeline-rail-select-kai').tap();
+    await expect(page.getByTestId('timeline-rail-row-kai')).toHaveAttribute('data-selected', 'true');
+    await expect(page.getByTestId('timeline-lane-kai')).toHaveAttribute('data-selected', 'true');
+
+    await page.getByTestId('mobile-timeline-open-logs-btn').tap();
+    await expect(page.locator('#stageViewport')).toHaveAttribute('data-sheet-detent', 'full');
+    await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'role');
+    await expect(page.getByTestId('block-log-panel')).toContainText('Kai');
+
+    // Two-stage tap clip factory-14-01 -> clip scope -> 1-tap back-to-role
+    await page.getByTestId('timeline-clip-factory-14-01').tap();
+    await page.getByTestId('timeline-clip-factory-14-01').tap();
+    await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'clip');
+    await expect(page.getByTestId('block-log-back-to-role')).toBeVisible();
+    await page.getByTestId('block-log-back-to-role').tap();
+    await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'role');
+    await expect(page.getByTestId('block-log-panel')).toContainText('Ara');
+    await assertMobileReplayChromeNonOverlap(page, 'mobile 390x844 Rev 2 Role logs full');
+
+    // 2. Landscape 844x390 (<480px) right 52% split-sheet
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('./?freeze=1&clock=09:42&theme=watercolor&thread=factory-14&replay=1');
+    const sheet = page.getByTestId('snap-sheet');
+    await expect(sheet).toHaveAttribute('data-sheet-side', 'right');
+    await expect(page.getByTestId('timeline-rail-row-ara')).toHaveAttribute('data-selected', 'true');
+    await expect(page.getByTestId('timeline-links-focus')).toHaveAttribute('data-active', 'true');
+    await assertMobileReplayChromeNonOverlap(page, 'mobile 844x390 Rev 2 landscape sheet');
+
+    // 3. Simulated 669x547 WKWebView with visualViewport offsets (offsetLeft=24, offsetTop=12)
+    await installSimulatedVisualViewport(page, {
+      width: 669,
+      height: 547,
+      offsetLeft: 24,
+      offsetTop: 12,
+      scale: 1,
+    });
+    await page.setViewportSize({ width: 871, height: 547 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+    await verifyStealthFoldTouchAtViewport('wkwebview 669x547 (+24,+12)', 24, 24 + 669, 12, 12 + 547);
+
+    await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile Issue #46 Rev 2');
+    await assertZeroEmojiInDom(page, 'mobile Issue #46 Rev 2');
+    await assertZeroCjkInDom(page, 'mobile Issue #46 Rev 2');
     expect(errors).toEqual([]);
   });
 });
