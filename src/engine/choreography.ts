@@ -4979,6 +4979,13 @@ export function validateDagGraph(
           errors.push(`Block ${block.blockId} dialogue invalid listenerId ${line.listenerId}`);
         }
         if (
+          line.channel !== undefined &&
+          line.channel !== 'co_room' &&
+          line.channel !== 'holo_comms'
+        ) {
+          errors.push(`Block ${block.blockId} dialogue invalid channel ${String(line.channel)}`);
+        }
+        if (
           !Number.isFinite(line.offsetRatio) ||
           !Number.isFinite(line.durationRatio) ||
           line.offsetRatio < 0 ||

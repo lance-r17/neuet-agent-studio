@@ -723,7 +723,7 @@ export interface DialogueLine {
   readonly listenerId?: AgentId;
   readonly text: string;
   readonly mood: DialogueMood;
-  readonly channel: DialogueChannel;
+  readonly channel?: DialogueChannel;
   readonly offsetRatio: number;
   readonly durationRatio: number;
 }

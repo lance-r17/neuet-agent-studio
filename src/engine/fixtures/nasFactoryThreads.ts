@@ -198,7 +198,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T08:01:02.000Z",
         "durationMs": 112000,
         "headline": "Zoe delivers Design Kit to Ara",
-        "detail": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai",
+        "detail": "Zoe completes layout pass 2 for PR #15.",
         "targetAgentId": "ara",
         "fromAgentId": "zoe",
         "toAgentId": "ara",
@@ -216,7 +216,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T08:01:02.224Z",
         "durationMs": 111832,
         "headline": "Ara integrates Zoe Dossier #2 (PR #15)",
-        "detail": "Ara integrates Zoe Stage Dossier and queues Kai handoff on PR #15."
+        "detail": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai"
       },
       {
         "turnId": "factory-14-09",
@@ -262,7 +262,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T10:49:24.000Z",
         "durationMs": 58000,
         "headline": "Kai completes Pass 2 for PR #15",
-        "detail": "Stage 4 — Phase 2 Complete (Kai, PR #15 Open + Dogfooded Visual Evidence) Phase 3 Audit Dispatched to Leo",
+        "detail": "Kai completes scoped Run Pass 2 for Issue #14 and reports to Ara.",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
         "toAgentId": "ara"
@@ -315,7 +315,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T10:56:15.229Z",
         "durationMs": 55335,
         "headline": "Ara integrates Leo Dossier #3 (PR #15)",
-        "detail": "Ara integrates Leo Stage Dossier and queues Kai handoff on PR #15."
+        "detail": "Gate 2 — Merge & Live-Preview Approval (PR #15 / Issue #14)"
       },
       {
         "turnId": "factory-14-15",
@@ -510,7 +510,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T13:05:04.000Z",
         "durationMs": 34000,
         "headline": "Leo executes Teardown Step 2 (PR #15)",
-        "detail": "Stage 8 — Output Archived & Cycle Complete (Issue #14 / PR #15)",
+        "detail": "Leo runs post-Gate hygiene and Field Report archival step 2 for Issue #14.",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
         "toAgentId": "ara"
@@ -593,7 +593,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Claimed single-flight slot via queue poll, swapped factory:queued -> factory:in-flight, and dispatched Issue #14...",
               "mood": "focus",
-              "channel": "holo_comms",
               "offsetRatio": 0.08,
               "durationRatio": 0.75
             }
@@ -648,18 +647,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "miro",
               "text": "Dispatching Pass 1 for PR #15 to Miro.",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "miro",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #14.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -717,7 +706,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796108534965,
             "offsetMs": 64965,
             "kind": "comms",
-            "actorId": "miro",
+            "actorId": "ara",
             "summary": "Stage 2 — Spec Dossier Accepted (Gate 1 Clear) Phase 1 Dispatched to Zoe"
           }
         ],
@@ -740,7 +729,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Spec Dossier PASS for Issue #14 (Gate 1 clear): single-mount Option A shell, 5 new VectorIconId keys...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -772,8 +760,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796111972857,
             "offsetMs": 3437857,
             "kind": "comms",
-            "actorId": "ara",
-            "summary": "Phase 1 complete and handed off to NAS Orchestrator (Ara) on Item #8 ( )."
+            "actorId": "zoe",
+            "summary": "Phase 1 complete and handed off to NAS Orchestrator (Ara) on Item #8."
           }
         ],
         "logSummary": {
@@ -795,16 +783,14 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "zoe",
               "text": "Phase 1: Author 5 new VectorIconId glyphs, presentational MobileTopBar/MobileDock/SnapSheet, index.css...",
               "mood": "focus",
-              "channel": "holo_comms",
               "offsetRatio": 0.05,
               "durationRatio": 0.4
             },
             {
               "speakerId": "zoe",
               "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #14.",
+              "text": "Phase 1 complete and handed off to NAS Orchestrator (Ara) on Item #8.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.52,
               "durationRatio": 0.4
             }
@@ -855,7 +841,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Integrated Miro Dossier #1; queuing Ara handoff.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -985,7 +970,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Phase 1 complete: 85 VectorIconSvg keys, MobileTopBar/MobileDock/SnapSheet/portraitFraming, AgentHitTarget &...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -1006,7 +990,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "roundtable",
         "headline": "Zoe delivers Design Kit to Ara",
-        "summary": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai",
+        "summary": "Zoe completes layout pass 2 for PR #15.",
         "sourceEntryId": "factory-14-07",
         "targetAgentId": "ara",
         "fromAgentId": "zoe",
@@ -1019,14 +1003,14 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 22857,
             "kind": "comms",
             "actorId": "zoe",
-            "summary": "Phase 1 complete and handed off to NAS Orchestrator (Ara) on Item #8 ( )."
+            "summary": "Phase 1 complete and handed off to NAS Orchestrator (Ara) on Item #8."
           },
           {
             "seq": 2,
             "tsMs": 1796112044280,
             "offsetMs": 94280,
             "kind": "comms",
-            "actorId": "zoe",
+            "actorId": "ara",
             "summary": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai"
           }
         ],
@@ -1047,9 +1031,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "zoe",
               "listenerId": "ara",
-              "text": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai",
+              "text": "Zoe completed Pass 2 for PR #15.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -1070,7 +1053,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara integrates Zoe Dossier #2 (PR #15)",
-        "summary": "Ara integrates Zoe Stage Dossier and queues Kai handoff on PR #15.",
+        "summary": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai",
         "sourceEntryId": "factory-14-08",
         "logs": [
           {
@@ -1078,8 +1061,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796111972857,
             "offsetMs": 22465,
             "kind": "comms",
-            "actorId": "ara",
-            "summary": "Phase 1 complete and handed off to NAS Orchestrator (Ara) on Item #8 ( )."
+            "actorId": "zoe",
+            "summary": "Phase 1 complete and handed off to NAS Orchestrator (Ara) on Item #8."
           },
           {
             "seq": 2,
@@ -1115,9 +1098,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Integrated Zoe Dossier #2; queuing Kai handoff.",
+              "text": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -1172,18 +1154,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "kai",
               "text": "Phase 2: Wire single-mount mobile shell, IsoCanvas touch/pinch/follow/selected-only, urlHarness, dual-viewport...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "kai",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #14.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -1311,7 +1283,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Phase 2 complete: PR #15 open with dogfooded 8-shot Before/After table on ui-evidence/pr-15, 46/46 Vitest, 8/8...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -1332,7 +1303,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "deep_focus",
         "headline": "Kai completes Pass 2 for PR #15",
-        "summary": "Stage 4 — Phase 2 Complete (Kai, PR #15 Open + Dogfooded Visual Evidence) Phase 3 Audit Dispatched to Leo",
+        "summary": "Kai completes scoped Run Pass 2 for Issue #14 and reports to Ara.",
         "sourceEntryId": "factory-14-11",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
@@ -1361,7 +1332,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796122158085,
             "offsetMs": 52085,
             "kind": "comms",
-            "actorId": "kai",
+            "actorId": "ara",
             "summary": "Stage 4 — Phase 2 Complete (Kai, PR #15 Open + Dogfooded Visual Evidence) Phase 3 Audit Dispatched to Leo"
           }
         ],
@@ -1382,9 +1353,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Stage 4 — Phase 2 Complete (Kai, PR #15 Open + Dogfooded Visual Evidence) Phase 3 Audit Dispatched to Leo",
+              "text": "Kai completed Pass 2 for PR #15.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -1456,18 +1426,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "leo",
               "text": "Phase 3: Independent cross-engine (pi) Spec + Standards + Visual Evidence audit on PR #15",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "leo",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #14.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -1536,7 +1496,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796122561624,
             "offsetMs": 42624,
             "kind": "comms",
-            "actorId": "leo",
+            "actorId": "ara",
             "summary": "Gate 2 — Merge & Live-Preview Approval (PR #15 / Issue #14)"
           }
         ],
@@ -1559,7 +1519,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Cross-engine audit PASS on PR #15: typecheck/knip/zero-emoji/46 vitest/8 e2e (desktop+mobile)/compile green...",
               "mood": "approved",
-              "channel": "co_room",
               "offsetRatio": 0.1,
               "durationRatio": 0.74
             }
@@ -1580,7 +1539,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara integrates Leo Dossier #3 (PR #15)",
-        "summary": "Ara integrates Leo Stage Dossier and queues Kai handoff on PR #15.",
+        "summary": "Gate 2 — Merge & Live-Preview Approval (PR #15 / Issue #14)",
         "sourceEntryId": "factory-14-14",
         "logs": [
           {
@@ -1617,9 +1576,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Integrated Leo Dossier #3; queuing Kai handoff.",
+              "text": "Gate 2 — Merge & Live-Preview Approval (PR #15 / Issue #14)",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -1683,18 +1641,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "kai",
               "text": "Gate 2 Revision 1: fix iPhone Duo single/dual-screen bottom viewport clipping (100vh -> 100dvh +...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "kai",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Rev 1 Pass 2 for Issue #14.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -1743,7 +1691,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Stage 5 — Revision 1 Complete (Kai, 2ee2a9a) Revision 1 Re-Audit Dispatched to Leo",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -1794,7 +1741,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Leo findings for PR #15.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -1845,7 +1791,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Leo findings for PR #15.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -1896,7 +1841,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Integrated Leo Dossier #7; queuing Ara handoff.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -2027,7 +1971,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Revision 2 complete: 0.58x-4.0x stage zoom + 2.4x auto-fit + 1.6x picker cap, 47/47 Vitest, 9/9 E2E, refreshed...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -2082,18 +2025,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "leo",
               "text": "Stage 6 — Revision 2 Complete (Kai, 34d259d) Revision 2 Re-Audit Dispatched to Leo",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "leo",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 2 for Issue #14.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -2168,7 +2101,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Revision 2 re-audit PASS: 3-tier zoom bounds & setCamera clamp verified, 47/47 vitest, 9/9 e2e, preflight PASS...",
               "mood": "approved",
-              "channel": "co_room",
               "offsetRatio": 0.1,
               "durationRatio": 0.74
             }
@@ -2219,7 +2151,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Leo findings for PR #15.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -2267,20 +2198,12 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "kind": "comms",
             "actorId": "ara",
             "summary": "Gate 2 (Revision 2) — Merge & Live-Preview Approval (PR #15 / Issue #14)"
-          },
-          {
-            "seq": 4,
-            "tsMs": 1796129987791,
-            "offsetMs": 2162331,
-            "kind": "comms",
-            "actorId": "ara",
-            "summary": "Approve & merge PR #15 (sync Agents, teardown & Field Report)"
           }
         ],
         "logSummary": {
-          "total": 4,
+          "total": 3,
           "countsByKind": {
-            "comms": 4,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -2295,7 +2218,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Gate 2 (Rev 2) Needs you: verify 0.58x-4.0x iPhone zoom on port 5173 preview & approve PR #15 merge",
               "mood": "question",
-              "channel": "holo_comms",
               "offsetRatio": 0.1,
               "durationRatio": 0.76
             }
@@ -2329,20 +2251,12 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "actorId": "ara",
             "summary": "Owner cleared NEEDS YOU Gate wait for Issue #14",
             "outcome": "ok"
-          },
-          {
-            "seq": 2,
-            "tsMs": 1796129987791,
-            "offsetMs": 0,
-            "kind": "comms",
-            "actorId": "ara",
-            "summary": "Approve & merge PR #15 (sync Agents, teardown & Field Report)"
           }
         ],
         "logSummary": {
-          "total": 2,
+          "total": 1,
           "countsByKind": {
-            "comms": 1,
+            "comms": 0,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -2357,7 +2271,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Owner approved Gate 2 merge of PR #15 (sync Agents, teardown & Field Report)",
               "mood": "approved",
-              "channel": "holo_comms",
               "offsetRatio": 0.1,
               "durationRatio": 0.76
             }
@@ -2427,7 +2340,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "compaction_lounge",
         "headline": "Leo executes Teardown Step 2 (PR #15)",
-        "summary": "Stage 8 — Output Archived & Cycle Complete (Issue #14 / PR #15)",
+        "summary": "Leo runs post-Gate hygiene and Field Report archival step 2 for Issue #14.",
         "sourceEntryId": "factory-14-27",
         "targetAgentId": "ara",
         "fromAgentId": "leo",
@@ -2447,7 +2360,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796130292745,
             "offsetMs": 22745,
             "kind": "comms",
-            "actorId": "leo",
+            "actorId": "ara",
             "summary": "Stage 8 — Output Archived & Cycle Complete (Issue #14 / PR #15)"
           }
         ],
@@ -2528,7 +2441,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Ara seals PR #15: Mobile Shell and Visual Evidence Kit at Command Outbox.",
               "mood": "celebrate",
-              "channel": "holo_comms",
               "offsetRatio": 0.12,
               "durationRatio": 0.76
             }
@@ -2940,7 +2852,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T15:20:46.000Z",
         "durationMs": 79000,
         "headline": "Miro returns Spec Dossier to Ara",
-        "detail": "Stage 2 — Spec Dossier Accepted (Gate 1 Clear) Phase 1 Dispatched to Zoe",
+        "detail": "Miro seals Gate 1 planning contract for Issue #18 and routes Dossier to Ara.",
         "targetAgentId": "ara",
         "fromAgentId": "miro",
         "toAgentId": "ara",
@@ -3110,7 +3022,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T16:25:15.000Z",
         "durationMs": 82000,
         "headline": "Kai completes Pass 2 for PR #19",
-        "detail": "Stage 4 — Phase 2 Complete (Kai, PR #19 Open + 0.00% Mobile Control Visual Evidence) Phase 3 Audit Dispatched to Leo",
+        "detail": "Kai completes scoped Run Pass 2 for Issue #18 and reports to Ara.",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
         "toAgentId": "ara"
@@ -3127,7 +3039,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T16:25:15.576Z",
         "durationMs": 64737,
         "headline": "Ara integrates Kai Dossier #6 (PR #19)",
-        "detail": "Ara integrates Kai Stage Dossier and queues Leo handoff on PR #19."
+        "detail": "Stage 4 — Phase 2 Complete (Kai, PR #19 Open + 0.00% Mobile Control Visual Evidence) Phase 3 Audit Dispatched to Leo"
       },
       {
         "turnId": "factory-18-16",
@@ -3264,7 +3176,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T17:02:56.612Z",
         "durationMs": 686612,
         "headline": "Kai executes Revision 1 (be2835f) on #18",
-        "detail": "Audit Revision 1 complete at be2835f (0 prompts): .desktop-right-column flex layout + Room Edit auto-yielding Inspector + 7-surface...",
+        "detail": "Audit Revision 1 complete at be2835f (0 prompts):.desktop-right-column flex layout + Room Edit auto-yielding Inspector + 7-surface...",
         "targetAgentId": "ara"
       },
       {
@@ -3279,7 +3191,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T17:09:17.000Z",
         "durationMs": 327000,
         "headline": "Kai completes Pass 3 for PR #19",
-        "detail": "Stage 6 — Audit Revision 1 Complete (Kai, be2835f) Re-Audit Dispatched to Fallback Auditor",
+        "detail": "Kai completes scoped Run Pass 3 for Issue #18 and reports to Ara.",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
         "toAgentId": "ara"
@@ -3296,7 +3208,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-01T17:04:59.040Z",
         "durationMs": 68192,
         "headline": "Ara integrates Kai Dossier #12 (PR #19)",
-        "detail": "Ara integrates Kai Stage Dossier and queues Ara handoff on PR #19."
+        "detail": "Stage 6 — Audit Revision 1 Complete (Kai, be2835f) Re-Audit Dispatched to Fallback Auditor"
       },
       {
         "turnId": "factory-18-27",
@@ -3494,7 +3406,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Claimed single-flight slot, swapped factory:queued -> factory:in-flight, and dispatched Issue #18 (Desktop Shell...",
               "mood": "focus",
-              "channel": "holo_comms",
               "offsetRatio": 0.08,
               "durationRatio": 0.75
             }
@@ -3549,18 +3460,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "miro",
               "text": "Dispatching Pass 1 for PR #19 to Miro.",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "miro",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #18.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -3579,7 +3480,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "pitch_board",
         "headline": "Miro returns Spec Dossier to Ara",
-        "summary": "Stage 2 — Spec Dossier Accepted (Gate 1 Clear) Phase 1 Dispatched to Zoe",
+        "summary": "Miro seals Gate 1 planning contract for Issue #18 and routes Dossier to Ara.",
         "sourceEntryId": "factory-18-03",
         "targetAgentId": "ara",
         "fromAgentId": "miro",
@@ -3609,7 +3510,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796138434304,
             "offsetMs": 67304,
             "kind": "comms",
-            "actorId": "miro",
+            "actorId": "ara",
             "summary": "Stage 2 — Spec Dossier Accepted (Gate 1 Clear) Phase 1 Dispatched to Zoe"
           }
         ],
@@ -3630,9 +3531,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Stage 2 — Spec Dossier Accepted (Gate 1 Clear) Phase 1 Dispatched to Zoe",
+              "text": "Miro completed Pass 1 for PR #19.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -3687,18 +3587,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "zoe",
               "text": "Phase 1: compile 4 presentational Desktop islands, 4 vector icons (89 total), DesktopInspectorTab type, 3-theme...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "zoe",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #18.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -3747,7 +3637,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Integrated Miro Dossier #1; queuing Ara handoff.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -3888,7 +3777,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Phase 1 complete: 10 disjoint modules pushed at d3e341a (StudioSquadIsland, EnvironmentIsland, BottomCommandDock...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -3939,7 +3827,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Integrated Zoe Dossier #2; queuing Ara handoff.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -3998,7 +3885,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796140752933,
             "offsetMs": 78933,
             "kind": "comms",
-            "actorId": "zoe",
+            "actorId": "ara",
             "summary": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai"
           }
         ],
@@ -4021,7 +3908,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Implementation Dossier (Phase 1 — Desktop Floating Islands Kit) — Issue #18",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -4099,7 +3985,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Stage 3 — Phase 1 Complete (Zoe) Phase 2 Dispatched to Kai",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -4155,18 +4040,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "kai",
               "text": "Phase 2: Wire Desktop floating islands in App.tsx, delete TopHeader.tsx, retire Step 2+ mockup chrome, evolve...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "kai",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #18.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -4303,7 +4178,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Phase 2 complete: PR #19 open at 249b0d9 (0 prompts), TopHeader deleted, MobileShell 100% untouched...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -4354,7 +4228,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Kai findings for PR #19.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -4415,7 +4288,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Integrated Kai Dossier #5; queuing Ara handoff.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -4436,7 +4308,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "deep_focus",
         "headline": "Kai completes Pass 2 for PR #19",
-        "summary": "Stage 4 — Phase 2 Complete (Kai, PR #19 Open + 0.00% Mobile Control Visual Evidence) Phase 3 Audit Dispatched to Leo",
+        "summary": "Kai completes scoped Run Pass 2 for Issue #18 and reports to Ara.",
         "sourceEntryId": "factory-18-14",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
@@ -4465,7 +4337,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796142306800,
             "offsetMs": 73800,
             "kind": "comms",
-            "actorId": "kai",
+            "actorId": "ara",
             "summary": "Stage 4 — Phase 2 Complete (Kai, PR #19 Open + 0.00% Mobile Control Visual Evidence) Phase 3 Audit Dispatched to Leo"
           }
         ],
@@ -4486,9 +4358,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Stage 4 — Phase 2 Complete (Kai, PR #19 Open + 0.00% Mobile Control Visual Evidence) Phase 3 Audit Dispatched to Leo",
+              "text": "Kai completed Pass 2 for PR #19.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -4509,7 +4380,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara integrates Kai Dossier #6 (PR #19)",
-        "summary": "Ara integrates Kai Stage Dossier and queues Leo handoff on PR #19.",
+        "summary": "Stage 4 — Phase 2 Complete (Kai, PR #19 Open + 0.00% Mobile Control Visual Evidence) Phase 3 Audit Dispatched to Leo",
         "sourceEntryId": "factory-18-15",
         "logs": [
           {
@@ -4555,9 +4426,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Integrated Kai Dossier #6; queuing Leo handoff.",
+              "text": "Stage 4 — Phase 2 Complete (Kai, PR #19 Open + 0.00% Mobile Control Visual Evidence) Phase 3 Audit Dispatched to Leo",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -4621,18 +4491,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "leo",
               "text": "Phase 3: Independent cross-engine (pi) Spec + Standards + visual PNG audit on PR #19",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "leo",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #18.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -4681,7 +4541,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Kai findings for PR #19.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -4732,7 +4591,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Phase 3 Audit Blocked — NAS Auditor (Leo) Hit pi / Kimi Monthly Quota (429)",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -4783,7 +4641,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Owner authorized independent fallback audit on antigravity (while pi/Kimi is at monthly quota). Spawned isolated...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -4817,7 +4674,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796142736453,
             "offsetMs": 6453,
             "kind": "comms",
-            "actorId": "leo",
+            "actorId": "ara",
             "summary": "Owner authorized independent fallback audit on antigravity (while pi/Kimi is at monthly quota). Spawned isolated read-only audit helper..."
           },
           {
@@ -4859,18 +4716,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Fallback audit REVISE: multimodal inspection of Room-edit-watercolor-desktop.png + bounding-box check caught...",
               "mood": "revise",
-              "channel": "co_room",
               "offsetRatio": 0.08,
-              "durationRatio": 0.42
-            },
-            {
-              "speakerId": "ara",
-              "listenerId": "leo",
-              "text": "Received Audit Round 1 REVISE items; scheduling targeted repair.",
-              "mood": "question",
-              "channel": "holo_comms",
-              "offsetRatio": 0.56,
-              "durationRatio": 0.36
+              "durationRatio": 0.75
             }
           ]
         }
@@ -5006,7 +4853,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Leo findings for PR #19.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -5066,7 +4912,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Stage 5 — Independent Fallback Audit Returned Verdict: REVISE Audit Revision 1 Dispatched to Kai",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -5139,18 +4984,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "kai",
               "text": "Audit Revision 1: Eliminate Desktop right-column island overlap, add pairwise boundingBox E2E guard across...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "kai",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 2 for Issue #18.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -5169,7 +5004,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "fuzz_rig",
         "headline": "Kai executes Revision 1 (be2835f) on #18",
-        "summary": "Audit Revision 1 complete at be2835f (0 prompts): .desktop-right-column flex layout + Room Edit auto-yielding Inspector + 7-surface...",
+        "summary": "Audit Revision 1 complete at be2835f (0 prompts):.desktop-right-column flex layout + Room Edit auto-yielding Inspector + 7-surface...",
         "sourceEntryId": "factory-18-24",
         "targetAgentId": "ara",
         "logs": [
@@ -5266,9 +5101,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Audit Revision 1 complete at be2835f (0 prompts): .desktop-right-column flex layout + Room Edit auto-yielding...",
+              "text": "Audit Revision 1 complete at be2835f (0 prompts):.desktop-right-column flex layout + Room Edit auto-yielding...",
               "mood": "revise",
-              "channel": "co_room",
               "offsetRatio": 0.1,
               "durationRatio": 0.75
             }
@@ -5289,7 +5123,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "deep_focus",
         "headline": "Kai completes Pass 3 for PR #19",
-        "summary": "Stage 6 — Audit Revision 1 Complete (Kai, be2835f) Re-Audit Dispatched to Fallback Auditor",
+        "summary": "Kai completes scoped Run Pass 3 for Issue #18 and reports to Ara.",
         "sourceEntryId": "factory-18-25",
         "targetAgentId": "ara",
         "fromAgentId": "kai",
@@ -5300,7 +5134,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796144688278,
             "offsetMs": 58278,
             "kind": "comms",
-            "actorId": "kai",
+            "actorId": "ara",
             "summary": "Stage 6 — Audit Revision 1 Complete (Kai, be2835f) Re-Audit Dispatched to Fallback Auditor"
           },
           {
@@ -5308,7 +5142,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796144944450,
             "offsetMs": 314450,
             "kind": "comms",
-            "actorId": "kai",
+            "actorId": "ara",
             "summary": "Gate 2 — Merge & Live-Preview Approval (PR #19 / Issue #18)"
           }
         ],
@@ -5329,9 +5163,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "kai",
               "listenerId": "ara",
-              "text": "Stage 6 — Audit Revision 1 Complete (Kai, be2835f) Re-Audit Dispatched to Fallback Auditor",
+              "text": "Kai completed Pass 3 for PR #19.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -5352,7 +5185,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara integrates Kai Dossier #12 (PR #19)",
-        "summary": "Ara integrates Kai Stage Dossier and queues Ara handoff on PR #19.",
+        "summary": "Stage 6 — Audit Revision 1 Complete (Kai, be2835f) Re-Audit Dispatched to Fallback Auditor",
         "sourceEntryId": "factory-18-26",
         "logs": [
           {
@@ -5397,9 +5230,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Integrated Kai Dossier #12; queuing Ara handoff.",
+              "text": "Stage 6 — Audit Revision 1 Complete (Kai, be2835f) Re-Audit Dispatched to Fallback Auditor",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -5433,7 +5265,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796144688278,
             "offsetMs": 278,
             "kind": "comms",
-            "actorId": "leo",
+            "actorId": "ara",
             "summary": "Stage 6 — Audit Revision 1 Complete (Kai, be2835f) Re-Audit Dispatched to Fallback Auditor"
           },
           {
@@ -5475,7 +5307,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Fallback re-audit PASS on PR #19 @ be2835f: all 4 REVISE items resolved, 0 right-column overlap across 1440x900 &...",
               "mood": "approved",
-              "channel": "co_room",
               "offsetRatio": 0.1,
               "durationRatio": 0.74
             }
@@ -5551,7 +5382,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Leo findings for PR #19.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -5602,7 +5432,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Leo findings for PR #19.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -5662,7 +5491,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Gate 2 — Merge & Live-Preview Approval (PR #19 / Issue #18)",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -5710,20 +5538,12 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "kind": "comms",
             "actorId": "ara",
             "summary": "Gate 2 — Merge & Live-Preview Approval (PR #19 / Issue #18)"
-          },
-          {
-            "seq": 4,
-            "tsMs": 1796146237640,
-            "offsetMs": 1333852,
-            "kind": "comms",
-            "actorId": "ara",
-            "summary": "Approve & merge PR #19 (teardown & Field Report #0005)"
           }
         ],
         "logSummary": {
-          "total": 4,
+          "total": 3,
           "countsByKind": {
-            "comms": 4,
+            "comms": 3,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -5738,7 +5558,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Gate 2 Needs you: approve merging PR #19 (be2835f) with live Desktop/Mobile Tailscale preview, post-merge...",
               "mood": "question",
-              "channel": "holo_comms",
               "offsetRatio": 0.1,
               "durationRatio": 0.76
             }
@@ -5772,20 +5591,12 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "actorId": "ara",
             "summary": "Owner cleared NEEDS YOU Gate wait for Issue #18",
             "outcome": "ok"
-          },
-          {
-            "seq": 2,
-            "tsMs": 1796146237640,
-            "offsetMs": 0,
-            "kind": "comms",
-            "actorId": "ara",
-            "summary": "Approve & merge PR #19 (teardown & Field Report #0005)"
           }
         ],
         "logSummary": {
-          "total": 2,
+          "total": 1,
           "countsByKind": {
-            "comms": 1,
+            "comms": 0,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -5800,7 +5611,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Owner approved Gate 2 merge of PR #19 (teardown & Field Report #0005)",
               "mood": "approved",
-              "channel": "holo_comms",
               "offsetRatio": 0.1,
               "durationRatio": 0.76
             }
@@ -6025,7 +5835,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Stage 8 complete for Issue #18 / PR #19:; Merged PR #19 squash commit: 5366469 (main fast-forwarded and live on...",
               "mood": "celebrate",
-              "channel": "holo_comms",
               "offsetRatio": 0.12,
               "durationRatio": 0.76
             }
@@ -6763,7 +6572,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-02T09:32:31.731Z",
         "durationMs": 186082,
         "headline": "Ara integrates Kai Dossier #11 (PR #24)",
-        "detail": "this time, flicking disappear, but the bottom tabs disappear too"
+        "detail": "Awesome real-device confirmation! System 4.png proved two definitive facts on physical iPhone Duo Chrome dual-monitor portrait:"
       },
       {
         "turnId": "factory-23-22",
@@ -6925,7 +6734,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Claimed single-flight slot via queue poll, swapped factory:queued -> factory:in-flight, and dispatched Issue #23...",
               "mood": "focus",
-              "channel": "holo_comms",
               "offsetRatio": 0.08,
               "durationRatio": 0.75
             }
@@ -7017,18 +6825,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "miro",
               "text": "Dispatching Pass 1 for PR #24 to Miro.",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "miro",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #23.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -7077,7 +6875,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Scheduled one-shot reminder \"Retry Miro Stage 1 Spec Check for Issue #23 after quota reset\" for 2026-12-02 13:52...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -7146,7 +6943,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Quota reset window passed (13:52 HKT / 05:52 UTC). Re-dispatched Stage 1 Spec Check for Issue #23 to NAS...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -7264,18 +7060,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "miro",
               "text": "One-shot quota-reset reminder fired at 13:52 HKT; re-dispatched Issue #23 Stage 1 Spec Check to Miro",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "miro",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 2 for Issue #23.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -7330,7 +7116,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Spec Dossier ready (Gate 1 CLEAR, Kai solo): 1D zero-width probe, @container desktop-shell compaction...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -7390,7 +7175,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Stage 1 complete: NAS Strategist (Miro) delivered the Spec Dossier (Gate 1 CLEAR, Kai solo, zero product/ADR...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -7454,18 +7238,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "kai",
               "text": "Stage 2 solo compile: 2D resolveVisibleAppBox, root containment, @container compaction, ?debugViewport=1...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "kai",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #23.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -7528,7 +7302,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Stage 2 complete (0 prompts): PR #24 open at e364a4e, 81/81 Vitest, 17/17 E2E, all 8 canonical controls 0.00%...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -7653,18 +7426,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "leo",
               "text": "Stage 3 independent audit + multimodal inspection of 13 ui-evidence/pr-24 PNG pairs under owner-approved Hard Rule...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "leo",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #23.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -7730,7 +7493,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Independent audit PASS on PR #24 @ e364a4e: 2-entry allowlist verified, all 8 controls 0.000%, 81/81 Vitest, 17/17...",
               "mood": "approved",
-              "channel": "co_room",
               "offsetRatio": 0.1,
               "durationRatio": 0.74
             }
@@ -7790,7 +7552,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Gate 2 (Merge & Live-Preview Gate) — PR #24 (e364a4e) for Issue #23 (Fix iOS Chrome (WKWebView) dual-monitor...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -7928,7 +7689,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Gate 2 Revision 1 complete (0 prompts): 698a13b, 82/82 Vitest, 18/18 E2E, ui-evidence/pr-24 @ d07842e, CI & 5173 green",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -7979,7 +7739,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Kai findings for PR #24.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -8080,7 +7839,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Thanks — IMG_7610.PNG was super revealing! Look at what it proved right away:",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -8135,7 +7893,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Kai completed Pass 3 for PR #24.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -8186,7 +7943,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Kai findings for PR #24.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -8246,7 +8002,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Gate 2 Revision 2 complete (46aa345, 0 manual prompts on Kai's retained session dispatch: ): broke the html, body...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -8297,7 +8052,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Owner switched NAS Auditor (Leo) to a Gemini model per Hard Rule 12. Re-dispatched Stage 3 focused Gate 2 Revision...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -8348,7 +8102,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Kai findings for PR #24.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -8369,19 +8122,11 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara integrates Kai Dossier #11 (PR #24)",
-        "summary": "this time, flicking disappear, but the bottom tabs disappear too",
+        "summary": "Awesome real-device confirmation! System 4.png proved two definitive facts on physical iPhone Duo Chrome dual-monitor portrait:",
         "sourceEntryId": "factory-23-21",
         "logs": [
           {
             "seq": 1,
-            "tsMs": 1796203786838,
-            "offsetMs": 21189,
-            "kind": "comms",
-            "actorId": "ara",
-            "summary": "this time, flicking disappear, but the bottom tabs disappear too"
-          },
-          {
-            "seq": 2,
             "tsMs": 1796203934000,
             "offsetMs": 168351,
             "kind": "comms",
@@ -8390,7 +8135,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "targetRef": "docs/factory/traces/issue-23.jsonl"
           },
           {
-            "seq": 3,
+            "seq": 2,
             "tsMs": 1796203936566,
             "offsetMs": 170917,
             "kind": "comms",
@@ -8399,9 +8144,9 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           }
         ],
         "logSummary": {
-          "total": 3,
+          "total": 2,
           "countsByKind": {
-            "comms": 3,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -8414,9 +8159,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "this time, flicking disappear, but the bottom tabs disappear too",
+              "text": "Awesome real-device confirmation! System 4.png proved two definitive facts on physical iPhone Duo Chrome...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -8476,7 +8220,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Gate 2 Revision 3 complete (495d021, 0 manual prompts on Kai's retained session dispatch: ): kept the zero-flicker...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -8529,7 +8272,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796205007907,
             "offsetMs": 64907,
             "kind": "comms",
-            "actorId": "leo",
+            "actorId": "ara",
             "summary": "Gate 2 (Final Check after Revision 3) — PR #24 (495d021) for Issue #23 (Fix iOS Chrome (WKWebView) dual-monitor whole-screen horizontal..."
           }
         ],
@@ -8552,7 +8295,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Gate 2 Rev 3 re-audit PASS on PR #24 @ 495d021: 0.000% consecutive-After across all 14 scenes, 83/83 Vitest, 19/19...",
               "mood": "approved",
-              "channel": "co_room",
               "offsetRatio": 0.1,
               "durationRatio": 0.74
             }
@@ -8603,7 +8345,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Leo findings for PR #24.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -8642,20 +8383,12 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "kind": "comms",
             "actorId": "ara",
             "summary": "Both screenshots (Cyber + Daylight) look crisp — zero horizontal scroll, zero flicker, and all 5 bottom tabs + dispatch bar are cleanly..."
-          },
-          {
-            "seq": 3,
-            "tsMs": 1796205736316,
-            "offsetMs": 240360,
-            "kind": "comms",
-            "actorId": "ara",
-            "summary": "Approve & merge PR #24 (sync Agents, teardown & Field Report #0008)"
           }
         ],
         "logSummary": {
-          "total": 3,
+          "total": 2,
           "countsByKind": {
-            "comms": 3,
+            "comms": 2,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -8670,7 +8403,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Both screenshots (Cyber + Daylight) look crisp — zero horizontal scroll, zero flicker, and all 5 bottom tabs +...",
               "mood": "question",
-              "channel": "holo_comms",
               "offsetRatio": 0.1,
               "durationRatio": 0.76
             }
@@ -8704,20 +8436,12 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "actorId": "ara",
             "summary": "Owner cleared NEEDS YOU Gate wait for Issue #23",
             "outcome": "ok"
-          },
-          {
-            "seq": 2,
-            "tsMs": 1796205736316,
-            "offsetMs": 0,
-            "kind": "comms",
-            "actorId": "ara",
-            "summary": "Approve & merge PR #24 (sync Agents, teardown & Field Report #0008)"
           }
         ],
         "logSummary": {
-          "total": 2,
+          "total": 1,
           "countsByKind": {
-            "comms": 1,
+            "comms": 0,
             "tool_read": 0,
             "tool_edit": 0,
             "command": 0,
@@ -8732,7 +8456,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Owner confirmed zero flicker & visible bottom tabs in Cyber + Daylight on physical iPhone Duo and approved merging...",
               "mood": "approved",
-              "channel": "holo_comms",
               "offsetRatio": 0.1,
               "durationRatio": 0.76
             }
@@ -8861,7 +8584,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Ara seals PR #24: Visual Viewport Lock and Guard at Command Outbox.",
               "mood": "celebrate",
-              "channel": "holo_comms",
               "offsetRatio": 0.12,
               "durationRatio": 0.76
             }
@@ -9453,7 +9175,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T09:55:12.557Z",
         "durationMs": 190805,
         "headline": "Ara integrates Leo Dossier #5 (PR #30)",
-        "detail": "Stage 3 Focused Re-Audit (Audit Revision 7, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) confirmed .80%/1e2%/-0.06%..."
+        "detail": "Stage 3 Focused Re-Audit (Audit Revision 7, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) confirmed.80%/1e2%/-0.06%..."
       },
       {
         "turnId": "factory-28-17",
@@ -9495,7 +9217,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T11:00:54.000Z",
         "durationMs": 446000,
         "headline": "Miro returns Spec Dossier to Ara",
-        "detail": "Stage 3 Focused Re-Audit (Audit Revision 10, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1, C3, C5, C6, C7, C8, C9...",
+        "detail": "Miro seals Gate 1 planning contract for Issue #28 and routes Dossier to Ara.",
         "targetAgentId": "ara",
         "fromAgentId": "miro",
         "toAgentId": "ara",
@@ -9513,7 +9235,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T11:03:46.000Z",
         "durationMs": 488000,
         "headline": "Ara dispatches Kai for Issue #28 (Pass 3)",
-        "detail": "Ara assigns scoped Pass 3 on PR #30 to Kai.",
+        "detail": "Stage 3 Focused Re-Audit (Audit Revision 10, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1, C3, C5, C6, C7, C8, C9...",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
         "toAgentId": "kai"
@@ -9547,7 +9269,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-03T11:55:13.626Z",
         "durationMs": 289761,
         "headline": "Ara integrates Miro Dossier #8 (PR #30)",
-        "detail": "Scheduled one-time wait \"Retry Leo Stage 3 Re-Audit (Rev 12) for PR #30 after Pi quota reset\" ( ) for 2026-12-03 20:52 HKT (+08:00 /..."
+        "detail": "Scheduled one-time wait \"Retry Leo Stage 3 Re-Audit (Rev 12) for PR #30 after Pi quota reset\" for 2026-12-03 20:52 HKT (+08:00 / 12:52..."
       },
       {
         "turnId": "factory-28-23",
@@ -9686,7 +9408,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Opening Issue #28 Single-Flight Queue workflow.",
               "mood": "focus",
-              "channel": "holo_comms",
               "offsetRatio": 0.08,
               "durationRatio": 0.75
             }
@@ -9726,7 +9447,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796274053005,
             "offsetMs": 278005,
             "kind": "comms",
-            "actorId": "ara",
+            "actorId": "miro",
             "summary": "Read-only Spec Dossier and private host plan attached. Gate 1 needs two decisions: approve a one-time four-part bootstrap or split it..."
           }
         ],
@@ -9749,16 +9470,14 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "miro",
               "text": "Claimed Single-Flight Queue slot for Issue #28 (factory:queued factory:in-flight) off clean main (e5ce8ec)...",
               "mood": "focus",
-              "channel": "holo_comms",
               "offsetRatio": 0.05,
               "durationRatio": 0.4
             },
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #28.",
+              "text": "Read-only Spec Dossier and private host plan attached. Gate 1 needs two decisions: approve a one-time four-part...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.52,
               "durationRatio": 0.4
             }
@@ -9809,7 +9528,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Gate 1 resolved per your choices (Ship all 4 together as a one-time bootstrap PR + Yes — skip E2E only for inert...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -9873,18 +9591,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "kai",
               "text": "Dispatching Pass 1 for PR #30 to Kai.",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "kai",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #28.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -10030,7 +9738,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "First PR #30 candidate delivered with a one-time owner-approved four-pillar RRSI L0 bootstrap exception covering...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -10081,7 +9788,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Integrated Kai Dossier #2; queuing Leo handoff.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -10136,18 +9842,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "leo",
               "text": "Stage 2 complete (PR #30 @ b927f8f, 0 manual approval prompts, 133/133 Vitest, 25/25 E2E, check:factory &...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "leo",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #28.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -10267,18 +9963,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Audit Round 1 surfaced remediation items on PR #30; returning REVISE.",
               "mood": "revise",
-              "channel": "co_room",
               "offsetRatio": 0.08,
-              "durationRatio": 0.42
-            },
-            {
-              "speakerId": "ara",
-              "listenerId": "leo",
-              "text": "Received Audit Round 1 REVISE items; scheduling targeted repair.",
-              "mood": "question",
-              "channel": "holo_comms",
-              "offsetRatio": 0.56,
-              "durationRatio": 0.36
+              "durationRatio": 0.75
             }
           ]
         }
@@ -10340,18 +10026,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "kai",
               "text": "Stage 3 Cross-Engine Audit (pi / openai-codex/gpt-6-sol + isolated Fresh-Context Consensus Challenger ) returned...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "kai",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 2 for Issue #28.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -10479,7 +10155,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Revision 1 updated scripts/check-factory.mjs, src/engine/__tests__/factoryHarness.test.ts for PR #30.",
               "mood": "revise",
-              "channel": "co_room",
               "offsetRatio": 0.1,
               "durationRatio": 0.75
             }
@@ -10534,18 +10209,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "leo",
               "text": "Audit Revision 2 complete (eddd1cc on PR #30, 0 manual prompts on retained session , strictly 2 modules modified...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "leo",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 2 for Issue #28.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -10602,18 +10267,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Audit Round 2 surfaced remediation items on PR #30; returning REVISE.",
               "mood": "revise",
-              "channel": "co_room",
               "offsetRatio": 0.08,
-              "durationRatio": 0.42
-            },
-            {
-              "speakerId": "ara",
-              "listenerId": "leo",
-              "text": "Received Audit Round 2 REVISE items; scheduling targeted repair.",
-              "mood": "question",
-              "channel": "holo_comms",
-              "offsetRatio": 0.56,
-              "durationRatio": 0.36
+              "durationRatio": 0.75
             }
           ]
         }
@@ -10670,18 +10325,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Audit Round 3 surfaced remediation items on PR #30; returning REVISE.",
               "mood": "revise",
-              "channel": "co_room",
               "offsetRatio": 0.08,
-              "durationRatio": 0.42
-            },
-            {
-              "speakerId": "ara",
-              "listenerId": "leo",
-              "text": "Received Audit Round 3 REVISE items; scheduling targeted repair.",
-              "mood": "question",
-              "channel": "holo_comms",
-              "offsetRatio": 0.56,
-              "durationRatio": 0.36
+              "durationRatio": 0.75
             }
           ]
         }
@@ -10730,7 +10375,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Leo findings for PR #30.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -10781,7 +10425,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Leo findings for PR #30.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -10802,7 +10445,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara integrates Leo Dossier #5 (PR #30)",
-        "summary": "Stage 3 Focused Re-Audit (Audit Revision 7, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) confirmed .80%/1e2%/-0.06%...",
+        "summary": "Stage 3 Focused Re-Audit (Audit Revision 7, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) confirmed.80%/1e2%/-0.06%...",
         "sourceEntryId": "factory-28-16",
         "logs": [
           {
@@ -10811,7 +10454,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 180280,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Stage 3 Focused Re-Audit (Audit Revision 7, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) confirmed .80%/1e2%/-0.06%..."
+            "summary": "Stage 3 Focused Re-Audit (Audit Revision 7, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) confirmed.80%/1e2%/-0.06%..."
           }
         ],
         "logSummary": {
@@ -10830,9 +10473,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Stage 3 Focused Re-Audit (Audit Revision 7, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) confirmed...",
+              "text": "Stage 3 Focused Re-Audit (Audit Revision 7, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger )...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -10883,7 +10525,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Stage 3 Focused Re-Audit (Audit Revision 8, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -10934,7 +10575,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Stage 3 Focused Re-Audit (Audit Revision 9, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) closed the...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -10955,7 +10595,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "pitch_board",
         "headline": "Miro returns Spec Dossier to Ara",
-        "summary": "Stage 3 Focused Re-Audit (Audit Revision 10, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1, C3, C5, C6, C7, C8, C9...",
+        "summary": "Miro seals Gate 1 planning contract for Issue #28 and routes Dossier to Ara.",
         "sourceEntryId": "factory-28-19",
         "targetAgentId": "ara",
         "fromAgentId": "miro",
@@ -11003,7 +10643,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796295338499,
             "offsetMs": 130499,
             "kind": "comms",
-            "actorId": "miro",
+            "actorId": "ara",
             "summary": "Stage 3 Focused Re-Audit (Audit Revision 10, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1, C3, C5, C6, C7, C8, C9..."
           }
         ],
@@ -11024,9 +10664,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Stage 3 Focused Re-Audit (Audit Revision 10, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1...",
+              "text": "Miro completed Pass 1 for PR #30.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -11047,7 +10686,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara dispatches Kai for Issue #28 (Pass 3)",
-        "summary": "Ara assigns scoped Pass 3 on PR #30 to Kai.",
+        "summary": "Stage 3 Focused Re-Audit (Audit Revision 10, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1, C3, C5, C6, C7, C8, C9...",
         "sourceEntryId": "factory-28-20",
         "targetAgentId": "kai",
         "fromAgentId": "ara",
@@ -11088,20 +10727,10 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "kai",
-              "text": "Dispatching Pass 3 for PR #30 to Kai.",
+              "text": "Stage 3 Focused Re-Audit (Audit Revision 10, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "kai",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 3 for Issue #28.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -11172,18 +10801,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "kai",
               "text": "Stage 3 Focused Re-Audit (Audit Revision 11, pi / openai-codex/gpt-6-sol + Fresh-Context Challenger ) marked C1...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "kai",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 4 for Issue #28.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -11202,7 +10821,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara integrates Miro Dossier #8 (PR #30)",
-        "summary": "Scheduled one-time wait \"Retry Leo Stage 3 Re-Audit (Rev 12) for PR #30 after Pi quota reset\" ( ) for 2026-12-03 20:52 HKT (+08:00 /...",
+        "summary": "Scheduled one-time wait \"Retry Leo Stage 3 Re-Audit (Rev 12) for PR #30 after Pi quota reset\" for 2026-12-03 20:52 HKT (+08:00 / 12:52...",
         "sourceEntryId": "factory-28-22",
         "logs": [
           {
@@ -11211,7 +10830,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "offsetMs": 282775,
             "kind": "comms",
             "actorId": "ara",
-            "summary": "Scheduled one-time wait \"Retry Leo Stage 3 Re-Audit (Rev 12) for PR #30 after Pi quota reset\" ( ) for 2026-12-03 20:52 HKT (+08:00 /..."
+            "summary": "Scheduled one-time wait \"Retry Leo Stage 3 Re-Audit (Rev 12) for PR #30 after Pi quota reset\" for 2026-12-03 20:52 HKT (+08:00 / 12:52..."
           }
         ],
         "logSummary": {
@@ -11230,9 +10849,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Scheduled one-time wait \"Retry Leo Stage 3 Re-Audit (Rev 12) for PR #30 after Pi quota reset\" ( ) for 2026-12-03...",
+              "text": "Scheduled one-time wait \"Retry Leo Stage 3 Re-Audit (Rev 12) for PR #30 after Pi quota reset\" for 2026-12-03 20:52...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -11283,7 +10901,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Issue #28 / PR #30（027a46e） Option B ，7 CI Gate（Run 47104816852） 5173 （3/3 PASS）",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -11351,7 +10968,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Final Option B Audit PASS on all thirteen claims: 133 Vitest, 25 E2E, seven PR checks, temp-HOME host parity 5/5...",
               "mood": "approved",
-              "channel": "co_room",
               "offsetRatio": 0.1,
               "durationRatio": 0.74
             }
@@ -11410,7 +11026,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Approval Gate 2 — Merge & Live-Preview Gate for Issue #28: Software Factory Backfill (Harness Evolution)",
               "mood": "question",
-              "channel": "holo_comms",
               "offsetRatio": 0.1,
               "durationRatio": 0.76
             }
@@ -11464,7 +11079,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Gate 2 approved for PR #30; clearing Outbox transition.",
               "mood": "approved",
-              "channel": "holo_comms",
               "offsetRatio": 0.1,
               "durationRatio": 0.76
             }
@@ -11668,7 +11282,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Stage 8 main（commit bf6a2ff：Field Report #0011 SIM-0010 docs/factory/traces/issue-28.jsonl ） pnpm check:factory（12...",
               "mood": "celebrate",
-              "channel": "holo_comms",
               "offsetRatio": 0.12,
               "durationRatio": 0.76
             }
@@ -12064,7 +11677,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T07:37:56.000Z",
         "durationMs": 879000,
         "headline": "Ara dispatches Zoe for Issue #31",
-        "detail": "Stage 2 Phase 1 Implementation Dossier — Issue #31 Visual Kit",
+        "detail": "Ara assigns scoped Pass 1 on PR #37 to Zoe.",
         "targetAgentId": "zoe",
         "fromAgentId": "ara",
         "toAgentId": "zoe"
@@ -12096,7 +11709,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T07:40:27.000Z",
         "durationMs": 159000,
         "headline": "Zoe delivers Design Kit to Ara",
-        "detail": "NAS Creator (Zoe) Stage 2 Phase 1 origin/feat/issue-31-spatial-choreography-replay（d30f543， 5 / / ，174/174 ，0 ） Hard Rule 7 Stage 2...",
+        "detail": "Zoe completes layout pass 2 for PR #37.",
         "targetAgentId": "ara",
         "fromAgentId": "zoe",
         "toAgentId": "ara",
@@ -12114,7 +11727,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T07:40:27.045Z",
         "durationMs": 158955,
         "headline": "Ara integrates Zoe Dossier #2 (PR #37)",
-        "detail": "Ara integrates Zoe Stage Dossier and queues Kai handoff on PR #37."
+        "detail": "NAS Creator (Zoe) Stage 2 Phase 1 origin/feat/issue-31-spatial-choreography-replay（d30f543， 5 / / ，174/174 ，0 ） Hard Rule 7 Stage 2..."
       },
       {
         "turnId": "factory-31-08",
@@ -12496,7 +12109,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Opening Issue #31 Single-Flight Queue workflow.",
               "mood": "focus",
-              "channel": "holo_comms",
               "offsetRatio": 0.08,
               "durationRatio": 0.75
             }
@@ -12536,7 +12148,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796368720662,
             "offsetMs": 214662,
             "kind": "comms",
-            "actorId": "ara",
+            "actorId": "miro",
             "summary": "Gate 1 CLEAR. Zoe owns additive visual modules; Kai owns store/runtime and integration. The Dossier preserves the eight-event contract..."
           }
         ],
@@ -12559,16 +12171,14 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "miro",
               "text": "Issue #31（factory:queued -> factory:in-flight， main @ 6d99d83）， Core + NAS-Web Adapter ， Stage 1 Turn-0 （ Zoe/Kai...",
               "mood": "focus",
-              "channel": "holo_comms",
               "offsetRatio": 0.05,
               "durationRatio": 0.4
             },
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #31.",
+              "text": "Gate 1 CLEAR. Zoe owns additive visual modules; Kai owns store/runtime and integration. The Dossier preserves the...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.52,
               "durationRatio": 0.4
             }
@@ -12629,7 +12239,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "NAS Strategist (Miro)（pi） Spec Dossier — Issue #31（Gate 1: CLEAR，Turn-0 C1..C11， ADR-0002 8 70 Store 16...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -12650,7 +12259,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara dispatches Zoe for Issue #31",
-        "summary": "Stage 2 Phase 1 Implementation Dossier — Issue #31 Visual Kit",
+        "summary": "Ara assigns scoped Pass 1 on PR #37 to Zoe.",
         "sourceEntryId": "factory-31-04",
         "targetAgentId": "zoe",
         "fromAgentId": "ara",
@@ -12669,7 +12278,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796369867776,
             "offsetMs": 870776,
             "kind": "comms",
-            "actorId": "ara",
+            "actorId": "zoe",
             "summary": "Stage 2 Phase 1 Implementation Dossier — Issue #31 Visual Kit"
           }
         ],
@@ -12690,18 +12299,16 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "zoe",
-              "text": "Stage 2 Phase 1 Implementation Dossier — Issue #31 Visual Kit",
+              "text": "Dispatching Pass 1 for PR #37 to Zoe.",
               "mood": "focus",
-              "channel": "holo_comms",
               "offsetRatio": 0.05,
               "durationRatio": 0.4
             },
             {
               "speakerId": "zoe",
               "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #31.",
+              "text": "Stage 2 Phase 1 Implementation Dossier — Issue #31 Visual Kit",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.52,
               "durationRatio": 0.4
             }
@@ -12849,7 +12456,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Delivered five independent visual, style and test modules for three themes, without integrating them into live...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -12870,7 +12476,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "roundtable",
         "headline": "Zoe delivers Design Kit to Ara",
-        "summary": "NAS Creator (Zoe) Stage 2 Phase 1 origin/feat/issue-31-spatial-choreography-replay（d30f543， 5 / / ，174/174 ，0 ） Hard Rule 7 Stage 2...",
+        "summary": "Zoe completes layout pass 2 for PR #37.",
         "sourceEntryId": "factory-31-06",
         "targetAgentId": "ara",
         "fromAgentId": "zoe",
@@ -12882,7 +12488,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796370021835,
             "offsetMs": 153835,
             "kind": "comms",
-            "actorId": "zoe",
+            "actorId": "ara",
             "summary": "NAS Creator (Zoe) Stage 2 Phase 1 origin/feat/issue-31-spatial-choreography-replay（d30f543， 5 / / ，174/174 ，0 ） Hard Rule 7 Stage 2..."
           }
         ],
@@ -12903,9 +12509,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "zoe",
               "listenerId": "ara",
-              "text": "NAS Creator (Zoe) Stage 2 Phase 1 origin/feat/issue-31-spatial-choreography-replay（d30f543， 5 / / ，174/174 ，0 ）...",
+              "text": "Zoe completed Pass 2 for PR #37.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -12926,7 +12531,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 0,
         "station": "command",
         "headline": "Ara integrates Zoe Dossier #2 (PR #37)",
-        "summary": "Ara integrates Zoe Stage Dossier and queues Kai handoff on PR #37.",
+        "summary": "NAS Creator (Zoe) Stage 2 Phase 1 origin/feat/issue-31-spatial-choreography-replay（d30f543， 5 / / ，174/174 ，0 ） Hard Rule 7 Stage 2...",
         "sourceEntryId": "factory-31-07",
         "logs": [
           {
@@ -12963,9 +12568,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
           "lines": [
             {
               "speakerId": "ara",
-              "text": "Integrated Zoe Dossier #2; queuing Kai handoff.",
+              "text": "NAS Creator (Zoe) Stage 2 Phase 1 origin/feat/issue-31-spatial-choreography-replay（d30f543， 5 / / ，174/174 ，0 ）...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -13038,18 +12642,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "kai",
               "text": "Integrate the visual kit with pure event choreography, dual-plane replay, live parallel activity, Output...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "kai",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #31.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -13204,7 +12798,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Opened PR #37 with spatial choreography, Thread replay, concurrent Agent activity, Output provenance and published...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -13255,7 +12848,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Integrated Kai Dossier #3; queuing Leo handoff.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -13310,18 +12902,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "leo",
               "text": "PR #37（ HEAD c628f28， Zoe Phase 1 d30f543 --check-pr 37 --check-host 5/5 CI 47299488399 SUCCESS :5173 3/3 ）， NAS...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "leo",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #31.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -13378,18 +12960,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Audit Round 1 surfaced remediation items on PR #37; returning REVISE.",
               "mood": "revise",
-              "channel": "co_room",
               "offsetRatio": 0.08,
-              "durationRatio": 0.42
-            },
-            {
-              "speakerId": "ara",
-              "listenerId": "leo",
-              "text": "Received Audit Round 1 REVISE items; scheduling targeted repair.",
-              "mood": "question",
-              "channel": "holo_comms",
-              "offsetRatio": 0.56,
-              "durationRatio": 0.36
+              "durationRatio": 0.75
             }
           ]
         }
@@ -13464,18 +13036,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Audit Round 2 surfaced remediation items on PR #37; returning REVISE.",
               "mood": "revise",
-              "channel": "co_room",
               "offsetRatio": 0.08,
-              "durationRatio": 0.42
-            },
-            {
-              "speakerId": "ara",
-              "listenerId": "leo",
-              "text": "Received Audit Round 2 REVISE items; scheduling targeted repair.",
-              "mood": "question",
-              "channel": "holo_comms",
-              "offsetRatio": 0.56,
-              "durationRatio": 0.36
+              "durationRatio": 0.75
             }
           ]
         }
@@ -13524,7 +13086,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Integrated Leo Dossier #4; queuing Kai handoff.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -13606,18 +13167,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "kai",
               "text": "Repair four Round 1 regressions with retained-run dedupe, atomic archive reservation, stable elapsed timer and...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "kai",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Rev 1 Pass 2 for Issue #31.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -13762,7 +13313,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Revision 1 closed four prior findings with targeted fixtures, green CI and refreshed visual evidence.",
               "mood": "revise",
-              "channel": "co_room",
               "offsetRatio": 0.1,
               "durationRatio": 0.75
             }
@@ -13817,18 +13367,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "leo",
               "text": "PR #37 1 HEAD 6c578c3（--check-pr 37 --check-host 5/5 CI 47305957827 SUCCESS :5173 3/3 ）， NAS Auditor (Leo)（pi）...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "leo",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 2 for Issue #31.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -13951,18 +13491,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Audit Round 3 surfaced remediation items on PR #37; returning REVISE.",
               "mood": "revise",
-              "channel": "co_room",
               "offsetRatio": 0.08,
-              "durationRatio": 0.42
-            },
-            {
-              "speakerId": "ara",
-              "listenerId": "leo",
-              "text": "Received Audit Round 3 REVISE items; scheduling targeted repair.",
-              "mood": "question",
-              "channel": "holo_comms",
-              "offsetRatio": 0.56,
-              "durationRatio": 0.36
+              "durationRatio": 0.75
             }
           ]
         }
@@ -14011,7 +13541,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Leo findings for PR #37.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -14120,7 +13649,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "： dispatch: NAS Builder (Kai) 1 （ src/store/slices/runtimeSlice.ts gateId/ clearActorQueueForGate outbox_seal ， /...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -14265,7 +13793,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Revision 2 updated runtime gate and seal correlation with 60fps and frozen fixtures; consecutive visual scenes...",
               "mood": "revise",
-              "channel": "co_room",
               "offsetRatio": 0.1,
               "durationRatio": 0.75
             }
@@ -14320,18 +13847,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "leo",
               "text": "PR #37 HEAD dc45e5d（ runtimeSlice.ts choreographyReplay.test.ts ，--check-pr 37 ui-evidence/pr-37 6c578c3/ dc45e5d/...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "leo",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 3 for Issue #31.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -14388,7 +13905,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Audit Round 4 passed for PR #37; stamping PASS.",
               "mood": "approved",
-              "channel": "co_room",
               "offsetRatio": 0.1,
               "durationRatio": 0.74
             }
@@ -14457,7 +13973,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "1. 8 （1A）： src/engine/choreography.ts 8 ADR-0002 （ ）， StageReplayPill（2x/3x/4x 3x 100% ）",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -14525,7 +14040,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Requested distinct owner Gate 2 merge approval after Round 3 PASS, current visual evidence and live preview...",
               "mood": "question",
-              "channel": "holo_comms",
               "offsetRatio": 0.1,
               "durationRatio": 0.76
             }
@@ -14579,7 +14093,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Gate 2 approved for PR #37; clearing Outbox transition.",
               "mood": "approved",
-              "channel": "holo_comms",
               "offsetRatio": 0.1,
               "durationRatio": 0.76
             }
@@ -14726,7 +14239,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "main Stage 8 dadd93f（docs/factory/field-reports/0015-issue-31-spatial-choreography-replay-provenance.md SIM-0014...",
               "mood": "celebrate",
-              "channel": "holo_comms",
               "offsetRatio": 0.12,
               "durationRatio": 0.76
             }
@@ -15110,7 +14622,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "endedAt": "2026-12-04T02:55:45.000Z",
         "durationMs": 217000,
         "headline": "Ara dispatches Miro for Issue #32",
-        "detail": "Gate 1 CLEAR. Solo Builder; keep all 61 action names and 14 discovered replays, separate Agent and Presets disclosures, and migrate...",
+        "detail": "Ara assigns scoped Pass 1 on PR #35 to Miro.",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
         "toAgentId": "miro"
@@ -15495,7 +15007,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Claimed Issue #32 as next Single-Flight ticket (factory:in-flight, base main @ 0616d93 following Owner-approved...",
               "mood": "focus",
-              "channel": "holo_comms",
               "offsetRatio": 0.08,
               "durationRatio": 0.75
             }
@@ -15516,7 +15027,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
         "laneIndex": 1,
         "station": "command",
         "headline": "Ara dispatches Miro for Issue #32",
-        "summary": "Gate 1 CLEAR. Solo Builder; keep all 61 action names and 14 discovered replays, separate Agent and Presets disclosures, and migrate...",
+        "summary": "Ara assigns scoped Pass 1 on PR #35 to Miro.",
         "sourceEntryId": "factory-32-02",
         "targetAgentId": "miro",
         "fromAgentId": "ara",
@@ -15535,7 +15046,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796352938050,
             "offsetMs": 210050,
             "kind": "comms",
-            "actorId": "ara",
+            "actorId": "miro",
             "summary": "Gate 1 CLEAR. Solo Builder; keep all 61 action names and 14 discovered replays, separate Agent and Presets disclosures, and migrate..."
           }
         ],
@@ -15556,18 +15067,16 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             {
               "speakerId": "ara",
               "listenerId": "miro",
-              "text": "Gate 1 CLEAR. Solo Builder; keep all 61 action names and 14 discovered replays, separate Agent and Presets...",
+              "text": "Dispatching Pass 1 for PR #35 to Miro.",
               "mood": "focus",
-              "channel": "holo_comms",
               "offsetRatio": 0.05,
               "durationRatio": 0.4
             },
             {
               "speakerId": "miro",
               "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #32.",
+              "text": "Gate 1 CLEAR. Solo Builder; keep all 61 action names and 14 discovered replays, separate Agent and Presets...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.52,
               "durationRatio": 0.4
             }
@@ -15639,18 +15148,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "kai",
               "text": "NAS Strategist (Miro) (pi) delivered Spec Dossier — Issue #32 (Gate 1: CLEAR, Turn-0 C1..C9, solo NAS Builder...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "kai",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #32.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -15763,7 +15262,7 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
             "tsMs": 1796354384835,
             "offsetMs": 1216835,
             "kind": "comms",
-            "actorId": "kai",
+            "actorId": "ara",
             "summary": "Stage 3 Audit Routing & Post-Stage-8 Queue Alignment"
           },
           {
@@ -15804,7 +15303,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Delivered single-row commands, replay-safe Agent targeting and five Inspector Station shortcuts with 14...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -15855,7 +15353,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Kai findings for PR #35.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -15906,7 +15403,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Kai findings for PR #35.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -15957,7 +15453,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Kai findings for PR #35.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -16026,7 +15521,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Stage 2 completed on PR #35 (eb09a6f on feat/issue-32-single-row-command-dock, 0 prompts, 164/164 Vitest + 32/32...",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -16081,18 +15575,8 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "leo",
               "text": "Audit frozen PR #35 on Spec and Standards axes with local checks, isolated visual inspection and one fresh-context...",
               "mood": "focus",
-              "channel": "holo_comms",
-              "offsetRatio": 0.05,
-              "durationRatio": 0.4
-            },
-            {
-              "speakerId": "leo",
-              "listenerId": "ara",
-              "text": "Acknowledged; executing Pass 1 for Issue #32.",
-              "mood": "focus",
-              "channel": "co_room",
-              "offsetRatio": 0.52,
-              "durationRatio": 0.4
+              "offsetRatio": 0.08,
+              "durationRatio": 0.75
             }
           ]
         }
@@ -16185,7 +15669,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Audit Round 1 passed for PR #35; stamping PASS.",
               "mood": "approved",
-              "channel": "co_room",
               "offsetRatio": 0.1,
               "durationRatio": 0.74
             }
@@ -16280,7 +15763,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Audit Round 2 passed for PR #35; stamping PASS.",
               "mood": "approved",
-              "channel": "co_room",
               "offsetRatio": 0.1,
               "durationRatio": 0.74
             }
@@ -16331,7 +15813,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Integrated Leo Dossier #5; queuing Ara handoff.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -16390,7 +15871,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Audit Round 3 passed for PR #35; stamping PASS.",
               "mood": "approved",
-              "channel": "co_room",
               "offsetRatio": 0.1,
               "durationRatio": 0.74
             }
@@ -16526,7 +16006,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "listenerId": "ara",
               "text": "Audit Round 4 passed for PR #35; stamping PASS.",
               "mood": "approved",
-              "channel": "co_room",
               "offsetRatio": 0.1,
               "durationRatio": 0.74
             }
@@ -16577,7 +16056,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Leo findings for PR #35.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -16628,7 +16106,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Leo findings for PR #35.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -16679,7 +16156,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Consolidated Leo findings for PR #35.",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -16730,7 +16206,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Gate 2: Merge & Live-Preview Gate — PR #35 (Issue #32 @ eb09a6f)",
               "mood": "focus",
-              "channel": "co_room",
               "offsetRatio": 0.12,
               "durationRatio": 0.72
             }
@@ -16798,7 +16273,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Requested owner Gate 2 sign-off after independent PASS Audit, published Desktop/Mobile evidence and live preview...",
               "mood": "question",
-              "channel": "holo_comms",
               "offsetRatio": 0.1,
               "durationRatio": 0.76
             }
@@ -16852,7 +16326,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Owner approved PR #35 merge and full post-merge teardown before the Issue #32 Field Report archive.",
               "mood": "approved",
-              "channel": "holo_comms",
               "offsetRatio": 0.1,
               "durationRatio": 0.76
             }
@@ -17116,7 +16589,6 @@ export const NAS_FACTORY_THREAD_SEEDS: readonly RecordedFactoryThreadSeed[] = [
               "speakerId": "ara",
               "text": "Stage 8 main（c45dd1d：docs/factory/field-reports/0014-issue-32-single-row-command-dock.md SIM-0013...",
               "mood": "celebrate",
-              "channel": "holo_comms",
               "offsetRatio": 0.12,
               "durationRatio": 0.76
             }

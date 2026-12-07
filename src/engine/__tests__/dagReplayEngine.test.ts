@@ -243,6 +243,37 @@ describe('C2 / C3 / C4: Multi-Track DAG Replay Engine & Piecewise Elastic Time W
         [],
       ).valid,
     ).toBe(false);
+    const lineNoChannel: DialogueLine = {
+      speakerId: 'ara',
+      listenerId: 'kai',
+      text: 'Start scoped pass.',
+      mood: 'focus',
+      offsetRatio: 0.1,
+      durationRatio: 0.4,
+    };
+    const bNoChannel = makeBlock({
+      blockId: 'b1',
+      trackAgentId: 'ara',
+      startMs: t0,
+      endMs: t0 + 10_000,
+      dialogue: { lines: [lineNoChannel] },
+    });
+    expect(validateDagGraph([bNoChannel, b2], [validEdge]).valid).toBe(true);
+
+    const badChannelResult = validateDagGraph(
+      [
+        {
+          ...b1,
+          dialogue: {
+            lines: [{ ...line1, channel: 'direct_dm' as unknown as DialogueLine['channel'] }],
+          },
+        },
+      ],
+      [],
+    );
+    expect(badChannelResult.valid).toBe(false);
+    expect(badChannelResult.errors.some((e) => /channel/i.test(e))).toBe(true);
+
     const badParent = makeBlock({ blockId: 'p', trackAgentId: 'ara', startMs: t0, endMs: t0 + 5_000, isContainer: true });
     expect(
       validateDagGraph([badParent, { ...b1, parentContainerBlockId: 'p' }], []).valid,

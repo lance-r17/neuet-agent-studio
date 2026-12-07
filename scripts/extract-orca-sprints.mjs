@@ -497,6 +497,8 @@ function extractCleanSnippetFromText(rawText, glossaryMatcher, maxLen = 140) {
         .replace(/^\s{0,3}#{1,6}\s+/, '')
         .replace(/^\s*[-*•]\s+/, '')
         .replace(/[*`]/g, '')
+        .replace(/\(\s*\)/g, '')
+        .replace(/\s+\./g, '.')
         .replace(/\s+/g, ' ')
         .trim(),
     )
@@ -1175,6 +1177,70 @@ function parseExplicitDbVerdicts(recordObj) {
   return found;
 }
 
+const OBSERVED_DIALOGUE_CHANNELS_SYM = Symbol.for('nas.observedDialogueChannels');
+
+const REPLY_TRACE_EVENTS = new Set([
+  'task.acknowledged',
+  'handoff.acknowledged',
+  'dialogue.reply',
+  'message.reply',
+  'comms.reply',
+  'reply.received',
+]);
+
+function resolveItemEventActor(rawActor, botIdToAgent) {
+  if (typeof rawActor !== 'string') return null;
+  const trimmed = rawActor.trim();
+  if (!trimmed) return null;
+  const direct = botIdToAgent?.get(trimmed);
+  if (direct) return direct;
+  if (trimmed.startsWith('{')) {
+    const parsed = parseJsonSafe(trimmed);
+    if (parsed && parsed.kind === 'bot' && typeof parsed.botId === 'string') {
+      return botIdToAgent?.get(parsed.botId) ?? null;
+    }
+  }
+  return null;
+}
+
+function parseObservedDialogueChannel(obj) {
+  if (!obj || typeof obj !== 'object') return undefined;
+  const candidates = [
+    obj.channel,
+    obj.dialogueChannel,
+    obj.request?.channel,
+    obj.response?.channel,
+  ];
+  for (const c of candidates) {
+    if (c === 'co_room' || c === 'holo_comms') {
+      return c;
+    }
+  }
+  return undefined;
+}
+
+function parseObservedBotRequestText(rec) {
+  if (!rec || typeof rec !== 'object') return null;
+  const candidates = [
+    rec.replyText,
+    rec.replySummary,
+    typeof rec.reply === 'string' ? rec.reply : (rec.reply?.text ?? rec.reply?.summary),
+    typeof rec.response === 'string'
+      ? rec.response
+      : (rec.response?.text ?? rec.response?.summary),
+    rec.summary,
+    typeof rec.request === 'object' && rec.request !== null
+      ? (rec.request.body ?? rec.request.subject)
+      : null,
+  ];
+  for (const c of candidates) {
+    if (typeof c === 'string' && c.trim().length > 0) {
+      return c.trim();
+    }
+  }
+  return null;
+}
+
 function correlateTurnContext(
   turn,
   idx,
@@ -1185,6 +1251,7 @@ function correlateTurnContext(
   botIdToAgent,
   usedState,
   glossaryMatcher,
+  validReqs = [],
 ) {
   const startMs = turn.startedAtMs;
   const endMs = Math.max(startMs, turn.endedAtMs);
@@ -1262,7 +1329,8 @@ function correlateTurnContext(
     ? extractCleanSnippetFromText(matchedTrace.ev.summary, glossaryMatcher, 140)
     : null;
 
-  let commentSnippet = null;
+  let speakerCommentSnippet = null;
+  let speakerCommentChannel = undefined;
   const safeItemEvents = itemEvents ?? [];
   for (let i = 0; i < safeItemEvents.length; i++) {
     if (usedState.commentIndices.has(i)) continue;
@@ -1270,8 +1338,8 @@ function correlateTurnContext(
     if (ev.kind !== 'commented') continue;
     const evMs = parseUtcMs(ev.created_at);
     if (evMs === null || evMs < startMs || evMs > endMs) continue;
-    const evActor = botIdToAgent?.get(ev.actor) ?? null;
-    if (evActor && evActor !== turn.actorId && turn.actorId !== 'ara') continue;
+    const evActor = resolveItemEventActor(ev.actor, botIdToAgent);
+    if (!evActor || evActor !== turn.actorId) continue;
     const parsed = parseJsonSafe(ev.data);
     const snippet = extractCleanSnippetFromText(
       parsed?.text ?? parsed?.ask ?? '',
@@ -1280,8 +1348,124 @@ function correlateTurnContext(
     );
     if (snippet) {
       usedState.commentIndices.add(i);
-      commentSnippet = snippet;
+      speakerCommentSnippet = snippet;
+      speakerCommentChannel = parseObservedDialogueChannel(parsed);
       break;
+    }
+  }
+
+  const observedSpeakerChannel =
+    turn.sourceChannel ??
+    parseObservedDialogueChannel(matchedTrace?.ev) ??
+    speakerCommentChannel ??
+    undefined;
+
+  const rawListener =
+    turn.toAgentId && turn.toAgentId !== turn.actorId
+      ? turn.toAgentId
+      : turn.targetAgentId && turn.targetAgentId !== turn.actorId
+        ? turn.targetAgentId
+        : null;
+
+  let observedRecipientReply = null;
+  if (
+    rawListener &&
+    (turn.phase === 'dispatch' || (turn.phase === 'audit' && turn.verdict === 'REVISE'))
+  ) {
+    const replyMinMs =
+      turn.phase === 'audit' &&
+      matchedTrace?.ev?.tsMs !== undefined &&
+      matchedTrace.ev.tsMs >= startMs &&
+      matchedTrace.ev.tsMs <= endMs
+        ? matchedTrace.ev.tsMs
+        : startMs;
+
+    for (const req of validReqs) {
+      if (usedState.replyReqIds?.has(req.messageId)) continue;
+      if (req.messageId === turn.sourceMessageId) continue;
+      if (req.fromAgent !== rawListener || req.toAgent !== turn.actorId) continue;
+      if (req.startMs < replyMinMs || req.endMs > endMs) continue;
+      if (!req.replyTextRaw) continue;
+      const summary = extractCleanSnippetFromText(req.replyTextRaw, glossaryMatcher, 140);
+      const text = summary ? extractCleanSnippetFromText(summary, glossaryMatcher, 118) : null;
+      if (summary && text) {
+        usedState.replyReqIds?.add(req.messageId);
+        observedRecipientReply = {
+          source: 'bot_requests',
+          speakerId: rawListener,
+          listenerId: turn.actorId,
+          tsMs: req.startMs,
+          summary,
+          text,
+          channel: req.observedChannel,
+        };
+        break;
+      }
+    }
+
+    if (!observedRecipientReply) {
+      for (let i = 0; i < traceEvents.length; i++) {
+        if (usedState.traceIndices.has(i)) continue;
+        const ev = traceEvents[i];
+        const isExplicitReply =
+          REPLY_TRACE_EVENTS.has(ev.event) || ev.isReply === true || ev.reply === true;
+        if (!isExplicitReply) continue;
+        if (ev.tsMs < replyMinMs || ev.tsMs > endMs) continue;
+        const evFrom = ev.from ?? ev.agentId ?? null;
+        const evTo = ev.to ?? ev.targetAgentId ?? null;
+        if (evFrom !== rawListener || evTo !== turn.actorId) continue;
+        const summary = extractCleanSnippetFromText(
+          ev.summary ?? ev.text ?? '',
+          glossaryMatcher,
+          140,
+        );
+        const text = summary ? extractCleanSnippetFromText(summary, glossaryMatcher, 118) : null;
+        if (summary && text) {
+          usedState.traceIndices.add(i);
+          observedRecipientReply = {
+            source: 'trace',
+            speakerId: rawListener,
+            listenerId: turn.actorId,
+            tsMs: ev.tsMs,
+            summary,
+            text,
+            channel: parseObservedDialogueChannel(ev),
+          };
+          break;
+        }
+      }
+    }
+
+    if (!observedRecipientReply) {
+      for (let i = 0; i < safeItemEvents.length; i++) {
+        if (usedState.commentIndices.has(i)) continue;
+        const ev = safeItemEvents[i];
+        if (ev.kind !== 'commented') continue;
+        const evMs = parseUtcMs(ev.created_at);
+        if (evMs === null || evMs < replyMinMs || evMs > endMs) continue;
+        const evActor = resolveItemEventActor(ev.actor, botIdToAgent);
+        if (evActor !== rawListener) continue;
+        const parsed = parseJsonSafe(ev.data);
+        const summary = extractCleanSnippetFromText(
+          parsed?.text ?? parsed?.ask ?? '',
+          glossaryMatcher,
+          140,
+        );
+        const text = summary ? extractCleanSnippetFromText(summary, glossaryMatcher, 118) : null;
+        if (summary && text) {
+          usedState.commentIndices.add(i);
+          observedRecipientReply = {
+            source: 'item_events',
+            speakerId: rawListener,
+            listenerId: turn.actorId,
+            tsMs: evMs,
+            summary,
+            text,
+            channel: parseObservedDialogueChannel(parsed),
+          };
+          break;
+        }
+      }
     }
   }
 
@@ -1313,7 +1497,10 @@ function correlateTurnContext(
   return {
     matchedTrace: matchedTrace?.ev ?? null,
     traceSnippet,
-    commentSnippet,
+    commentSnippet: speakerCommentSnippet,
+    speakerCommentSnippet,
+    observedSpeakerChannel,
+    observedRecipientReply,
     revision:
       typeof matchedTrace?.ev?.revision === 'number' ? matchedTrace.ev.revision : undefined,
     commitShort:
@@ -1854,8 +2041,14 @@ function buildBlockLogs(
         );
       }
     } else if (ev.kind === 'commented' && commentEmittedCount < 3) {
-      const evAgent = botIdToAgent?.get(ev.actor) ?? null;
-      if (!evAgent || evAgent === turn.actorId || turn.actorId === 'ara') {
+      const evAgent = resolveItemEventActor(ev.actor, botIdToAgent);
+      const rawListener = turn.toAgentId ?? turn.targetAgentId ?? null;
+      if (
+        evAgent &&
+        (evAgent === turn.actorId ||
+          (rawListener && evAgent === rawListener) ||
+          turn.actorId === 'ara')
+      ) {
         const parsed = parseJsonSafe(ev.data);
         const cleanComment = extractCleanSnippetFromText(
           parsed?.text ?? parsed?.ask ?? '',
@@ -1866,7 +2059,7 @@ function buildBlockLogs(
           pushObservedLog(
             evMs,
             'comms',
-            evAgent ?? turn.actorId,
+            evAgent,
             cleanComment,
             undefined,
             undefined,
@@ -1889,6 +2082,19 @@ function buildBlockLogs(
         );
       }
     }
+  }
+
+  const rep = turnContext?.observedRecipientReply;
+  if (rep && rep.tsMs >= startMs && rep.tsMs <= endMs) {
+    pushObservedLog(
+      rep.tsMs,
+      'comms',
+      rep.speakerId,
+      rep.summary,
+      rep.source === 'trace' ? traceRelPath : undefined,
+      undefined,
+      330,
+    );
   }
 
   // 4. Real matched SIM ledger entries within [startMs, endMs]
@@ -2100,8 +2306,10 @@ function buildBlockDialogue(turn, spec, validActorsSet, turnContext, roundCounte
 
   const actorName = AGENT_META[actorId]?.name ?? actorId;
   const listenerName = rawListener ? (AGENT_META[rawListener]?.name ?? rawListener) : null;
-  const snippet = turnContext?.traceSnippet ?? turnContext?.commentSnippet ?? null;
+  const snippet = turnContext?.traceSnippet ?? turnContext?.speakerCommentSnippet ?? null;
   const shortSnippet = snippet ? extractCleanSnippetFromText(snippet, glossaryMatcher, 118) : null;
+  const observedChannel = turnContext?.observedSpeakerChannel;
+  const observedReply = turnContext?.observedRecipientReply ?? null;
   const prevSpecName = turnContext?.prevSpecialist
     ? (AGENT_META[turnContext.prevSpecialist]?.name ?? turnContext.prevSpecialist)
     : null;
@@ -2124,7 +2332,7 @@ function buildBlockDialogue(turn, spec, validActorsSet, turnContext, roundCounte
       `Coordinating Issue #${spec.issueNumber} milestone.`,
     ),
     mood,
-    channel,
+    ...(channel === 'co_room' || channel === 'holo_comms' ? { channel } : {}),
     offsetRatio,
     durationRatio,
   });
@@ -2137,7 +2345,7 @@ function buildBlockDialogue(turn, spec, validActorsSet, turnContext, roundCounte
           undefined,
           shortSnippet ?? `Opening Issue #${spec.issueNumber} Single-Flight Queue workflow.`,
           'focus',
-          'holo_comms',
+          observedChannel,
           0.08,
           0.75,
         ),
@@ -2151,13 +2359,25 @@ function buildBlockDialogue(turn, spec, validActorsSet, turnContext, roundCounte
       (refsNote
         ? `Routing ${revTag}scope across ${refsNote} to ${listenerName}.`
         : `Dispatching ${revTag}Pass ${passCount} for PR #${spec.prNumber} to ${listenerName}.`);
-    const ackText = refsNote
-      ? `Confirmed; updating ${refsNote} for PR #${spec.prNumber}.`
-      : `Acknowledged; executing ${revTag}Pass ${passCount} for Issue #${spec.issueNumber}.`;
+    if (observedReply && observedReply.speakerId === rawListener && observedReply.text) {
+      return {
+        lines: [
+          mkLine(actorId, rawListener, dispatchText, 'focus', observedChannel, 0.05, 0.4),
+          mkLine(
+            rawListener,
+            actorId,
+            observedReply.text,
+            'focus',
+            observedReply.channel,
+            0.52,
+            0.4,
+          ),
+        ],
+      };
+    }
     return {
       lines: [
-        mkLine(actorId, rawListener, dispatchText, 'focus', 'holo_comms', 0.05, 0.4),
-        mkLine(rawListener, actorId, ackText, 'focus', 'co_room', 0.52, 0.4),
+        mkLine(actorId, rawListener, dispatchText, 'focus', observedChannel, 0.08, 0.75),
       ],
     };
   }
@@ -2185,7 +2405,7 @@ function buildBlockDialogue(turn, spec, validActorsSet, turnContext, roundCounte
           rawListener,
           lineText,
           'focus',
-          'co_room',
+          observedChannel,
           0.12,
           0.72,
         ),
@@ -2195,31 +2415,33 @@ function buildBlockDialogue(turn, spec, validActorsSet, turnContext, roundCounte
   if (turn.phase === 'audit') {
     const auditRound = roundCounters.auditCount ?? 1;
     if (turn.verdict === 'REVISE') {
+      const reviseText =
+        shortSnippet ??
+        `Audit Round ${auditRound} surfaced remediation items on PR #${spec.prNumber}; returning REVISE.`;
+      if (
+        rawListener &&
+        observedReply &&
+        observedReply.speakerId === rawListener &&
+        observedReply.text
+      ) {
+        return {
+          lines: [
+            mkLine(actorId, rawListener, reviseText, 'revise', observedChannel, 0.08, 0.42),
+            mkLine(
+              rawListener,
+              actorId,
+              observedReply.text,
+              'question',
+              observedReply.channel,
+              0.56,
+              0.36,
+            ),
+          ],
+        };
+      }
       return {
         lines: [
-          mkLine(
-            actorId,
-            rawListener,
-            shortSnippet ??
-              `Audit Round ${auditRound} surfaced remediation items on PR #${spec.prNumber}; returning REVISE.`,
-            'revise',
-            'co_room',
-            0.08,
-            0.42,
-          ),
-          ...(rawListener
-            ? [
-                mkLine(
-                  rawListener,
-                  actorId,
-                  `Received Audit Round ${auditRound} REVISE items; scheduling targeted repair.`,
-                  'question',
-                  'holo_comms',
-                  0.56,
-                  0.36,
-                ),
-              ]
-            : []),
+          mkLine(actorId, rawListener, reviseText, 'revise', observedChannel, 0.08, 0.75),
         ],
       };
     }
@@ -2233,7 +2455,7 @@ function buildBlockDialogue(turn, spec, validActorsSet, turnContext, roundCounte
               ? `Audit Round ${auditRound} passed for PR #${spec.prNumber}; stamping PASS.`
               : `Completed inspection Round ${auditRound} on PR #${spec.prNumber}.`),
           turn.verdict === 'PASS' ? 'approved' : 'focus',
-          'co_room',
+          observedChannel,
           0.1,
           0.74,
         ),
@@ -2252,7 +2474,7 @@ function buildBlockDialogue(turn, spec, validActorsSet, turnContext, roundCounte
               ? `Revision ${revCount} updated ${refsNote} for PR #${spec.prNumber}.`
               : `Completed Revision ${revCount} fixes ahead of re-audit on PR #${spec.prNumber}.`),
           'revise',
-          'co_room',
+          observedChannel,
           0.1,
           0.75,
         ),
@@ -2270,7 +2492,7 @@ function buildBlockDialogue(turn, spec, validActorsSet, turnContext, roundCounte
               ? `Gate 2 approved for PR #${spec.prNumber}; clearing Outbox transition.`
               : `PR #${spec.prNumber} awaits Owner Gate 2 sign-off.`),
           turn.eventType === 'hitl.resolved' ? 'approved' : 'question',
-          'holo_comms',
+          observedChannel,
           0.1,
           0.76,
         ),
@@ -2285,7 +2507,7 @@ function buildBlockDialogue(turn, spec, validActorsSet, turnContext, roundCounte
           undefined,
           shortSnippet ?? `${actorName} seals ${spec.outputTitle} at Command Outbox.`,
           'celebrate',
-          'holo_comms',
+          observedChannel,
           0.12,
           0.76,
         ),
@@ -2507,6 +2729,7 @@ function selectBoundedSpineTurns(
   itemEvents,
   botIdToAgent,
   glossaryMatcher,
+  validReqs = [],
 ) {
   const eventRank = (ev) => (ev === 'hitl.requested' ? 0 : ev === 'hitl.resolved' ? 1 : 2);
   const sorted = [...candidates].sort((a, b) => {
@@ -2635,7 +2858,9 @@ function selectBoundedSpineTurns(
   const usedState = {
     traceIndices: new Set(),
     commentIndices: new Set(),
+    replyReqIds: new Set(),
   };
+  const observedDialogueChannels = new Map();
 
   for (let idx = 0; idx < selected.length; idx++) {
     const c = selected[idx];
@@ -2651,6 +2876,7 @@ function selectBoundedSpineTurns(
       botIdToAgent,
       usedState,
       glossaryMatcher,
+      validReqs,
     );
     const { headline, detail } = buildSprintCaption(
       spec,
@@ -2683,6 +2909,14 @@ function selectBoundedSpineTurns(
       roundCounters,
       glossaryMatcher,
     );
+    if (dialogue) {
+      for (let lineIdx = 0; lineIdx < dialogue.lines.length; lineIdx++) {
+        const ch = dialogue.lines[lineIdx].channel;
+        if (ch !== undefined) {
+          observedDialogueChannels.set(`${blockId}:${lineIdx}`, ch);
+        }
+      }
+    }
 
     const turn = {
       turnId: blockId,
@@ -2747,6 +2981,7 @@ function selectBoundedSpineTurns(
     causalEdges,
     participantAgentIds,
     rawCandidateCount: deduped.length,
+    observedDialogueChannels,
   };
 }
 
@@ -2899,6 +3134,10 @@ function extractSingleSprint(dbs, spec, repoContext, allToolCalls, glossaryMatch
       }
     }
 
+    const observedChannel = parseObservedDialogueChannel(rec);
+    const replyTextRaw = parseObservedBotRequestText(rec);
+    const isReplyPurpose = req.purpose === 'reply' || req.purpose === 'ack';
+
     validReqs.push({
       messageId: req.message_id,
       fromAgent,
@@ -2908,6 +3147,9 @@ function extractSingleSprint(dbs, spec, repoContext, allToolCalls, glossaryMatch
       endMs: recordedMs,
       outcome: req.outcome ?? null,
       explicitDbVerdicts,
+      observedChannel,
+      replyTextRaw,
+      isReplyPurpose,
     });
   }
 
@@ -3029,7 +3271,12 @@ function extractSingleSprint(dbs, spec, repoContext, allToolCalls, glossaryMatch
   // 2 & 3. Correlated handoffs & dispatches
   for (let i = 0; i < validReqs.length; i++) {
     const req = validReqs[i];
+    if (req.isReplyPurpose) continue;
     const reqOutcome = mapObservedOutcome(req.outcome);
+    const sourceMeta = {
+      sourceMessageId: req.messageId,
+      ...(req.observedChannel ? { sourceChannel: req.observedChannel } : {}),
+    };
     const isPostGate = gateEndMs !== null && req.startMs >= gateEndMs;
     if (isPostGate) {
       candidates.push({
@@ -3043,6 +3290,7 @@ function extractSingleSprint(dbs, spec, repoContext, allToolCalls, glossaryMatch
         startedAtMs: req.startMs,
         endedAtMs: req.endMs,
         priority: 3,
+        ...sourceMeta,
         ...(reqOutcome ? { sourceOutcome: reqOutcome } : {}),
       });
       continue;
@@ -3060,6 +3308,7 @@ function extractSingleSprint(dbs, spec, repoContext, allToolCalls, glossaryMatch
         startedAtMs: req.startMs,
         endedAtMs: req.endMs,
         priority: 2,
+        ...sourceMeta,
         ...(reqOutcome ? { sourceOutcome: reqOutcome } : {}),
       });
       if (req.toAgent === 'leo' && !hasLeoReturnOrDc) {
@@ -3076,6 +3325,7 @@ function extractSingleSprint(dbs, spec, repoContext, allToolCalls, glossaryMatch
           endedAtMs: req.endMs,
           priority: 1,
           explicitDbVerdicts: new Set(req.explicitDbVerdicts),
+          ...sourceMeta,
           ...(reqOutcome ? { sourceOutcome: reqOutcome } : {}),
         });
       }
@@ -3094,6 +3344,7 @@ function extractSingleSprint(dbs, spec, repoContext, allToolCalls, glossaryMatch
           endedAtMs: req.endMs,
           priority: 1,
           explicitDbVerdicts: new Set(req.explicitDbVerdicts),
+          ...sourceMeta,
           ...(reqOutcome ? { sourceOutcome: reqOutcome } : {}),
         });
       } else {
@@ -3115,6 +3366,7 @@ function extractSingleSprint(dbs, spec, repoContext, allToolCalls, glossaryMatch
           startedAtMs: req.startMs,
           endedAtMs: req.endMs,
           priority: 2,
+          ...sourceMeta,
           ...(reqOutcome ? { sourceOutcome: reqOutcome } : {}),
         });
       }
@@ -3130,6 +3382,7 @@ function extractSingleSprint(dbs, spec, repoContext, allToolCalls, glossaryMatch
         startedAtMs: req.startMs,
         endedAtMs: req.endMs,
         priority: 2,
+        ...sourceMeta,
         ...(reqOutcome ? { sourceOutcome: reqOutcome } : {}),
       });
     }
@@ -3405,16 +3658,23 @@ function extractSingleSprint(dbs, spec, repoContext, allToolCalls, glossaryMatch
     });
   }
 
-  const { turns, blocks, causalEdges, participantAgentIds, rawCandidateCount } =
-    selectBoundedSpineTurns(
-      candidates,
-      spec,
-      repoContext,
-      allToolCalls,
-      itemEvents,
-      botIdToAgent,
-      glossaryMatcher,
-    );
+  const {
+    turns,
+    blocks,
+    causalEdges,
+    participantAgentIds,
+    rawCandidateCount,
+    observedDialogueChannels,
+  } = selectBoundedSpineTurns(
+    candidates,
+    spec,
+    repoContext,
+    allToolCalls,
+    itemEvents,
+    botIdToAgent,
+    glossaryMatcher,
+    validReqs,
+  );
 
   const seed = {
     threadId: spec.threadId,
@@ -3435,6 +3695,12 @@ function extractSingleSprint(dbs, spec, repoContext, allToolCalls, glossaryMatch
     blocks,
     causalEdges,
   };
+  if (observedDialogueChannels.size > 0) {
+    Object.defineProperty(seed, OBSERVED_DIALOGUE_CHANNELS_SYM, {
+      value: observedDialogueChannels,
+      enumerable: false,
+    });
+  }
 
   const spineValidation = validateSprintSeed(seed, glossaryMatcher);
   gaps.push(...spineValidation);
@@ -3596,10 +3862,46 @@ export function validateSprintSeed(seed, glossaryMatcher = null) {
         }
       }
       if (blk.dialogue) {
+        const observedChannels = seed?.[OBSERVED_DIALOGUE_CHANNELS_SYM] ?? null;
         let prevOffset = -1;
-        for (const line of blk.dialogue.lines || []) {
+        const lines = blk.dialogue.lines || [];
+        for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+          const line = lines[lineIdx];
           if (!validCast.has(line.speakerId) || (line.listenerId && !validCast.has(line.listenerId))) {
             gaps.push(`Invalid dialogue actor on ${blk.blockId}`);
+          }
+          if (line.speakerId !== blk.trackAgentId) {
+            const probe = String(line.text ?? '')
+              .replace(/\.{3}$/, '')
+              .trim()
+              .toLowerCase();
+            const hasCorroboratingLog =
+              probe.length >= 12 &&
+              Array.isArray(blk.logs) &&
+              blk.logs.some(
+                (log) =>
+                  log.actorId === line.speakerId &&
+                  (log.kind === 'comms' || log.kind === 'verdict') &&
+                  (s === null || log.tsMs >= s) &&
+                  (e === null || log.tsMs <= e) &&
+                  String(log.summary ?? '').toLowerCase().includes(probe),
+              );
+            if (!hasCorroboratingLog) {
+              gaps.push(
+                `Uncorroborated second-speaker dialogue line (${line.speakerId}) on ${blk.blockId} lacks matching observed ${line.speakerId} reply log`,
+              );
+            }
+          }
+          if (line.channel !== undefined) {
+            const isValidEnum = line.channel === 'co_room' || line.channel === 'holo_comms';
+            const expectedChannel = observedChannels?.get(`${blk.blockId}:${lineIdx}`);
+            if (!isValidEnum) {
+              gaps.push(`Invalid dialogue channel "${String(line.channel)}" on ${blk.blockId}`);
+            } else if (expectedChannel !== line.channel) {
+              gaps.push(
+                `Ungrounded dialogue channel "${line.channel}" on ${blk.blockId} lacks explicit observed source channel metadata`,
+              );
+            }
           }
           if (
             line.offsetRatio < 0 ||

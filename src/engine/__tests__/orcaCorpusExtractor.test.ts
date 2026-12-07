@@ -59,6 +59,17 @@ async function buildSyntheticOrcaDir(opts: {
   directSpecialistHandoffForIssue?: { issueNumber: number; from: 'zoe'; to: 'kai' };
   snakeCaseGateForIssue?: number;
   commentForIssue?: { issueNumber: number; offset: number; text: string };
+  recipientReplyForIssue?: {
+    issueNumber: number;
+    from: 'miro' | 'kai' | 'ara';
+    to: 'ara' | 'leo';
+    offset: number;
+    dur: number;
+    replyText: string;
+    purpose?: string;
+    channel?: 'co_room' | 'holo_comms';
+  };
+  ownerCommentForIssue?: { issueNumber: number; offset: number; text: string };
 } = {}): Promise<string> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nas-extractor-test-'));
   TEMP_DIRS.push(dir);
@@ -325,6 +336,34 @@ async function buildSyntheticOrcaDir(opts: {
           JSON.stringify({ text: opts.commentForIssue.text }),
           t0 + opts.commentForIssue.offset,
         );
+      }
+
+      if (opts.ownerCommentForIssue?.issueNumber === spec.issueNumber) {
+        insEv.run(
+          itemUid,
+          'commented',
+          JSON.stringify({ kind: 'owner', device: 'test-device' }),
+          JSON.stringify({ text: opts.ownerCommentForIssue.text }),
+          t0 + opts.ownerCommentForIssue.offset,
+        );
+      }
+
+      if (opts.recipientReplyForIssue?.issueNumber === spec.issueNumber) {
+        const rep = opts.recipientReplyForIssue;
+        const msgId = `msg-${spec.issueNumber}-reply`;
+        insReq.run(
+          msgId,
+          `root-${spec.issueNumber}`,
+          botIdsByAgent.get(rep.from)!,
+          botIdsByAgent.get(rep.to)!,
+          rep.purpose ?? 'reply',
+          JSON.stringify({
+            replyText: rep.replyText,
+            ...(rep.channel ? { channel: rep.channel } : {}),
+          }),
+          new Date(t0 + rep.offset).toISOString(),
+        );
+        insOut.run(msgId, 'ok', new Date(t0 + rep.offset + rep.dur).toISOString());
       }
 
       insEv.run(
@@ -1046,6 +1085,167 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
     }
   });
 
+  it('emits single-speaker dialogue without unobserved channels when recipient replies are absent and rejects uncorroborated replies/channels in validateSprintSeed', async () => {
+    const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
+    const matcher = createGlossaryMatcher(glossaryMarkdown);
+    const dir = await buildSyntheticOrcaDir({
+      ownerCommentForIssue: {
+        issueNumber: 14,
+        offset: 25_000,
+        text: 'Owner private feedback note for layout adjustment review',
+      },
+    });
+
+    const res = await extractOrcaCorpusFromDir(dir, glossaryMarkdown, {
+      repoRoot: null,
+      piSessionsDir: null,
+      antigravityBrainDir: null,
+    });
+    expect(res.ok).toBe(true);
+    const seedsList = (res.seeds ?? []) as unknown as typeof NAS_FACTORY_THREAD_SEEDS;
+    for (const seed of seedsList) {
+      for (const blk of seed.blocks ?? []) {
+        const lines = blk.dialogue?.lines ?? [];
+        for (const line of lines) {
+          expect(line.speakerId).toBe(blk.trackAgentId);
+          expect(line.channel).toBeUndefined();
+          expect(line.text).not.toMatch(/Owner private feedback note/i);
+        }
+        expect(blk.summary).not.toMatch(/Owner private feedback note/i);
+        if (blk.phase === 'dispatch' && blk.toAgentId) {
+          expect(lines).toHaveLength(1);
+        }
+        if (blk.phase === 'audit' && blk.verdict === 'REVISE') {
+          expect(lines).toHaveLength(1);
+        }
+      }
+    }
+
+    const f14 = seedsList.find((s) => s.threadId === 'factory-14')!;
+    const dispatchIdx = f14.blocks!.findIndex(
+      (b) => b.phase === 'dispatch' && b.toAgentId === 'miro',
+    );
+    expect(dispatchIdx).toBeGreaterThanOrEqual(0);
+
+    const injectedReplySeed = structuredClone(f14) as unknown as {
+      blocks: Array<{
+        dialogue?: { lines: Array<Record<string, unknown>> };
+      }>;
+    };
+    injectedReplySeed.blocks[dispatchIdx].dialogue!.lines.push({
+      speakerId: 'miro',
+      listenerId: 'ara',
+      text: 'Acknowledged; executing Pass 1 for Issue #14.',
+      mood: 'focus',
+      offsetRatio: 0.52,
+      durationRatio: 0.4,
+    });
+    const replyGaps = validateSprintSeed(injectedReplySeed, matcher);
+    expect(replyGaps.some((g: string) => /uncorroborated/i.test(g))).toBe(true);
+
+    const ungroundedChannelSeed = structuredClone(f14) as unknown as {
+      blocks: Array<{
+        dialogue?: { lines: Array<Record<string, unknown>> };
+      }>;
+    };
+    ungroundedChannelSeed.blocks[dispatchIdx].dialogue!.lines[0].channel = 'holo_comms';
+    const channelGaps = validateSprintSeed(ungroundedChannelSeed, matcher);
+    expect(channelGaps.some((g: string) => /channel/i.test(g))).toBe(true);
+
+    const invalidChannelSeed = structuredClone(f14) as unknown as {
+      blocks: Array<{
+        dialogue?: { lines: Array<Record<string, unknown>> };
+      }>;
+    };
+    invalidChannelSeed.blocks[dispatchIdx].dialogue!.lines[0].channel = 'direct_dm';
+    const badChannelGaps = validateSprintSeed(invalidChannelSeed, matcher);
+    expect(badChannelGaps.some((g: string) => /channel/i.test(g))).toBe(true);
+  });
+
+  it('emits corroborated second-speaker dialogue grounded in observed bot_requests or trace recipient replies and passes validateSprintSeed', async () => {
+    const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
+    const matcher = createGlossaryMatcher(glossaryMarkdown);
+    const t0 = Date.UTC(2026, 3, 1, 10, 0, 0);
+
+    // Case A: observed bot_requests recipient reply strictly inside Ara -> Miro dispatch [15_000, 40_000]
+    const dirWithBotReply = await buildSyntheticOrcaDir({
+      recipientReplyForIssue: {
+        issueNumber: 14,
+        from: 'miro',
+        to: 'ara',
+        offset: 22_000,
+        dur: 5_000,
+        replyText: 'Confirmed Spec Dossier scope for mobile shell verification.',
+      },
+    });
+    const resA = await extractOrcaCorpusFromDir(dirWithBotReply, glossaryMarkdown, {
+      repoRoot: null,
+      piSessionsDir: null,
+      antigravityBrainDir: null,
+    });
+    expect(resA.ok).toBe(true);
+    const f14A = (resA.seeds ?? []).find((s: { threadId: string }) => s.threadId === 'factory-14')!;
+    expect(validateSprintSeed(f14A, matcher)).toEqual([]);
+    const dispatchA = f14A.blocks!.find(
+      (b: { phase: string; toAgentId?: string }) =>
+        b.phase === 'dispatch' && b.toAgentId === 'miro',
+    )!;
+    expect(dispatchA.dialogue!.lines).toHaveLength(2);
+    expect(dispatchA.dialogue!.lines[1]).toMatchObject({
+      speakerId: 'miro',
+      listenerId: 'ara',
+      text: 'Confirmed Spec Dossier scope for mobile shell verification.',
+    });
+    expect(dispatchA.dialogue!.lines[1].channel).toBeUndefined();
+    expect(
+      dispatchA.logs!.some(
+        (l: { actorId: string; kind: string; summary: string }) =>
+          l.actorId === 'miro' &&
+          l.kind === 'comms' &&
+          l.summary.includes('Confirmed Spec Dossier scope for mobile shell verification.'),
+      ),
+    ).toBe(true);
+
+    // Case B: observed trace reply event with explicit observed channel metadata
+    const dirWithTraceReply = await buildSyntheticOrcaDir();
+    const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'nas-trace-reply-'));
+    TEMP_DIRS.push(tmpRepo);
+    const traceDir = path.join(tmpRepo, 'docs', 'factory', 'traces');
+    fs.mkdirSync(traceDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(traceDir, 'issue-14.jsonl'),
+      `${JSON.stringify({
+        ts: new Date(t0 + 24_000).toISOString(),
+        issue: 14,
+        event: 'dialogue.reply',
+        from: 'miro',
+        to: 'ara',
+        channel: 'co_room',
+        summary: 'Accepted Gate 1 Spec Dossier assignment for PR #15.',
+      })}\n`,
+      'utf8',
+    );
+    const resB = await extractOrcaCorpusFromDir(dirWithTraceReply, glossaryMarkdown, {
+      repoRoot: tmpRepo,
+      piSessionsDir: null,
+      antigravityBrainDir: null,
+    });
+    expect(resB.ok).toBe(true);
+    const f14B = (resB.seeds ?? []).find((s: { threadId: string }) => s.threadId === 'factory-14')!;
+    expect(validateSprintSeed(f14B, matcher)).toEqual([]);
+    const dispatchB = f14B.blocks!.find(
+      (b: { phase: string; toAgentId?: string }) =>
+        b.phase === 'dispatch' && b.toAgentId === 'miro',
+    )!;
+    expect(dispatchB.dialogue!.lines).toHaveLength(2);
+    expect(dispatchB.dialogue!.lines[1]).toMatchObject({
+      speakerId: 'miro',
+      listenerId: 'ara',
+      channel: 'co_room',
+      text: 'Accepted Gate 1 Spec Dossier assignment for PR #15.',
+    });
+  });
+
   it('commits six validated Ara-anchored NAS Factory Thread fixtures passing clean byte scan, grounded verdicts, logs, dialogue, and causal edges', () => {
     const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
     const matcher = createGlossaryMatcher(glossaryMarkdown);
@@ -1097,6 +1297,14 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
     expect(f14MiroStage1.logs!.filter((l) => l.kind === 'test_check')).toEqual([]);
     expect(f14MiroStage1.logs!.some((l) => /readiness/i.test(l.summary))).toBe(false);
 
+    // R5 regression: factory-14-02 dispatch has strictly 1 Ara line, 0 Miro lines, and undefined channel
+    const f14Block02 = byId['factory-14'].blocks!.find((b) => b.blockId === 'factory-14-02')!;
+    expect(f14Block02).toBeDefined();
+    expect(f14Block02.dialogue?.lines).toHaveLength(1);
+    expect(f14Block02.dialogue!.lines[0].speakerId).toBe('ara');
+    expect(f14Block02.dialogue!.lines.some((l) => l.speakerId === 'miro')).toBe(false);
+    expect(f14Block02.dialogue!.lines[0].channel).toBeUndefined();
+
     // Explicit factory-31 regression: factory-31-05 (Zoe, targetAgentId: 'ara') must route
     // strictly hub-and-spoke via Ara with zero fabricated Zoe -> Kai direct edge.
     const f31 = byId['factory-31'];
@@ -1144,6 +1352,8 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
       expect(specialistEdges).toEqual([]);
 
       for (const blk of seed.blocks ?? []) {
+        const sMs = Date.parse(blk.startedAt);
+        const eMs = Date.parse(blk.endedAt);
         expect(blk.logCursor).toBeUndefined();
         expect(blk.logs?.length).toBeGreaterThan(0);
         expect(blk.logSummary).toBeDefined();
@@ -1154,6 +1364,24 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
         expect(assertCleanVisibleCopy(blk.headline, matcher)).toEqual([]);
         expect(assertCleanVisibleCopy(blk.summary, matcher)).toEqual([]);
         for (const line of blk.dialogue?.lines ?? []) {
+          expect(line.channel).toBeUndefined();
+          expect(line.text).not.toMatch(/Acknowledged; executing /i);
+          expect(line.text).not.toMatch(/Confirmed; updating /i);
+          expect(line.text).not.toMatch(/Received Audit Round .* scheduling targeted repair/i);
+          if (line.speakerId !== blk.trackAgentId) {
+            const probe = line.text.replace(/\.{3}$/, '').trim().toLowerCase();
+            expect(probe.length).toBeGreaterThanOrEqual(12);
+            expect(
+              blk.logs!.some(
+                (log) =>
+                  log.actorId === line.speakerId &&
+                  (log.kind === 'comms' || log.kind === 'verdict') &&
+                  log.tsMs >= sMs &&
+                  log.tsMs <= eMs &&
+                  log.summary.toLowerCase().includes(probe),
+              ),
+            ).toBe(true);
+          }
           expect(assertCleanVisibleCopy(line.text, matcher)).toEqual([]);
         }
       }
