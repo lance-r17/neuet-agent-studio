@@ -15,6 +15,7 @@ import {
   mapSimMsToPlaybackMs,
   normalizeReplayDurationAt3x,
   projectCastFilteredSnapshot,
+  type StageFocusCameraInsets,
 } from '../../engine/choreography';
 import { getRoomsCenterUV, wPt } from '../../engine/isometric';
 import { computeFollowAgentCamera } from '../../engine/portraitFraming';
@@ -87,6 +88,19 @@ function shouldSnapTransitions(state: WorkspaceState): boolean {
 
 function resolveViewportMode(state: WorkspaceState): 'desktop' | 'mobile' {
   return state.stageViewportSize.width < 768 ? 'mobile' : 'desktop';
+}
+
+function resolveFocusCameraInsets(state: WorkspaceState): StageFocusCameraInsets | undefined {
+  const { topPx, bottomPx, leftPx, rightPx } = state.stageChromeInsets;
+  if (topPx <= 0 && bottomPx <= 0 && leftPx <= 0 && rightPx <= 0) {
+    return undefined;
+  }
+  return {
+    topInsetPx: topPx,
+    bottomInsetPx: bottomPx,
+    leftInsetPx: leftPx,
+    rightInsetPx: rightPx,
+  };
 }
 
 function computeSourceElapsedMs(
@@ -349,6 +363,7 @@ export function createReplaySlice({
       viewportSize: state.stageViewportSize,
       viewportMode: resolveViewportMode(state),
       focusBlockId: opts.selectedBlockId,
+      chromeInsets: resolveFocusCameraInsets(state),
     });
     const displayPreferredId = opts.selectedBlockId ?? evaluated.activeBlockIds[0] ?? null;
     const { blockPlan, entry, turnIndex, totalTurns } = resolveDagBlockAndEntry(
@@ -411,11 +426,7 @@ export function createReplaySlice({
       enterGlide = null;
     }
 
-    if (
-      !state.replaySession &&
-      !mobileNavBookmark &&
-      (state.sheetDetent !== 'collapsed' || state.mobileTab !== 'stage')
-    ) {
+    if (!state.replaySession && !mobileNavBookmark) {
       mobileNavBookmark = {
         tab: state.mobileTab,
         subTab: state.mobileAgentSubTab,
@@ -463,11 +474,15 @@ export function createReplaySlice({
       displayedThreadId: thread.threadId,
       lastReplayFocusEntryId: entryId,
       exitDisplayCamera: null,
+      timelineOpen: true,
+      timelineView: 'timeline' as const,
+      ...(state.timelineDockSide === 'right' ? { inspectorOpen: true, spliceMode: false } : {}),
       ...(opts.preserveMobileNav
         ? {}
         : {
-            mobileTab: 'stage' as const,
-            sheetDetent: 'collapsed' as const,
+            mobileTab: 'agent' as const,
+            mobileAgentSubTab: 'thread' as const,
+            sheetDetent: 'half' as const,
           }),
       commandPopoverKind: null,
       pickerTarget: null,
@@ -516,6 +531,7 @@ export function createReplaySlice({
       isReplay: true,
       viewportSize: state.stageViewportSize,
       viewportMode: resolveViewportMode(state),
+      chromeInsets: resolveFocusCameraInsets(state),
     });
     const projectedWorkingStage = projectCastFilteredSnapshot(evaluated.workingStage, opts.castIds);
 
@@ -558,11 +574,7 @@ export function createReplaySlice({
       projectedWorkingStage.camera = { ...evaluated.focusCamera };
     }
 
-    if (
-      !state.replaySession &&
-      !mobileNavBookmark &&
-      (state.sheetDetent !== 'collapsed' || state.mobileTab !== 'stage')
-    ) {
+    if (!state.replaySession && !mobileNavBookmark) {
       mobileNavBookmark = {
         tab: state.mobileTab,
         subTab: state.mobileAgentSubTab,
@@ -613,11 +625,15 @@ export function createReplaySlice({
       displayedThreadId: opts.threadId,
       lastReplayFocusEntryId: opts.entryId,
       exitDisplayCamera: null,
+      timelineOpen: true,
+      timelineView: 'timeline' as const,
+      ...(state.timelineDockSide === 'right' ? { inspectorOpen: true, spliceMode: false } : {}),
       ...(opts.preserveMobileNav
         ? {}
         : {
-            mobileTab: 'stage' as const,
-            sheetDetent: 'collapsed' as const,
+            mobileTab: 'agent' as const,
+            mobileAgentSubTab: 'thread' as const,
+            sheetDetent: 'half' as const,
           }),
       commandPopoverKind: null,
       pickerTarget: null,
@@ -801,7 +817,7 @@ export function createReplaySlice({
         playheadSimMs: clampedMs,
         mode: rs?.mode,
         speed: rs?.speed,
-        paused: rs ? rs.paused : true,
+        paused: clampedMs >= thread.dag.timeMap.simEndMs ? true : (rs ? rs.paused : true),
         preserveMobileNav: true,
         preserveCamera: Boolean(rs),
       });
@@ -1063,6 +1079,7 @@ export function createReplaySlice({
           viewportSize: state.stageViewportSize,
           viewportMode: resolveViewportMode(state),
           focusBlockId: selectedId,
+          chromeInsets: resolveFocusCameraInsets(state),
         });
 
         if (enterGlide?.active) {
@@ -1103,6 +1120,7 @@ export function createReplaySlice({
         isReplay: true,
         viewportSize: state.stageViewportSize,
         viewportMode: resolveViewportMode(state),
+        chromeInsets: resolveFocusCameraInsets(state),
       });
 
       if (enterGlide?.active) {
@@ -1226,6 +1244,7 @@ export function createReplaySlice({
           isReplay: true,
           viewportSize: state.stageViewportSize,
           viewportMode: resolveViewportMode(state),
+          chromeInsets: resolveFocusCameraInsets(state),
         });
         stateAccess.commit({
           replaySession: {
@@ -1290,6 +1309,7 @@ export function createReplaySlice({
         isReplay: true,
         viewportSize: state.stageViewportSize,
         viewportMode: resolveViewportMode(state),
+        chromeInsets: resolveFocusCameraInsets(state),
       });
 
       stateAccess.commit({
@@ -1352,6 +1372,7 @@ export function createReplaySlice({
           spliceMode: false,
           inspectorOpen: true,
           desktopInspectorTab: 'outputs',
+          timelineView: 'outputs',
           mobileTab: 'agent',
           mobileAgentSubTab: 'outputs',
           sheetDetent: nextSheetDetent,
@@ -1376,10 +1397,7 @@ export function createReplaySlice({
         return;
       }
 
-      const restoreNav =
-        mobileNavBookmark && state.sheetDetent === 'collapsed'
-          ? mobileNavBookmark
-          : null;
+      const restoreNav = mobileNavBookmark;
       mobileNavBookmark = null;
 
       const snapTransitions = shouldSnapTransitions(state);
@@ -1496,6 +1514,8 @@ export function createReplaySlice({
         lastReplayFocusEntryId: matchedEntry.id,
         inspectorOpen: true,
         desktopInspectorTab: 'thread',
+        timelineOpen: true,
+        timelineView: 'timeline',
         mobileTab: 'agent',
         mobileAgentSubTab: 'thread',
         sheetDetent: state.sheetDetent === 'full' ? 'full' : 'half',
@@ -1548,6 +1568,61 @@ export function createReplaySlice({
     }
   }
 
+  function onStageChromeInsetsChanged() {
+    const state = stateAccess.getState();
+    const rs = state.replaySession;
+    if (!rs) return;
+    const chromeInsets = resolveFocusCameraInsets(state);
+
+    if (activeDagPlan && rs.timelineId === activeDagPlan.timelineId) {
+      const thread = state.threadsById[rs.threadId] ?? null;
+      const plan = (thread ? ensureDagPlanForThread(thread) : null) ?? activeDagPlan;
+      const simMs = rs.playheadSimMs ?? plan.timeMap.simStartMs;
+      const evaluated = evaluateDagAtPlayhead(plan, simMs, {
+        isReplay: true,
+        viewportSize: state.stageViewportSize,
+        viewportMode: resolveViewportMode(state),
+        focusBlockId: rs.selectedDagBlockId ?? null,
+        chromeInsets,
+      });
+      if (enterGlide?.active) {
+        enterGlide.to = { ...evaluated.focusCamera };
+        return;
+      }
+      stateAccess.commit({
+        replaySession: {
+          ...rs,
+          workingStage: {
+            ...rs.workingStage,
+            camera: { ...evaluated.focusCamera },
+          },
+        },
+      });
+      return;
+    }
+
+    if (!sourceSnapshot) return;
+    const evaluated = evaluateChoreographyAtProgress(sourceSnapshot, sourceActs, rs.progress, {
+      isReplay: true,
+      viewportSize: state.stageViewportSize,
+      viewportMode: resolveViewportMode(state),
+      chromeInsets,
+    });
+    if (enterGlide?.active) {
+      enterGlide.to = { ...evaluated.focusCamera };
+      return;
+    }
+    stateAccess.commit({
+      replaySession: {
+        ...rs,
+        workingStage: {
+          ...rs.workingStage,
+          camera: { ...evaluated.focusCamera },
+        },
+      },
+    });
+  }
+
   function forceReplayFrozenProgress(progress: number) {
     const state = stateAccess.getState();
     const rs = state.replaySession;
@@ -1572,6 +1647,7 @@ export function createReplaySlice({
         viewportSize: state.stageViewportSize,
         viewportMode: resolveViewportMode(state),
         focusBlockId: selectedId,
+        chromeInsets: resolveFocusCameraInsets(state),
       });
       const metrics = computeDagBlockProgress(selectedBlock, targetSimMs);
       stateAccess.commit({
@@ -1600,6 +1676,7 @@ export function createReplaySlice({
       isReplay: true,
       viewportSize: state.stageViewportSize,
       viewportMode: resolveViewportMode(state),
+      chromeInsets: resolveFocusCameraInsets(state),
     });
     stateAccess.commit({
       replaySession: {
@@ -1762,6 +1839,7 @@ export function createReplaySlice({
           viewportSize: state.stageViewportSize,
           viewportMode: resolveViewportMode(state),
           focusBlockId: nextSelectedBlockId,
+          chromeInsets: resolveFocusCameraInsets(state),
         });
         nextWorkingStage = evaluated.workingStage;
         nextActiveDagBlockIds = evaluated.activeBlockIds;
@@ -1883,6 +1961,7 @@ export function createReplaySlice({
               isReplay: true,
               viewportSize: state.stageViewportSize,
               viewportMode: resolveViewportMode(state),
+              chromeInsets: resolveFocusCameraInsets(state),
             },
           );
           nextWorkingStage = projectCastFilteredSnapshot(
@@ -1923,6 +2002,7 @@ export function createReplaySlice({
                   isReplay: true,
                   viewportSize: state.stageViewportSize,
                   viewportMode: resolveViewportMode(state),
+                  chromeInsets: resolveFocusCameraInsets(state),
                 },
               );
               nextWorkingStage = projectCastFilteredSnapshot(evaluated.workingStage, castIds);
@@ -2007,6 +2087,7 @@ export function createReplaySlice({
             isReplay: true,
             viewportSize: state.stageViewportSize,
             viewportMode: resolveViewportMode(state),
+            chromeInsets: resolveFocusCameraInsets(state),
           },
         );
         nextWorkingStage = projectCastFilteredSnapshot(
@@ -2104,6 +2185,7 @@ export function createReplaySlice({
     onLiveEventAccepted,
     onLiveGateUpdated,
     onLiveCameraManualMove,
+    onStageChromeInsetsChanged,
     forceReplayFrozenProgress,
     forceExitReplayForSwitch,
     stepReplayFrame,

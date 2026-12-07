@@ -133,6 +133,7 @@ export interface ApprovalCardClampInput {
   safeAreaBottom?: number;
   safeAreaLeft?: number;
   bottomChromeReserve?: number;
+  rightChromeReserve?: number;
   obstacles?: readonly StageObstacleBox[];
   softObstacles?: readonly StageObstacleBox[];
 }
@@ -203,11 +204,17 @@ export function clampApprovalCardPosition(input: ApprovalCardClampInput): {
     minLeft = input.squadDrawerOpen ? Math.max(312, 308 + safeLeft) : 16 + safeLeft;
     const inspectorCardW = Math.min(348, Math.max(308, Math.round(stageW * 0.25)));
     const buildPanelW = 336;
-    const rightReserve = input.spliceMode
+    const defaultRightReserve = input.spliceMode
       ? Math.max(356, buildPanelW + 20 + safeRight)
       : input.inspectorOpen
         ? Math.max(360, inspectorCardW + 20 + safeRight)
         : 16 + safeRight;
+    const rightReserve =
+      input.rightChromeReserve !== undefined &&
+      Number.isFinite(input.rightChromeReserve) &&
+      input.rightChromeReserve > 0
+        ? Math.max(defaultRightReserve, Math.round(input.rightChromeReserve))
+        : defaultRightReserve;
     maxRight = stageW - rightReserve;
     minTop = 64 + safeTop;
     const desktopBottomReserve =
@@ -217,10 +224,11 @@ export function clampApprovalCardPosition(input: ApprovalCardClampInput): {
     maxBottom = stageH - desktopBottomReserve;
   }
 
-  const maxLeft = Math.max(minLeft, maxRight - width);
+  let effectiveWidth = width;
+  let maxLeft = Math.max(minLeft, maxRight - effectiveWidth);
   const maxTop = Math.max(minTop, maxBottom - height);
 
-  const desiredLeft = Math.round(input.anchorX - width * 0.5);
+  const desiredLeft = Math.round(input.anchorX - effectiveWidth * 0.5);
   const desiredTop = Math.round(input.anchorY - height - anchorGap);
 
   let clampedLeft = Math.max(minLeft, Math.min(maxLeft, desiredLeft));
@@ -229,76 +237,101 @@ export function clampApprovalCardPosition(input: ApprovalCardClampInput): {
   const hardObstacles = input.obstacles ?? [];
   const softObstacles = input.softObstacles ?? [];
 
-  if (hardObstacles.length > 0 || softObstacles.length > 0) {
-    const findBestClearSlot = (
-      obsList: readonly StageObstacleBox[],
-    ): { left: number; top: number } | null => {
-      if (obsList.length === 0) {
-        return { left: clampedLeft, top: clampedTop };
-      }
-      const collides = (lx: number, ty: number) =>
-        obsList.some((obs) => boxesIntersect(lx, ty, width, height, obs, 5));
+  const findBestClearSlot = (
+    obsList: readonly StageObstacleBox[],
+    slotWidth: number,
+    searchMinLeft: number,
+  ): { left: number; top: number } | null => {
+    const slotMaxLeft = Math.max(searchMinLeft, maxRight - slotWidth);
+    if (obsList.length === 0) {
+      return { left: Math.max(searchMinLeft, Math.min(slotMaxLeft, desiredLeft)), top: clampedTop };
+    }
+    const collides = (lx: number, ty: number) =>
+      obsList.some((obs) => boxesIntersect(lx, ty, slotWidth, height, obs, 5));
 
-      if (!collides(clampedLeft, clampedTop)) {
-        return { left: clampedLeft, top: clampedTop };
-      }
+    const startLeft = Math.max(searchMinLeft, Math.min(slotMaxLeft, Math.round(input.anchorX - slotWidth * 0.5)));
+    if (!collides(startLeft, clampedTop)) {
+      return { left: startLeft, top: clampedTop };
+    }
 
-      let best: { left: number; top: number; dist: number } | null = null;
-      const stepX = 24;
-      const stepY = 20;
+    let best: { left: number; top: number; dist: number } | null = null;
+    const stepX = 24;
+    const stepY = 20;
 
-      const xCandidates = new Set<number>([clampedLeft, minLeft, maxLeft]);
-      for (let x = minLeft; x <= maxLeft; x += stepX) {
-        xCandidates.add(x);
-      }
-      for (const obs of obsList) {
-        const leftOf = Math.round(obs.left - width - 6);
-        const rightOf = Math.round(obs.right + 6);
-        if (leftOf >= minLeft && leftOf <= maxLeft) xCandidates.add(leftOf);
-        if (rightOf >= minLeft && rightOf <= maxLeft) xCandidates.add(rightOf);
-      }
+    const xCandidates = new Set<number>([startLeft, searchMinLeft, slotMaxLeft]);
+    for (let x = searchMinLeft; x <= slotMaxLeft; x += stepX) {
+      xCandidates.add(x);
+    }
+    for (const obs of obsList) {
+      const leftOf = Math.round(obs.left - slotWidth - 6);
+      const rightOf = Math.round(obs.right + 6);
+      if (leftOf >= searchMinLeft && leftOf <= slotMaxLeft) xCandidates.add(leftOf);
+      if (rightOf >= searchMinLeft && rightOf <= slotMaxLeft) xCandidates.add(rightOf);
+    }
 
-      const yCandidates = new Set<number>([clampedTop, minTop, maxTop]);
-      for (let y = minTop; y <= maxTop; y += stepY) {
-        yCandidates.add(y);
-      }
-      for (const obs of obsList) {
-        const above = Math.round(obs.top - height - 6);
-        const below = Math.round(obs.bottom + 6);
-        if (above >= minTop && above <= maxTop) yCandidates.add(above);
-        if (below >= minTop && below <= maxTop) yCandidates.add(below);
-      }
+    const yCandidates = new Set<number>([clampedTop, minTop, maxTop]);
+    for (let y = minTop; y <= maxTop; y += stepY) {
+      yCandidates.add(y);
+    }
+    for (const obs of obsList) {
+      const above = Math.round(obs.top - height - 6);
+      const below = Math.round(obs.bottom + 6);
+      if (above >= minTop && above <= maxTop) yCandidates.add(above);
+      if (below >= minTop && below <= maxTop) yCandidates.add(below);
+    }
 
-      for (const ty of yCandidates) {
-        for (const lx of xCandidates) {
-          if (!collides(lx, ty)) {
-            const dist = Math.hypot(lx - clampedLeft, ty - clampedTop);
-            if (!best || dist < best.dist) {
-              best = { left: lx, top: ty, dist };
-            }
+    for (const ty of yCandidates) {
+      for (const lx of xCandidates) {
+        if (!collides(lx, ty)) {
+          const dist = Math.hypot(lx - startLeft, ty - clampedTop);
+          if (!best || dist < best.dist) {
+            best = { left: lx, top: ty, dist };
           }
         }
       }
+    }
 
-      return best ? { left: best.left, top: best.top } : null;
-    };
+    return best ? { left: best.left, top: best.top } : null;
+  };
 
+  if (hardObstacles.length > 0 || softObstacles.length > 0) {
     // Prefer a slot clearing both hard UI chrome/badges and stage sprites/stamps; fall back to hard chrome only on cramped viewports.
     const combinedSlot =
       softObstacles.length > 0
-        ? findBestClearSlot([...hardObstacles, ...softObstacles])
+        ? findBestClearSlot([...hardObstacles, ...softObstacles], effectiveWidth, minLeft)
         : null;
-    const chosenSlot = combinedSlot ?? findBestClearSlot(hardObstacles);
+    let chosenSlot = combinedSlot ?? findBestClearSlot(hardObstacles, effectiveWidth, minLeft);
+
+    if (!chosenSlot && !isMobile && maxRight - minLeft < effectiveWidth) {
+      const altFullSlot = findBestClearSlot(hardObstacles, effectiveWidth, 16 + safeLeft);
+      if (altFullSlot) {
+        chosenSlot = altFullSlot;
+      } else {
+        effectiveWidth = Math.max(188, Math.floor(maxRight - minLeft));
+        maxLeft = Math.max(minLeft, maxRight - effectiveWidth);
+        clampedLeft = Math.max(minLeft, Math.min(maxLeft, Math.round(input.anchorX - effectiveWidth * 0.5)));
+        chosenSlot =
+          findBestClearSlot([...hardObstacles, ...softObstacles], effectiveWidth, minLeft) ??
+          findBestClearSlot(hardObstacles, effectiveWidth, minLeft) ?? {
+            left: clampedLeft,
+            top: clampedTop,
+          };
+      }
+    }
 
     if (chosenSlot) {
       clampedLeft = chosenSlot.left;
       clampedTop = chosenSlot.top;
     }
+  } else if (!isMobile && maxRight - minLeft < effectiveWidth) {
+    effectiveWidth = Math.max(188, Math.floor(maxRight - minLeft));
+    maxLeft = Math.max(minLeft, maxRight - effectiveWidth);
+    clampedLeft = Math.max(minLeft, Math.min(maxLeft, Math.round(input.anchorX - effectiveWidth * 0.5)));
   }
 
   return {
     left: Math.round(clampedLeft),
     top: Math.round(clampedTop),
-    width,
+    width: effectiveWidth,
   };
 }

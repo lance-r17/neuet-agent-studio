@@ -226,15 +226,16 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
     expect(parseHarnessParams('')).toEqual({});
   });
 
-  it('parses all 17 documented URL harness parameters cleanly and ignores invalid entries', () => {
-    const parsedAll17 = parseHarnessParams(
-      '?freeze=1&clock=09:42&theme=watercolor&preset=mega&agent=leo&splice=1&tab=agent&detent=full&labels=all&inspector=collapsed&slot=protocol&debugViewport=1&loop=all&scenario=parallel&panel=outputs&replay=output&thread=factory-14',
+  it('parses all 18 documented URL harness parameters cleanly and ignores invalid entries', () => {
+    const parsedAll18 = parseHarnessParams(
+      '?freeze=1&clock=09:42&theme=watercolor&preset=mega&agent=leo&splice=1&tab=agent&detent=full&dock=right&labels=all&inspector=collapsed&slot=protocol&debugViewport=1&loop=all&scenario=parallel&panel=outputs&replay=output&thread=factory-14',
     );
-    expect(Object.keys(parsedAll17).sort()).toEqual([
+    expect(Object.keys(parsedAll18).sort()).toEqual([
       'agent',
       'clock',
       'debugViewport',
       'detent',
+      'dock',
       'freeze',
       'inspector',
       'labels',
@@ -249,7 +250,7 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
       'theme',
       'thread',
     ]);
-    expect(parsedAll17).toEqual({
+    expect(parsedAll18).toEqual({
       freeze: true,
       clock: '09:42',
       theme: 'watercolor',
@@ -258,6 +259,7 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
       splice: true,
       tab: 'agent',
       detent: 'full',
+      dock: 'right',
       labels: 'all',
       inspector: 'collapsed',
       slot: 'protocol',
@@ -268,6 +270,11 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
       replay: 'output',
       thread: 'factory-14',
     });
+
+    expect(parseHarnessParams('?dock=bottom').dock).toBe('bottom');
+    expect(parseHarnessParams('?dock=right').dock).toBe('right');
+    expect(parseHarnessParams('?dock=BOTTOM').dock).toBeUndefined();
+    expect(parseHarnessParams('?dock=left').dock).toBeUndefined();
 
     for (const allowedThread of [
       'factory-14',

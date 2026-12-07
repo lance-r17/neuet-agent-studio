@@ -45,6 +45,17 @@ export type SheetDetent = 'collapsed' | 'peek' | 'half' | 'full';
 
 export type DesktopInspectorTab = StudioInspectorTab;
 
+export type TimelineDockSide = 'bottom' | 'right';
+
+export type TimelineViewId = 'timeline' | 'inspector' | 'outputs' | 'roster';
+
+export interface StageChromeInsets {
+  topPx: number;
+  bottomPx: number;
+  leftPx: number;
+  rightPx: number;
+}
+
 export type HarnessInspectorParam = 'open' | 'collapsed';
 
 export type RoomKind = 'cmd' | 'collab' | 'pitch' | 'lounge' | 'maker' | 'focus';

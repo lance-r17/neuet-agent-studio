@@ -31,6 +31,7 @@ import type {
   RuntimeEvent,
   SheetDetent,
   StageAuditProbeOverlay,
+  StageChromeInsets,
   StagePostureRingState,
   StationGroup,
   StationSlot,
@@ -38,6 +39,8 @@ import type {
   TeamId,
   ThemeId,
   ThreadEntry,
+  TimelineDockSide,
+  TimelineViewId,
   WorkflowRunStatus,
   WorldUV,
 } from '../../engine/types';
@@ -91,6 +94,10 @@ export interface WorkspaceState {
   sheetDetent: SheetDetent;
   inspectorOpen: boolean;
   desktopInspectorTab: DesktopInspectorTab;
+  timelineOpen: boolean;
+  timelineDockSide: TimelineDockSide;
+  timelineView: TimelineViewId;
+  stageChromeInsets: StageChromeInsets;
   squadDrawerOpen: boolean;
   desktopHelpOpen: boolean;
   followSelectedAgent: boolean;
@@ -173,6 +180,8 @@ export interface ChromeHooks {
     | 'inspectorOpen'
     | 'desktopInspectorTab'
     | 'mobileAgentSubTab'
+    | 'timelineOpen'
+    | 'timelineView'
   > &
     Partial<Pick<WorkspaceState, 'commandPrompt'>>;
   getRoomResetCameraPatch: (
@@ -227,6 +236,7 @@ export interface ReplayHooksForRuntime {
 
 export interface ReplayHooksForSpatial {
   onLiveCameraManualMove: () => void;
+  onStageChromeInsetsChanged?: () => void;
 }
 
 export interface PreparedManualRelay {

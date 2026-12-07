@@ -45,7 +45,7 @@ const VIEWPORTS = [
 ];
 
 /**
- * Parses `--viewport <id>=<W>x<H>[,vv=<w>x<h>[+<offX>[+<offY>]]][,mobile][,inset=<px>][,scene=<name>][,query=<qs>]`.
+ * Parses `--viewport <id>=<W>x<H>[,vv=<w>x<h>[+<offX>[+<offY>]]][,mobile][,inset=<px>][,scene=<name>][,query=<qs>][,click=<id1>+<id2>]`.
  * When `query=` or `scene=` is present on a `--viewport` flag, it captures a single targeted shot
  * rather than cross-multiplying across every canonical scene.
  */
@@ -82,6 +82,7 @@ function parseViewportSpec(spec) {
   let visualViewport = null;
   let sceneName = null;
   let query = null;
+  const clickTestIds = [];
 
   for (const tok of tokens.slice(1)) {
     if (tok === 'mobile') {
@@ -113,6 +114,11 @@ function parseViewportSpec(spec) {
         .replace(/[^a-zA-Z0-9_-]/g, '-');
     } else if (tok.startsWith('query=')) {
       query = tok.slice(6).trim().replace(/^\?/, '');
+    } else if (tok.startsWith('click=')) {
+      for (const rawId of tok.slice(6).split('+')) {
+        const cleaned = rawId.trim();
+        if (cleaned) clickTestIds.push(cleaned);
+      }
     } else {
       throw new Error(`Unrecognized --viewport option "${tok}" in "${spec}"`);
     }
@@ -143,6 +149,7 @@ function parseViewportSpec(spec) {
       thumbWidth: isMobile && width <= 500 ? 160 : 280,
       visualViewport,
       safeAreaInsetX,
+      clickTestIds,
     },
     sceneName,
     query,
@@ -366,6 +373,15 @@ async function captureShot(browser, baseUrl, queryString, viewport, outputPath) 
           `.safe-area-x { padding-left: ${inset}px !important; padding-right: ${inset}px !important; }`,
         ].join('\n'),
       });
+    }
+    if (Array.isArray(viewport.clickTestIds) && viewport.clickTestIds.length > 0) {
+      for (const testId of viewport.clickTestIds) {
+        const loc = page.getByTestId(testId).first();
+        if ((await loc.count()) > 0 && (await loc.isVisible())) {
+          await loc.click();
+          await page.waitForTimeout(120);
+        }
+      }
     }
     await page.evaluate(async () => {
       if (document.fonts && document.fonts.ready) {

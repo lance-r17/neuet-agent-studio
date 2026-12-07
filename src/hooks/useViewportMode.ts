@@ -26,6 +26,7 @@ export interface VisibleAppBox {
 }
 
 const DESKTOP_MIN_WIDTH_PX = 1024;
+export const MOBILE_LANDSCAPE_SIDE_SHEET_MAX_HEIGHT_PX = 480;
 const ORIENTATION_SETTLE_EARLY_MS = 120;
 const ORIENTATION_SETTLE_FINAL_MS = 300;
 
@@ -296,6 +297,44 @@ function getViewportOrientationSnapshot(): ViewportOrientation {
 
 function getServerViewportOrientationSnapshot(): ViewportOrientation {
   return 'landscape';
+}
+
+export function isShortLandscapeSideSheetBox(box: VisibleAppBox | null): boolean {
+  if (!box) return false;
+  return box.widthPx >= box.heightPx && box.heightPx < MOBILE_LANDSCAPE_SIDE_SHEET_MAX_HEIGHT_PX;
+}
+
+let cachedVisibleAppBox: VisibleAppBox | null = null;
+
+function getCachedVisibleAppBoxSnapshot(): VisibleAppBox | null {
+  const next = readLiveVisibleAppBox();
+  if (!next) {
+    cachedVisibleAppBox = null;
+    return null;
+  }
+  if (
+    cachedVisibleAppBox &&
+    cachedVisibleAppBox.widthPx === next.widthPx &&
+    cachedVisibleAppBox.heightPx === next.heightPx &&
+    cachedVisibleAppBox.offsetLeftPx === next.offsetLeftPx &&
+    cachedVisibleAppBox.offsetTopPx === next.offsetTopPx
+  ) {
+    return cachedVisibleAppBox;
+  }
+  cachedVisibleAppBox = next;
+  return cachedVisibleAppBox;
+}
+
+function getServerVisibleAppBoxSnapshot(): VisibleAppBox | null {
+  return null;
+}
+
+export function useVisibleAppBox(): VisibleAppBox | null {
+  return useSyncExternalStore(
+    subscribeViewportEvents,
+    getCachedVisibleAppBoxSnapshot,
+    getServerVisibleAppBoxSnapshot,
+  );
 }
 
 export function useViewportOrientation(): ViewportOrientation {

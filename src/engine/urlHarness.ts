@@ -22,6 +22,7 @@ import type {
   StationGroup,
   StationSlot,
   ThemeId,
+  TimelineDockSide,
 } from './types';
 
 type HarnessPresetId = 'lshape' | 'quad' | 'tshape' | 'mega';
@@ -52,6 +53,7 @@ export interface HarnessParams {
   panel?: DesktopInspectorTab;
   replay?: HarnessReplayParam;
   thread?: NasFactoryThreadId;
+  dock?: TimelineDockSide;
 }
 
 const VALID_THEMES: ReadonlySet<ThemeId> = new Set(['daylight', 'cyber', 'watercolor']);
@@ -95,6 +97,7 @@ const VALID_PANELS: ReadonlySet<DesktopInspectorTab> = new Set([
   'roster',
 ]);
 const VALID_FACTORY_THREADS: ReadonlySet<string> = new Set(NAS_FACTORY_THREAD_IDS);
+const VALID_DOCKS: ReadonlySet<TimelineDockSide> = new Set(['bottom', 'right']);
 const CLOCK_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 function parseBooleanFlag(raw: string | null): boolean | undefined {
@@ -115,9 +118,9 @@ function parseReplayParam(raw: string | null): HarnessReplayParam | undefined {
 }
 
 /**
- * Pure parser for the 17 deterministic URL harness query parameters:
+ * Pure parser for the 18 deterministic URL harness query parameters:
  * `freeze`, `clock`, `theme`, `preset`, `agent`, `splice`, `tab`, `detent`, `labels`, `inspector`,
- * `slot`, `debugViewport`, `loop`, `scenario`, `panel`, `replay`, and `thread`.
+ * `slot`, `debugViewport`, `loop`, `scenario`, `panel`, `replay`, `thread`, and `dock`.
  *
  * Invalid or unrecognized parameter values are ignored cleanly without throwing.
  */
@@ -222,6 +225,11 @@ export function parseHarnessParams(search: string): HarnessParams {
   const rawThread = params.get('thread')?.trim();
   if (rawThread && VALID_FACTORY_THREADS.has(rawThread)) {
     result.thread = rawThread as NasFactoryThreadId;
+  }
+
+  const rawDock = params.get('dock')?.trim();
+  if (rawDock && VALID_DOCKS.has(rawDock as TimelineDockSide)) {
+    result.dock = rawDock as TimelineDockSide;
   }
 
   return result;

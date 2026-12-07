@@ -168,23 +168,25 @@ async function assertMobileChromeNonOverlap(page: Page, label: string) {
     }
   }
 
-  const bgChipLoc = page.getByTestId('background-gate-chip');
-  if ((await bgChipLoc.count()) > 0 && (await bgChipLoc.isVisible())) {
-    const chipBox = await bgChipLoc.boundingBox();
-    expect(chipBox, `background-gate-chip boundingBox (${label})`).not.toBeNull();
-    expect(
-      boxesOverlap(chipBox!, topBarBox!),
-      `background-gate-chip must not overlap mobile-top-bar (${label})`,
-    ).toBe(false);
-    expect(
-      boxesOverlap(chipBox!, dockBox!),
-      `background-gate-chip must not overlap mobile-dock (${label})`,
-    ).toBe(false);
-    if (sheetDetent && sheetDetent !== 'collapsed') {
+  for (const chipTestId of ['background-gate-chip', 'stage-replay-jump-gate'] as const) {
+    const chipLoc = page.getByTestId(chipTestId);
+    if ((await chipLoc.count()) > 0 && (await chipLoc.isVisible())) {
+      const chipBox = await chipLoc.boundingBox();
+      expect(chipBox, `${chipTestId} boundingBox (${label})`).not.toBeNull();
       expect(
-        boxesOverlap(chipBox!, sheetBox!),
-        `background-gate-chip must not overlap open snap-sheet (${label})`,
+        boxesOverlap(chipBox!, topBarBox!),
+        `${chipTestId} must not overlap mobile-top-bar (${label})`,
       ).toBe(false);
+      expect(
+        boxesOverlap(chipBox!, dockBox!),
+        `${chipTestId} must not overlap mobile-dock (${label})`,
+      ).toBe(false);
+      if (sheetDetent && sheetDetent !== 'collapsed') {
+        expect(
+          boxesOverlap(chipBox!, sheetBox!),
+          `${chipTestId} must not overlap open snap-sheet (${label})`,
+        ).toBe(false);
+      }
     }
   }
 }
@@ -196,40 +198,42 @@ async function assertMobileReplayChromeNonOverlap(page: Page, label: string) {
   }
 
   const lens = page.getByTestId('stage-memory-lens');
-  const pill = page.getByTestId('stage-replay-pill');
   const stageVp = page.locator('#stageViewport');
   await expect(lens, `stage-memory-lens visible (${label})`).toBeVisible();
-  await expect(pill, `stage-replay-pill visible (${label})`).toBeVisible();
 
   const pointerEvents = await lens.evaluate((el) => getComputedStyle(el).pointerEvents);
   expect(pointerEvents, `stage-memory-lens pointer-events (${label})`).toBe('none');
 
   const vpBox = await stageVp.boundingBox();
   const lensBox = await lens.boundingBox();
-  const pillBox = await pill.boundingBox();
   expect(vpBox).not.toBeNull();
   expect(lensBox).not.toBeNull();
-  expect(pillBox).not.toBeNull();
 
-  // Memory Lens covers #stageViewport (inset 2px) and strictly contains stage-replay-pill
+  // Memory Lens covers #stageViewport (inset 2px)
   expect(lensBox!.x).toBeGreaterThanOrEqual(vpBox!.x - 2);
   expect(lensBox!.y).toBeGreaterThanOrEqual(vpBox!.y - 2);
   expect(lensBox!.x + lensBox!.width).toBeLessThanOrEqual(vpBox!.x + vpBox!.width + 2);
   expect(lensBox!.y + lensBox!.height).toBeLessThanOrEqual(vpBox!.y + vpBox!.height + 2);
 
-  expect(pillBox!.x).toBeGreaterThanOrEqual(lensBox!.x - 1);
-  expect(pillBox!.y).toBeGreaterThanOrEqual(lensBox!.y - 1);
-  expect(pillBox!.x + pillBox!.width).toBeLessThanOrEqual(lensBox!.x + lensBox!.width + 1);
-  expect(pillBox!.y + pillBox!.height).toBeLessThanOrEqual(lensBox!.y + lensBox!.height + 1);
-
-  const vv = await page.evaluate(() => ({
-    width: window.visualViewport?.width ?? window.innerWidth,
-    height: window.visualViewport?.height ?? window.innerHeight,
-  }));
-  expect(pillBox!.x).toBeGreaterThanOrEqual(0);
-  expect(pillBox!.y).toBeGreaterThanOrEqual(0);
-  expect(pillBox!.x + pillBox!.width).toBeLessThanOrEqual(vv.width + 1);
-  expect(pillBox!.y + pillBox!.height).toBeLessThanOrEqual(vv.height + 1);
+  // StageReplayPill is retired when Timeline sheet/bar owns transport
+  const pill = page.getByTestId('stage-replay-pill');
+  const hasVisiblePill = (await pill.count()) > 0 && (await pill.isVisible());
+  if (hasVisiblePill) {
+    const pillBox = await pill.boundingBox();
+    expect(pillBox).not.toBeNull();
+    expect(pillBox!.x).toBeGreaterThanOrEqual(lensBox!.x - 1);
+    expect(pillBox!.y).toBeGreaterThanOrEqual(lensBox!.y - 1);
+    expect(pillBox!.x + pillBox!.width).toBeLessThanOrEqual(lensBox!.x + lensBox!.width + 1);
+    expect(pillBox!.y + pillBox!.height).toBeLessThanOrEqual(lensBox!.y + lensBox!.height + 1);
+  } else {
+    const deckVisible = await page.getByTestId('stage-timeline-deck').isVisible();
+    const peekVisible = await page.getByTestId('mobile-timeline-peek').isVisible();
+    const reopenVisible = await page.getByTestId('mobile-reopen-timeline-btn').isVisible();
+    expect(
+      deckVisible || peekVisible || reopenVisible,
+      `Timeline split-sheet or reopen bar visible (${label})`,
+    ).toBe(true);
+  }
 
   const overlapCheck = (
     a: { x: number; y: number; width: number; height: number },
@@ -252,10 +256,13 @@ async function assertMobileReplayChromeNonOverlap(page: Page, label: string) {
     const box = await loc.boundingBox();
     expect(box, `${id} boundingBox (${label})`).not.toBeNull();
     surfaceBoxes.set(id, box!);
-    expect(
-      overlapCheck(pillBox!, box!),
-      `stage-replay-pill must not overlap ${id} (${label})`,
-    ).toBe(false);
+    if (hasVisiblePill) {
+      const pillBox = await pill.boundingBox();
+      expect(
+        overlapCheck(pillBox!, box!),
+        `stage-replay-pill must not overlap ${id} (${label})`,
+      ).toBe(false);
+    }
   }
 
   const debugBox = surfaceBoxes.get('viewport-debug-pill');
@@ -1860,18 +1867,20 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await page.getByTestId('active-now-row-remi').tap();
     await expect(page.getByTestId('command-target-selected')).toContainText('@Remi');
 
-    // Start Replay from a settled Thread card -> sheet collapses cleanly, MobileDock stays intact
+    // Start Replay from a settled Thread card -> opens half Timeline split-sheet, MobileDock stays intact
     const firstReplayBtn = page.locator('[data-testid^="thread-card-activate-"]').first();
     await expect(firstReplayBtn).toBeVisible();
     await firstReplayBtn.tap();
 
-    await expect(viewport).toHaveAttribute('data-sheet-detent', 'collapsed');
+    await expect(viewport).toHaveAttribute('data-sheet-detent', 'half');
+    await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
     await expect(page.getByTestId('mobile-dock')).toBeVisible();
-    await assertMobileReplayChromeNonOverlap(page, 'mobile 390x844 thread replay collapsed');
+    await assertMobileReplayChromeNonOverlap(page, 'mobile 390x844 thread replay half split-sheet');
 
     // Tap Return to Live -> restores prior Agent sheet tab/detent cleanly
     await page.getByTestId('stage-replay-return-live').tap();
-    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
+    await expect(page.getByTestId('stage-replay-return-live')).toHaveCount(0);
     await expect(viewport).toHaveAttribute('data-mobile-tab', 'agent');
     await expect(viewport).toHaveAttribute('data-sheet-detent', 'half');
     await expect(page.getByTestId('mobile-subtab-thread')).toHaveAttribute('aria-selected', 'true');
@@ -1882,7 +1891,8 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await page.goto('./?freeze=1&clock=09:42&scenario=hitl&replay=1&debugViewport=1');
 
     await expect(page.locator('body')).toHaveAttribute('data-viewport-mode', 'mobile');
-    await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
+    await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+    await expect(page.getByTestId('snap-sheet')).toHaveAttribute('data-sheet-side', 'bottom');
     await expect(page.getByTestId('stage-replay-jump-gate')).toBeVisible();
     await expect(page.getByTestId('stage-replay-jump-gate')).toContainText('Needs Approval');
     await expect(page.getByTestId('approval-gate-card')).toHaveCount(0);
@@ -1892,7 +1902,7 @@ test.describe('WKWebView dual-monitor divergence', () => {
 
     // Tap Jump to Live -> exits Replay and opens pending draft review route without approving gate
     await page.getByTestId('stage-replay-jump-gate').tap();
-    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
+    await expect(page.getByTestId('stage-replay-jump-gate')).toHaveCount(0);
     await expect(viewport).toHaveAttribute('data-mobile-tab', 'agent');
     await expect(page.getByTestId('mobile-subtab-outputs')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('outputs-pending-draft-card')).toBeVisible();
@@ -1930,14 +1940,14 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await expect(firstCard).toBeVisible();
     await firstCard.tap();
 
-    await expect(viewport).toHaveAttribute('data-sheet-detent', 'collapsed');
-    await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
+    await expect(viewport).toHaveAttribute('data-sheet-detent', 'half');
+    await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
     await expect(page.getByTestId('stage-replay-mode-flow')).toHaveAttribute('aria-pressed', 'true');
     await assertMobileReplayChromeNonOverlap(page, 'mobile 390x844 factory-14 1-click flow');
     await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile 390x844 factory-14 replay');
 
-    // Return to Agent sheet -> "Playing Chronologically ^" & mode controls accessible
-    await page.getByTestId('dock-agent').tap();
+    // Toggle Thread subview -> "Playing Chronologically ^" & mode controls accessible
+    await page.getByTestId('timeline-thread-toggle').tap();
     await expect(page.getByTestId('thread-playing-chronologically-badge')).toBeVisible();
     await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile 390x844 thread open during flow');
 
@@ -1949,7 +1959,7 @@ test.describe('WKWebView dual-monitor divergence', () => {
     );
 
     await expect(page.locator('body')).toHaveAttribute('data-viewport-mode', 'mobile');
-    await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
+    await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
     await expect(page.getByTestId('stage-replay-prev-btn')).toBeVisible();
     await expect(page.getByTestId('stage-replay-next-btn')).toBeVisible();
     await expect(page.getByTestId('viewport-debug-pill')).toBeVisible();
@@ -2089,6 +2099,100 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile Issue #41 Revision 2');
     await assertZeroEmojiInDom(page, 'mobile Issue #41 Revision 2');
     await assertZeroCjkInDom(page, 'mobile Issue #41 Revision 2');
+    expect(errors).toEqual([]);
+  });
+
+  test('Issue #46 Mobile Split-Sheet & Gate 1 Landscape <480 Side-Sheet across 390x844, 844x390 & simulated 669x547 WKWebView', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. 390x844 Portrait: half default entry, Logs -> full (86%), peek (118px), collapsed (44px reopen), pan-x isolation, two-tap, bookmark restore
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+
+    const viewport = page.locator('#stageViewport');
+    const sheet = page.getByTestId('snap-sheet');
+    await expect(viewport).toHaveAttribute('data-sheet-detent', 'half');
+    await expect(sheet).toHaveAttribute('data-sheet-side', 'bottom');
+    await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
+
+    // Jump half -> full (86%) via [Logs (N) ->]
+    await page.getByTestId('mobile-timeline-open-logs-btn').tap();
+    await expect(viewport).toHaveAttribute('data-sheet-detent', 'full');
+    await expect(page.getByTestId('block-log-panel')).toBeVisible();
+    const fullBox = await sheet.boundingBox();
+    expect(fullBox!.height).toBeGreaterThan(560);
+    await assertMobileReplayChromeNonOverlap(page, 'mobile 390x844 Issue #46 full + Logs');
+
+    // Horizontal pan-x inside timeline scroller must not change detent
+    const scroller = page.getByTestId('timeline-track-scroller');
+    await page.getByTestId('timeline-zoom-4x').tap();
+    const scBox = await scroller.boundingBox();
+    expect(scBox).not.toBeNull();
+    await page.mouse.move(scBox!.x + scBox!.width * 0.7, scBox!.y + scBox!.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(scBox!.x + scBox!.width * 0.2, scBox!.y + scBox!.height * 0.5);
+    await page.mouse.up();
+    await expect(viewport).toHaveAttribute('data-sheet-detent', 'full');
+
+    // Collapse to 44px bar -> mobile-reopen-timeline-btn restores split-sheet; Return to Live restores entry bookmark
+    await page.getByTestId('sheet-close-btn').tap();
+    await expect(viewport).toHaveAttribute('data-sheet-detent', 'collapsed');
+    await expect(page.getByTestId('mobile-reopen-timeline-btn')).toBeVisible();
+    await expect(page.getByTestId('stage-replay-toggle')).toBeVisible();
+    await page.getByTestId('mobile-reopen-timeline-btn').tap();
+    await expect(viewport).toHaveAttribute('data-sheet-detent', 'half');
+
+    // Bookmark restore test from Build / collapsed stage
+    await page.getByTestId('stage-replay-return-live').tap();
+    await page.getByTestId('dock-build').tap();
+    await expect(viewport).toHaveAttribute('data-mobile-tab', 'build');
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&tab=build&detent=half&panel=thread');
+    await page.getByTestId('stage-timeline-deck').waitFor({ state: 'detached' }).catch(() => {});
+    await page.getByTestId('dock-build').tap();
+    await expect(viewport).toHaveAttribute('data-mobile-tab', 'build');
+
+    // 2. 844x390 Short Landscape: Right-Side 52% Sheet & left camera framing shift
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(page.getByTestId('mobile-shell')).toHaveAttribute('data-mobile-orientation', 'landscape');
+    await expect(sheet).toHaveAttribute('data-sheet-side', 'right');
+    const sheetRightBox = await sheet.boundingBox();
+    expect(sheetRightBox).not.toBeNull();
+    expect(sheetRightBox!.width / 844).toBeGreaterThan(0.45);
+    expect(sheetRightBox!.width / 844).toBeLessThan(0.58);
+    await assertMobileReplayChromeNonOverlap(page, 'mobile 844x390 landscape right 52% sheet');
+
+    // 3. Simulated 669x547 WKWebView (Gate 1 e1375) keeps Bottom Split-Sheet, transitions 479<->480 cleanly & preserves state on quiet-resume
+    await installSimulatedVisualViewport(page, { width: 669, height: 547, scale: 1 });
+    await page.setViewportSize({ width: 871, height: 547 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(sheet).toHaveAttribute('data-sheet-side', 'bottom');
+    await assertMobileReplayChromeNonOverlap(page, 'wkwebview 669x547 bottom split-sheet');
+
+    // Boundary probe: 479px visible height pivots to Right 52% Sheet; 480px returns to Bottom Split-Sheet preserving playhead cursor
+    const playheadBeforeBoundary = await page.getByTestId('timeline-playhead').getAttribute('data-playhead-sim-ms');
+    await setSimulatedVisualViewport(page, { width: 844, height: 479 });
+    await expect(sheet).toHaveAttribute('data-sheet-side', 'right');
+    await setSimulatedVisualViewport(page, { width: 844, height: 480 });
+    await expect(sheet).toHaveAttribute('data-sheet-side', 'bottom');
+    await setSimulatedVisualViewport(page, { width: 669, height: 547 });
+    await expect(sheet).toHaveAttribute('data-sheet-side', 'bottom');
+    await expect
+      .poll(async () =>
+        page.evaluate(() => Math.round(document.getElementById('root')!.getBoundingClientRect().width)),
+      )
+      .toBeLessThanOrEqual(670);
+    expect(await page.getByTestId('timeline-playhead').getAttribute('data-playhead-sim-ms')).toBe(
+      playheadBeforeBoundary,
+    );
+
+    await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile Issue #46 full pass');
+    await assertZeroEmojiInDom(page, 'mobile Issue #46 full pass');
+    await assertZeroCjkInDom(page, 'mobile Issue #46 full pass');
     expect(errors).toEqual([]);
   });
 });

@@ -1,13 +1,8 @@
 import type { ReactElement, ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DesktopInspectorTab, ThemeId } from '../../engine/types';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
-
-const TAB_BUTTON_ID: Record<DesktopInspectorTab, string> = {
-  inspector: 'desktop-tab-btn-inspector',
-  thread: 'desktop-tab-btn-thread',
-  outputs: 'desktop-tab-btn-outputs',
-  roster: 'desktop-tab-btn-roster',
-};
+import { ViewSwitcherPopover, type ViewSwitcherOption, type WorkbenchViewId } from './ViewSwitcherPopover';
 
 export interface FloatingInspectorDockProps {
   theme: ThemeId;
@@ -17,8 +12,11 @@ export interface FloatingInspectorDockProps {
   maxAgentCount?: number;
   pendingGateCount?: number;
   outputCount?: number;
+  compact?: boolean;
+  reducedMotion?: boolean;
   onOpenChange: (open: boolean) => void;
   onTabChange: (tab: DesktopInspectorTab) => void;
+  onClickGateBadge?: () => void;
   inspectorSlot: ReactNode;
   threadSlot?: ReactNode;
   outputsSlot?: ReactNode;
@@ -34,34 +32,81 @@ export function FloatingInspectorDock({
   maxAgentCount = 10,
   pendingGateCount = 0,
   outputCount = 0,
+  compact = false,
+  reducedMotion = false,
   onOpenChange,
   onTabChange,
+  onClickGateBadge,
   inspectorSlot,
-  threadSlot,
   outputsSlot,
   rosterSlot,
   className,
 }: FloatingInspectorDockProps): ReactElement {
+  const [popoverOpen, setPopoverOpen] = useState(false);
+  const switcherWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!popoverOpen || typeof document === 'undefined') {
+      return undefined;
+    }
+    const onPointerDown = (ev: PointerEvent) => {
+      const target = ev.target as Node | null;
+      if (target && switcherWrapRef.current?.contains(target)) {
+        return;
+      }
+      setPopoverOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [popoverOpen]);
+
   const rootClassName = className
     ? `desktop-inspector-dock ${className}`
     : 'desktop-inspector-dock';
 
+  const resolvedView: Exclude<WorkbenchViewId, 'timeline'> =
+    activeTab === 'outputs' || activeTab === 'roster' ? activeTab : 'inspector';
+
+  const switcherOptions: ViewSwitcherOption[] = [
+    {
+      id: 'inspector',
+      label: 'Inspector',
+      icon: 'term_dev',
+      shortcutHint: '2',
+      altShortcutHint: 'Alt+2',
+    },
+    {
+      id: 'outputs',
+      label: 'Outputs',
+      icon: 'prop_boxes',
+      countLabel: outputCount > 0 ? String(outputCount) : undefined,
+      shortcutHint: '3',
+      altShortcutHint: 'Alt+3',
+    },
+    {
+      id: 'roster',
+      label: 'Roster',
+      icon: 'ui_people',
+      countLabel: `${activeAgentCount}/${maxAgentCount}`,
+      shortcutHint: '4',
+      altShortcutHint: 'Alt+4',
+    },
+  ];
+
   const activePanelContent =
-    activeTab === 'thread'
-      ? threadSlot
-      : activeTab === 'outputs'
-        ? outputsSlot
-        : activeTab === 'roster'
-          ? rosterSlot
-          : inspectorSlot;
+    resolvedView === 'outputs'
+      ? outputsSlot
+      : resolvedView === 'roster'
+        ? rosterSlot
+        : inspectorSlot;
 
   return (
     <aside
       data-testid="desktop-inspector-dock"
       data-inspector-open={String(open)}
-      data-inspector-tab={activeTab}
+      data-inspector-tab={resolvedView}
       data-theme={theme}
-      aria-label="Agent Inspector, Thread, Outputs, and Roster dock"
+      aria-label="Agent Inspector, Outputs, and Roster dock"
       className={rootClassName}
     >
       {!open ? (
@@ -90,81 +135,24 @@ export function FloatingInspectorDock({
       ) : (
         <div className="desktop-island desktop-inspector-dock__card">
           <div className="desktop-inspector-dock__header">
-            <div
-              role="tablist"
-              aria-label="Inspector views"
-              className="desktop-inspector-dock__tabs"
-            >
-              <button
-                type="button"
-                role="tab"
-                id="desktop-tab-btn-inspector"
-                data-testid="desktop-tab-inspector"
-                aria-selected={activeTab === 'inspector'}
-                aria-controls="desktop-inspector-tabpanel"
-                data-active={activeTab === 'inspector' ? 'true' : 'false'}
-                onClick={() => onTabChange('inspector')}
-                className="desktop-inspector-dock__tab"
-              >
-                <span>Inspector</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                id="desktop-tab-btn-thread"
-                data-testid="desktop-tab-thread"
-                aria-selected={activeTab === 'thread'}
-                aria-controls="desktop-inspector-tabpanel"
-                data-active={activeTab === 'thread' ? 'true' : 'false'}
-                onClick={() => onTabChange('thread')}
-                className="desktop-inspector-dock__tab"
-              >
-                <span>Thread</span>
-                {pendingGateCount > 0 ? (
-                  <span
-                    data-testid="desktop-tab-thread-gate-dot"
-                    className="desktop-inspector-dock__gate-dot"
-                    aria-hidden="true"
-                  />
-                ) : null}
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                id="desktop-tab-btn-outputs"
-                data-testid="desktop-tab-outputs"
-                aria-selected={activeTab === 'outputs'}
-                aria-controls="desktop-inspector-tabpanel"
-                data-active={activeTab === 'outputs' ? 'true' : 'false'}
-                onClick={() => onTabChange('outputs')}
-                className="desktop-inspector-dock__tab"
-              >
-                <span>Outputs</span>
-                {outputCount > 0 ? (
-                  <span
-                    data-testid="desktop-tab-outputs-badge"
-                    className="desktop-inspector-dock__count-pill"
-                  >
-                    {outputCount}
-                  </span>
-                ) : null}
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                id="desktop-tab-btn-roster"
-                data-testid="desktop-tab-roster"
-                aria-selected={activeTab === 'roster'}
-                aria-controls="desktop-inspector-tabpanel"
-                data-active={activeTab === 'roster' ? 'true' : 'false'}
-                onClick={() => onTabChange('roster')}
-                className="desktop-inspector-dock__tab"
-              >
-                <span>{`Roster (${activeAgentCount}/${maxAgentCount})`}</span>
-              </button>
+            <div ref={switcherWrapRef} className="desktop-inspector-dock__switcher">
+              <ViewSwitcherPopover
+                theme={theme}
+                activeView={resolvedView}
+                options={switcherOptions}
+                open={popoverOpen}
+                onOpenChange={setPopoverOpen}
+                onSelectView={(nextView) => {
+                  if (nextView === 'inspector' || nextView === 'outputs' || nextView === 'roster') {
+                    onTabChange(nextView);
+                  }
+                }}
+                pendingGateCount={resolvedView === 'outputs' ? 0 : pendingGateCount}
+                onClickGateBadge={onClickGateBadge ?? (() => onTabChange('outputs'))}
+                compact={compact}
+                reducedMotion={reducedMotion}
+                popoverLabel="Switch studio view"
+              />
             </div>
 
             <button
@@ -187,7 +175,7 @@ export function FloatingInspectorDock({
           <div
             id="desktop-inspector-tabpanel"
             role="tabpanel"
-            aria-labelledby={TAB_BUTTON_ID[activeTab]}
+            aria-label={`${resolvedView} panel`}
             className="desktop-inspector-dock__body min-h-0 flex-1 overflow-y-auto"
           >
             {activePanelContent}

@@ -3918,11 +3918,29 @@ function applyActSliceToWorking(
   }
 }
 
-function computeFocusCameraForSnapshot(
+export interface StageFocusCameraInsets {
+  topInsetPx?: number;
+  bottomInsetPx?: number;
+  leftInsetPx?: number;
+  rightInsetPx?: number;
+}
+
+function hasPositiveChromeInsets(insets?: StageFocusCameraInsets): boolean {
+  if (!insets) return false;
+  return (
+    (insets.topInsetPx ?? 0) > 0 ||
+    (insets.bottomInsetPx ?? 0) > 0 ||
+    (insets.leftInsetPx ?? 0) > 0 ||
+    (insets.rightInsetPx ?? 0) > 0
+  );
+}
+
+export function computeFocusCameraForSnapshot(
   working: StageWorldSnapshot,
   acts: readonly ChoreographyAct[],
   viewportSize: { width: number; height: number },
   viewportMode: 'desktop' | 'mobile',
+  chromeInsets?: StageFocusCameraInsets,
 ): CameraPose {
   const center = getRoomsCenterUV(working.rooms);
   const participantSet = new Set<AgentId>();
@@ -3981,9 +3999,25 @@ function computeFocusCameraForSnapshot(
     maxY: maxY + padSvgY,
   };
 
+  const useMeasured = hasPositiveChromeInsets(chromeInsets);
+  const topInsetPx = useMeasured
+    ? Math.max(viewportMode === 'mobile' ? 12 : 64, chromeInsets?.topInsetPx ?? 0)
+    : viewportMode === 'mobile'
+      ? 96
+      : 112;
+  const bottomInsetPx = useMeasured
+    ? Math.max(viewportMode === 'mobile' ? 12 : 64, chromeInsets?.bottomInsetPx ?? 0)
+    : viewportMode === 'mobile'
+      ? 68
+      : 74;
+  const leftInsetPx = useMeasured ? Math.max(0, chromeInsets?.leftInsetPx ?? 0) : 0;
+  const rightInsetPx = useMeasured ? Math.max(0, chromeInsets?.rightInsetPx ?? 0) : 0;
+
   const frame = computePortraitCamera(bounds, viewportSize.width, viewportSize.height, {
-    topInsetPx: viewportMode === 'mobile' ? 96 : 112,
-    bottomInsetPx: viewportMode === 'mobile' ? 68 : 74,
+    topInsetPx,
+    bottomInsetPx,
+    leftInsetPx,
+    rightInsetPx,
     horizontalPaddingPx: viewportMode === 'mobile' ? 24 : 88,
     verticalPaddingPx: 24,
     minZoom: 0.72,
@@ -4005,6 +4039,7 @@ export function evaluateChoreographyAtProgress(
     isReplay: boolean;
     viewportSize?: { width: number; height: number };
     viewportMode?: 'desktop' | 'mobile';
+    chromeInsets?: StageFocusCameraInsets;
   },
 ): {
   workingStage: StageWorldSnapshot;
@@ -4117,6 +4152,7 @@ export function evaluateChoreographyAtProgress(
     acts,
     opts.viewportSize ?? { width: 1440, height: 900 },
     opts.viewportMode ?? 'desktop',
+    opts.chromeInsets,
   );
 
   working.camera = { ...focusCamera };
@@ -5930,6 +5966,7 @@ export function evaluateDagAtPlayhead(
     viewportSize?: { width: number; height: number };
     viewportMode?: 'desktop' | 'mobile';
     focusBlockId?: string | null;
+    chromeInsets?: StageFocusCameraInsets;
   },
 ): DagPlayheadEvaluation {
   if (typeof playheadSimMs !== 'number' || !Number.isFinite(playheadSimMs)) {
@@ -6200,7 +6237,13 @@ export function evaluateDagAtPlayhead(
     selectedActiveActs.length > 0 ? selectedActiveActs : activeActsForCamera;
   const focusCamera =
     cameraActs.length > 0
-      ? computeFocusCameraForSnapshot(projected, cameraActs, viewportSize, viewportMode)
+      ? computeFocusCameraForSnapshot(
+          projected,
+          cameraActs,
+          viewportSize,
+          viewportMode,
+          opts?.chromeInsets,
+        )
       : { ...projected.camera };
   projected.camera = { ...focusCamera };
 

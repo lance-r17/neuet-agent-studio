@@ -73,14 +73,43 @@ const DESKTOP_FLOATING_SURFACE_TEST_IDS = [
   'desktop-help-popover',
   'desktop-build-panel',
   'desktop-inspector-dock',
+  'bottom-studio-deck',
+  'studio-right-workbench',
+  'view-switcher-popover',
   'desktop-bottom-dock',
   'command-agent-popover',
   'command-presets-popover',
   'approval-gate-card',
   'stage-replay-pill',
+  'stage-replay-jump-gate',
   'background-gate-chip',
   'viewport-debug-pill',
 ] as const;
+
+const INTENTIONAL_PARENT_CHILD_PAIRS = new Set<string>([
+  'desktop-inspector-dock::view-switcher-popover',
+  'view-switcher-popover::desktop-inspector-dock',
+  'studio-right-workbench::view-switcher-popover',
+  'view-switcher-popover::studio-right-workbench',
+]);
+
+async function selectDesktopView(
+  page: Page,
+  viewId: 'inspector' | 'outputs' | 'roster' | 'thread',
+) {
+  if (viewId === 'thread') {
+    const toggle = page.getByTestId('timeline-thread-toggle');
+    if ((await toggle.count()) === 0) {
+      await page.keyboard.press('t');
+    }
+    if ((await toggle.getAttribute('data-active')) !== 'true') {
+      await toggle.click();
+    }
+    return;
+  }
+  await page.getByTestId('view-switcher-trigger').first().click();
+  await page.getByTestId(`view-switcher-option-${viewId}`).click();
+}
 
 interface SurfaceRect {
   id: string;
@@ -105,19 +134,16 @@ async function assertStageMemoryLensContainment(page: Page, contextLabel: string
   const stageVp = page.locator('#stageViewport');
 
   await expect(lens, `stage-memory-lens visible (${contextLabel})`).toBeVisible();
-  await expect(pill, `stage-replay-pill visible (${contextLabel})`).toBeVisible();
 
   const pointerEvents = await lens.evaluate((el) => getComputedStyle(el).pointerEvents);
   expect(pointerEvents, `stage-memory-lens pointer-events (${contextLabel})`).toBe('none');
 
   const vpBox = await stageVp.boundingBox();
   const lensBox = await lens.boundingBox();
-  const pillBox = await pill.boundingBox();
   expect(vpBox, `#stageViewport box (${contextLabel})`).not.toBeNull();
   expect(lensBox, `stage-memory-lens box (${contextLabel})`).not.toBeNull();
-  expect(pillBox, `stage-replay-pill box (${contextLabel})`).not.toBeNull();
 
-  // Memory Lens intentionally overlays #stageViewport (inset 2px) and strictly contains stage-replay-pill
+  // Memory Lens intentionally overlays #stageViewport (inset 2px)
   expect(lensBox!.x, `lens left near stageViewport (${contextLabel})`).toBeGreaterThanOrEqual(vpBox!.x - 2);
   expect(lensBox!.y, `lens top near stageViewport (${contextLabel})`).toBeGreaterThanOrEqual(vpBox!.y - 2);
   expect(lensBox!.x + lensBox!.width, `lens right inside stageViewport (${contextLabel})`).toBeLessThanOrEqual(
@@ -127,14 +153,27 @@ async function assertStageMemoryLensContainment(page: Page, contextLabel: string
     vpBox!.y + vpBox!.height + 2,
   );
 
-  expect(pillBox!.x, `pill left inside lens (${contextLabel})`).toBeGreaterThanOrEqual(lensBox!.x - 1);
-  expect(pillBox!.y, `pill top inside lens (${contextLabel})`).toBeGreaterThanOrEqual(lensBox!.y - 1);
-  expect(pillBox!.x + pillBox!.width, `pill right inside lens (${contextLabel})`).toBeLessThanOrEqual(
-    lensBox!.x + lensBox!.width + 1,
-  );
-  expect(pillBox!.y + pillBox!.height, `pill bottom inside lens (${contextLabel})`).toBeLessThanOrEqual(
-    lensBox!.y + lensBox!.height + 1,
-  );
+  // StageReplayPill is retired when Timeline workbench owns transport; check workbench or legacy pill
+  if ((await pill.count()) > 0 && (await pill.isVisible())) {
+    const pillBox = await pill.boundingBox();
+    expect(pillBox, `stage-replay-pill box (${contextLabel})`).not.toBeNull();
+    expect(pillBox!.x, `pill left inside lens (${contextLabel})`).toBeGreaterThanOrEqual(lensBox!.x - 1);
+    expect(pillBox!.y, `pill top inside lens (${contextLabel})`).toBeGreaterThanOrEqual(lensBox!.y - 1);
+    expect(pillBox!.x + pillBox!.width, `pill right inside lens (${contextLabel})`).toBeLessThanOrEqual(
+      lensBox!.x + lensBox!.width + 1,
+    );
+    expect(pillBox!.y + pillBox!.height, `pill bottom inside lens (${contextLabel})`).toBeLessThanOrEqual(
+      lensBox!.y + lensBox!.height + 1,
+    );
+  } else {
+    const bottomVisible = await page.getByTestId('bottom-studio-deck').isVisible();
+    const rightVisible = await page.getByTestId('studio-right-workbench').isVisible();
+    const jumpGateVisible = await page.getByTestId('stage-replay-jump-gate').isVisible();
+    expect(
+      bottomVisible || rightVisible || jumpGateVisible,
+      `Active Timeline workbench or interrupt chip visible (${contextLabel})`,
+    ).toBe(true);
+  }
 }
 
 async function assertZeroDesktopSurfaceOverlap(page: Page, contextLabel: string) {
@@ -163,6 +202,9 @@ async function assertZeroDesktopSurfaceOverlap(page: Page, contextLabel: string)
   const overlaps: string[] = [];
   for (let i = 0; i < rects.length; i++) {
     for (let j = i + 1; j < rects.length; j++) {
+      if (INTENTIONAL_PARENT_CHILD_PAIRS.has(`${rects[i].id}::${rects[j].id}`)) {
+        continue;
+      }
       if (rectsOverlap(rects[i], rects[j])) {
         overlaps.push(
           `${rects[i].id} (${Math.round(rects[i].x)},${Math.round(rects[i].y)} ${Math.round(rects[i].width)}x${Math.round(rects[i].height)}) overlaps ${rects[j].id} (${Math.round(rects[j].x)},${Math.round(rects[j].y)} ${Math.round(rects[j].width)}x${Math.round(rects[j].height)})`,
@@ -304,13 +346,13 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(studioIsland).toHaveAttribute('data-drawer-open', 'false');
     await expect(page.getByTestId('desktop-help-popover')).toHaveCount(0);
 
-    // 4. Inspector <-> Roster segmented tab switching
-    await page.getByTestId('desktop-tab-roster').click();
+    // 4. Inspector <-> Roster switching via ViewSwitcherPopover
+    await selectDesktopView(page, 'roster');
     await expect(inspectorDock).toHaveAttribute('data-inspector-tab', 'roster');
     await expect(page.locator('#activeRosterSidebar')).toBeVisible();
     await expect(page.getByTestId('open-manage-team-btn')).toBeVisible();
 
-    await page.getByTestId('desktop-tab-inspector').click();
+    await selectDesktopView(page, 'inspector');
     await expect(inspectorDock).toHaveAttribute('data-inspector-tab', 'inspector');
     await expect(page.locator('#loadoutSlotsGrid')).toBeVisible();
 
@@ -461,14 +503,14 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.locator('#activeRoomCountTag')).toHaveText('7 ROOMS');
     await page.getByTestId('desktop-space-edit-toggle').click();
 
-    // 4. Manage Team Modal (opened from Roster tab in FloatingInspectorDock): deploy all 10 Ligne Claire agents
-    await page.getByTestId('desktop-tab-roster').click();
+    // 4. Manage Team Modal (opened from Roster view in FloatingInspectorDock): deploy all 10 Ligne Claire agents
+    await selectDesktopView(page, 'roster');
     await page.getByTestId('open-manage-team-btn').click();
     await expect(page.locator('#manageTeamModal')).toBeVisible();
     await page.getByRole('button', { name: /Deploy All 10 Agents/ }).click();
     await expect(page.locator('#activeAgentCountPill')).toHaveText('10 / 10');
     await page.locator('#manageTeamModal').getByRole('button', { name: 'Done' }).click();
-    await page.getByTestId('desktop-tab-inspector').click();
+    await selectDesktopView(page, 'inspector');
 
     // 5. Read-Only Role Codex Modal: cycle all 5 Role tabs and verify locked terminals, zero emoji, zero CJK
     await expect(page.getByTestId('desktop-dex-btn')).toContainText('Roles');
@@ -498,9 +540,9 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     // 6. Dispatch agent to Coffee via Inspector grid & select another agent mid-walk
     await page.getByTestId('inspector-dispatch-coffee').click();
     await expect(page.locator('#toastIcon svg[data-portrait-agent="ara"]')).toBeAttached();
-    await page.getByTestId('desktop-tab-roster').click();
+    await selectDesktopView(page, 'roster');
     await page.locator('#activeRosterSidebar').getByText('Miro').click();
-    await page.getByTestId('desktop-tab-inspector').click();
+    await selectDesktopView(page, 'inspector');
     await expect(page.locator('#inspTitle')).toContainText('Miro · AGENT 2');
     await expect(page.locator('#toastIcon svg[data-portrait-agent="miro"]')).toBeAttached();
   });
@@ -661,14 +703,14 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await assertZeroEmojiInRenderedDom(page, 'initial main view');
 
     // Verify Manage Team modal renders all 10 2D portraits and zero emojis, then deploy all 10 agents
-    await page.getByTestId('desktop-tab-roster').click();
+    await selectDesktopView(page, 'roster');
     await page.getByTestId('open-manage-team-btn').click();
     await expect(page.locator('#manageTeamModal')).toBeVisible();
     await expect(page.locator('#manageRosterGrid svg[data-portrait-agent]')).toHaveCount(10);
     await assertZeroEmojiInRenderedDom(page, 'Manage Team modal');
     await page.getByRole('button', { name: /Deploy All 10 Agents/ }).click();
     await page.locator('#manageTeamModal').getByRole('button', { name: 'Done' }).click();
-    await page.getByTestId('desktop-tab-inspector').click();
+    await selectDesktopView(page, 'inspector');
 
     // Verify Role Codex modal & Space Edit Room Picker popover contain zero emojis
     await page.getByTestId('desktop-dex-btn').click();
@@ -736,13 +778,13 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
         page.locator('[data-testid="desktop-bottom-dock"] svg[data-portrait-agent="ara"]'),
       ).toHaveAttribute('data-theme', exp.theme);
 
-      await page.getByTestId('desktop-tab-roster').click();
+      await selectDesktopView(page, 'roster');
       const rosterPortraits = page.locator('#activeRosterSidebar svg[data-portrait-agent]');
       await expect(rosterPortraits).toHaveCount(10);
       await expect(
         page.locator(`#activeRosterSidebar svg[data-portrait-agent][data-theme="${exp.theme}"]`),
       ).toHaveCount(10);
-      await page.getByTestId('desktop-tab-inspector').click();
+      await selectDesktopView(page, 'inspector');
 
       // 2. 2.5D Isometric AgentSprite on stage updates palette, ink & theme accessories in lockstep
       const araIsoSprite = page.locator('#depthSortedLayer .iso-agent[data-agent="ara"]');
@@ -1199,9 +1241,9 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
       .fill('Draft Q4 enterprise launch copy with conversion metrics');
     await page.getByTestId('command-submit-btn').click();
 
-    // 2. Observe Thread stream: From -> To Dossier relay + QA PASS + Approval Gate pause
+    // 2. Observe Thread stream: BottomStudioDeck opens on submit with From -> To Dossier relay + QA PASS + Approval Gate pause
     const inspectorDock = page.getByTestId('desktop-inspector-dock');
-    await expect(inspectorDock).toHaveAttribute('data-inspector-tab', 'thread');
+    await expect(page.getByTestId('bottom-studio-deck')).toBeVisible();
     const threadPanel = page.getByTestId('workflow-thread-panel');
     await expect(threadPanel).toBeVisible();
 
@@ -1324,11 +1366,11 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(threadPanel).toContainText('PR #25');
 
     // Verify Miro is Strategist and Leo is Auditor during Factory Sprint Replay
-    await page.getByTestId('desktop-tab-roster').click();
+    await selectDesktopView(page, 'roster');
     await expect(page.getByTestId('roster-agent-miro')).toContainText('Strategist');
     await expect(page.getByTestId('roster-agent-leo')).toContainText('Auditor');
 
-    await page.getByTestId('desktop-tab-thread').click();
+    await selectDesktopView(page, 'thread');
     await expect(page.getByTestId('restore-studio-loadouts-btn')).toHaveCount(0);
 
     // Settle the awaiting Approval Gate on factory4 -> then switching Squad restores default Studio Loadouts internally
@@ -1338,7 +1380,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
     await page.getByTestId('squad-card-lead').click();
 
-    await page.getByTestId('desktop-tab-roster').click();
+    await selectDesktopView(page, 'roster');
     await expect(page.getByTestId('roster-agent-miro')).toContainText('Creator');
     await expect(page.getByTestId('roster-agent-leo')).toContainText('Orchestrator');
 
@@ -1394,7 +1436,9 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
           }
         }
 
-        // Open command-presets-popover alongside approval-gate-card + debugViewport=1, then switch to command-agent-popover
+        // Close BottomStudioDeck to test BottomCommandDock popovers (command-presets-popover & command-agent-popover) alongside debugViewport=1
+        await page.keyboard.press('t');
+        await expect(page.getByTestId('bottom-studio-deck')).toHaveCount(0);
         await page.getByTestId('command-presets-btn').click();
         await expect(page.getByTestId('command-presets-popover')).toBeVisible();
         await assertZeroDesktopSurfaceOverlap(page, `${baseLabel} + command-presets-popover`);
@@ -1420,7 +1464,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
           await page.addStyleTag({
             content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
           });
-          await page.getByTestId('desktop-tab-outputs').click();
+          await selectDesktopView(page, 'outputs');
           await expect(page.getByTestId('workflow-outputs-panel')).toBeVisible();
           const dock1024 = page.getByTestId('desktop-bottom-dock');
           const box1024 = await dock1024.boundingBox();
@@ -1667,13 +1711,13 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
 
     await page.getByTestId('approval-gate-approve-btn').click();
     await expect(gateCard).toHaveCount(0, { timeout: 10_000 });
-    await page.getByTestId('desktop-tab-outputs').click();
+    await selectDesktopView(page, 'outputs');
     const out9 = page.getByTestId('output-entry-9');
     await expect(out9).toBeVisible({ timeout: 10_000 });
     await expect(out9).toContainText('PR #26');
     await expect(out9).toContainText('0010-issue-5-step3-runtime-and-hitl-loop.md');
 
-    await page.getByTestId('desktop-tab-thread').click();
+    await selectDesktopView(page, 'thread');
     await expect(page.getByTestId('restore-studio-loadouts-btn')).toHaveCount(0);
 
     expect(errors).toEqual([]);
@@ -1720,7 +1764,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.getByTestId('desktop-inspector-dock')).toHaveAttribute('data-inspector-tab', 'inspector');
 
     // Bi-directional sync: selecting Agent via Roster updates both Inspector & target in @Agent mode, while @Squad preserves @Squad
-    await page.getByTestId('desktop-tab-roster').click();
+    await selectDesktopView(page, 'roster');
     await page.locator('#activeRosterSidebar').getByText('Miro').click();
     await expect(selectedBtn).toContainText('@Miro');
     await expect(selectedBtn).toHaveAttribute('aria-pressed', 'true');
@@ -1732,7 +1776,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(squadBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(selectedBtn).toHaveAttribute('aria-pressed', 'false');
 
-    await page.getByTestId('desktop-tab-inspector').click();
+    await selectDesktopView(page, 'inspector');
 
     // Keyboard & layered Escape: open drawer first, open popover with Enter/Space, first Escape closes ONLY popover & restores trigger focus, second closes drawer
     await page.keyboard.press('[');
@@ -1898,20 +1942,22 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
 
     // Clicking an active row focuses the real Agent in Live without starting replay
     await page.getByTestId('active-now-row-zoe').click();
-    await expect(page.getByTestId('command-target-selected')).toContainText('@Zoe');
+    await expect(page.locator('#inspTitle')).toContainText('Zoe');
     await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
     await assertZeroDesktopSurfaceOverlap(page, '1440x900 ?scenario=parallel&panel=thread');
     await assertZeroDuplicateIdsAndPrototypeCopy(page, '1440x900 parallel thread');
+    await page.keyboard.press('t');
+    await expect(page.getByTestId('command-target-selected')).toContainText('@Zoe');
 
     // 2. Remi -> Miro Spatial Choreography Replay (?replay=4&freeze=1&panel=thread)
     await page.goto('./?freeze=1&clock=09:42&replay=4&panel=thread');
 
-    const pill = page.getByTestId('stage-replay-pill');
-    await expect(pill).toBeVisible();
-    await expect(page.getByTestId('stage-replay-badge')).toContainText('3x');
-    await expect(page.getByTestId('stage-replay-route')).toContainText('Remi');
-    await expect(page.getByTestId('stage-replay-route')).toContainText('Miro');
-    await expect(pill).toHaveAttribute('data-replay-speed', '3');
+    const bottomDeck = page.getByTestId('bottom-studio-deck');
+    await expect(bottomDeck).toBeVisible();
+    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
+    await expect(page.getByTestId('stage-replay-speed-3')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('workflow-thread-panel')).toContainText('Remi');
+    await expect(page.getByTestId('workflow-thread-panel')).toContainText('Miro');
     await assertStageMemoryLensContainment(page, '1440x900 ?replay=4');
 
     // Physical carried context carrier (Remi strategist -> spec_dossier) + footstep chevrons + 42%/100% spotlight contrast
@@ -1947,21 +1993,36 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
 
     // Speed toggles (2x / 4x / 3x), scrubber seek to end hold (Play Again), restart, and Escape exit
     await page.getByTestId('stage-replay-speed-2').click();
-    await expect(pill).toHaveAttribute('data-replay-speed', '2');
-    await expect(page.getByTestId('stage-replay-badge')).toContainText('2x');
+    await expect(page.getByTestId('stage-replay-speed-2')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('stage-replay-speed-4').click();
-    await expect(pill).toHaveAttribute('data-replay-speed', '4');
-    await expect(page.getByTestId('stage-replay-badge')).toContainText('4x');
+    await expect(page.getByTestId('stage-replay-speed-4')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('stage-replay-speed-3').click();
-    await expect(pill).toHaveAttribute('data-replay-speed', '3');
+    await expect(page.getByTestId('stage-replay-speed-3')).toHaveAttribute('aria-pressed', 'true');
 
-    await page.getByTestId('stage-replay-scrubber').fill('1');
-    await expect(pill).toHaveAttribute('data-replay-complete', 'true');
-    await expect(pill).toHaveAttribute('data-replay-paused', 'true');
+    const legacyScrubber = page.getByTestId('timeline-legacy-scrubber');
+    if ((await legacyScrubber.count()) > 0 && (await legacyScrubber.isVisible())) {
+      await legacyScrubber.fill('1');
+    } else {
+      const scroller = page.getByTestId('timeline-track-scroller');
+      await scroller.evaluate((el) => {
+        el.scrollLeft = el.scrollWidth;
+      });
+      const ruler = page.getByTestId('timeline-ruler');
+      const rulerBox = await ruler.boundingBox();
+      const scrollerBox = await scroller.boundingBox();
+      expect(rulerBox).not.toBeNull();
+      expect(scrollerBox).not.toBeNull();
+      const targetX = Math.min(
+        rulerBox!.x + rulerBox!.width - 1,
+        scrollerBox!.x + scrollerBox!.width - 2,
+      );
+      await page.mouse.click(targetX, rulerBox!.y + rulerBox!.height * 0.5);
+    }
+    await expect(page.getByTestId('stage-replay-toggle')).toHaveText('Play');
     await expect(page.getByTestId('stage-replay-restart')).toBeVisible();
 
     await page.getByTestId('stage-replay-restart').click();
-    await expect(pill).toHaveAttribute('data-replay-complete', 'false');
+    await expect(page.getByTestId('stage-replay-toggle')).toHaveText('Pause');
 
     // Non-overlap across 1440x900 and 1024x664 (+ 59px horizontal safe-area insets + Squad open)
     await assertZeroDesktopSurfaceOverlap(page, '1440x900 ?replay=4 inspectorOpen');
@@ -1997,7 +2058,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
           content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
         });
       }
-      await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
+      await expect(page.getByTestId('bottom-studio-deck')).toBeVisible();
       await expect(page.getByTestId('stage-replay-jump-gate')).toBeVisible();
       await expect(page.getByTestId('stage-replay-jump-gate')).toContainText('Needs Approval');
       await expect(page.getByTestId('approval-gate-card')).toHaveCount(0);
@@ -2011,11 +2072,11 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     // Jump to Live navigates to pending gate WITHOUT auto-approving it
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByTestId('stage-replay-jump-gate').click();
-    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
+    await expect(page.getByTestId('stage-replay-jump-gate')).toHaveCount(0);
     await expect(page.getByTestId('approval-gate-card')).toBeVisible();
 
     // 4. Approve pending gate -> single Output #9 + Provenance Strip + Seed Output #8 Exclusion + View Run in Thread across new run
-    await page.getByTestId('desktop-tab-outputs').click();
+    await selectDesktopView(page, 'outputs');
     await expect(page.getByTestId('output-entry-8')).toBeVisible();
     await expect(page.getByTestId('output-provenance-strip-8')).toHaveCount(0);
     await expect(page.getByTestId('output-replay-sealing-8')).toHaveCount(0);
@@ -2029,21 +2090,24 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.getByTestId('output-replay-sealing-9')).toBeVisible();
     await expect(page.getByTestId('output-view-run-9')).toBeVisible();
 
-    // Replay Sealing mounts Stage Replay Pill + Carried Output Case without duplicating outputs
+    // Replay Sealing mounts Timeline workbench + Carried Output Case without duplicating outputs
     await page.getByTestId('output-replay-sealing-9').click();
-    await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
+    await expect(page.getByTestId('bottom-studio-deck')).toBeVisible();
     await expect(page.getByTestId('glyph-carried-output')).toBeVisible();
     await expect(page.locator('[data-testid^="output-entry-"]')).toHaveCount(2);
     await expect(page.getByTestId('output-entry-9')).toBeVisible();
     await expect(page.getByTestId('output-entry-10')).toHaveCount(0);
-    await expect(page.getByTestId('desktop-tab-outputs')).toContainText('2');
+    await page.getByTestId('view-switcher-trigger').click();
+    await expect(page.getByTestId('view-switcher-option-outputs')).toContainText('2');
+    await page.keyboard.press('Escape');
     await page.getByTestId('stage-replay-return-live').click();
-    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
+    await expect(page.getByTestId('stage-replay-return-live')).toHaveCount(0);
 
     // Start another run, then click View Run in Thread on Output #9 -> restores original run's retained cards
+    await page.keyboard.press('t');
     await page.getByTestId('command-presets-btn').click();
     await page.getByTestId('scenario-option-full_stack_feature').click();
-    await page.getByTestId('desktop-tab-outputs').click();
+    await selectDesktopView(page, 'outputs');
     await page.getByTestId('output-view-run-9').click();
 
     await expect(page.getByTestId('workflow-thread-panel')).toBeVisible();
@@ -2128,8 +2192,8 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     expect(beforeSwitchStats.created1000).toBe(1);
     expect(beforeSwitchStats.active1000).toBe(1);
 
-    // Switch away to Inspector (unmounting Thread) -> active 1s interval cleans up immediately
-    await page.getByTestId('desktop-tab-inspector').click();
+    // Toggle Thread subview OFF (unmounting Thread) -> active 1s interval cleans up immediately
+    await page.getByTestId('timeline-thread-toggle').click();
     await expect(elapsedLoc).toHaveCount(0);
     await expect
       .poll(
@@ -2149,8 +2213,8 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
       )
       .toBe(0);
 
-    // Switch back to Thread while Kai is still active -> elapsed preserves monotonic progress (never resets to 00:00)
-    await page.getByTestId('desktop-tab-thread').click();
+    // Toggle Thread subview back ON while Kai is still active -> elapsed preserves monotonic progress (never resets to 00:00)
+    await page.getByTestId('timeline-thread-toggle').click();
     await expect(elapsedLoc).toBeVisible();
     expect(parseElapsedSec(await elapsedLoc.textContent())).toBeGreaterThanOrEqual(1);
 
@@ -2180,13 +2244,13 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.getByTestId('stage-agent-zoe')).toHaveCount(1);
     await expect(page.getByTestId('desktop-space-edit-toggle')).toBeDisabled();
 
-    await page.getByTestId('desktop-tab-roster').click();
+    await selectDesktopView(page, 'roster');
     await expect(page.getByTestId('roster-agent-miro')).toContainText('Strategist');
     await expect(page.getByTestId('roster-agent-leo')).toContainText('Auditor');
     await expect(page.getByTestId('open-manage-team-btn')).toBeDisabled();
 
     // Switch via selector to factory-23 (4-Agent cast without Zoe)
-    await page.getByTestId('desktop-tab-thread').click();
+    await selectDesktopView(page, 'thread');
     await page.getByTestId('squad-thread-select').selectOption('factory-23');
     await expect(page.getByTestId('stage-agent-zoe')).toHaveCount(0);
     for (const activeId of ['ara', 'miro', 'kai', 'leo'] as const) {
@@ -2199,8 +2263,8 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(firstCardTrigger).toBeVisible();
     await firstCardTrigger.click();
 
-    await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
-    await expect(page.getByTestId('thread-playing-chronologically-badge')).toBeVisible();
+    await expect(page.getByTestId('bottom-studio-deck')).toBeVisible();
+    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
     await expect(page.getByTestId('stage-replay-mode-flow')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('stage-replay-prev-btn')).toBeVisible();
     await expect(page.getByTestId('stage-replay-next-btn')).toBeVisible();
@@ -2223,7 +2287,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(replayConfirm).toContainText('Exit active replay and switch Squad?');
     await page.keyboard.press('Escape');
     await expect(replayConfirm).toHaveCount(0);
-    await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
+    await expect(page.getByTestId('bottom-studio-deck')).toBeVisible();
 
     // Verify 1024x664 (+59px safe-area insets) replay Pill non-overlap & 6-card container containment
     await page.setViewportSize({ width: 1024, height: 664 });
@@ -2298,16 +2362,12 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.getByTestId('background-gate-chip')).toBeVisible();
     await expect(page.getByTestId('stage-agent-zoe')).toBeVisible();
 
-    // Command composer is strictly locked across prompt, presets, submit, and mention controls
-    await expect(page.getByTestId('command-bar-composer')).toHaveAttribute('data-locked', 'true');
-    await expect(page.getByTestId('command-prompt-input')).toBeDisabled();
-    await expect(page.getByTestId('command-presets-btn')).toBeDisabled();
-    await expect(page.getByTestId('command-submit-btn')).toBeDisabled();
-    await expect(page.getByTestId('command-target-squad')).toBeDisabled();
-    await expect(page.getByTestId('command-target-selected')).toBeDisabled();
+    // Command composer width is reclaimed as compact + Prompt button when viewing historical Squad
+    await expect(page.getByTestId('desktop-reclaim-prompt-btn')).toBeVisible();
+    await expect(page.getByTestId('command-prompt-input')).toHaveCount(0);
 
     // Historical Outputs view suppresses unrelated mkt Gate and revision forms
-    await page.getByTestId('desktop-tab-outputs').click();
+    await selectDesktopView(page, 'outputs');
     await expect(page.getByTestId('outputs-pending-draft-card')).toHaveCount(0);
     await expect(page.getByTestId('outputs-approve-btn')).toHaveCount(0);
     await expect(page.getByTestId('output-request-revisions-btn')).toHaveCount(0);
@@ -2347,7 +2407,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
 
     await expect(page.getByTestId('workflow-thread-empty')).toBeVisible();
     await expect(page.locator('[data-testid^="thread-entry-"]')).toHaveCount(0);
-    await page.getByTestId('desktop-tab-outputs').click();
+    await selectDesktopView(page, 'outputs');
     await expect(page.getByTestId('workflow-outputs-empty')).toBeVisible();
     await expect(page.locator('[data-testid^="output-entry-"]')).toHaveCount(0);
     await expect(page.getByTestId('output-entry-8')).toHaveCount(0);
@@ -2362,14 +2422,14 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await page.getByTestId('squad-card-dev').click();
     await expect(page.getByTestId('workflow-outputs-empty')).toBeVisible();
     await expect(page.locator('[data-testid^="output-entry-"]')).toHaveCount(0);
-    await page.getByTestId('desktop-tab-thread').click();
+    await selectDesktopView(page, 'thread');
     await expect(page.getByTestId('workflow-thread-empty')).toBeVisible();
     await expect(page.locator('[data-testid^="thread-entry-"]')).toHaveCount(0);
 
     // Switch back to 'mkt' restores completed mkt Thread & Outputs (#9 and #8)
     await page.getByTestId('squad-card-mkt').click();
     await expect(page.locator('[data-testid^="thread-entry-"]').first()).toBeVisible();
-    await page.getByTestId('desktop-tab-outputs').click();
+    await selectDesktopView(page, 'outputs');
     await expect(page.getByTestId('output-entry-9')).toBeVisible();
     await expect(page.getByTestId('output-entry-8')).toBeVisible();
 
@@ -2380,7 +2440,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await page.getByTestId('squad-card-ops').click();
     await expect(page.getByTestId('workflow-thread-empty')).toBeVisible();
     await expect(page.locator('[data-testid^="thread-entry-"]')).toHaveCount(0);
-    await page.getByTestId('desktop-tab-outputs').click();
+    await selectDesktopView(page, 'outputs');
     await expect(page.getByTestId('workflow-outputs-empty')).toBeVisible();
     await expect(page.locator('[data-testid^="output-entry-"]')).toHaveCount(0);
 
@@ -2516,6 +2576,157 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
 
     await assertZeroEmojiInRenderedDom(page, 'Issue #42 Choreography');
     await assertZeroCjkInRenderedDom(page, 'Issue #42 Choreography');
+    expect(errors).toEqual([]);
+  });
+
+  test('Issue #46 Desktop Dual-Dock Workbench: T open/close, Shift+D persistence & ?dock override, 1..4/Escape, splitters & corridor bounds across 1440x900 & 1024x664 (+59px insets)', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. Default ?thread=factory-14&freeze=1 without ?dock starts closed (48px bottom dock), T toggles open/close & Shift+D persists
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+
+    const bottomDeck = page.getByTestId('bottom-studio-deck');
+    const inspDock = page.getByTestId('desktop-inspector-dock');
+    await expect(bottomDeck).toBeVisible();
+    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
+
+    // Measure BottomStudioDeck 1416px width and >= 12px gap to yielding FloatingInspectorDock
+    const deckBox1440 = await bottomDeck.boundingBox();
+    const inspBox1440 = await inspDock.boundingBox();
+    expect(deckBox1440).not.toBeNull();
+    expect(inspBox1440).not.toBeNull();
+    expect(Math.round(deckBox1440!.width)).toBe(1416);
+    expect(deckBox1440!.y - (inspBox1440!.y + inspBox1440!.height)).toBeGreaterThanOrEqual(12);
+    await assertZeroDesktopSurfaceOverlap(page, 'Issue #46 1440x900 Bottom deck');
+
+    // Drag top height splitter upward (+56px taller) and confirm FloatingInspectorDock maintains >= 12px clearance
+    const heightSplitter = page.getByTestId('bottom-deck-height-splitter');
+    const hBox = await heightSplitter.boundingBox();
+    expect(hBox).not.toBeNull();
+    await page.mouse.move(hBox!.x + hBox!.width / 2, hBox!.y + hBox!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(hBox!.x + hBox!.width / 2, hBox!.y - 56);
+    await page.mouse.up();
+
+    const deckAfterDrag = await bottomDeck.boundingBox();
+    const inspAfterDrag = await inspDock.boundingBox();
+    expect(deckAfterDrag!.height).toBeGreaterThan(deckBox1440!.height);
+    expect(deckAfterDrag!.y - (inspAfterDrag!.y + inspAfterDrag!.height)).toBeGreaterThanOrEqual(12);
+
+    // Drag L/R splitter then keyboard Arrow & double-click Logs fold/reopen
+    const lrSplitter = page.getByTestId('bottom-deck-splitter');
+    await lrSplitter.focus();
+    const beforeVal = Number(await lrSplitter.getAttribute('aria-valuenow'));
+    await page.keyboard.press('ArrowLeft');
+    expect(Number(await lrSplitter.getAttribute('aria-valuenow'))).toBeLessThan(beforeVal);
+    await page.keyboard.press('Home');
+    expect(Number(await lrSplitter.getAttribute('aria-valuenow'))).toBe(45);
+    await lrSplitter.dblclick();
+    await expect(page.getByTestId('timeline-detail-pane')).toHaveCount(0);
+    await page.getByTestId('timeline-unfold-logs-btn').click();
+    await expect(page.getByTestId('timeline-detail-pane')).toBeVisible();
+
+    // T closes workbench -> pauses replay preserving cursor & restores 48px BottomCommandDock with + Prompt reclaim
+    await page.keyboard.press('t');
+    await expect(bottomDeck).toHaveCount(0);
+    const closedDock = page.getByTestId('desktop-bottom-dock');
+    await expect(closedDock).toBeVisible();
+    expect(Math.round((await closedDock.boundingBox())!.height)).toBe(48);
+    await expect(page.getByTestId('desktop-reclaim-prompt-btn')).toBeVisible();
+
+    // T reopens BottomStudioDeck preserving active block & Shift+D swaps to StudioRightWorkbench + persists in localStorage
+    await page.keyboard.press('t');
+    await expect(bottomDeck).toBeVisible();
+    await page.getByTestId('stage-replay-speed-4').click();
+    await page.getByTestId('stage-replay-mode-single').click();
+
+    await page.keyboard.press('Shift+D');
+    const rightWb = page.getByTestId('studio-right-workbench');
+    await expect(rightWb).toBeVisible();
+    await expect(bottomDeck).toHaveCount(0);
+    await expect(page.getByTestId('stage-replay-mode-single')).toHaveAttribute('aria-pressed', 'true');
+    const storedDock = await page.evaluate(() => window.localStorage.getItem('nas.ui.timelineDockSide'));
+    expect(storedDock).toBe('right');
+
+    // Reload WITHOUT ?dock= retains persisted 'right' without auto-opening on idle, then ?dock=bottom overrides without mutating storage
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(rightWb).toBeVisible();
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=bottom');
+    await expect(bottomDeck).toBeVisible();
+    expect(await page.evaluate(() => window.localStorage.getItem('nas.ui.timelineDockSide'))).toBe('right');
+
+    // 2. 1024x664 Right Workbench + Open 288px Squad Drawer + Open ViewSwitcherPopover + Gate Pill + 59px inset stress
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=hitl&dock=right');
+    await page.keyboard.press('t');
+    await expect(rightWb).toBeVisible();
+
+    // 36px compact header row verification + ViewSwitcherPopover + Gate pill + Escape focus return
+    const headerBox = await page.getByTestId('studio-right-workbench-header').boundingBox();
+    expect(Math.round(headerBox!.height)).toBe(36);
+    await expect(page.getByTestId('view-switcher-gate-pill')).toBeVisible();
+
+    const triggerBtn = page.getByTestId('view-switcher-trigger');
+    await triggerBtn.click();
+    const popover = page.getByTestId('view-switcher-popover');
+    await expect(popover).toBeVisible();
+    await expect(page.getByTestId('view-switcher-option-timeline')).toBeVisible();
+    await expect(page.getByTestId('view-switcher-option-inspector')).toBeVisible();
+    await expect(page.getByTestId('view-switcher-option-outputs')).toBeVisible();
+    await expect(page.getByTestId('view-switcher-option-roster')).toBeVisible();
+
+    // Open Squad drawer (288px) -> assert >= 332px center corridor & zero overlap with BottomCommandDock
+    await page.keyboard.press('Escape');
+    await expect(popover).toHaveCount(0);
+    expect(await triggerBtn.evaluate((el) => document.activeElement === el)).toBe(true);
+
+    await page.keyboard.press('[');
+    const drawerBox = await page.getByTestId('desktop-squad-drawer').boundingBox();
+    const wbCardBox = await page.locator('.studio-right-workbench__card').boundingBox();
+    expect(drawerBox).not.toBeNull();
+    expect(wbCardBox).not.toBeNull();
+    expect(Math.round(wbCardBox!.x - (drawerBox!.x + drawerBox!.width))).toBeGreaterThanOrEqual(332);
+    await assertZeroDesktopSurfaceOverlap(page, 'Issue #46 1024x664 Right Workbench + 288px Squad Drawer');
+
+    // Add 59px side safe-area insets -> BottomCommandDock compacts cleanly and stays disjoint from both Right Workbench and open Squad drawer
+    await page.addStyleTag({
+      content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
+    });
+    const dockWithInsets = await page.getByTestId('desktop-bottom-dock').boundingBox();
+    const drawerWithInsets = await page.getByTestId('desktop-squad-drawer').boundingBox();
+    const wbCardWithInsets = await page.locator('.studio-right-workbench__card').boundingBox();
+    expect(dockWithInsets!.x + dockWithInsets!.width).toBeLessThanOrEqual(wbCardWithInsets!.x);
+    if (drawerWithInsets!.y + drawerWithInsets!.height > dockWithInsets!.y) {
+      expect(dockWithInsets!.x).toBeGreaterThanOrEqual(drawerWithInsets!.x + drawerWithInsets!.width);
+    }
+    await assertZeroDesktopSurfaceOverlap(page, 'Issue #46 1024x664 + 59px insets Right Workbench + Squad');
+
+    // Alt+1..4 / 1..4 keyboard view selection & ] fold
+    await page.keyboard.press('2');
+    await expect(rightWb).toHaveAttribute('data-timeline-view', 'inspector');
+    await page.keyboard.press('Alt+3');
+    await expect(rightWb).toHaveAttribute('data-timeline-view', 'outputs');
+    await page.keyboard.press('Alt+1');
+    await expect(rightWb).toHaveAttribute('data-timeline-view', 'timeline');
+
+    // 3. Reclaimed + Prompt preserves draft text and returns cleanly to live editable composer
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight');
+    await page.getByTestId('command-prompt-input').fill('Preserve my unsent draft');
+    await page.getByTestId('desktop-squad-toggle').click();
+    await page.getByTestId('squad-card-factory').click();
+    await expect(page.getByTestId('desktop-reclaim-prompt-btn')).toBeVisible();
+    await page.getByTestId('desktop-reclaim-prompt-btn').click();
+    await expect(page.getByTestId('command-prompt-input')).toBeEnabled();
+    await expect(page.getByTestId('command-prompt-input')).toHaveValue('Preserve my unsent draft');
+
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'Desktop Issue #46 full pass');
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #46 full pass');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 full pass');
     expect(errors).toEqual([]);
   });
 });

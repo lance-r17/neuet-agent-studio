@@ -41,6 +41,7 @@ import type {
   SheetDetent,
   StageWorldSnapshot,
   ThemePalette,
+  TimelineDockSide,
 } from '../../engine/types';
 import type { LabelsMode } from '../../engine/urlHarness';
 import type { ViewportMode } from '../../hooks/useViewportMode';
@@ -129,6 +130,9 @@ const STAGE_OBSTACLE_SELECTORS = [
   '[data-testid="desktop-build-panel"]',
   '[data-testid="desktop-inspector-dock"]',
   '[data-testid="desktop-bottom-dock"]',
+  '[data-testid="bottom-studio-deck"]',
+  '[data-testid="studio-right-workbench"]',
+  '[data-testid="view-switcher-popover"]',
   '[data-testid="command-agent-popover"]',
   '[data-testid="command-presets-popover"]',
   '[data-testid="viewport-debug-pill"]',
@@ -138,6 +142,7 @@ const STAGE_OBSTACLE_SELECTORS = [
   '[data-testid="snap-sheet"]',
   '[data-testid="mobile-stage-command-bar"]',
   '[data-testid="stage-replay-pill"]',
+  '[data-testid="stage-replay-jump-gate"]',
   '[data-testid="background-gate-chip"]',
   '#isoSvg [data-agent-bubble]',
 ].join(', ');
@@ -212,6 +217,9 @@ export interface IsoCanvasProps {
   backgroundGateAgentName?: string;
   liveSquadName?: string;
   reducedMotion?: boolean;
+  hideReplayPill?: boolean;
+  timelineOpen?: boolean;
+  timelineDockSide?: TimelineDockSide;
   onReplaySeek?: (progress: number) => void;
   onReplaySpeedChange?: (speed: ReplaySpeed) => void;
   onReplayModeChange?: (mode: ReplayMode) => void;
@@ -305,6 +313,9 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   backgroundGateAgentName,
   liveSquadName,
   reducedMotion = false,
+  hideReplayPill = false,
+  timelineOpen = false,
+  timelineDockSide = 'bottom',
   onReplaySeek,
   onReplaySpeedChange,
   onReplayModeChange,
@@ -1288,6 +1299,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     pendingApprovalGate,
     sheetDetent,
     squadDrawerOpen,
+    timelineDockSide,
+    timelineOpen,
     viewportMode,
   ]);
 
@@ -1372,7 +1385,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     const bottomBarSelector =
       viewportMode === 'mobile'
         ? '[data-testid="mobile-stage-command-bar"]'
-        : '[data-testid="desktop-bottom-dock"]';
+        : '[data-testid="bottom-studio-deck"], [data-testid="desktop-bottom-dock"]';
     const bottomBarEl = rootContainer.querySelector(bottomBarSelector) as HTMLElement | null;
     let bottomChromeReserve: number | undefined;
     if (bottomBarEl) {
@@ -1381,6 +1394,22 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         const measuredReserve = Math.round(vpRect.bottom - barRect.top + 6);
         if (measuredReserve > 0) {
           bottomChromeReserve = measuredReserve;
+        }
+      }
+    }
+
+    let rightChromeReserve: number | undefined;
+    if (viewportMode === 'desktop') {
+      const rightEl = rootContainer.querySelector(
+        '[data-testid="studio-right-workbench"] .studio-right-workbench__card, [data-testid="desktop-inspector-dock"] .desktop-inspector-dock__card, [data-testid="desktop-build-panel"]',
+      ) as HTMLElement | null;
+      if (rightEl) {
+        const rightRect = rightEl.getBoundingClientRect();
+        if (rightRect.width > 0 && rightRect.height > 0) {
+          const measuredRight = Math.round(vpRect.right - rightRect.left + 8);
+          if (measuredRight > 0) {
+            rightChromeReserve = measuredRight;
+          }
         }
       }
     }
@@ -1399,6 +1428,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       safeAreaLeft: safeLeft,
       safeAreaRight: safeRight,
       bottomChromeReserve,
+      rightChromeReserve,
       obstacles,
       softObstacles,
     });
@@ -1423,6 +1453,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     pendingApprovalGate,
     sheetDetent,
     squadDrawerOpen,
+    timelineDockSide,
+    timelineOpen,
     viewportMode,
   ]);
 
@@ -1455,7 +1487,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       const rootEl = vpEl.closest('#root') ?? document.body;
       for (const chromeEl of Array.from(
         rootEl.querySelectorAll(
-          '.desktop-left-column, .desktop-right-column, .desktop-bottom-dock, [data-testid="mobile-stage-command-bar"], [data-testid="command-agent-popover"], [data-testid="command-presets-popover"], [data-testid="stage-replay-pill"], [data-testid="background-gate-chip"]',
+          '.desktop-left-column, .desktop-right-column, .desktop-bottom-dock, [data-testid="bottom-studio-deck"], [data-testid="studio-right-workbench"], [data-testid="view-switcher-popover"], [data-testid="mobile-stage-command-bar"], [data-testid="command-agent-popover"], [data-testid="command-presets-popover"], [data-testid="stage-replay-pill"], [data-testid="stage-replay-jump-gate"], [data-testid="background-gate-chip"]',
         ),
       )) {
         ro.observe(chromeEl);
@@ -2158,8 +2190,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         />
       ) : null}
 
-      {/* Top-Center Stage Replay Pill + Live Interrupt Alert */}
-      {replaySession ? (
+      {/* Top-Center Stage Replay Pill (Retired when Workbench/Sheet owns transport) or Urgent Gate Interrupt */}
+      {replaySession && !hideReplayPill ? (
         <StageReplayPill
           theme={T.id}
           actorLabel={replaySession.actorLabel}
@@ -2190,6 +2222,21 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
           onReturnToLive={() => onReplayReturnToLive?.()}
           onJumpToLiveGate={() => onReplayJumpToLiveGate?.()}
         />
+      ) : replaySession && hideReplayPill && replaySession.pendingLiveGateAlert ? (
+        <button
+          type="button"
+          data-testid="stage-replay-jump-gate"
+          data-run-id={replaySession.pendingLiveGateAlert.runId}
+          data-gate-id={replaySession.pendingLiveGateAlert.gateId}
+          onClick={() => (onReplayJumpToLiveGate ?? onReplayReturnToLive)?.()}
+          onPointerDown={(ev) => ev.stopPropagation()}
+          className="background-gate-chip"
+        >
+          <VectorIconSvg icon="ui_alert" size={13} theme={T.id} className="pointer-events-none shrink-0" />
+          <span className="truncate">
+            {`${replaySession.pendingLiveGateAlert.label?.trim() || 'Needs Approval'} · Jump to Live`}
+          </span>
+        </button>
       ) : null}
 
       {/* Hover Prop Tooltip (desktop mouse only) */}

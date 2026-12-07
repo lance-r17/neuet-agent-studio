@@ -214,6 +214,11 @@ function buildInitialState(
     sheetDetent: initialDetent,
     inspectorOpen: initialInspectorOpen,
     desktopInspectorTab: initialDesktopInspectorTab,
+    timelineOpen: harness?.panel === 'thread',
+    timelineDockSide: harness?.dock ?? 'bottom',
+    timelineView:
+      harness?.panel && harness.panel !== 'thread' ? harness.panel : 'timeline',
+    stageChromeInsets: { topPx: 0, bottomPx: 0, leftPx: 0, rightPx: 0 },
     squadDrawerOpen: initialSquadDrawerOpen,
     desktopHelpOpen: false,
     followSelectedAgent: false,
@@ -346,6 +351,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     stateAccess,
     replay: {
       onLiveCameraManualMove: replay.onLiveCameraManualMove,
+      onStageChromeInsetsChanged: replay.onStageChromeInsetsChanged,
     },
   });
 

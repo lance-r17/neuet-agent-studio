@@ -1,0 +1,735 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  buildStudioThreadDag,
+  compileThreadDagReplayPlan,
+  computeFocusCameraForSnapshot,
+  evaluateDagAtPlayhead,
+} from '../../../engine/choreography';
+import {
+  computePortraitCamera,
+  computeUsableStageRect,
+  type UsableStageRect,
+} from '../../../engine/portraitFraming';
+import type {
+  BlockLogEntry,
+  DagTrackBlock,
+  ReplaySessionState,
+  StageWorldSnapshot,
+  StudioThread,
+  ThemeId,
+} from '../../../engine/types';
+import { parseHarnessParams } from '../../../engine/urlHarness';
+import {
+  TIMELINE_DOCK_STORAGE_KEY,
+  readPersistedTimelineDockSide,
+  resolveInitialDockOverrideFromSearch,
+  writePersistedTimelineDockSide,
+} from '../../../hooks/useTimelineDockPersistence';
+import {
+  MOBILE_LANDSCAPE_SIDE_SHEET_MAX_HEIGHT_PX,
+  isShortLandscapeSideSheetBox,
+} from '../../../hooks/useViewportMode';
+import { createWorkspaceStore, selectDisplayedStage } from '../../../store/createWorkspaceStore';
+import { BottomStudioDeck } from '../../desktop/BottomStudioDeck';
+import { StudioRightWorkbench } from '../../desktop/StudioRightWorkbench';
+import {
+  StageTimelineDeck,
+  type StageTimelineLayoutMode,
+  type TimelineAxisZoomLevel,
+} from '../StageTimelineDeck';
+import { TIMELINE_RAIL_PRESET_METRICS, type TimelineRailPreset } from '../TimelineTrackRail';
+
+const ALL_THEMES: readonly ThemeId[] = ['daylight', 'cyber', 'watercolor'];
+
+const FORBIDDEN_EMOJI_OR_ARROW_RE = new RegExp(
+  [
+    '[\\u{1F000}-\\u{1FAFF}]',
+    '[\\u2600-\\u27BF]',
+    '[\\u2B00-\\u2BFF]',
+    '[\\uFE0F\\u200D]',
+    '[\\u2190\\u2192\\u21BB\\u2212\\u23F0\\u25CB\\u25CF\\u2713\\u2715\\u2726]',
+  ].join('|'),
+  'u',
+);
+
+function buildMockLogs(baseIso: number): BlockLogEntry[] {
+  return [
+    {
+      seq: 1,
+      tsMs: baseIso + 1_200,
+      offsetMs: 1_200,
+      kind: 'comms',
+      actorId: 'ara',
+      summary: 'Coordinated phase handoff across Squad.',
+    },
+    {
+      seq: 2,
+      tsMs: baseIso + 1_200,
+      offsetMs: 1_200,
+      kind: 'tool_edit',
+      actorId: 'kai',
+      summary: 'Updated stage deck layout rules.',
+    },
+    {
+      seq: 3,
+      tsMs: baseIso + 2_500,
+      offsetMs: 2_500,
+      kind: 'command',
+      actorId: 'kai',
+      summary: 'Executed typecheck command.',
+    },
+    {
+      seq: 4,
+      tsMs: baseIso + 3_000,
+      offsetMs: 3_000,
+      kind: 'tool_read',
+      actorId: 'miro',
+      summary: 'Reviewed architecture dossier.',
+    },
+    {
+      seq: 5,
+      tsMs: baseIso + 4_000,
+      offsetMs: 4_000,
+      kind: 'test_check',
+      actorId: 'zoe',
+      summary: 'Ran visual contrast suite.',
+    },
+    {
+      seq: 6,
+      tsMs: baseIso + 5_000,
+      offsetMs: 5_000,
+      kind: 'git',
+      actorId: 'kai',
+      summary: 'Staged clean patch commit.',
+    },
+    {
+      seq: 7,
+      tsMs: baseIso + 3_720_400,
+      offsetMs: 3_720_400, // +62:00.4 (verifies > 59 minute formatting)
+      kind: 'verdict',
+      actorId: 'leo',
+      summary: 'Auditor approved Gate B after checks passed.',
+    },
+  ];
+}
+
+function createSyntheticRichDagThread(baseThread: StudioThread): StudioThread {
+  const baseMs = Date.parse('2026-12-01T09:00:00.000Z');
+  const iso = (offsetMs: number) => new Date(baseMs + offsetMs).toISOString();
+
+  const containerBlock: DagTrackBlock = {
+    blockId: 'blk_container',
+    threadId: 'synthetic-dag',
+    runId: 'synthetic-dag',
+    parentContainerBlockId: undefined,
+    isContainer: true,
+    trackAgentId: 'ara',
+    laneIndex: 0,
+    role: 'orchestrator',
+    phase: 'plan',
+    eventType: 'run.started',
+    station: 'Bridge',
+    startedAt: iso(0),
+    endedAt: iso(18_000),
+    durationMs: 18_000,
+    headline: 'Factory coordination span',
+    summary: 'Container coordination span for parallel tasks.',
+    fromAgentId: 'ara',
+    targetAgentId: 'miro',
+    logs: [],
+  };
+
+  const b1: DagTrackBlock = {
+    blockId: 'blk_child_1',
+    threadId: 'synthetic-dag',
+    runId: 'synthetic-dag',
+    parentContainerBlockId: 'blk_container',
+    trackAgentId: 'ara',
+    laneIndex: 0,
+    role: 'orchestrator',
+    phase: 'plan',
+    eventType: 'task.assigned',
+    station: 'Bridge',
+    startedAt: iso(1_000),
+    endedAt: iso(6_000),
+    durationMs: 5_000,
+    headline: 'Scope plan & dispatch',
+    summary: 'Prepare initial brief and dispatch targets.',
+    fromAgentId: 'ara',
+    targetAgentId: 'miro',
+    logs: buildMockLogs(baseMs + 1_000),
+    logSummary: {
+      total: 7,
+      countsByKind: {
+        comms: 1,
+        tool_read: 1,
+        tool_edit: 1,
+        command: 1,
+        test_check: 1,
+        verdict: 1,
+        git: 1,
+      },
+    },
+    logCursor: 'opaque_cursor_page_2',
+  };
+
+  const b2: DagTrackBlock = {
+    blockId: 'blk_overlap_1',
+    threadId: 'synthetic-dag',
+    runId: 'synthetic-dag',
+    parentContainerBlockId: 'blk_container',
+    trackAgentId: 'ara',
+    laneIndex: 1,
+    role: 'orchestrator',
+    phase: 'review',
+    eventType: 'hitl.requested',
+    station: 'Bridge',
+    startedAt: iso(2_000),
+    endedAt: iso(7_500),
+    durationMs: 5_500,
+    headline: 'Track Gate status',
+    summary: 'Confirm Gate clearance across active lanes.',
+    fromAgentId: 'ara',
+    targetAgentId: 'leo',
+    logs: [],
+  };
+
+  const b3: DagTrackBlock = {
+    blockId: 'blk_miro_1',
+    threadId: 'synthetic-dag',
+    runId: 'synthetic-dag',
+    trackAgentId: 'miro',
+    laneIndex: 0,
+    role: 'strategist',
+    phase: 'spec',
+    eventType: 'dossier.relayed',
+    station: 'Studio',
+    startedAt: iso(8_000),
+    endedAt: iso(14_000),
+    durationMs: 6_000,
+    headline: 'Write Spec Dossier',
+    summary: 'Author specification dossier for engineering.',
+    fromAgentId: 'miro',
+    targetAgentId: 'kai',
+    logs: [],
+  };
+
+  const b4AfterIdle: DagTrackBlock = {
+    blockId: 'blk_kai_after_idle',
+    threadId: 'synthetic-dag',
+    runId: 'synthetic-dag',
+    trackAgentId: 'kai',
+    laneIndex: 0,
+    role: 'builder',
+    phase: 'build',
+    eventType: 'tool.invoked',
+    station: 'Bench',
+    startedAt: iso(160_000),
+    endedAt: iso(166_000),
+    durationMs: 6_000,
+    headline: 'Implement Phase B',
+    summary: 'Implement shared workbench layout.',
+    fromAgentId: 'kai',
+    targetAgentId: 'leo',
+    logs: [],
+  };
+
+  const dag = buildStudioThreadDag({
+    timelineId: 'tl_synthetic_1',
+    revision: 1,
+    blocks: [containerBlock, b1, b2, b3, b4AfterIdle],
+    causalEdges: [
+      {
+        edgeId: 'edge_fanout_1',
+        fromBlockId: 'blk_child_1',
+        fromAgentId: 'ara',
+        toBlockId: 'blk_miro_1',
+        toAgentId: 'miro',
+        kind: 'dispatch',
+        timestampMs: baseMs + 8_000,
+      },
+      {
+        edgeId: 'edge_fanout_2',
+        fromBlockId: 'blk_child_1',
+        fromAgentId: 'ara',
+        toBlockId: 'blk_kai_after_idle',
+        toAgentId: 'kai',
+        kind: 'dossier',
+        timestampMs: baseMs + 160_000,
+      },
+    ],
+  });
+
+  return {
+    ...baseThread,
+    threadId: 'synthetic-dag',
+    title: 'Synthetic Timeline Workbench Thread',
+    squadId: 'factory',
+    origin: 'recorded',
+    status: 'completed',
+    participantAgentIds: ['ara', 'miro', 'kai', 'leo'],
+    entries: [],
+    archivedOutputs: [],
+    dag,
+  };
+}
+
+describe('Phase B Dual-Dock Persistence, Viewport Boundary, and Framing Math', () => {
+  it('guards localStorage access across SSR, denied storage, invalid values, and URL ?dock= precedence', () => {
+    expect(TIMELINE_DOCK_STORAGE_KEY).toBe('nas.ui.timelineDockSide');
+    expect(resolveInitialDockOverrideFromSearch('?dock=right')).toBe('right');
+    expect(resolveInitialDockOverrideFromSearch('?dock=bottom')).toBe('bottom');
+    expect(resolveInitialDockOverrideFromSearch('?dock=RIGHT')).toBeUndefined();
+    expect(resolveInitialDockOverrideFromSearch('?dock=left')).toBeUndefined();
+
+    // Missing / SSR storage returns null / false cleanly
+    expect(readPersistedTimelineDockSide(null)).toBeNull();
+    expect(writePersistedTimelineDockSide('right', false, null)).toBe(false);
+
+    // Throwing storage never leaks exceptions
+    const throwingStorage = {
+      getItem() {
+        throw new Error('SecurityError');
+      },
+      setItem() {
+        throw new Error('SecurityError');
+      },
+    };
+    expect(readPersistedTimelineDockSide(throwingStorage)).toBeNull();
+    expect(writePersistedTimelineDockSide('right', false, throwingStorage)).toBe(false);
+
+    // Invalid persisted values are ignored; URL override prevents writes to storage
+    const backed = new Map<string, string>([[TIMELINE_DOCK_STORAGE_KEY, 'top']]);
+    const memoryStorage = {
+      getItem: (k: string) => backed.get(k) ?? null,
+      setItem: vi.fn((k: string, v: string) => {
+        backed.set(k, v);
+      }),
+    };
+    expect(readPersistedTimelineDockSide(memoryStorage)).toBeNull();
+    expect(writePersistedTimelineDockSide('right', true, memoryStorage)).toBe(false);
+    expect(memoryStorage.setItem).not.toHaveBeenCalled();
+
+    expect(writePersistedTimelineDockSide('right', false, memoryStorage)).toBe(true);
+    expect(readPersistedTimelineDockSide(memoryStorage)).toBe('right');
+
+    // SSR/headless store initialization must never read or mutate window.localStorage
+    const origWindow = (globalThis as { window?: unknown }).window;
+    const localStorageSpy = {
+      getItem: vi.fn(() => 'right'),
+      setItem: vi.fn(),
+    };
+    (globalThis as { window?: unknown }).window = { localStorage: localStorageSpy };
+    try {
+      const store = createWorkspaceStore({ autoAnimate: false });
+      try {
+        expect(store.getState().timelineDockSide).toBe('bottom');
+        expect(localStorageSpy.getItem).not.toHaveBeenCalled();
+        expect(localStorageSpy.setItem).not.toHaveBeenCalled();
+      } finally {
+        store.dispose();
+      }
+    } finally {
+      (globalThis as { window?: unknown }).window = origWindow;
+    }
+  });
+
+  it('enforces exact < 480px visible-height predicate for Mobile landscape right split-sheet (Gate 1 e1375)', () => {
+    expect(MOBILE_LANDSCAPE_SIDE_SHEET_MAX_HEIGHT_PX).toBe(480);
+    expect(isShortLandscapeSideSheetBox(null)).toBe(false);
+    expect(isShortLandscapeSideSheetBox({ widthPx: 390, heightPx: 844, offsetLeftPx: 0, offsetTopPx: 0 })).toBe(false);
+    expect(isShortLandscapeSideSheetBox({ widthPx: 844, heightPx: 390, offsetLeftPx: 0, offsetTopPx: 0 })).toBe(true);
+    expect(isShortLandscapeSideSheetBox({ widthPx: 844, heightPx: 479, offsetLeftPx: 0, offsetTopPx: 0 })).toBe(true);
+    expect(isShortLandscapeSideSheetBox({ widthPx: 844, heightPx: 480, offsetLeftPx: 0, offsetTopPx: 0 })).toBe(false);
+    expect(isShortLandscapeSideSheetBox({ widthPx: 669, heightPx: 547, offsetLeftPx: 0, offsetTopPx: 0 })).toBe(false);
+  });
+
+  it('shifts usable stage rect and focus camera away from right and bottom insets while keeping DAG checkpoints immutable', () => {
+    const baseRect: UsableStageRect = computeUsableStageRect(1440, 900, {
+      topInsetPx: 76,
+      bottomInsetPx: 70,
+      leftInsetPx: 0,
+      rightInsetPx: 0,
+    });
+    const rightDockRect: UsableStageRect = computeUsableStageRect(1440, 900, {
+      topInsetPx: 76,
+      bottomInsetPx: 70,
+      leftInsetPx: 0,
+      rightInsetPx: 488,
+    });
+    expect(rightDockRect.width).toBeLessThan(baseRect.width);
+    expect(rightDockRect.horizontalDeltaPx).toBe(-244);
+
+    const bounds = { minX: -100, maxX: 100, minY: -80, maxY: 80 };
+    const defaultCam = computePortraitCamera(bounds, 1440, 900, {
+      topInsetPx: 76,
+      bottomInsetPx: 70,
+      minZoom: 1,
+      maxZoom: 1,
+    });
+    const zeroDirectionalCam = computePortraitCamera(bounds, 1440, 900, {
+      topInsetPx: 76,
+      bottomInsetPx: 70,
+      leftInsetPx: 0,
+      rightInsetPx: 0,
+      minZoom: 1,
+      maxZoom: 1,
+    });
+    expect(zeroDirectionalCam).toEqual(defaultCam);
+
+    const rightInsetCam = computePortraitCamera(bounds, 1440, 900, {
+      topInsetPx: 76,
+      bottomInsetPx: 70,
+      leftInsetPx: 0,
+      rightInsetPx: 488,
+      minZoom: 1,
+      maxZoom: 1,
+    });
+    const bottomInsetCam = computePortraitCamera(bounds, 1440, 900, {
+      topInsetPx: 76,
+      bottomInsetPx: 260,
+      leftInsetPx: 0,
+      rightInsetPx: 0,
+      minZoom: 1,
+      maxZoom: 1,
+    });
+    expect(rightInsetCam.panX).toBeLessThan(defaultCam.panX);
+    expect(bottomInsetCam.panY).toBeLessThan(defaultCam.panY);
+
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?thread=factory-14&freeze=1'),
+    });
+    try {
+      const factoryThread = store.getState().threadsById['factory-14']!;
+      const stageSnap: StageWorldSnapshot = selectDisplayedStage(store.getState());
+      const plan = compileThreadDagReplayPlan(factoryThread)!;
+      const evalBase = evaluateDagAtPlayhead(plan, factoryThread.dag!.timeMap.simStartMs + 2_000, {
+        isReplay: true,
+        viewportSize: { width: 1440, height: 900 },
+        viewportMode: 'desktop',
+      });
+      const evalRight = evaluateDagAtPlayhead(plan, factoryThread.dag!.timeMap.simStartMs + 2_000, {
+        isReplay: true,
+        viewportSize: { width: 1440, height: 900 },
+        viewportMode: 'desktop',
+        chromeInsets: { topInsetPx: 76, bottomInsetPx: 70, leftInsetPx: 0, rightInsetPx: 490 },
+      });
+      expect(evalRight.workingStage.agents).toEqual(evalBase.workingStage.agents);
+      expect(evalRight.focusCamera.camX).toBeLessThan(evalBase.focusCamera.camX);
+
+      const sampleActs = plan.blocksInTopoOrder[0]?.acts ?? [];
+      expect(sampleActs.length).toBeGreaterThan(0);
+      const snapFocusBase = computeFocusCameraForSnapshot(
+        stageSnap,
+        sampleActs,
+        { width: 1440, height: 900 },
+        'desktop',
+        { topInsetPx: 76, bottomInsetPx: 70, leftInsetPx: 0, rightInsetPx: 0 },
+      );
+      const snapFocusBottom = computeFocusCameraForSnapshot(
+        stageSnap,
+        sampleActs,
+        { width: 1440, height: 900 },
+        'desktop',
+        { topInsetPx: 76, bottomInsetPx: 290, leftInsetPx: 0, rightInsetPx: 0 },
+      );
+      expect(snapFocusBottom.camY).toBeLessThan(snapFocusBase.camY);
+    } finally {
+      store.dispose();
+    }
+  });
+});
+
+describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Integration', () => {
+  it('renders StageTimelineDeck across 3 themes, 3 rail presets, nested clips, Idle Fold, causal edges, ordered logs, and zero fetch calls', () => {
+    const fetchSpy = vi.fn();
+    const origFetch = globalThis.fetch;
+    (globalThis as { fetch?: unknown }).fetch = fetchSpy;
+
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?thread=factory-14&freeze=1'),
+    });
+
+    try {
+      const factoryThread = store.getState().threadsById['factory-14']!;
+      const stageSnap = selectDisplayedStage(store.getState());
+      const richThread = createSyntheticRichDagThread(factoryThread);
+      const baseMs = Date.parse('2026-12-01T09:00:00.000Z');
+      const replayStub: ReplaySessionState = {
+        timelineId: richThread.dag!.timelineId,
+        timelineRevision: 1,
+        threadId: richThread.threadId,
+        entryId: 'blk_child_1',
+        turnIndex: 1,
+        totalTurns: 4,
+        sourceDurationMs: 5_000,
+        sourceElapsedMs: 1_500,
+        sourceOutputKind: undefined,
+        actorLabel: 'Ara',
+        targetLabel: 'Miro',
+        playheadSimMs: baseMs + 2_500,
+        selectedDagBlockId: 'blk_child_1',
+        activeDagBlockIds: ['blk_child_1', 'blk_overlap_1'],
+        mode: 'flow',
+        speed: 3,
+        progress: 0.5,
+        paused: false,
+        enterGlide: null,
+        pendingHoldMs: 0,
+        workingStage: stageSnap,
+        liveCameraBookmark: { camX: 0, camY: 0, camZoom: 1 },
+        unseenLiveEvents: 0,
+        pendingLiveGateAlert: null,
+      };
+
+      const layoutPresets: ReadonlyArray<{ preset: TimelineRailPreset; mode: StageTimelineLayoutMode }> = [
+        { preset: 'desktop_bottom', mode: 'horizontal_split' },
+        { preset: 'desktop_right', mode: 'vertical_split' },
+        { preset: 'mobile_sticky', mode: 'mobile_half' },
+        { preset: 'mobile_sticky', mode: 'mobile_full' },
+        { preset: 'mobile_sticky', mode: 'mobile_landscape_right' },
+      ];
+      const zoomLevelCheck: TimelineAxisZoomLevel = 1;
+      expect(zoomLevelCheck).toBe(1);
+
+      expect(TIMELINE_RAIL_PRESET_METRICS.desktop_bottom.railWidthPx).toBe(104);
+      expect(TIMELINE_RAIL_PRESET_METRICS.desktop_right.railWidthPx).toBe(64);
+      expect(TIMELINE_RAIL_PRESET_METRICS.mobile_sticky.railWidthPx).toBe(44);
+      expect(richThread.dag!.timeMap.segments.some((s) => s.kind === 'idle_fold')).toBe(true);
+
+      for (const theme of ALL_THEMES) {
+        for (const { preset, mode } of layoutPresets) {
+          const html = renderToStaticMarkup(
+            <StageTimelineDeck
+              theme={theme}
+              thread={richThread}
+              replaySession={replayStub}
+              railPreset={preset}
+              interactionMode={mode.startsWith('mobile') ? 'mobile_two_tap' : 'desktop'}
+              layoutMode={mode}
+              splitRatioPct={62}
+              upperHeightPx={248}
+              maxUpperHeightPx={420}
+              onSelectDagBlock={() => {}}
+              onSetPlayheadSimMs={() => {}}
+              onSeekLegacyReplay={() => {}}
+              onSetReplayMode={() => {}}
+              onOpenMobileFullLogs={() => {}}
+            />,
+          );
+
+          expect(html).toContain('data-testid="stage-timeline-deck"');
+          expect(html).toContain(`data-layout-mode="${mode}"`);
+          expect(html).toContain('data-testid="timeline-zoom-fit"');
+          expect(html).toContain('data-testid="timeline-zoom-2x"');
+          expect(html).toContain('data-testid="timeline-zoom-4x"');
+          expect(html).toContain('data-testid="stage-replay-mode-flow"');
+          expect(html).toContain('data-testid="timeline-rail-row-ara"');
+          expect(html).toContain('data-testid="timeline-rail-row-kai"');
+          expect(html).toContain('data-testid="timeline-rail-expand-ara"');
+          expect(html).toContain('x2');
+          expect(html).toContain('data-testid="timeline-causal-overlay"');
+          expect(html).toContain('timeline-idle-fold');
+          expect(FORBIDDEN_EMOJI_OR_ARROW_RE.test(html)).toBe(false);
+
+          if (mode === 'mobile_half') {
+            expect(html).toContain('data-testid="mobile-timeline-open-logs-btn"');
+            expect(html).toContain('Logs (7)');
+          } else {
+            expect(html).toContain('data-testid="block-log-panel"');
+            expect(html).toContain('data-testid="block-log-filter-all"');
+            expect(html).toContain('data-testid="block-log-filter-comms"');
+            expect(html).toContain('data-testid="block-log-filter-edits"');
+            expect(html).toContain('data-testid="block-log-filter-tests"');
+            expect(html).toContain('data-testid="block-log-filter-verdict"');
+            expect(html).toContain('data-testid="block-log-more-disabled"');
+            expect(html).toContain('More logs not available in this release');
+            expect(html).not.toContain('opaque_cursor_page_2');
+            expect(html).toContain('+62:00.4');
+            // Ascending (tsMs, seq) verification: seq 1 precedes seq 2 at identical timestamp
+            const posA = html.indexOf('Coordinated phase handoff across Squad.');
+            const posB = html.indexOf('Updated stage deck layout rules.');
+            const posLate = html.indexOf('Auditor approved Gate B after checks passed.');
+            expect(posA).toBeGreaterThan(-1);
+            expect(posB).toBeGreaterThan(posA);
+            expect(posLate).toBeGreaterThan(posB);
+          }
+        }
+      }
+
+      // Real #45 thread DAG check: exact 5 Factory actors, zero fabricated placeholder actors
+      expect(factoryThread.dag).toBeDefined();
+      const factoryHtml = renderToStaticMarkup(
+        <StageTimelineDeck
+          theme="daylight"
+          thread={factoryThread}
+          replaySession={null}
+          railPreset="desktop_bottom"
+          interactionMode="desktop"
+          layoutMode="horizontal_split"
+          onSelectDagBlock={() => {}}
+          onSetPlayheadSimMs={() => {}}
+        />,
+      );
+      expect(factoryHtml).toContain('data-testid="timeline-rail-row-leo"');
+      expect(factoryHtml).toContain('data-testid="timeline-rail-row-ara"');
+      expect(factoryHtml).toContain('data-testid="timeline-rail-row-miro"');
+      expect(factoryHtml).toContain('data-testid="timeline-rail-row-kai"');
+      expect(factoryHtml).toContain('data-testid="timeline-rail-row-zoe"');
+
+      // Empty DAG + legacy point-only fallback
+      const emptyThread: StudioThread = {
+        ...richThread,
+        dag: undefined,
+      };
+      const legacyHtml = renderToStaticMarkup(
+        <StageTimelineDeck
+          theme="cyber"
+          thread={emptyThread}
+          replaySession={{ ...replayStub, timelineId: 'legacy' }}
+          railPreset="desktop_bottom"
+          interactionMode="desktop"
+          layoutMode="horizontal_split"
+          onSelectDagBlock={() => {}}
+          onSetPlayheadSimMs={() => {}}
+          onSeekLegacyReplay={() => {}}
+        />,
+      );
+      expect(legacyHtml).toContain('data-testid="timeline-empty-dag"');
+      expect(legacyHtml).toContain('data-testid="timeline-legacy-scrubber"');
+      expect(legacyHtml).toContain('data-testid="block-log-empty-no-selection"');
+      expect(legacyHtml).not.toContain('data-testid="timeline-causal-overlay"');
+
+      // BottomStudioDeck and StudioRightWorkbench full workbench headers + splitters + full-height non-timeline views
+      const bottomDeckHtml = renderToStaticMarkup(
+        <BottomStudioDeck
+          theme="daylight"
+          thread={richThread}
+          replaySession={replayStub}
+          heightPx={224}
+          maxHeightPx={320}
+          splitRatioPct={62}
+          logsFolded={false}
+          threadViewOpen={false}
+          commandDispatchLocked
+          onHeightChange={() => {}}
+          onSplitRatioChange={() => {}}
+          onToggleLogsFolded={() => {}}
+          onToggleThreadView={() => {}}
+          onDockSideChange={() => {}}
+          onCloseTimeline={() => {}}
+          onSelectDagBlock={() => {}}
+          onSetPlayheadSimMs={() => {}}
+          onSeekLegacyReplay={() => {}}
+          onSetReplayMode={() => {}}
+          onSetReplaySpeed={() => {}}
+          onPrevTurn={() => {}}
+          onNextTurn={() => {}}
+          onTogglePlayback={() => {}}
+          onRestartReplay={() => {}}
+          onReturnToLive={() => {}}
+          onReclaimPrompt={() => {}}
+        />,
+      );
+      expect(bottomDeckHtml).toContain('data-testid="bottom-studio-deck"');
+      expect(bottomDeckHtml).toContain('data-testid="bottom-deck-height-splitter"');
+      expect(bottomDeckHtml).toContain('data-testid="bottom-deck-splitter"');
+      expect(bottomDeckHtml).toContain('role="separator"');
+      expect(bottomDeckHtml).toContain('aria-orientation="vertical"');
+      expect(bottomDeckHtml).toContain('aria-orientation="horizontal"');
+      expect(bottomDeckHtml).toContain('data-testid="stage-replay-speed-3"');
+      expect(bottomDeckHtml).toContain('data-testid="workbench-timecode"');
+      expect(bottomDeckHtml).toContain('data-testid="stage-replay-return-live"');
+      expect(bottomDeckHtml).toContain('data-testid="dock-switch-bottom"');
+      expect(bottomDeckHtml).toContain('data-testid="dock-switch-right"');
+
+      const bottomReclaimHtml = renderToStaticMarkup(
+        <BottomStudioDeck
+          theme="daylight"
+          thread={richThread}
+          replaySession={null}
+          heightPx={224}
+          maxHeightPx={320}
+          splitRatioPct={62}
+          logsFolded={false}
+          threadViewOpen={false}
+          commandDispatchLocked
+          onHeightChange={() => {}}
+          onSplitRatioChange={() => {}}
+          onToggleLogsFolded={() => {}}
+          onToggleThreadView={() => {}}
+          onDockSideChange={() => {}}
+          onCloseTimeline={() => {}}
+          onSelectDagBlock={() => {}}
+          onSetPlayheadSimMs={() => {}}
+          onSeekLegacyReplay={() => {}}
+          onSetReplayMode={() => {}}
+          onSetReplaySpeed={() => {}}
+          onPrevTurn={() => {}}
+          onNextTurn={() => {}}
+          onTogglePlayback={() => {}}
+          onRestartReplay={() => {}}
+          onReturnToLive={() => {}}
+          onReclaimPrompt={() => {}}
+        />,
+      );
+      expect(bottomReclaimHtml).toContain('data-testid="desktop-reclaim-prompt-btn"');
+      expect(bottomReclaimHtml).toContain('+ Prompt');
+
+      const rightInspectorHtml = renderToStaticMarkup(
+        <StudioRightWorkbench
+          theme="watercolor"
+          open
+          activeView="inspector"
+          thread={richThread}
+          replaySession={replayStub}
+          activeAgentCount={5}
+          pendingGateCount={1}
+          outputCount={2}
+          compact
+          customWidthPx={null}
+          maxCustomWidthPx={440}
+          upperHeightPx={248}
+          maxUpperHeightPx={420}
+          logsFolded={false}
+          threadViewOpen={false}
+          onOpenChange={() => {}}
+          onSelectView={() => {}}
+          onClickGateBadge={() => {}}
+          onDockSideChange={() => {}}
+          onCloseTimeline={() => {}}
+          onCustomWidthChange={() => {}}
+          onUpperHeightChange={() => {}}
+          onToggleLogsFolded={() => {}}
+          onToggleThreadView={() => {}}
+          onSelectDagBlock={() => {}}
+          onSetPlayheadSimMs={() => {}}
+          onSeekLegacyReplay={() => {}}
+          onSetReplayMode={() => {}}
+          onSetReplaySpeed={() => {}}
+          onPrevTurn={() => {}}
+          onNextTurn={() => {}}
+          onTogglePlayback={() => {}}
+          onRestartReplay={() => {}}
+          onReturnToLive={() => {}}
+          inspectorSlot={<div data-testid="right-inspector-body">Full Height Inspector</div>}
+          outputsSlot={<div>Outputs Body</div>}
+          rosterSlot={<div>Roster Body</div>}
+        />,
+      );
+      expect(rightInspectorHtml).toContain('data-testid="studio-right-workbench"');
+      expect(rightInspectorHtml).toContain('data-testid="view-switcher-trigger"');
+      expect(rightInspectorHtml).toContain('data-testid="view-switcher-gate-pill"');
+      expect(rightInspectorHtml).toContain('data-testid="right-inspector-body"');
+      expect(rightInspectorHtml).not.toContain('data-testid="stage-timeline-deck"');
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      store.dispose();
+      (globalThis as { fetch?: unknown }).fetch = origFetch;
+    }
+  });
+});
