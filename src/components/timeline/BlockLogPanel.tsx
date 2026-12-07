@@ -1,0 +1,360 @@
+import type { ReactElement } from 'react';
+import type { AgentId, BlockLogEntry, BlockLogKind, ThemeId } from '../../engine/types';
+import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
+import { VectorIconSvg } from '../icons/VectorIconSvg';
+import './timelinePresentation.css';
+
+export type BlockLogFilterId = 'all' | 'comms' | 'edits' | 'tests' | 'verdict';
+
+export interface BlockLogPanelProps {
+  theme: ThemeId;
+  selectedBlock: {
+    id: string;
+    agentId: AgentId;
+    agentName: string;
+    roleLabel: string;
+    title: string;
+    summary?: string;
+    durationLabel?: string;
+  } | null;
+  entries: ReadonlyArray<BlockLogEntry>;
+  activeFilter: BlockLogFilterId;
+  onFilterChange: (filter: BlockLogFilterId) => void;
+  hasMoreCursor?: boolean;
+  reducedMotion?: boolean;
+  compact?: boolean;
+}
+
+const LOG_FILTER_OPTIONS: ReadonlyArray<{ id: BlockLogFilterId; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'comms', label: 'Comms' },
+  { id: 'edits', label: 'Edits' },
+  { id: 'tests', label: 'Tests' },
+  { id: 'verdict', label: 'Verdict' },
+];
+
+const LOG_KIND_BADGE_LABELS: Record<BlockLogKind, string> = {
+  comms: 'Comms',
+  tool_read: 'Read',
+  tool_edit: 'Edit',
+  command: 'Cmd',
+  test_check: 'Check',
+  verdict: 'Verdict',
+  git: 'Git',
+};
+
+const OUTCOME_BADGE_LABELS: Record<'ok' | 'warn' | 'fail', string> = {
+  ok: 'OK',
+  warn: 'WARN',
+  fail: 'FAIL',
+};
+
+export function formatLogOffsetMs(offsetMs: number): string {
+  const safeMs = Number.isFinite(offsetMs) && offsetMs > 0 ? offsetMs : 0;
+  const totalTenths = Math.floor(safeMs / 100);
+  const tenths = totalTenths % 10;
+  const totalSeconds = Math.floor(totalTenths / 10);
+  const seconds = totalSeconds % 60;
+  const minutes = Math.floor(totalSeconds / 60);
+  return `+${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${tenths}`;
+}
+
+export function filterBlockLogEntries(
+  entries: ReadonlyArray<BlockLogEntry>,
+  filter: BlockLogFilterId,
+): BlockLogEntry[] {
+  const filtered = entries.filter((entry) => {
+    switch (filter) {
+      case 'all':
+        return true;
+      case 'comms':
+        return entry.kind === 'comms';
+      case 'edits':
+        return entry.kind === 'tool_edit';
+      case 'tests':
+        return entry.kind === 'test_check';
+      case 'verdict':
+        return entry.kind === 'verdict';
+    }
+  });
+
+  return [...filtered].sort((a, b) => a.tsMs - b.tsMs || a.seq - b.seq);
+}
+
+function renderOutcomeBadgeGlyph(outcome: 'ok' | 'warn' | 'fail'): ReactElement {
+  if (outcome === 'ok') {
+    return (
+      <svg
+        width={10}
+        height={10}
+        viewBox="0 0 14 14"
+        fill="none"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <circle
+          cx={7}
+          cy={7}
+          r={5.5}
+          fill="currentColor"
+          fillOpacity={0.18}
+          stroke="currentColor"
+          strokeWidth={1.5}
+        />
+        <path
+          d="M4.5 7.1L6.2 8.8L9.6 5.3"
+          stroke="currentColor"
+          strokeWidth={1.6}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (outcome === 'warn') {
+    return (
+      <svg
+        width={10}
+        height={10}
+        viewBox="0 0 14 14"
+        fill="none"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <polygon
+          points="7,1.8 12.6,11.8 1.4,11.8"
+          fill="currentColor"
+          fillOpacity={0.18}
+          stroke="currentColor"
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+        />
+        <line
+          x1={7}
+          y1={5}
+          x2={7}
+          y2={8.4}
+          stroke="currentColor"
+          strokeWidth={1.5}
+          strokeLinecap="round"
+        />
+        <circle cx={7} cy={10.2} r={0.8} fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      width={10}
+      height={10}
+      viewBox="0 0 14 14"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <polygon
+        points="7,1.5 12.5,7 7,12.5 1.5,7"
+        fill="currentColor"
+        fillOpacity={0.18}
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeLinejoin="round"
+      />
+      <path
+        d="M5.2 5.2L8.8 8.8M8.8 5.2L5.2 8.8"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function BlockLogPanel({
+  theme,
+  selectedBlock,
+  entries,
+  activeFilter,
+  onFilterChange,
+  hasMoreCursor = false,
+  reducedMotion = false,
+  compact = false,
+}: BlockLogPanelProps): ReactElement {
+  const filteredEntries = selectedBlock ? filterBlockLogEntries(entries, activeFilter) : [];
+
+  return (
+    <section
+      data-testid="block-log-panel"
+      data-theme={theme}
+      data-compact={compact ? 'true' : 'false'}
+      data-reduced-motion={reducedMotion ? 'true' : 'false'}
+      aria-label="Clip execution logs"
+      className="block-log-panel"
+    >
+      {selectedBlock === null ? (
+        <div
+          data-testid="block-log-empty-no-selection"
+          className="block-log-panel__empty"
+        >
+          <VectorIconSvg
+            icon="ui_guide"
+            size={18}
+            theme={theme}
+            className="pointer-events-none"
+          />
+          <p className="block-log-panel__empty-title">No clip selected</p>
+          <p className="block-log-panel__empty-copy">
+            Select a clip on the timeline to inspect execution logs.
+          </p>
+        </div>
+      ) : (
+        <>
+          <header
+            data-testid="block-log-header"
+            data-block-id={selectedBlock.id}
+            className="block-log-panel__header"
+          >
+            <FrontPortraitSvg
+              agentId={selectedBlock.agentId}
+              size={28}
+              theme={theme}
+              className="pointer-events-none"
+            />
+            <div className="block-log-panel__header-copy">
+              <div className="block-log-panel__title-row">
+                <h3 className="block-log-panel__title">{selectedBlock.title}</h3>
+                {selectedBlock.durationLabel ? (
+                  <span
+                    data-testid="block-log-duration"
+                    className="block-log-panel__duration"
+                  >
+                    {selectedBlock.durationLabel}
+                  </span>
+                ) : null}
+              </div>
+              <div className="block-log-panel__meta">
+                <span>{selectedBlock.agentName}</span>
+                <span aria-hidden="true">·</span>
+                <span>{selectedBlock.roleLabel}</span>
+              </div>
+              {selectedBlock.summary ? (
+                <p className="block-log-panel__summary">{selectedBlock.summary}</p>
+              ) : null}
+            </div>
+          </header>
+
+          <div
+            data-testid="block-log-filters"
+            role="group"
+            aria-label="Filter clip execution logs"
+            className="block-log-panel__filters"
+          >
+            {LOG_FILTER_OPTIONS.map((opt) => {
+              const isPressed = activeFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-testid={`block-log-filter-${opt.id}`}
+                  aria-pressed={isPressed}
+                  data-active={isPressed ? 'true' : 'false'}
+                  onClick={() => onFilterChange(opt.id)}
+                  className="block-log-panel__filter-btn"
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {filteredEntries.length === 0 ? (
+            <div
+              data-testid="block-log-empty-no-entries"
+              className="block-log-panel__empty"
+            >
+              <VectorIconSvg
+                icon="ui_status_planned"
+                size={16}
+                theme={theme}
+                className="pointer-events-none"
+              />
+              <p className="block-log-panel__empty-title">
+                {entries.length === 0
+                  ? 'No logs captured for this clip'
+                  : 'No matching logs'}
+              </p>
+              <p className="block-log-panel__empty-copy">
+                {entries.length === 0
+                  ? 'Execution log entries were not recorded for this segment.'
+                  : 'Adjust the filter above to inspect other log categories.'}
+              </p>
+            </div>
+          ) : (
+            <ol className="block-log-panel__list">
+              {filteredEntries.map((entry) => {
+                const kindLabel = LOG_KIND_BADGE_LABELS[entry.kind];
+                const outcomeLabel = entry.outcome
+                  ? OUTCOME_BADGE_LABELS[entry.outcome]
+                  : null;
+                return (
+                  <li
+                    key={`${entry.tsMs}-${entry.seq}`}
+                    data-testid={`block-log-entry-${entry.seq}`}
+                    data-log-kind={entry.kind}
+                    className="block-log-panel__entry"
+                  >
+                    <span className="block-log-panel__offset">
+                      {formatLogOffsetMs(entry.offsetMs)}
+                    </span>
+                    <span
+                      data-testid={`block-log-kind-${entry.seq}`}
+                      className={`block-log-panel__kind block-log-panel__kind--${entry.kind}`}
+                    >
+                      {kindLabel}
+                    </span>
+                    <div className="block-log-panel__entry-body">
+                      <span className="block-log-panel__entry-summary">
+                        {entry.summary}
+                      </span>
+                      {entry.targetRef ? (
+                        <code
+                          data-testid={`block-log-target-${entry.seq}`}
+                          className="block-log-panel__target"
+                        >
+                          {entry.targetRef}
+                        </code>
+                      ) : null}
+                    </div>
+                    {entry.outcome && outcomeLabel ? (
+                      <span
+                        data-testid={`block-log-outcome-${entry.seq}`}
+                        data-log-outcome={entry.outcome}
+                        className={`block-log-panel__outcome block-log-panel__outcome--${entry.outcome}`}
+                      >
+                        {renderOutcomeBadgeGlyph(entry.outcome)}
+                        <span>{outcomeLabel}</span>
+                      </span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+
+          {hasMoreCursor ? (
+            <div className="block-log-panel__footer">
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                data-testid="block-log-more-disabled"
+                className="block-log-panel__more-btn"
+              >
+                More logs not available in this release
+              </button>
+            </div>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}
