@@ -9,9 +9,17 @@ export const TIMELINE_RAIL_PRESET_METRICS: Record<
   TimelineRailPreset,
   { railWidthPx: number; portraitSizePx: number; minRowHeightPx: number }
 > = {
-  desktop_bottom: { railWidthPx: 104, portraitSizePx: 24, minRowHeightPx: 40 },
-  desktop_right: { railWidthPx: 64, portraitSizePx: 22, minRowHeightPx: 38 },
-  mobile_sticky: { railWidthPx: 44, portraitSizePx: 26, minRowHeightPx: 36 },
+  desktop_bottom: { railWidthPx: 168, portraitSizePx: 26, minRowHeightPx: 42 },
+  desktop_right: { railWidthPx: 112, portraitSizePx: 22, minRowHeightPx: 40 },
+  mobile_sticky: { railWidthPx: 46, portraitSizePx: 26, minRowHeightPx: 38 },
+};
+
+const ROLE_RAIL_TOKENS: Record<RoleId, { readonly tint: string; readonly glow: string }> = {
+  orchestrator: { tint: 'rgba(37, 99, 235, 0.14)', glow: 'rgba(37, 99, 235, 0.24)' },
+  strategist: { tint: 'rgba(8, 145, 178, 0.14)', glow: 'rgba(8, 145, 178, 0.22)' },
+  creator: { tint: 'rgba(219, 39, 119, 0.14)', glow: 'rgba(219, 39, 119, 0.22)' },
+  builder: { tint: 'rgba(16, 185, 129, 0.14)', glow: 'rgba(16, 185, 129, 0.22)' },
+  auditor: { tint: 'rgba(217, 119, 6, 0.15)', glow: 'rgba(217, 119, 6, 0.24)' },
 };
 
 export interface TimelineTrackRailRow {
@@ -24,6 +32,7 @@ export interface TimelineTrackRailRow {
   overlapCount?: number;
   expanded?: boolean;
   selected?: boolean;
+  dimmed?: boolean;
   rowHeightPx?: number;
 }
 
@@ -77,10 +86,13 @@ export function TimelineTrackRail({
           const rowAriaLabel = `${row.agentName}, ${row.roleLabel}, ${row.blockCount} ${
             row.blockCount === 1 ? 'clip' : 'clips'
           }${subLaneState}`;
+          const roleTokens = ROLE_RAIL_TOKENS[row.roleId];
 
           const rowStyle = {
             minHeight: `${effectiveRowHeight}px`,
             '--timeline-role-color': row.roleColor,
+            '--timeline-role-tint': roleTokens.tint,
+            '--timeline-role-glow': roleTokens.glow,
           } as CSSProperties;
 
           return (
@@ -90,6 +102,8 @@ export function TimelineTrackRail({
               data-role-id={row.roleId}
               data-selected={row.selected ? 'true' : 'false'}
               data-expanded={row.expanded ? 'true' : 'false'}
+              data-has-overlap={hasOverlapToggle ? 'true' : 'false'}
+              data-dimmed={row.dimmed ? 'true' : 'false'}
               className="timeline-rail__row"
               style={rowStyle}
             >
@@ -114,14 +128,12 @@ export function TimelineTrackRail({
                   />
                 </span>
 
-                {preset === 'desktop_bottom' ? (
+                {preset === 'desktop_bottom' || preset === 'desktop_right' ? (
                   <span className="timeline-rail__identity">
-                    <span className="timeline-rail__name">{row.agentName}</span>
+                    <span className="timeline-rail__name-line">
+                      <span className="timeline-rail__name">{row.agentName}</span>
+                    </span>
                     <span className="timeline-rail__role">{row.roleLabel}</span>
-                  </span>
-                ) : preset === 'desktop_right' ? (
-                  <span className="timeline-rail__identity">
-                    <span className="timeline-rail__name">{row.agentName}</span>
                   </span>
                 ) : null}
               </button>

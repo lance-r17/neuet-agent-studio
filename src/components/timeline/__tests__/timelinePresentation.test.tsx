@@ -322,7 +322,7 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
     }
   });
 
-  it('renders TimelineTrackRail across all 3 presets and themes with FrontPortraitSvg and overlap toggles', () => {
+  it('renders TimelineTrackRail across all 3 presets and themes with FrontPortraitSvg, untruncated desktop roles, and overlap toggles', () => {
     const rows: TimelineTrackRailRow[] = [
       {
         agentId: 'ara',
@@ -336,12 +336,38 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
         selected: true,
       },
       {
+        agentId: 'miro',
+        agentName: 'Miro',
+        roleId: 'strategist',
+        roleLabel: ROLES_SPEC.strategist.name,
+        roleColor: ROLES_SPEC.strategist.color,
+        blockCount: 2,
+      },
+      {
+        agentId: 'zoe',
+        agentName: 'Zoe',
+        roleId: 'creator',
+        roleLabel: ROLES_SPEC.creator.name,
+        roleColor: ROLES_SPEC.creator.color,
+        blockCount: 2,
+      },
+      {
         agentId: 'kai',
         agentName: 'Kai',
         roleId: 'builder',
         roleLabel: ROLES_SPEC.builder.name,
         roleColor: ROLES_SPEC.builder.color,
         blockCount: 4,
+        overlapCount: 2,
+      },
+      {
+        agentId: 'leo',
+        agentName: 'Leo',
+        roleId: 'auditor',
+        roleLabel: ROLES_SPEC.auditor.name,
+        roleColor: ROLES_SPEC.auditor.color,
+        blockCount: 2,
+        dimmed: true,
       },
     ];
 
@@ -351,19 +377,19 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
       'mobile_sticky',
     ];
     expect(TIMELINE_RAIL_PRESET_METRICS.desktop_bottom).toEqual({
-      railWidthPx: 104,
-      portraitSizePx: 24,
-      minRowHeightPx: 40,
+      railWidthPx: 168,
+      portraitSizePx: 26,
+      minRowHeightPx: 42,
     });
     expect(TIMELINE_RAIL_PRESET_METRICS.desktop_right).toEqual({
-      railWidthPx: 64,
+      railWidthPx: 112,
       portraitSizePx: 22,
-      minRowHeightPx: 38,
+      minRowHeightPx: 40,
     });
     expect(TIMELINE_RAIL_PRESET_METRICS.mobile_sticky).toEqual({
-      railWidthPx: 44,
+      railWidthPx: 46,
       portraitSizePx: 26,
-      minRowHeightPx: 36,
+      minRowHeightPx: 38,
     });
 
     for (const preset of presets) {
@@ -380,10 +406,20 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
         expect(html).toContain('data-testid="timeline-track-rail"');
         expect(html).toContain(`data-rail-preset="${preset}"`);
         expect(html).toContain('data-portrait-agent="ara"');
+        expect(html).toContain('data-portrait-agent="miro"');
+        expect(html).toContain('data-portrait-agent="zoe"');
         expect(html).toContain('data-portrait-agent="kai"');
+        expect(html).toContain('data-portrait-agent="leo"');
         expect(html).toContain('data-testid="timeline-rail-expand-ara"');
+        expect(html).toContain('data-testid="timeline-rail-expand-kai"');
+        expect(html).toContain('data-dimmed="true"');
         expect(html).toContain('x2');
         expect(html).toContain(`width:${TIMELINE_RAIL_PRESET_METRICS[preset].railWidthPx}px`);
+        if (preset === 'desktop_bottom' || preset === 'desktop_right') {
+          for (const roleName of ['Orchestrator', 'Strategist', 'Creator', 'Builder', 'Auditor']) {
+            expect(html).toContain(`>${roleName}<`);
+          }
+        }
         assertCleanVisibleText(html, `TimelineTrackRail-${preset}-${theme}`);
       }
     }
@@ -392,12 +428,13 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
     const onToggleExpand = vi.fn();
     const tree = TimelineTrackRail({
       theme: 'cyber',
-      preset: 'desktop_bottom',
+      preset: 'desktop_right',
       rows,
       onSelectAgent,
       onToggleExpand,
     });
     const selectBtn = findByTestId(tree, 'timeline-rail-select-kai');
+    expect(findElements(selectBtn, (el) => el.type === 'button')).toHaveLength(1);
     (selectBtn.props.onClick as () => void)();
     expect(onSelectAgent).toHaveBeenCalledWith('kai');
 
@@ -406,7 +443,7 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
     expect(onToggleExpand).toHaveBeenCalledWith('ara');
   });
 
-  it('renders TimelineClip, TimelineNestedClip, and TimelineIdleFoldBridge with Desktop vs Mobile 2-Stage Tap separation', () => {
+  it('renders Option A NLE clips, collapsed pulse strip, pure stealth Idle Fold, and Desktop vs Mobile 2-Stage Tap separation', () => {
     const passBlock = makeBlock({
       blockId: 'blk-pass',
       trackAgentId: 'leo',
@@ -414,6 +451,29 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
       eventType: 'qa.completed',
       verdict: 'PASS',
       headline: 'Verify export gates',
+    });
+    const specBlock = makeBlock({
+      blockId: 'blk-spec',
+      trackAgentId: 'miro',
+      role: 'strategist',
+      phase: 'spec',
+      eventType: 'dossier.relayed',
+      headline: 'Author Dossier spec',
+    });
+    const phase1Block = makeBlock({
+      blockId: 'blk-p1',
+      trackAgentId: 'zoe',
+      role: 'creator',
+      phase: 'phase_1',
+      eventType: 'tool.invoked',
+      headline: 'Touch pan shell',
+    });
+    const sealedBlock = makeBlock({
+      blockId: 'blk-sealed',
+      trackAgentId: 'ara',
+      role: 'orchestrator',
+      eventType: 'output.archived',
+      headline: 'Merged and sealed',
     });
     const reviseMilestone = makeBlock({
       blockId: 'blk-revise',
@@ -435,6 +495,41 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
       headline: 'Approval Gate',
     });
 
+    const roleGradientPairs: ReadonlyArray<{
+      role: DagTrackBlock['role'];
+      agentId: DagTrackBlock['trackAgentId'];
+      gradTop: string;
+      color: string;
+    }> = [
+      { role: 'orchestrator', agentId: 'ara', gradTop: '#3b82f6', color: '#2563eb' },
+      { role: 'strategist', agentId: 'miro', gradTop: '#06b6d4', color: '#0891b2' },
+      { role: 'creator', agentId: 'zoe', gradTop: '#ec4899', color: '#db2777' },
+      { role: 'builder', agentId: 'kai', gradTop: '#34d399', color: '#10b981' },
+      { role: 'auditor', agentId: 'leo', gradTop: '#f59e0b', color: '#d97706' },
+    ];
+    for (const pair of roleGradientPairs) {
+      const gradHtml = renderToStaticMarkup(
+        <TimelineClip
+          block={makeBlock({
+            blockId: `blk-${pair.role}`,
+            trackAgentId: pair.agentId,
+            role: pair.role,
+          })}
+          leftPx={0}
+          widthPx={130}
+          theme="daylight"
+          expandedSubLane
+          dimmed
+        />,
+      );
+      expect(gradHtml).toContain(`--timeline-clip-grad-top:${pair.gradTop}`);
+      expect(gradHtml).toContain(`--timeline-clip-role-color:${pair.color}`);
+      expect(gradHtml).toContain('data-sublane="true"');
+      expect(gradHtml).toContain('data-dimmed="true"');
+      expect(gradHtml).toContain('class="timeline-clip__icon-chip"');
+      expect(gradHtml).toContain('class="timeline-clip__trim-ear"');
+    }
+
     for (const theme of ALL_THEMES) {
       const clipProps: TimelineClipProps = {
         block: passBlock,
@@ -447,7 +542,41 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
       const passHtml = renderToStaticMarkup(<TimelineClip {...clipProps} />);
       expect(passHtml).toContain('data-clip-badge="pass"');
       expect(passHtml).toContain('PASS');
+      expect(passHtml).toContain('class="timeline-clip__trim-ear"');
+      expect(passHtml).toContain('class="timeline-clip__icon-chip"');
       assertCleanVisibleText(passHtml, `TimelineClip-pass-${theme}`);
+
+      const specHtml = renderToStaticMarkup(
+        <TimelineClip block={specBlock} leftPx={0} widthPx={120} theme={theme} />,
+      );
+      expect(specHtml).toContain('>SPEC<');
+      assertCleanVisibleText(specHtml, `TimelineClip-spec-${theme}`);
+
+      const phase1Html = renderToStaticMarkup(
+        <TimelineClip block={phase1Block} leftPx={0} widthPx={120} theme={theme} />,
+      );
+      expect(phase1Html).toContain('>PHASE 1<');
+      assertCleanVisibleText(phase1Html, `TimelineClip-phase1-${theme}`);
+
+      const sealedHtml = renderToStaticMarkup(
+        <TimelineClip block={sealedBlock} leftPx={0} widthPx={120} theme={theme} />,
+      );
+      expect(sealedHtml).toContain('SEALED');
+      assertCleanVisibleText(sealedHtml, `TimelineClip-sealed-${theme}`);
+
+      const concurrentClipHtml = renderToStaticMarkup(
+        <TimelineClip
+          block={makeBlock({ blockId: 'blk-conc', headline: 'Parallel batch' })}
+          leftPx={0}
+          widthPx={150}
+          concurrentCount={2}
+          theme={theme}
+        />,
+      );
+      expect(concurrentClipHtml).toContain('data-concurrent-collapsed="true"');
+      expect(concurrentClipHtml).toContain('data-testid="timeline-clip-pulse-blk-conc"');
+      expect(concurrentClipHtml).toContain('x2');
+      assertCleanVisibleText(concurrentClipHtml, `TimelineClip-concurrent-${theme}`);
 
       const reviseHtml = renderToStaticMarkup(
         <TimelineClip
@@ -470,6 +599,23 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
       expect(gateHtml).toContain('data-clip-badge="gate"');
       expect(gateHtml).toContain('NEEDS YOU');
       assertCleanVisibleText(gateHtml, `TimelineClip-gate-${theme}`);
+
+      const nestedCollapsedHtml = renderToStaticMarkup(
+        <TimelineNestedClip
+          block={makeBlock({ blockId: 'blk-parent-col', isContainer: true, headline: 'Stage handoff' })}
+          leftPx={10}
+          widthPx={180}
+          childCount={2}
+          expanded={false}
+          theme={theme}
+          onToggleExpand={() => {}}
+        />,
+      );
+      expect(nestedCollapsedHtml).toContain('data-concurrent-collapsed="true"');
+      expect(nestedCollapsedHtml).toContain('data-testid="timeline-nested-pulse-blk-parent-col"');
+      expect(nestedCollapsedHtml).toContain('class="timeline-clip__trim-ear"');
+      expect(nestedCollapsedHtml).not.toContain('data-testid="timeline-nested-sublanes-blk-parent-col"');
+      assertCleanVisibleText(nestedCollapsedHtml, `TimelineNestedClip-collapsed-${theme}`);
 
       const nestedProps: TimelineNestedClipProps = {
         block: makeBlock({ blockId: 'blk-parent', isContainer: true, headline: 'Phase A batch' }),
@@ -498,10 +644,150 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
       };
       const foldHtml = renderToStaticMarkup(<TimelineIdleFoldBridge {...foldProps} />);
       expect(foldHtml).toContain('data-testid="timeline-idle-fold-fold-1"');
+      expect(foldHtml).toContain('data-stealth="true"');
+      expect(foldHtml).toContain('data-revealed="false"');
+      expect(foldHtml).toContain('data-visible="false"');
+      expect(foldHtml).toContain('class="timeline-idle-fold__veil"');
+      expect(foldHtml).not.toContain('timeline-idle-fold__hatch');
+      expect(foldHtml).not.toContain('timeline-idle-fold__badge');
       expect(foldHtml).toContain('width:24px');
       expect(foldHtml).toContain('Idle Fold');
       expect(foldHtml).toContain('+14.2s');
       assertCleanVisibleText(foldHtml, `TimelineIdleFoldBridge-${theme}`);
+
+      const foldExternalHtml = renderToStaticMarkup(
+        <TimelineIdleFoldBridge {...foldProps} externalHud />,
+      );
+      expect(foldExternalHtml).not.toContain('data-idle-fold-hud="true"');
+
+      const foldRulerHtml = renderToStaticMarkup(
+        <TimelineIdleFoldBridge {...foldProps} variant="ruler" revealed />,
+      );
+      expect(foldRulerHtml).toContain('data-testid="timeline-idle-fold-ruler-fold-1"');
+      expect(foldRulerHtml).toContain('data-fold-variant="ruler"');
+      expect(foldRulerHtml).toContain('data-revealed="true"');
+      expect(foldRulerHtml).toContain('class="timeline-idle-fold__ruler-notch"');
+
+      const foldHudHtml = renderToStaticMarkup(
+        <TimelineIdleFoldBridge
+          {...foldProps}
+          variant="hud"
+          revealed
+          timeRangeLabel="01:12 -> 01:31"
+          summaryLabel="Owner Gate Wait"
+          hudStyle={{ left: '120px', top: '40px' }}
+        />,
+      );
+      expect(foldHudHtml).toContain('data-testid="timeline-idle-fold-hud"');
+      expect(foldHudHtml).toContain('data-visible="true"');
+      expect(foldHudHtml).toContain('01:12 -&gt; 01:31');
+      expect(foldHudHtml).toContain('Owner Gate Wait');
+      assertCleanVisibleText(foldHudHtml, `TimelineIdleFoldHud-${theme}`);
+    }
+
+    // Pure Stealth Idle Fold hover, focus, tap reveal, ruler stopPropagation, and zero-rebuild HUD updates
+    const foldStates = new Map<string, Array<[boolean, (v: boolean) => void]>>();
+    let foldStateKey = 'seam-fold-1';
+    let foldStateIdx = 0;
+    const foldStateSpy = vi.spyOn(React, 'useState').mockImplementation(((init: unknown) => {
+      let slots = foldStates.get(foldStateKey);
+      if (!slots) {
+        slots = [];
+        foldStates.set(foldStateKey, slots);
+      }
+      const idx = foldStateIdx++;
+      if (idx >= slots.length) {
+        const tuple: [boolean, (v: boolean) => void] = [
+          Boolean(init),
+          (nextVal: boolean) => {
+            tuple[0] = nextVal;
+          },
+        ];
+        slots.push(tuple);
+      }
+      return slots[idx];
+    }) as typeof React.useState);
+
+    try {
+      const onRevealChange = vi.fn();
+      foldStateKey = 'seam-fold-1';
+      foldStateIdx = 0;
+      const seamTree = TimelineIdleFoldBridge({
+        foldGroupId: 'fold-1',
+        leftPx: 140,
+        durationMs: 1_122_000,
+        theme: 'daylight',
+        onRevealChange,
+      });
+      const seamBtn = findByTestId(seamTree, 'timeline-idle-fold-fold-1');
+      (seamBtn.props.onPointerEnter as (ev: unknown) => void)({ pointerType: 'touch' });
+      expect(onRevealChange).not.toHaveBeenCalled();
+      (seamBtn.props.onPointerEnter as (ev: unknown) => void)({ pointerType: 'mouse' });
+      expect(onRevealChange).toHaveBeenCalledWith('fold-1', true, 'hover');
+      (seamBtn.props.onPointerLeave as (ev: unknown) => void)({ pointerType: 'mouse' });
+      expect(onRevealChange).toHaveBeenCalledWith('fold-1', false, 'hover');
+      (seamBtn.props.onFocus as () => void)();
+      expect(onRevealChange).toHaveBeenCalledWith('fold-1', true, 'focus');
+      (seamBtn.props.onBlur as () => void)();
+      expect(onRevealChange).toHaveBeenCalledWith('fold-1', false, 'focus');
+      const seamClickStop = vi.fn();
+      (seamBtn.props.onClick as (ev: unknown) => void)({ stopPropagation: seamClickStop });
+      expect(seamClickStop).toHaveBeenCalledTimes(1);
+      expect(onRevealChange).toHaveBeenCalledWith('fold-1', true, 'tap');
+
+      foldStateKey = 'ruler-fold-1';
+      foldStateIdx = 0;
+      const rulerTree = TimelineIdleFoldBridge({
+        foldGroupId: 'fold-1',
+        leftPx: 140,
+        durationMs: 1_122_000,
+        theme: 'daylight',
+        variant: 'ruler',
+        onRevealChange,
+      });
+      const rulerBtn = findByTestId(rulerTree, 'timeline-idle-fold-ruler-fold-1');
+      const rulerDownStop = vi.fn();
+      (rulerBtn.props.onPointerDown as (ev: unknown) => void)({ stopPropagation: rulerDownStop });
+      expect(rulerDownStop).toHaveBeenCalledTimes(1);
+
+      // Persistent HUD node updates coordinates and content in place without changing element type/testid across pointermove
+      foldStateKey = 'hud-persistent-1';
+      foldStateIdx = 0;
+      const hudFrame1 = findByTestId(
+        TimelineIdleFoldBridge({
+          foldGroupId: 'fold-1',
+          leftPx: 140,
+          durationMs: 1_122_000,
+          theme: 'daylight',
+          variant: 'hud',
+          revealed: true,
+          timeRangeLabel: '01:12 -> 01:31',
+          hudStyle: { left: '120px', top: '42px' },
+        }),
+        'timeline-idle-fold-hud',
+      );
+      foldStateIdx = 0;
+      const hudFrame2 = findByTestId(
+        TimelineIdleFoldBridge({
+          foldGroupId: 'fold-2',
+          leftPx: 260,
+          durationMs: 256_000,
+          theme: 'daylight',
+          variant: 'hud',
+          revealed: true,
+          timeRangeLabel: '02:04 -> 02:08',
+          hudStyle: { left: '240px', top: '48px' },
+        }),
+        'timeline-idle-fold-hud',
+      );
+      expect(hudFrame1.type).toBe(hudFrame2.type);
+      expect(hudFrame1.props['data-testid']).toBe('timeline-idle-fold-hud');
+      expect(hudFrame2.props['data-testid']).toBe('timeline-idle-fold-hud');
+      expect(hudFrame1.props['data-fold-group-id']).toBe('fold-1');
+      expect(hudFrame2.props['data-fold-group-id']).toBe('fold-2');
+      expect((hudFrame2.props.style as Record<string, string>).left).toBe('240px');
+    } finally {
+      foldStateSpy.mockRestore();
     }
 
     // Desktop vs Mobile 2-Stage Tap separation
@@ -789,6 +1075,101 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
       }
       assertCleanVisibleText(html, `TimelineCausalOverlay-${theme}`);
     }
+
+    // Link modes: Off, Focus at rest (0 paths), Focus with focusedBlockId (1-hop S-splines only)
+    const focusAnchors: TimelineCausalAnchor[] = [
+      {
+        edge: makeCausalEdge({
+          edgeId: 'e-up',
+          fromBlockId: 'blk-0',
+          toBlockId: 'blk-2',
+          kind: 'dispatch',
+        }),
+        fromRole: 'orchestrator',
+        fromX: 20,
+        fromY: 20,
+        toX: 120,
+        toY: 60,
+        busGroupKey: 'fanout-0',
+      },
+      {
+        edge: makeCausalEdge({
+          edgeId: 'e-down',
+          fromBlockId: 'blk-2',
+          toBlockId: 'blk-3',
+          kind: 'dossier',
+        }),
+        fromRole: 'builder',
+        fromX: 180,
+        fromY: 60,
+        toX: 260,
+        toY: 100,
+        busGroupKey: 'fanout-2',
+        activePipProgress: 0.4,
+      },
+      {
+        edge: makeCausalEdge({
+          edgeId: 'e-unrelated',
+          fromBlockId: 'blk-8',
+          toBlockId: 'blk-9',
+          kind: 'seal',
+        }),
+        fromRole: 'auditor',
+        fromX: 280,
+        fromY: 100,
+        toX: 360,
+        toY: 20,
+      },
+    ];
+
+    const offHtml = renderToStaticMarkup(
+      <TimelineCausalOverlay
+        theme="daylight"
+        widthPx={400}
+        heightPx={160}
+        anchors={focusAnchors}
+        linkMode="off"
+        focusedBlockId="blk-2"
+      />,
+    );
+    expect(offHtml).toContain('data-link-mode="off"');
+    expect(offHtml).not.toContain('data-causal-mode=');
+    expect(offHtml).not.toContain('data-causal-bus=');
+
+    const focusRestHtml = renderToStaticMarkup(
+      <TimelineCausalOverlay
+        theme="daylight"
+        widthPx={400}
+        heightPx={160}
+        anchors={focusAnchors}
+        linkMode="focus"
+        focusedBlockId={null}
+      />,
+    );
+    expect(focusRestHtml).toContain('data-link-mode="focus"');
+    expect(focusRestHtml).not.toContain('data-causal-mode=');
+    expect(focusRestHtml).not.toContain('data-causal-bus=');
+
+    const focusActiveHtml = renderToStaticMarkup(
+      <TimelineCausalOverlay
+        theme="daylight"
+        widthPx={400}
+        heightPx={160}
+        anchors={focusAnchors}
+        linkMode="focus"
+        focusedBlockId="blk-2"
+      />,
+    );
+    expect(focusActiveHtml).toContain('data-edge-id="e-up"');
+    expect(focusActiveHtml).toContain('data-edge-id="e-down"');
+    expect(focusActiveHtml).not.toContain('data-edge-id="e-unrelated"');
+    expect(focusActiveHtml).not.toContain('data-causal-mode="sync_bus"');
+    expect(focusActiveHtml).toContain('stroke-width="2.2"');
+    expect(focusActiveHtml).toContain('stroke="#2563eb"');
+    expect(focusActiveHtml).toContain('stroke="#10b981"');
+    expect(focusActiveHtml).toContain('data-causal-endpoint="e-up"');
+    expect(focusActiveHtml).toContain('data-causal-pip="e-down"');
+    assertCleanVisibleText(focusActiveHtml, 'TimelineCausalOverlay-focus-active');
   });
 
   it('exercises BlockLogPanel helpers, all 7 BlockLogKinds, clean badges, and all 3 truthful empty/footer states', () => {
@@ -929,9 +1310,166 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
       (filterBtn.props.onClick as () => void)();
       expect(onFilterChange).toHaveBeenCalledWith(f);
     }
+
+    // Whole-Thread Role Logs scope with interleaved chronological chapter headers + 1-click return
+    const roleChapters = [
+      {
+        blockId: 'blk-ara-1',
+        chapterIndex: 1,
+        headline: 'Intake and Scope',
+        startSimMs: 1_000,
+        startTimeLabel: '00:01',
+        entries: [
+          makeLogEntry({
+            seq: 1,
+            tsMs: 1_733_544_001_000,
+            offsetMs: 1_000,
+            kind: 'comms',
+            actorId: 'ara',
+            summary: 'Opened thread intake',
+          }),
+          makeLogEntry({
+            seq: 3,
+            tsMs: 1_733_544_004_000,
+            offsetMs: 4_000,
+            kind: 'verdict',
+            actorId: 'ara',
+            summary: 'Sealed Gate handoff',
+            outcome: 'ok',
+          }),
+        ],
+      },
+      {
+        blockId: 'blk-ara-2',
+        chapterIndex: 2,
+        headline: 'Watch Parallel Lane',
+        startSimMs: 2_000,
+        startTimeLabel: '00:02',
+        entries: [
+          makeLogEntry({
+            seq: 2,
+            tsMs: 1_733_544_002_500,
+            offsetMs: 2_500,
+            kind: 'tool_edit',
+            actorId: 'ara',
+            summary: 'Updated worktree checklist',
+          }),
+        ],
+      },
+    ];
+
+    for (const theme of ALL_THEMES) {
+      const roleHtml = renderToStaticMarkup(
+        <BlockLogPanel
+          theme={theme}
+          logScope="role"
+          selectedBlock={null}
+          roleSummary={{
+            agentId: 'ara',
+            agentName: 'Ara',
+            roleTitle: 'Orchestrator',
+            roleColor: '#2563eb',
+            clipCount: 2,
+            logCount: 3,
+            totalDurationLabel: '14.0s',
+          }}
+          chapters={roleChapters}
+          entries={[]}
+          activeFilter="all"
+          onFilterChange={() => {}}
+          onSelectChapter={() => {}}
+        />,
+      );
+      expect(roleHtml).toContain('data-log-scope="role"');
+      expect(roleHtml).toContain('Ara · Orchestrator Thread Logs');
+      expect(roleHtml).toContain('Whole Thread · 2 Clips / 3 Logs');
+      expect(roleHtml).toContain('data-testid="block-log-chapter-blk-ara-1"');
+      expect(roleHtml).toContain('data-testid="block-log-chapter-blk-ara-2"');
+      expect(roleHtml).toContain('data-testid="block-log-chapter-blk-ara-1-cont-2"');
+      expect(roleHtml).toContain('data-chapter-continued="true"');
+      const idx1 = roleHtml.indexOf('Opened thread intake');
+      const idx2 = roleHtml.indexOf('Updated worktree checklist');
+      const idx3 = roleHtml.indexOf('Sealed Gate handoff');
+      expect(idx1).toBeGreaterThan(-1);
+      expect(idx2).toBeGreaterThan(idx1);
+      expect(idx3).toBeGreaterThan(idx2);
+      assertCleanVisibleText(roleHtml, `BlockLogPanel-role-${theme}`);
+
+      const clipWithBackHtml = renderToStaticMarkup(
+        <BlockLogPanel
+          theme={theme}
+          logScope="clip"
+          selectedBlock={{
+            id: 'blk-ara-1',
+            agentId: 'ara',
+            agentName: 'Ara',
+            roleLabel: 'Orchestrator',
+            title: 'Intake and Scope',
+          }}
+          roleSummary={{
+            agentId: 'ara',
+            agentName: 'Ara',
+            roleTitle: 'Orchestrator',
+            clipCount: 2,
+            logCount: 3,
+          }}
+          entries={roleChapters[0].entries}
+          activeFilter="all"
+          onFilterChange={() => {}}
+          onBackToRoleLogs={() => {}}
+        />,
+      );
+      expect(clipWithBackHtml).toContain('data-log-scope="clip"');
+      expect(clipWithBackHtml).toContain('data-testid="block-log-back-to-role"');
+      expect(clipWithBackHtml).toContain('All Ara Logs (3)');
+      assertCleanVisibleText(clipWithBackHtml, `BlockLogPanel-clipBack-${theme}`);
+    }
+
+    const onSelectChapter = vi.fn();
+    const onBackToRoleLogs = vi.fn();
+    const roleTree = BlockLogPanel({
+      theme: 'daylight',
+      logScope: 'role',
+      selectedBlock: null,
+      roleSummary: {
+        agentId: 'ara',
+        agentName: 'Ara',
+        roleTitle: 'Orchestrator',
+        clipCount: 2,
+        logCount: 3,
+      },
+      chapters: roleChapters,
+      entries: [],
+      activeFilter: 'verdict',
+      onFilterChange: () => {},
+      onSelectChapter,
+    });
+    expect(findElements(roleTree, (el) => el.props?.['data-log-kind'] !== undefined)).toHaveLength(1);
+    const chBtn = findByTestId(roleTree, 'block-log-chapter-blk-ara-1');
+    (chBtn.props.onClick as () => void)();
+    expect(onSelectChapter).toHaveBeenCalledWith('blk-ara-1', 1_000);
+
+    const clipBackTree = BlockLogPanel({
+      theme: 'daylight',
+      logScope: 'clip',
+      selectedBlock: {
+        id: 'blk-ara-1',
+        agentId: 'ara',
+        agentName: 'Ara',
+        roleLabel: 'Orchestrator',
+        title: 'Intake and Scope',
+      },
+      entries: roleChapters[0].entries,
+      activeFilter: 'all',
+      onFilterChange: () => {},
+      onBackToRoleLogs,
+    });
+    const backBtn = findByTestId(clipBackTree, 'block-log-back-to-role');
+    (backBtn.props.onClick as () => void)();
+    expect(onBackToRoleLogs).toHaveBeenCalledTimes(1);
   });
 
-  it('enforces Hard Rule 13, layering, zero-emoji, zero-innerHTML, and clean-copy invariants across all 7 Phase A files', () => {
+  it('enforces Option A CSS, pure stealth Idle Fold CSS, Hard Rule 13, layering, zero-emoji, zero-innerHTML, and clean-copy invariants across all 6 Phase A files', () => {
     const phaseAFiles = [
       'src/components/desktop/ViewSwitcherPopover.tsx',
       'src/components/timeline/TimelineTrackRail.tsx',
@@ -966,8 +1504,18 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
       if (relPath.endsWith('.css')) {
         expect(source).not.toMatch(/@media\b/);
         expect(source).not.toMatch(/\bposition\s*:\s*fixed\b/);
+        expect(source).not.toMatch(/repeating-linear-gradient/);
+        expect(source).not.toMatch(/timeline-idle-fold__hatch/);
+        expect(source).toMatch(/\.timeline-clip\s*\{[^}]*height:\s*28px;[^}]*border-radius:\s*9px;/s);
+        expect(source).toMatch(/\.timeline-clip\[data-sublane="true"\][^{]*\{[^}]*height:\s*27px;/s);
         expect(source).toMatch(/\.timeline-clip\s*\{[^}]*pointer-events:\s*auto;/);
         expect(source).toMatch(/\.timeline-nested-clip\s*\{[^}]*pointer-events:\s*auto;/);
+        expect(source).toMatch(/\.timeline-clip\[data-dimmed="true"\]\s*\{[^}]*opacity:\s*0\.32;/s);
+        expect(source).toMatch(/\.timeline-clip\[data-selected="true"\][^{]*\{[^}]*#f97316/s);
+        expect(source).toMatch(/\.timeline-idle-fold\s*\{[^}]*z-index:\s*3;/s);
+        expect(source).toMatch(/\.timeline-idle-fold__veil\s*\{[^}]*opacity:\s*0;/s);
+        expect(source).toMatch(/\.timeline-idle-fold--ruler\s*\{[^}]*z-index:\s*6;/s);
+        expect(source).toMatch(/\.timeline-idle-fold__hud\s*\{[^}]*position:\s*absolute;[^}]*border:\s*1\.5px solid #f97316;[^}]*background:\s*rgba\(19,\s*22,\s*31,\s*0\.95\);[^}]*z-index:\s*30;[^}]*opacity:\s*0;/s);
         expect(GLOSSARY_AVOID_RE.test(source), `Glossary avoid term in CSS ${relPath}`).toBe(
           false,
         );
