@@ -509,89 +509,225 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
     const onPreviewDesktop = vi.fn();
     const onSelectDesktop = vi.fn();
     const onActivateDesktop = vi.fn();
-    const desktopClipTree = TimelineClip({
-      block: passBlock,
-      leftPx: 0,
-      widthPx: 120,
-      theme: 'daylight',
-      interactionMode: desktopMode,
-      onPreviewBlock: onPreviewDesktop,
-      onSelectBlock: onSelectDesktop,
-      onActivateBlock: onActivateDesktop,
+    const slotRefs = new Map<string, Array<{ current: unknown }>>();
+    let activeKey = 'desktop-blk-pass';
+    let slotIdx = 0;
+    const clipRefSpy = vi.spyOn(React, 'useRef').mockImplementation((initialValue) => {
+      let slots = slotRefs.get(activeKey);
+      if (!slots) {
+        slots = [];
+        slotRefs.set(activeKey, slots);
+      }
+      const idx = slotIdx++;
+      if (idx >= slots.length) {
+        slots.push({ current: initialValue });
+      }
+      return slots[idx];
     });
-    const desktopBtn = findByTestId(desktopClipTree, 'timeline-clip-blk-pass');
-    (desktopBtn.props.onPointerEnter as () => void)();
-    expect(onPreviewDesktop).toHaveBeenCalledWith('blk-pass');
-    (desktopBtn.props.onClick as () => void)();
-    expect(onSelectDesktop).toHaveBeenCalledWith('blk-pass');
-    expect(onActivateDesktop).toHaveBeenCalledWith('blk-pass');
 
-    // Mobile 2-stage tap: 1st tap when previewed=false ONLY previews
+    try {
+      activeKey = 'desktop-blk-pass';
+      slotIdx = 0;
+      const desktopClipTree = TimelineClip({
+        block: passBlock,
+        leftPx: 0,
+        widthPx: 120,
+        theme: 'daylight',
+        interactionMode: desktopMode,
+        onPreviewBlock: onPreviewDesktop,
+        onSelectBlock: onSelectDesktop,
+        onActivateBlock: onActivateDesktop,
+      });
+      const desktopBtn = findByTestId(desktopClipTree, 'timeline-clip-blk-pass');
+      (desktopBtn.props.onPointerEnter as (ev: unknown) => void)({ pointerType: 'touch' });
+      expect(onPreviewDesktop).not.toHaveBeenCalled();
+      (desktopBtn.props.onPointerEnter as (ev: unknown) => void)({ pointerType: 'mouse' });
+      expect(onPreviewDesktop).toHaveBeenCalledWith('blk-pass');
+      (desktopBtn.props.onClick as (ev: unknown) => void)({ detail: 1 });
+      expect(onSelectDesktop).toHaveBeenCalledWith('blk-pass');
+      expect(onActivateDesktop).toHaveBeenCalledWith('blk-pass');
+
+      // Nested clip collapsed + toggle callback
+      const onToggleExpand = vi.fn();
+      const collapsedNested = TimelineNestedClip({
+        block: makeBlock({ blockId: 'blk-nest' }),
+        leftPx: 0,
+        widthPx: 100,
+        childCount: 2,
+        expanded: false,
+        theme: 'watercolor',
+        onToggleExpand,
+      });
+      expect(
+        findElements(
+          collapsedNested,
+          (el) => el.props?.['data-testid'] === 'timeline-nested-sublanes-blk-nest',
+        ),
+      ).toHaveLength(0);
+      const toggleBtn = findByTestId(collapsedNested, 'timeline-nested-expand-blk-nest');
+      (toggleBtn.props.onClick as () => void)();
+      expect(onToggleExpand).toHaveBeenCalledWith('blk-nest');
+    } finally {
+      clipRefSpy.mockRestore();
+    }
+  });
+
+  it('guards mobile_two_tap across stateful pointerEnter(touch) -> pointerDown -> focus -> pointerUp -> click sequences and preserves keyboard focus/activation', () => {
+    const clipA = makeBlock({ blockId: 'blk-a', headline: 'Clip A' });
+    const clipB = makeBlock({ blockId: 'blk-b', headline: 'Clip B' });
+    const clipC = makeBlock({ blockId: 'blk-c', headline: 'Clip C' });
+    const clipD = makeBlock({ blockId: 'blk-d', headline: 'Clip D' });
     const mobileMode: TimelineInteractionMode = 'mobile_two_tap';
-    const onPreviewMobile = vi.fn();
-    const onSelectMobile = vi.fn();
-    const onActivateMobile = vi.fn();
-    const tap1Tree = TimelineClip({
-      block: passBlock,
-      leftPx: 0,
-      widthPx: 120,
-      theme: 'daylight',
-      previewed: false,
-      interactionMode: mobileMode,
-      onPreviewBlock: onPreviewMobile,
-      onSelectBlock: onSelectMobile,
-      onActivateBlock: onActivateMobile,
-    });
-    const tap1Btn = findByTestId(tap1Tree, 'timeline-clip-blk-pass');
-    (tap1Btn.props.onClick as () => void)();
-    expect(onPreviewMobile).toHaveBeenCalledWith('blk-pass');
-    expect(onSelectMobile).not.toHaveBeenCalled();
-    expect(onActivateMobile).not.toHaveBeenCalled();
 
-    // Mobile 2-stage tap: 2nd tap when previewed=true commits
-    const tap2Tree = TimelineClip({
-      block: passBlock,
-      leftPx: 0,
-      widthPx: 120,
-      theme: 'daylight',
-      previewed: true,
-      interactionMode: mobileMode,
-      onPreviewBlock: onPreviewMobile,
-      onSelectBlock: onSelectMobile,
-      onActivateBlock: onActivateMobile,
-    });
-    const tap2Btn = findByTestId(tap2Tree, 'timeline-clip-blk-pass');
-    (tap2Btn.props.onClick as () => void)();
-    expect(onSelectMobile).toHaveBeenCalledWith('blk-pass');
-    expect(onActivateMobile).toHaveBeenCalledWith('blk-pass');
+    let previewedBlockId: string | null = null;
+    let selectedBlockId: string | null = null;
 
-    // Keyboard Enter activation commits directly
-    const preventDefault = vi.fn();
-    (tap1Btn.props.onKeyDown as (ev: unknown) => void)({ key: 'Enter', preventDefault });
-    expect(preventDefault).toHaveBeenCalledTimes(1);
-    expect(onSelectMobile).toHaveBeenCalledWith('blk-pass');
-    expect(onActivateMobile).toHaveBeenCalledWith('blk-pass');
-
-    // Nested clip collapsed + toggle callback
-    const onToggleExpand = vi.fn();
-    const collapsedNested = TimelineNestedClip({
-      block: makeBlock({ blockId: 'blk-nest' }),
-      leftPx: 0,
-      widthPx: 100,
-      childCount: 2,
-      expanded: false,
-      theme: 'watercolor',
-      onToggleExpand,
+    const onPreviewBlock = vi.fn((blockId: string) => {
+      previewedBlockId = blockId;
     });
-    expect(
-      findElements(
-        collapsedNested,
-        (el) => el.props?.['data-testid'] === 'timeline-nested-sublanes-blk-nest',
-      ),
-    ).toHaveLength(0);
-    const toggleBtn = findByTestId(collapsedNested, 'timeline-nested-expand-blk-nest');
-    (toggleBtn.props.onClick as () => void)();
-    expect(onToggleExpand).toHaveBeenCalledWith('blk-nest');
+    const onSelectBlock = vi.fn((blockId: string) => {
+      selectedBlockId = blockId;
+    });
+    const onActivateBlock = vi.fn((blockId: string) => {
+      selectedBlockId = blockId;
+    });
+
+    const clipRefs = new Map<string, Array<{ current: unknown }>>();
+    let renderKey = '';
+    let hookIndex = 0;
+    const refSpy = vi.spyOn(React, 'useRef').mockImplementation((initialValue) => {
+      let slots = clipRefs.get(renderKey);
+      if (!slots) {
+        slots = [];
+        clipRefs.set(renderKey, slots);
+      }
+      const idx = hookIndex++;
+      if (idx >= slots.length) {
+        slots.push({ current: initialValue });
+      }
+      return slots[idx];
+    });
+
+    const renderStatefulClip = (block: DagTrackBlock) => {
+      renderKey = block.blockId;
+      hookIndex = 0;
+      const tree = TimelineClip({
+        block,
+        leftPx: 0,
+        widthPx: 120,
+        theme: 'daylight',
+        interactionMode: mobileMode,
+        previewed: previewedBlockId === block.blockId,
+        selected: selectedBlockId === block.blockId,
+        onPreviewBlock,
+        onSelectBlock,
+        onActivateBlock,
+      });
+      return findByTestId(tree, `timeline-clip-${block.blockId}`);
+    };
+
+    const runTouchTapSequence = (block: DagTrackBlock) => {
+      const btnEnter = renderStatefulClip(block);
+      (btnEnter.props.onPointerEnter as (ev: unknown) => void)({ pointerType: 'touch' });
+
+      const btnDown = renderStatefulClip(block);
+      (btnDown.props.onPointerDown as (ev: unknown) => void)({ pointerType: 'touch' });
+
+      const btnFocus = renderStatefulClip(block);
+      (btnFocus.props.onFocus as () => void)();
+
+      // pointerUp precedes click in real Chromium touch sequences; verify re-render before click
+      const btnUp = renderStatefulClip(block);
+      (btnUp.props.onPointerUp as ((ev: unknown) => void) | undefined)?.({ pointerType: 'touch' });
+
+      const btnClick = renderStatefulClip(block);
+      (btnClick.props.onClick as (ev: unknown) => void)({ detail: 1 });
+
+      return renderStatefulClip(block);
+    };
+
+    try {
+      // 1. Tap 1 on initially unpreviewed clip A: previews only, zero select/activate
+      const afterTap1A = runTouchTapSequence(clipA);
+      expect(afterTap1A.props['data-previewed']).toBe('true');
+      expect(afterTap1A.props['data-selected']).toBe('false');
+      expect(onPreviewBlock).toHaveBeenCalledTimes(1);
+      expect(onPreviewBlock).toHaveBeenCalledWith('blk-a');
+      expect(onSelectBlock).not.toHaveBeenCalled();
+      expect(onActivateBlock).not.toHaveBeenCalled();
+
+      // 2. Tap 2 on now-previewed clip A: commits select & activate
+      const afterTap2A = runTouchTapSequence(clipA);
+      expect(afterTap2A.props['data-previewed']).toBe('true');
+      expect(afterTap2A.props['data-selected']).toBe('true');
+      expect(onSelectBlock).toHaveBeenCalledTimes(1);
+      expect(onSelectBlock).toHaveBeenCalledWith('blk-a');
+      expect(onActivateBlock).toHaveBeenCalledTimes(1);
+      expect(onActivateBlock).toHaveBeenCalledWith('blk-a');
+
+      // 3. Switching to clip B after clip A was previewed: Tap 1 previews B only, Tap 2 selects B
+      (afterTap2A.props.onBlur as () => void)();
+      const afterTap1B = runTouchTapSequence(clipB);
+      expect(afterTap1B.props['data-previewed']).toBe('true');
+      expect(afterTap1B.props['data-selected']).toBe('false');
+      expect(onPreviewBlock).toHaveBeenLastCalledWith('blk-b');
+      expect(onSelectBlock).toHaveBeenCalledTimes(1);
+      expect(onActivateBlock).toHaveBeenCalledTimes(1);
+
+      const afterTap2B = runTouchTapSequence(clipB);
+      expect(afterTap2B.props['data-selected']).toBe('true');
+      expect(onSelectBlock).toHaveBeenCalledTimes(2);
+      expect(onSelectBlock).toHaveBeenLastCalledWith('blk-b');
+      expect(onActivateBlock).toHaveBeenCalledTimes(2);
+      expect(onActivateBlock).toHaveBeenLastCalledWith('blk-b');
+
+      // 4. Cancelled pointer drag-out resets press guard; keyboard Tab focus + Enter/Space + click(detail: 0) commit
+      const btnCStart = renderStatefulClip(clipC);
+      (btnCStart.props.onPointerDown as (ev: unknown) => void)({ pointerType: 'touch' });
+      const btnCCancel = renderStatefulClip(clipC);
+      (btnCCancel.props.onPointerCancel as () => void)();
+      const btnCBlur = renderStatefulClip(clipC);
+      (btnCBlur.props.onBlur as () => void)();
+
+      const previewsBeforeTab = onPreviewBlock.mock.calls.length;
+      const btnCTabFocus = renderStatefulClip(clipC);
+      (btnCTabFocus.props.onFocus as () => void)();
+      expect(onPreviewBlock).toHaveBeenCalledTimes(previewsBeforeTab + 1);
+      expect(onPreviewBlock).toHaveBeenLastCalledWith('blk-c');
+      expect(onSelectBlock).toHaveBeenCalledTimes(2);
+
+      const enterPrevent = vi.fn();
+      const btnCEnter = renderStatefulClip(clipC);
+      (btnCEnter.props.onKeyDown as (ev: unknown) => void)({
+        key: 'Enter',
+        preventDefault: enterPrevent,
+      });
+      expect(enterPrevent).toHaveBeenCalledTimes(1);
+      expect(onSelectBlock).toHaveBeenCalledTimes(3);
+      expect(onSelectBlock).toHaveBeenLastCalledWith('blk-c');
+      expect(onActivateBlock).toHaveBeenCalledTimes(3);
+      expect(onActivateBlock).toHaveBeenLastCalledWith('blk-c');
+
+      const spacePrevent = vi.fn();
+      const btnCSpace = renderStatefulClip(clipC);
+      (btnCSpace.props.onKeyDown as (ev: unknown) => void)({
+        key: ' ',
+        preventDefault: spacePrevent,
+      });
+      expect(spacePrevent).toHaveBeenCalledTimes(1);
+      expect(onSelectBlock).toHaveBeenCalledTimes(4);
+      expect(onActivateBlock).toHaveBeenCalledTimes(4);
+
+      // Keyboard-triggered click (detail === 0) on unpreviewed clip D commits immediately
+      const btnDKeyboardClick = renderStatefulClip(clipD);
+      (btnDKeyboardClick.props.onClick as (ev: unknown) => void)({ detail: 0 });
+      expect(onSelectBlock).toHaveBeenCalledTimes(5);
+      expect(onSelectBlock).toHaveBeenLastCalledWith('blk-d');
+      expect(onActivateBlock).toHaveBeenCalledTimes(5);
+      expect(onActivateBlock).toHaveBeenLastCalledWith('blk-d');
+    } finally {
+      refSpy.mockRestore();
+    }
   });
 
   it('renders TimelineCausalOverlay with 1:1 Bezier cables, shared Vertical Sync-Bus Couplers, and ASCII defs IDs', () => {
@@ -830,6 +966,8 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
       if (relPath.endsWith('.css')) {
         expect(source).not.toMatch(/@media\b/);
         expect(source).not.toMatch(/\bposition\s*:\s*fixed\b/);
+        expect(source).toMatch(/\.timeline-clip\s*\{[^}]*pointer-events:\s*auto;/);
+        expect(source).toMatch(/\.timeline-nested-clip\s*\{[^}]*pointer-events:\s*auto;/);
         expect(GLOSSARY_AVOID_RE.test(source), `Glossary avoid term in CSS ${relPath}`).toBe(
           false,
         );

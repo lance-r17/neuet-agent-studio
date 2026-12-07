@@ -402,6 +402,7 @@
   align-items: center;
   gap: 5px;
   cursor: pointer;
+  pointer-events: auto;
   overflow: hidden;
   text-align: left;
   transition: opacity 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
@@ -518,6 +519,7 @@
   border: 1.5px solid var(--timeline-clip-role-color, #3b76ad);
   background: var(--island-pill-bg, rgba(238, 242, 247, 0.88));
   color: var(--chrome-text, #1e2430);
+  pointer-events: auto;
   overflow: hidden;
   transition: opacity 0.15s ease, box-shadow 0.15s ease;
 }

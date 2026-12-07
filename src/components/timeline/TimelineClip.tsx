@@ -1,4 +1,11 @@
-import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from 'react';
+import React, {
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import { ROLES_SPEC } from '../../engine/roles';
 import type { DagTrackBlock, ThemeId } from '../../engine/types';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
@@ -187,6 +194,8 @@ export function TimelineClip({
   onActivateBlock,
 }: TimelineClipProps): ReactElement {
   const effectiveIsMilestone = isMilestone ?? Boolean(block.isMilestone);
+  const pointerPressActiveRef = React.useRef(false);
+  const wasPreviewedAtPressStartRef = React.useRef(false);
   const safeLeftPx = Number.isFinite(leftPx) ? leftPx : 0;
   const rawWidthPx = Number.isFinite(widthPx) ? widthPx : 0;
   const effectiveWidthPx = effectiveIsMilestone
@@ -213,12 +222,44 @@ export function TimelineClip({
     '--timeline-lane-index': String(resolvedLaneIndex),
   } as CSSProperties;
 
-  const handlePreview = () => {
+  const handlePointerEnter = (event: PointerEvent<HTMLButtonElement>) => {
+    if (interactionMode === 'mobile_two_tap' || event?.pointerType === 'touch') {
+      return;
+    }
     onPreviewBlock?.(block.blockId);
   };
 
-  const handleClick = () => {
-    if (interactionMode === 'mobile_two_tap' && !previewed) {
+  const handlePointerDown = () => {
+    pointerPressActiveRef.current = true;
+    wasPreviewedAtPressStartRef.current = Boolean(previewed);
+  };
+
+  const handlePointerCancel = () => {
+    pointerPressActiveRef.current = false;
+  };
+
+  const handleBlur = () => {
+    pointerPressActiveRef.current = false;
+  };
+
+  const handleFocus = () => {
+    if (pointerPressActiveRef.current) {
+      return;
+    }
+    onPreviewBlock?.(block.blockId);
+  };
+
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    const isKeyboardActivation = event?.detail === 0;
+    const hadPriorCompletedPreview = pointerPressActiveRef.current
+      ? wasPreviewedAtPressStartRef.current
+      : Boolean(previewed);
+    pointerPressActiveRef.current = false;
+    if (
+      interactionMode === 'mobile_two_tap' &&
+      !isKeyboardActivation &&
+      !hadPriorCompletedPreview
+    ) {
       onPreviewBlock?.(block.blockId);
       return;
     }
@@ -250,8 +291,11 @@ export function TimelineClip({
       data-interaction-mode={interactionMode}
       aria-pressed={Boolean(selected)}
       aria-label={clipAriaLabel}
-      onPointerEnter={handlePreview}
-      onFocus={handlePreview}
+      onPointerEnter={handlePointerEnter}
+      onPointerDown={handlePointerDown}
+      onPointerCancel={handlePointerCancel}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
       onClick={handleClick}
       onKeyDown={handleKeyDown}
       className={
