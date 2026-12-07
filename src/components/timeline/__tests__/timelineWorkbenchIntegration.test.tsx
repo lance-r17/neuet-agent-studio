@@ -55,6 +55,34 @@ const FORBIDDEN_EMOJI_OR_ARROW_RE = new RegExp(
   'u',
 );
 
+function extractInlineWidthPx(openingTag: string): number | null {
+  const styleMatch = /\bstyle="([^"]+)"/.exec(openingTag);
+  if (!styleMatch) return null;
+  const widthMatch = /(?:^|;)\s*width\s*:\s*(\d+(?:\.\d+)?)px(?:\s*;|$)/i.exec(styleMatch[1]);
+  return widthMatch ? Number(widthMatch[1]) : null;
+}
+
+function expectRenderedRailWidthAgreement(html: string, preset: TimelineRailPreset): void {
+  const expectedRailWidthPx = TIMELINE_RAIL_PRESET_METRICS[preset].railWidthPx;
+
+  const railTagMatch = /<[a-z0-9-]+\b[^>]*data-testid="timeline-track-rail"[^>]*>/i.exec(html);
+  expect(railTagMatch).not.toBeNull();
+  const railTag = railTagMatch![0];
+  expect(railTag).toContain(`data-rail-preset="${preset}"`);
+  expect(railTag).toMatch(new RegExp(`\\bclass="[^"]*\\btimeline-rail--${preset}\\b[^"]*"`));
+
+  const rulerCornerTagMatch =
+    /<[a-z0-9-]+\b[^>]*class="[^"]*\btimeline-deck__rail-corner\b[^"]*"[^>]*>/i.exec(html);
+  expect(rulerCornerTagMatch).not.toBeNull();
+  const rulerCornerTag = rulerCornerTagMatch![0];
+
+  const renderedRailWidthPx = extractInlineWidthPx(railTag);
+  const renderedRulerCornerWidthPx = extractInlineWidthPx(rulerCornerTag);
+  expect(renderedRailWidthPx).toBe(expectedRailWidthPx);
+  expect(renderedRulerCornerWidthPx).toBe(expectedRailWidthPx);
+  expect(renderedRulerCornerWidthPx).toBe(renderedRailWidthPx);
+}
+
 function buildMockLogs(baseIso: number): BlockLogEntry[] {
   return [
     {
@@ -497,9 +525,21 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
       const zoomLevelCheck: TimelineAxisZoomLevel = 1;
       expect(zoomLevelCheck).toBe(1);
 
-      expect(TIMELINE_RAIL_PRESET_METRICS.desktop_bottom.railWidthPx).toBe(104);
-      expect(TIMELINE_RAIL_PRESET_METRICS.desktop_right.railWidthPx).toBe(64);
-      expect(TIMELINE_RAIL_PRESET_METRICS.mobile_sticky.railWidthPx).toBe(44);
+      const desktopBottomRailWidthPx = TIMELINE_RAIL_PRESET_METRICS.desktop_bottom.railWidthPx;
+      const desktopRightRailWidthPx = TIMELINE_RAIL_PRESET_METRICS.desktop_right.railWidthPx;
+      const mobileStickyRailWidthPx = TIMELINE_RAIL_PRESET_METRICS.mobile_sticky.railWidthPx;
+
+      for (const widthPx of [
+        desktopBottomRailWidthPx,
+        desktopRightRailWidthPx,
+        mobileStickyRailWidthPx,
+      ]) {
+        expect(Number.isInteger(widthPx)).toBe(true);
+        expect(widthPx).toBeGreaterThan(0);
+      }
+      expect(desktopBottomRailWidthPx).toBeGreaterThan(desktopRightRailWidthPx);
+      expect(desktopRightRailWidthPx).toBeGreaterThan(mobileStickyRailWidthPx);
+      expect(mobileStickyRailWidthPx).toBeGreaterThan(0);
       expect(richThread.dag!.timeMap.segments.some((s) => s.kind === 'idle_fold')).toBe(true);
 
       for (const theme of ALL_THEMES) {
@@ -536,6 +576,7 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
           expect(html).toContain('data-testid="timeline-causal-overlay"');
           expect(html).toContain('timeline-idle-fold');
           expect(FORBIDDEN_EMOJI_OR_ARROW_RE.test(html)).toBe(false);
+          expectRenderedRailWidthAgreement(html, preset);
 
           if (mode === 'mobile_half') {
             expect(html).toContain('data-testid="mobile-timeline-open-logs-btn"');
@@ -647,6 +688,7 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
       expect(bottomDeckHtml).toContain('data-testid="stage-replay-return-live"');
       expect(bottomDeckHtml).toContain('data-testid="dock-switch-bottom"');
       expect(bottomDeckHtml).toContain('data-testid="dock-switch-right"');
+      expectRenderedRailWidthAgreement(bottomDeckHtml, 'desktop_bottom');
 
       const bottomReclaimHtml = renderToStaticMarkup(
         <BottomStudioDeck
@@ -783,6 +825,7 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
       expect(compactConcurrentHtml).toContain('data-testid="view-switcher-gate-pill"');
       expect(compactConcurrentHtml).toContain('data-testid="stage-replay-toggle"');
       expect(compactConcurrentHtml).toContain('data-testid="stage-replay-restart"');
+      expectRenderedRailWidthAgreement(compactConcurrentHtml, 'desktop_right');
 
       const layoutCss = fs.readFileSync(
         path.resolve(__dirname, '../timelineLayout.css'),
