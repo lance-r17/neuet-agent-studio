@@ -2201,4 +2201,149 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await assertZeroCjkInDom(page, 'mobile Issue #46 full pass');
     expect(errors).toEqual([]);
   });
+
+  test('Issue #46 Rev 1 Mobile Touch Two-Stage Tap & Multi-Clip Same-Lane Hit-Targets at 390x844', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+
+    const viewport = page.locator('#stageViewport');
+    await expect(viewport).toHaveAttribute('data-sheet-detent', 'half');
+    await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+
+    const assertClipCentersHitOwnButton = async (blockIds: readonly string[], label: string) => {
+      const results = await page.evaluate((ids) => {
+        const scroller = document.querySelector('[data-testid="timeline-track-scroller"]');
+        if (!scroller) return { missingScroller: true, items: [] };
+        const scRect = scroller.getBoundingClientRect();
+        const items = ids.map((id) => {
+          const btn = document.querySelector(`[data-testid="timeline-clip-${id}"]`);
+          if (!btn) return { id, missing: true, visible: false, sameButton: false, hitClass: '' };
+          const r = btn.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          const cy = r.top + r.height / 2;
+          const visible =
+            r.width > 0 &&
+            r.height > 0 &&
+            cx >= scRect.left &&
+            cx <= scRect.right &&
+            cy >= scRect.top &&
+            cy <= scRect.bottom;
+          const hit = visible ? document.elementFromPoint(cx, cy) : null;
+          return {
+            id,
+            missing: false,
+            visible,
+            sameButton: hit?.closest('button') === btn,
+            hitClass: hit instanceof HTMLElement ? hit.className : '',
+            isSlotInterceptor: Boolean(hit?.classList?.contains('timeline-deck__clip-slot')),
+          };
+        });
+        return { missingScroller: false, items };
+      }, blockIds);
+
+      expect(results.missingScroller, label).toBe(false);
+      for (const item of results.items) {
+        expect(item.missing, `${item.id} exists (${label})`).toBe(false);
+        expect(item.visible, `${item.id} visible in scroller (${label})`).toBe(true);
+        expect(item.isSlotInterceptor, `${item.id} not intercepted by .timeline-deck__clip-slot (${label})`).toBe(
+          false,
+        );
+        expect(
+          item.sameButton,
+          `${item.id} center elementFromPoint resolves to own clip button (got "${item.hitClass}", ${label})`,
+        ).toBe(true);
+      }
+    };
+
+    const visibleAraLaneClips = [
+      'factory-14-01',
+      'factory-14-02',
+      'factory-14-04',
+      'factory-14-05',
+      'factory-14-08',
+      'factory-14-09',
+    ] as const;
+    const allVisibleClips = [
+      ...visibleAraLaneClips,
+      'factory-14-03',
+      'factory-14-06',
+      'factory-14-07',
+      'factory-14-10',
+      'factory-14-11',
+    ] as const;
+
+    // Collapsed lane hit targets across 6 visible first-lane Ara clips + cross-lane clips
+    await assertClipCentersHitOwnButton(allVisibleClips, '390x844 collapsed lanes');
+
+    // Expand Ara sub-lanes (x2) and verify all 6 Ara sub-lane clips remain directly hittable
+    await page.getByTestId('timeline-rail-expand-ara').tap();
+    await assertClipCentersHitOwnButton(visibleAraLaneClips, '390x844 expanded ara sub-lanes');
+    await page.getByTestId('timeline-rail-expand-ara').tap();
+
+    // Real touch two-stage tap semantics: Tap 1 previews only, Tap 2 commits selection & playhead
+    const playhead = page.getByTestId('timeline-playhead');
+    const initialPlayhead = await playhead.getAttribute('data-playhead-sim-ms');
+    const clip01 = page.getByTestId('timeline-clip-factory-14-01');
+    const clip03 = page.getByTestId('timeline-clip-factory-14-03');
+    const clip04 = page.getByTestId('timeline-clip-factory-14-04');
+
+    await expect(clip01).toHaveAttribute('data-selected', 'true');
+    await expect(clip03).toHaveAttribute('data-previewed', 'false');
+    await expect(clip03).toHaveAttribute('data-selected', 'false');
+
+    // Tap 1 on factory-14-03: preview only, selection & playhead must stay unchanged
+    await clip03.tap();
+    await expect(clip03).toHaveAttribute('data-previewed', 'true');
+    await expect(clip03).toHaveAttribute('data-selected', 'false');
+    await expect(clip01).toHaveAttribute('data-selected', 'true');
+    await expect(playhead).toHaveAttribute('data-playhead-sim-ms', initialPlayhead!);
+
+    // Tap 2 on factory-14-03: commit selection and advance playhead
+    await clip03.tap();
+    await expect(clip03).toHaveAttribute('data-selected', 'true');
+    const playheadAt03 = await playhead.getAttribute('data-playhead-sim-ms');
+    expect(playheadAt03).not.toBe(initialPlayhead);
+    await expect(clip01).toHaveAttribute('data-selected', 'false');
+    await expect(clip01).toHaveAttribute('data-previewed', 'false');
+
+    // Early first-lane clip factory-14-01 now unselected: Tap 1 previews, Tap 2 commits back
+    await clip01.tap();
+    await expect(clip01).toHaveAttribute('data-previewed', 'true');
+    await expect(clip01).toHaveAttribute('data-selected', 'false');
+    await expect(clip03).toHaveAttribute('data-selected', 'true');
+    await expect(playhead).toHaveAttribute('data-playhead-sim-ms', playheadAt03!);
+
+    await clip01.tap();
+    await expect(clip01).toHaveAttribute('data-selected', 'true');
+    const playheadAt01 = await playhead.getAttribute('data-playhead-sim-ms');
+    expect(playheadAt01).not.toBe(playheadAt03);
+
+    // Cross-clip Tap 1 from factory-14-04 -> factory-14-03 previews each target without committing until Tap 2
+    await clip04.tap();
+    await expect(clip04).toHaveAttribute('data-previewed', 'true');
+    await expect(clip04).toHaveAttribute('data-selected', 'false');
+    await expect(clip01).toHaveAttribute('data-selected', 'true');
+    await expect(playhead).toHaveAttribute('data-playhead-sim-ms', playheadAt01!);
+
+    await clip03.tap();
+    await expect(clip03).toHaveAttribute('data-previewed', 'true');
+    await expect(clip03).toHaveAttribute('data-selected', 'false');
+    await expect(clip04).toHaveAttribute('data-previewed', 'false');
+    await expect(clip01).toHaveAttribute('data-selected', 'true');
+    await expect(playhead).toHaveAttribute('data-playhead-sim-ms', playheadAt01!);
+
+    await clip03.tap();
+    await expect(clip03).toHaveAttribute('data-selected', 'true');
+    await expect(playhead).toHaveAttribute('data-playhead-sim-ms', playheadAt03!);
+
+    await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile Issue #46 Rev 1 tap & hit targets');
+    await assertZeroEmojiInDom(page, 'mobile Issue #46 Rev 1 tap & hit targets');
+    await assertZeroCjkInDom(page, 'mobile Issue #46 Rev 1 tap & hit targets');
+    expect(errors).toEqual([]);
+  });
 });

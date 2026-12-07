@@ -2729,4 +2729,193 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 full pass');
     expect(errors).toEqual([]);
   });
+
+  test('Issue #46 Rev 1 Desktop Same-Lane Hit-Targets (1440x900) & Compact 1024x664 Right Workbench Gate + Active Replay Header Non-Overlap', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. 1440x900 Multi-clip same-lane elementFromPoint & click reachability
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+
+    const assertDesktopClipsHitOwnButton = async (blockIds: readonly string[], label: string) => {
+      const results = await page.evaluate((ids) => {
+        const scroller = document.querySelector('[data-testid="timeline-track-scroller"]');
+        if (!scroller) return { missingScroller: true, items: [] };
+        const scRect = scroller.getBoundingClientRect();
+        const items = ids.map((id) => {
+          const btn = document.querySelector(`[data-testid="timeline-clip-${id}"]`);
+          if (!btn) return { id, missing: true, visible: false, sameButton: false, hitClass: '' };
+          const r = btn.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          const cy = r.top + r.height / 2;
+          const visible =
+            r.width > 0 &&
+            r.height > 0 &&
+            cx >= scRect.left &&
+            cx <= scRect.right &&
+            cy >= scRect.top &&
+            cy <= scRect.bottom;
+          const hit = visible ? document.elementFromPoint(cx, cy) : null;
+          return {
+            id,
+            missing: false,
+            visible,
+            sameButton: hit?.closest('button') === btn,
+            hitClass: hit instanceof HTMLElement ? hit.className : '',
+            isSlotInterceptor: Boolean(hit?.classList?.contains('timeline-deck__clip-slot')),
+          };
+        });
+        return { missingScroller: false, items };
+      }, blockIds);
+
+      expect(results.missingScroller, label).toBe(false);
+      for (const item of results.items) {
+        expect(item.missing, `${item.id} exists (${label})`).toBe(false);
+        expect(item.visible, `${item.id} visible in scroller (${label})`).toBe(true);
+        expect(item.isSlotInterceptor, `${item.id} not intercepted by .timeline-deck__clip-slot (${label})`).toBe(
+          false,
+        );
+        expect(
+          item.sameButton,
+          `${item.id} center hits own clip button (got "${item.hitClass}", ${label})`,
+        ).toBe(true);
+      }
+    };
+
+    const araFirstLane = [
+      'factory-14-01',
+      'factory-14-02',
+      'factory-14-04',
+      'factory-14-05',
+      'factory-14-08',
+      'factory-14-09',
+      'factory-14-12',
+    ] as const;
+    await assertDesktopClipsHitOwnButton(
+      [...araFirstLane, 'factory-14-03', 'factory-14-06', 'factory-14-07'],
+      '1440x900 collapsed tracks',
+    );
+
+    await page.getByTestId('timeline-rail-expand-ara').click();
+    await assertDesktopClipsHitOwnButton(araFirstLane.slice(0, 6), '1440x900 expanded ara sub-lanes');
+    await page.getByTestId('timeline-rail-expand-ara').click();
+
+    // Early, middle, and late clips select cleanly on single desktop click
+    await page.getByTestId('timeline-clip-factory-14-09').click();
+    await expect(page.getByTestId('timeline-clip-factory-14-09')).toHaveAttribute('data-selected', 'true');
+    await page.getByTestId('timeline-clip-factory-14-04').click();
+    await expect(page.getByTestId('timeline-clip-factory-14-04')).toHaveAttribute('data-selected', 'true');
+    await page.getByTestId('timeline-clip-factory-14-01').click();
+    await expect(page.getByTestId('timeline-clip-factory-14-01')).toHaveAttribute('data-selected', 'true');
+
+    // 2. 1024x664 Compact Right Workbench + 288px Squad Drawer: single-row 36px header containment across Gate, Replay Play/Pause, End-Hold Again, and Return to Live Gate
+    const assertCompactRightHeaderContainment = async (label: string) => {
+      const report = await page.evaluate(() => {
+        const hdr = document.querySelector('[data-testid="studio-right-workbench-header"]');
+        if (!hdr) return { missing: true, height: 0, scrollW: 0, clientW: 0, trigLabelW: 0, clipped: [], overlaps: [] };
+        const hr = hdr.getBoundingClientRect();
+        const btns = Array.from(hdr.querySelectorAll('button'))
+          .filter((b) => b.offsetParent !== null)
+          .map((b) => {
+            const r = b.getBoundingClientRect();
+            return {
+              id: b.getAttribute('data-testid') || b.textContent?.trim() || 'btn',
+              x: r.left,
+              r: r.right,
+              y: r.top,
+              b: r.bottom,
+            };
+          });
+        const clipped = btns
+          .filter((b) => b.x < hr.left - 1 || b.r > hr.right + 1 || b.y < hr.top - 1 || b.b > hr.bottom + 1)
+          .map((b) => b.id);
+        const overlaps: string[] = [];
+        for (let i = 0; i < btns.length; i++) {
+          for (let j = i + 1; j < btns.length; j++) {
+            const a = btns[i];
+            const b = btns[j];
+            if (a.x < b.r - 0.5 && a.r > b.x + 0.5 && a.y < b.b - 0.5 && a.b > b.y + 0.5) {
+              overlaps.push(`${a.id}::${b.id}`);
+            }
+          }
+        }
+        const trigLbl = hdr.querySelector('.view-switcher__trigger-label')?.getBoundingClientRect();
+        return {
+          missing: false,
+          height: hr.height,
+          scrollW: hdr.scrollWidth,
+          clientW: hdr.clientWidth,
+          trigLabelW: trigLbl ? trigLbl.width : 0,
+          clipped,
+          overlaps,
+        };
+      });
+      expect(report.missing, label).toBe(false);
+      expect(Math.round(report.height), `header height ~36px (${label})`).toBeLessThanOrEqual(38);
+      expect(Math.round(report.height), `header height >= 35px (${label})`).toBeGreaterThanOrEqual(35);
+      expect(report.scrollW, `header horizontal containment (${label})`).toBeLessThanOrEqual(
+        report.clientW + 1,
+      );
+      expect(report.trigLabelW, `trigger label readable (${label})`).toBeGreaterThanOrEqual(14);
+      expect(report.clipped, `zero clipped header buttons (${label})`).toEqual([]);
+      expect(report.overlaps, `zero pairwise header overlaps (${label})`).toEqual([]);
+    };
+
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=hitl&dock=right');
+    await expect(page.getByTestId('desktop-timeline-toggle')).toBeVisible();
+    await page.keyboard.press('t');
+    await expect(page.getByTestId('studio-right-workbench-header')).toBeVisible();
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await expect(
+      page.getByTestId('studio-right-workbench-header').getByTestId('view-switcher-gate-pill'),
+    ).toBeVisible();
+    await assertCompactRightHeaderContainment('1024x664 Live Gate + 288px Squad Drawer');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 Live Gate + Right Workbench');
+
+    // HITL + active replay transport (Play, wider Pause label, end-hold Again) + live stage-replay-jump-gate chip
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=hitl&replay=1&dock=right');
+    await expect(page.getByTestId('studio-right-workbench-header')).toBeVisible();
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await expect(page.getByTestId('stage-replay-toggle')).toBeVisible();
+    await expect(page.getByTestId('stage-replay-jump-gate')).toBeVisible();
+    await assertCompactRightHeaderContainment('1024x664 HITL Replay Play + Right Workbench');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 HITL Replay Play');
+
+    await page.getByTestId('stage-replay-toggle').click();
+    await expect(page.getByTestId('stage-replay-toggle')).toHaveText('Pause');
+    await assertCompactRightHeaderContainment('1024x664 HITL Replay Pause + Right Workbench');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 HITL Replay Pause');
+
+    const ruler = page.getByTestId('timeline-ruler');
+    const rulerBox = await ruler.boundingBox();
+    expect(rulerBox).not.toBeNull();
+    await page.mouse.click(rulerBox!.x + rulerBox!.width - 1, rulerBox!.y + rulerBox!.height / 2);
+    await expect(page.getByTestId('stage-replay-restart')).toBeVisible();
+    await assertCompactRightHeaderContainment('1024x664 HITL Replay End-Hold Again + Right Workbench');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 HITL Replay End-Hold Again');
+
+    // Return via Jump to Live Gate opens Outputs for review, and pressing 1 restores Gate pill in the 36px Timeline header cleanly
+    await page.getByTestId('stage-replay-jump-gate').click();
+    await expect(page.getByTestId('studio-right-workbench')).toHaveAttribute('data-timeline-view', 'outputs');
+    await expect(page.getByTestId('outputs-approve-btn')).toBeVisible();
+    await page.keyboard.press('1');
+    await expect(page.getByTestId('studio-right-workbench')).toHaveAttribute('data-timeline-view', 'timeline');
+    await expect(
+      page.getByTestId('studio-right-workbench-header').getByTestId('view-switcher-gate-pill'),
+    ).toBeVisible();
+    await assertCompactRightHeaderContainment('1024x664 Returned to Live Gate');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 Returned to Live Gate');
+
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'Desktop Issue #46 Rev 1 hit-targets & compact header');
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #46 Rev 1 hit-targets & compact header');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 Rev 1 hit-targets & compact header');
+    expect(errors).toEqual([]);
+  });
 });

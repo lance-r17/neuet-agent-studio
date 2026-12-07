@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -725,6 +727,69 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
       expect(rightInspectorHtml).toContain('data-testid="view-switcher-gate-pill"');
       expect(rightInspectorHtml).toContain('data-testid="right-inspector-body"');
       expect(rightInspectorHtml).not.toContain('data-testid="stage-timeline-deck"');
+
+      // Concurrent compact header flags (pendingGateCount + completed replaySession) & pointer-inert clip slot CSS contract
+      const concurrentReplaySession: ReplaySessionState = {
+        ...replayStub,
+        paused: true,
+        progress: 1,
+        playheadSimMs: richThread.dag?.timeMap.simEndMs ?? replayStub.playheadSimMs,
+      };
+      const compactConcurrentHtml = renderToStaticMarkup(
+        <StudioRightWorkbench
+          theme="daylight"
+          open
+          activeView="timeline"
+          thread={richThread}
+          replaySession={concurrentReplaySession}
+          activeAgentCount={5}
+          maxAgentCount={10}
+          pendingGateCount={1}
+          outputCount={2}
+          compact
+          customWidthPx={null}
+          maxCustomWidthPx={440}
+          upperHeightPx={248}
+          maxUpperHeightPx={420}
+          logsFolded={false}
+          threadViewOpen={false}
+          onOpenChange={() => {}}
+          onSelectView={() => {}}
+          onClickGateBadge={() => {}}
+          onDockSideChange={() => {}}
+          onCloseTimeline={() => {}}
+          onCustomWidthChange={() => {}}
+          onUpperHeightChange={() => {}}
+          onToggleLogsFolded={() => {}}
+          onToggleThreadView={() => {}}
+          onSelectDagBlock={() => {}}
+          onSetPlayheadSimMs={() => {}}
+          onSeekLegacyReplay={() => {}}
+          onSetReplayMode={() => {}}
+          onSetReplaySpeed={() => {}}
+          onPrevTurn={() => {}}
+          onNextTurn={() => {}}
+          onTogglePlayback={() => {}}
+          onRestartReplay={() => {}}
+          onReturnToLive={() => {}}
+          inspectorSlot={<div>Inspector</div>}
+          outputsSlot={<div>Outputs</div>}
+          rosterSlot={<div>Roster</div>}
+        />,
+      );
+      expect(compactConcurrentHtml).toContain('data-has-replay="true"');
+      expect(compactConcurrentHtml).toContain('data-has-gate="true"');
+      expect(compactConcurrentHtml).toContain('data-testid="view-switcher-trigger"');
+      expect(compactConcurrentHtml).toContain('data-testid="view-switcher-gate-pill"');
+      expect(compactConcurrentHtml).toContain('data-testid="stage-replay-toggle"');
+      expect(compactConcurrentHtml).toContain('data-testid="stage-replay-restart"');
+
+      const layoutCss = fs.readFileSync(
+        path.resolve(__dirname, '../timelineLayout.css'),
+        'utf8',
+      );
+      expect(layoutCss).toMatch(/\.timeline-deck__clip-slot\s*\{[^}]*pointer-events:\s*none/s);
+      expect(layoutCss).toMatch(/\.timeline-deck__clip-slot\s*>\s*\*\s*\{[^}]*pointer-events:\s*auto/s);
 
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {

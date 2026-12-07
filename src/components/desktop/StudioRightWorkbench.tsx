@@ -200,6 +200,8 @@ export function StudioRightWorkbench({
       data-inspector-open={String(open)}
       data-timeline-view={activeView}
       data-compact={compact ? 'true' : 'false'}
+      data-has-replay={replaySession ? 'true' : 'false'}
+      data-has-gate={activeView !== 'outputs' && pendingGateCount > 0 ? 'true' : 'false'}
       data-theme={theme}
       data-reduced-motion={reducedMotion ? 'true' : 'false'}
       aria-label="Studio Right Workbench"

@@ -711,7 +711,10 @@ export function StageTimelineDeck({
             <div
               className="timeline-deck__lanes"
               style={{ height: `${trackData.totalHeightPx}px` }}
-              onPointerLeave={() => setPreviewBlockId(null)}
+              onPointerLeave={(ev) => {
+                if (ev.pointerType === 'touch' || interactionMode === 'mobile_two_tap') return;
+                setPreviewBlockId(null);
+              }}
             >
               {idleFoldBridges.map((bridge) => (
                 <TimelineIdleFoldBridge
