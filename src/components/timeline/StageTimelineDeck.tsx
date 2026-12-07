@@ -1191,6 +1191,7 @@ export function StageTimelineDeck({
               setHoveredFoldId(null);
             }}
           >
+            <div className="timeline-deck__track-grid">
             <div
               data-testid="timeline-ruler"
               role="slider"
@@ -1483,6 +1484,7 @@ export function StageTimelineDeck({
                 data-testid="timeline-playhead-cap"
                 className="timeline-deck__playhead-cap"
               />
+            </div>
             </div>
           </div>
         </div>

@@ -473,35 +473,40 @@ body[data-splitter-dragging="true"] .timeline-deck * {
 }
 
 .timeline-deck__toolbar {
-  height: 30px;
+  height: auto;
   min-height: 30px;
-  padding: 0 8px;
+  padding: 4px 8px;
   border-bottom: 1px solid var(--island-divider, rgba(42, 36, 33, 0.12));
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  column-gap: 6px;
+  row-gap: 4px;
   flex-shrink: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: visible;
 }
 
 .timeline-deck[data-layout-mode="mobile_half"] .timeline-deck__toolbar,
+.timeline-deck[data-layout-mode="mobile_full"] .timeline-deck__toolbar,
 .timeline-deck[data-layout-mode="mobile_landscape_right"] .timeline-deck__toolbar {
   height: auto;
   min-height: 28px;
   padding: 3px 6px;
-  gap: 4px;
+  column-gap: 4px;
+  row-gap: 4px;
   flex-wrap: wrap;
-  overflow-x: visible;
+  overflow: visible;
 }
 
 .timeline-deck[data-layout-mode="mobile_half"] .timeline-deck__toolbar-label,
+.timeline-deck[data-layout-mode="mobile_full"] .timeline-deck__toolbar-label,
 .timeline-deck[data-layout-mode="mobile_landscape_right"] .timeline-deck__toolbar-label {
   display: none;
 }
 
 .timeline-deck[data-layout-mode="mobile_half"] .timeline-deck__tool-btn,
+.timeline-deck[data-layout-mode="mobile_full"] .timeline-deck__tool-btn,
 .timeline-deck[data-layout-mode="mobile_landscape_right"] .timeline-deck__tool-btn {
   height: 22px;
   padding: 0 5.5px;
@@ -514,6 +519,8 @@ body[data-splitter-dragging="true"] .timeline-deck * {
 .timeline-deck__toolbar-actions {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 3px;
   flex-shrink: 0;
 }
@@ -624,8 +631,15 @@ body[data-splitter-dragging="true"] .timeline-deck * {
   min-height: 100%;
 }
 
+.timeline-deck__track-grid {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+}
+
 .timeline-deck__ruler {
   height: 26px;
+  box-sizing: border-box;
   position: relative;
   border-bottom: 1px solid var(--chrome-border, rgba(42, 36, 33, 0.14));
   display: flex;
@@ -700,11 +714,13 @@ body[data-splitter-dragging="true"] .timeline-deck * {
 .timeline-deck__lanes {
   position: relative;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .timeline-deck__lane {
   position: relative;
   width: 100%;
+  box-sizing: border-box;
   border-bottom: 1px solid var(--chrome-border, rgba(42, 36, 33, 0.1));
   cursor: pointer;
 }

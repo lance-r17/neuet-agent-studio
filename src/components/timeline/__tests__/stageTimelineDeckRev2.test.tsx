@@ -894,6 +894,9 @@ describe('StageTimelineDeck Phase B Rev 2 UI & Hook Semantics', () => {
     expect(css).toContain('timeline-deck__playhead-cap');
     expect(css).toContain('timeline-lane__trough');
     expect(css).toContain('.timeline-idle-fold__hud');
+    expect(css).toContain('.timeline-deck__track-grid');
+    expect(css).toMatch(/\.timeline-deck__toolbar\s*\{[^}]*flex-wrap:\s*wrap/s);
+    expect(css).toMatch(/data-layout-mode="mobile_full"[\s\S]*timeline-deck__toolbar/);
     expect(css).not.toMatch(/position\s*:\s*fixed/i);
   });
 });

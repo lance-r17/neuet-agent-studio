@@ -2508,4 +2508,149 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await assertZeroCjkInDom(page, 'mobile Issue #46 Rev 2');
     expect(errors).toEqual([]);
   });
+
+  test('Stage 2 Phase B Rev 3 Mobile: Multi-Row Sub-Toolbar Wrapping & Zero Playhead Overshoot across mobile_half, mobile_full, 844x390 & WKWebView', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    const assertMobileToolbarContainment = async (label: string, expectOpenLogsBtn: boolean) => {
+      const report = await page.evaluate((withOpenLogs) => {
+        const toolbar = document.querySelector<HTMLElement>('[data-testid="timeline-toolbar"]');
+        if (!toolbar) return { missing: true as const };
+        const bar = toolbar.getBoundingClientRect();
+        const ids = [
+          'timeline-zoom-fit',
+          'timeline-zoom-2x',
+          'timeline-zoom-4x',
+          'timeline-links-off',
+          'timeline-links-focus',
+          'timeline-links-all',
+          'stage-replay-mode-flow',
+          'stage-replay-mode-single',
+          'stage-replay-mode-loop',
+          'timeline-thread-toggle',
+        ];
+        if (withOpenLogs) {
+          ids.push('mobile-timeline-open-logs-btn');
+        }
+        const controls = ids.map((id) => {
+          const btn = toolbar.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+          const r = btn?.getBoundingClientRect() ?? null;
+          return {
+            id,
+            found: Boolean(btn && r && r.width > 0 && r.height > 0),
+            inside: Boolean(
+              r &&
+                r.left >= bar.left - 1 &&
+                r.right <= bar.right + 1 &&
+                r.top >= bar.top - 1 &&
+                r.bottom <= bar.bottom + 1,
+            ),
+            textTrimmed: Boolean(btn && btn.scrollWidth <= btn.clientWidth + 1),
+          };
+        });
+        return {
+          missing: false as const,
+          scrollWidth: toolbar.scrollWidth,
+          clientWidth: toolbar.clientWidth,
+          controls,
+        };
+      }, expectOpenLogsBtn);
+
+      expect(report.missing, `${label} toolbar present`).toBe(false);
+      if (report.missing) return;
+      expect(report.scrollWidth, `${label} toolbar scrollWidth <= clientWidth`).toBeLessThanOrEqual(
+        report.clientWidth,
+      );
+      for (const c of report.controls) {
+        expect(c.found, `${label} button ${c.id} rendered`).toBe(true);
+        expect(c.inside, `${label} button ${c.id} inside toolbar rect`).toBe(true);
+        expect(c.textTrimmed, `${label} button ${c.id} text unclipped`).toBe(true);
+      }
+    };
+
+    const assertMobilePlayheadBounds = async (label: string) => {
+      const report = await page.evaluate(() => {
+        const playhead = document.querySelector<HTMLElement>('[data-testid="timeline-playhead"]');
+        const lanes = Array.from(document.querySelectorAll<HTMLElement>('.timeline-deck__lane'));
+        const overlay = document.querySelector<HTMLElement>('[data-testid="timeline-causal-overlay"]');
+        const seams = Array.from(
+          document.querySelectorAll<HTMLElement>('[data-fold-variant="seam"]'),
+        );
+        const lastLane = lanes[lanes.length - 1];
+        if (!playhead || !lastLane || !overlay) return { missing: true as const };
+        const ph = playhead.getBoundingClientRect();
+        const ll = lastLane.getBoundingClientRect();
+        const ov = overlay.getBoundingClientRect();
+        const maxSeamBottom = seams.reduce(
+          (maxB, el) => Math.max(maxB, el.getBoundingClientRect().bottom),
+          0,
+        );
+        return {
+          missing: false as const,
+          playheadBottom: ph.bottom,
+          lastLaneBottom: ll.bottom,
+          overlayBottom: ov.bottom,
+          maxSeamBottom,
+        };
+      });
+      expect(report.missing, `${label} track grid elements present`).toBe(false);
+      if (report.missing) return;
+      expect(
+        Math.abs(report.playheadBottom - report.lastLaneBottom),
+        `${label} playhead bottom matches Leo's 5th track`,
+      ).toBeLessThanOrEqual(2);
+      expect(report.overlayBottom, `${label} overlay bottom <= 5th track`).toBeLessThanOrEqual(
+        report.lastLaneBottom + 2,
+      );
+      expect(report.maxSeamBottom, `${label} seam fold bottom <= 5th track`).toBeLessThanOrEqual(
+        report.lastLaneBottom + 2,
+      );
+    };
+
+    // 1. 390x844 mobile_half & mobile_full
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(page.getByTestId('stage-timeline-deck')).toHaveAttribute('data-layout-mode', 'mobile_half');
+    await assertMobileToolbarContainment('390x844 mobile_half', true);
+    await assertMobilePlayheadBounds('390x844 mobile_half collapsed');
+    await page.getByTestId('timeline-rail-expand-ara').tap();
+    await assertMobilePlayheadBounds('390x844 mobile_half expanded');
+    await page.getByTestId('timeline-rail-expand-ara').tap();
+
+    await page.getByTestId('mobile-timeline-open-logs-btn').tap();
+    await expect(page.getByTestId('stage-timeline-deck')).toHaveAttribute('data-layout-mode', 'mobile_full');
+    await assertMobileToolbarContainment('390x844 mobile_full', false);
+    await assertMobilePlayheadBounds('390x844 mobile_full collapsed');
+    await page.getByTestId('timeline-rail-expand-ara').tap();
+    await assertMobilePlayheadBounds('390x844 mobile_full expanded');
+    await page.getByTestId('timeline-rail-expand-ara').tap();
+    await assertMobileReplayChromeNonOverlap(page, '390x844 mobile_full Rev 3');
+
+    // 2. 844x390 landscape right sheet
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(page.getByTestId('stage-timeline-deck')).toHaveAttribute(
+      'data-layout-mode',
+      'mobile_landscape_right',
+    );
+    await assertMobileToolbarContainment('844x390 landscape', false);
+    await assertMobilePlayheadBounds('844x390 landscape collapsed');
+    await assertMobileReplayChromeNonOverlap(page, '844x390 landscape Rev 3');
+
+    // 3. Simulated 669x547 WKWebView
+    await installSimulatedVisualViewport(page, { width: 669, height: 547, scale: 1 });
+    await page.setViewportSize({ width: 871, height: 547 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(page.getByTestId('stage-timeline-deck')).toHaveAttribute('data-layout-mode', 'mobile_half');
+    await assertMobileToolbarContainment('669x547 wkwebview mobile_half', true);
+    await assertMobilePlayheadBounds('669x547 wkwebview collapsed');
+
+    await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile Issue #46 Rev 3');
+    await assertZeroEmojiInDom(page, 'mobile Issue #46 Rev 3');
+    await assertZeroCjkInDom(page, 'mobile Issue #46 Rev 3');
+    expect(errors).toEqual([]);
+  });
 });

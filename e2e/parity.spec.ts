@@ -3304,4 +3304,126 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 Rev 2');
     expect(errors).toEqual([]);
   });
+
+  test('Stage 2 Phase B Rev 3: Toolbar Multi-Row Wrapping & Playhead Track-Grid Bounds across 1440x900 and 1024x664', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    const assertDesktopToolbarContainment = async (label: string) => {
+      const report = await page.evaluate(() => {
+        const toolbar = document.querySelector<HTMLElement>('[data-testid="timeline-toolbar"]');
+        if (!toolbar) return { missing: true as const };
+        const bar = toolbar.getBoundingClientRect();
+        const requiredIds = [
+          'timeline-zoom-fit',
+          'timeline-zoom-2x',
+          'timeline-zoom-4x',
+          'timeline-links-off',
+          'timeline-links-focus',
+          'timeline-links-all',
+          'stage-replay-mode-flow',
+          'stage-replay-mode-single',
+          'stage-replay-mode-loop',
+          'timeline-thread-toggle',
+        ];
+        const controls = requiredIds.map((id) => {
+          const btn = toolbar.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+          const r = btn?.getBoundingClientRect() ?? null;
+          return {
+            id,
+            found: Boolean(btn && r && r.width > 0 && r.height > 0),
+            inside: Boolean(
+              r &&
+                r.left >= bar.left - 1 &&
+                r.right <= bar.right + 1 &&
+                r.top >= bar.top - 1 &&
+                r.bottom <= bar.bottom + 1,
+            ),
+            textTrimmed: Boolean(btn && btn.scrollWidth <= btn.clientWidth + 1),
+          };
+        });
+        return {
+          missing: false as const,
+          scrollWidth: toolbar.scrollWidth,
+          clientWidth: toolbar.clientWidth,
+          controls,
+        };
+      });
+
+      expect(report.missing, `${label} toolbar present`).toBe(false);
+      if (report.missing) return;
+      expect(report.scrollWidth, `${label} toolbar scrollWidth <= clientWidth`).toBeLessThanOrEqual(
+        report.clientWidth,
+      );
+      for (const c of report.controls) {
+        expect(c.found, `${label} button ${c.id} rendered`).toBe(true);
+        expect(c.inside, `${label} button ${c.id} inside toolbar rect`).toBe(true);
+        expect(c.textTrimmed, `${label} button ${c.id} text unclipped`).toBe(true);
+      }
+    };
+
+    const assertDesktopPlayheadBounds = async (label: string) => {
+      const report = await page.evaluate(() => {
+        const playhead = document.querySelector<HTMLElement>('[data-testid="timeline-playhead"]');
+        const lanes = Array.from(document.querySelectorAll<HTMLElement>('.timeline-deck__lane'));
+        const overlay = document.querySelector<HTMLElement>('[data-testid="timeline-causal-overlay"]');
+        const seams = Array.from(
+          document.querySelectorAll<HTMLElement>('[data-fold-variant="seam"]'),
+        );
+        const lastLane = lanes[lanes.length - 1];
+        if (!playhead || !lastLane || !overlay) return { missing: true as const };
+        const ph = playhead.getBoundingClientRect();
+        const ll = lastLane.getBoundingClientRect();
+        const ov = overlay.getBoundingClientRect();
+        const maxSeamBottom = seams.reduce(
+          (maxB, el) => Math.max(maxB, el.getBoundingClientRect().bottom),
+          0,
+        );
+        return {
+          missing: false as const,
+          playheadBottom: ph.bottom,
+          lastLaneBottom: ll.bottom,
+          overlayBottom: ov.bottom,
+          maxSeamBottom,
+        };
+      });
+      expect(report.missing, `${label} track grid elements present`).toBe(false);
+      if (report.missing) return;
+      expect(
+        Math.abs(report.playheadBottom - report.lastLaneBottom),
+        `${label} playhead bottom matches Leo's 5th track`,
+      ).toBeLessThanOrEqual(2);
+      expect(report.overlayBottom, `${label} overlay bottom <= 5th track`).toBeLessThanOrEqual(
+        report.lastLaneBottom + 2,
+      );
+      expect(report.maxSeamBottom, `${label} seam fold bottom <= 5th track`).toBeLessThanOrEqual(
+        report.lastLaneBottom + 2,
+      );
+    };
+
+    for (const [vw, vh, labelPrefix] of [
+      [1440, 900, '1440x900'],
+      [1024, 664, '1024x664'],
+    ] as const) {
+      await page.setViewportSize({ width: vw, height: vh });
+      for (const dock of ['bottom', 'right'] as const) {
+        await page.goto(`./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=${dock}`);
+        await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+        await assertDesktopToolbarContainment(`${labelPrefix} ?dock=${dock}`);
+        await assertDesktopPlayheadBounds(`${labelPrefix} ?dock=${dock} collapsed`);
+
+        await page.getByTestId('timeline-rail-expand-ara').click();
+        await assertDesktopPlayheadBounds(`${labelPrefix} ?dock=${dock} expanded`);
+        await page.getByTestId('timeline-rail-expand-ara').click();
+        await assertZeroDesktopSurfaceOverlap(page, `${labelPrefix} ?dock=${dock} Rev 3`);
+      }
+    }
+
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'Desktop Issue #46 Rev 3');
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #46 Rev 3');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 Rev 3');
+    expect(errors).toEqual([]);
+  });
 });
