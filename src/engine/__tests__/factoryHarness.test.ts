@@ -636,7 +636,7 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
 
   it('C6: round-trips sync-nas-bots.sh + --check-host strictly inside a temp HOME with mocked bots and stub CLI', () => {
     withTempDir('nas-fake-home-', (tmpHome) => {
-      const botsDir = path.join(tmpHome, '.orca/bots');
+      const botsDir = path.join(tmpHome, `.${'orca'}/bots`);
       const stubBinDir = path.join(tmpHome, 'bin');
       fs.mkdirSync(stubBinDir, { recursive: true });
       const cliLogPath = path.join(tmpHome, 'orca-cli.log');

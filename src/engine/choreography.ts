@@ -9,7 +9,7 @@ import {
   PRESET_LAYOUTS,
 } from './catalog';
 import { assignAgentsToRooms, collectStationGroups, coordinateGroupArrivalMut } from './coordination';
-import type { RecordedFactoryThreadSeed, RecordedFactoryTurn } from './fixtures/nasFactoryThreads';
+import type { RecordedFactoryThreadSeed } from './fixtures/nasFactoryThreads';
 import { getRoomsCenterUV, hasRoom, ROOM_S, wPt } from './isometric';
 import {
   computeAStarPath,
@@ -30,13 +30,20 @@ import type {
   AgentPose,
   AgentRuntimeState,
   AgentWorkstyle,
+  ApprovalGateDecision,
   ArchivedOutputEntry,
   AuditVerdict,
+  BlockLogEntry,
+  BlockLogKind,
+  BlockLogSummary,
   CameraPose,
   ChoreographyAct,
   ChoreographyTargetStationRef,
   ContextCarrierKind,
   ContextCarrierPhase,
+  DagCausalEdge,
+  DagTrackBlock,
+  DossierRelayState,
   EphemeralHoloRigKind,
   EphemeralStageProp,
   EphemeralStagePropPlan,
@@ -44,6 +51,8 @@ import type {
   HoloRigPhase,
   McpModuleId,
   OutputKind,
+  PiecewiseTimeMap,
+  PiecewiseTimeSpan,
   PreferredCollabProp,
   PropInteractionState,
   PropPresentationOverride,
@@ -61,12 +70,26 @@ import type {
   StationGroup,
   StationSlot,
   StudioThread,
+  StudioThreadDag,
   ThreadEntry,
   WorldObstacleRect,
   WorldUV,
 } from './types';
 
 export const HARNESS_FROZEN_REPLAY_PROGRESS = 0.45;
+export const IDLE_FOLD_THRESHOLD_MS = 120_000;
+export const IDLE_FOLD_WIDTH_PX = 24;
+export const IDLE_FOLD_PLAYBACK_3X_MS = 350;
+export const DEFAULT_SNAPSHOT_EVERY_N_SPANS = 16;
+export const ALL_BLOCK_LOG_KINDS: readonly BlockLogKind[] = [
+  'comms',
+  'tool_read',
+  'tool_edit',
+  'command',
+  'test_check',
+  'verdict',
+  'git',
+];
 const DEFAULT_REPLAY_BASE_3X_MS = 3000;
 const MIN_REPLAY_BASE_3X_MS = 2200;
 const MAX_REPLAY_BASE_3X_MS = 5500;
@@ -4560,21 +4583,45 @@ export function getChronologicalReplayableEntries(
   return list.map((item) => item.entry);
 }
 
-function buildRuntimeEventFromSeedTurn(
-  seed: RecordedFactoryThreadSeed,
-  turn: RecordedFactoryTurn,
+function buildRuntimeEventFromBlockDescriptor(
+  descriptor: {
+    threadId: string;
+    issueNumber?: number;
+    prNumber?: number;
+    outputKind?: OutputKind;
+    outputTitle?: string;
+  },
+  turn: {
+    blockId: string;
+    phase: string;
+    eventType: RuntimeEvent['event'];
+    actorId: AgentId;
+    targetAgentId?: AgentId;
+    fromAgentId?: AgentId;
+    toAgentId?: AgentId;
+    role: RoleId;
+    station: string;
+    verdict?: AuditVerdict;
+    decision?: string;
+    outputKind?: OutputKind;
+    startedAt: string;
+    endedAt: string;
+    durationMs: number;
+    headline: string;
+    detail: string;
+  },
   priorOutputKind?: OutputKind,
 ): RuntimeEvent {
   const base = {
-    eventId: turn.turnId,
+    eventId: turn.blockId,
     ts: turn.endedAt,
     lifecycle: 'completed' as const,
     startedAt: turn.startedAt,
     endedAt: turn.endedAt,
     durationMs: turn.durationMs,
-    runId: seed.threadId,
-    issue: seed.issueNumber,
-    pr: seed.prNumber,
+    runId: descriptor.threadId,
+    issue: descriptor.issueNumber,
+    pr: descriptor.prNumber,
     agentId: turn.actorId,
     from: turn.fromAgentId ?? turn.actorId,
     to: turn.toAgentId ?? turn.targetAgentId,
@@ -4627,7 +4674,7 @@ function buildRuntimeEventFromSeedTurn(
         ...base,
         event: 'hitl.requested',
         to: 'owner',
-        gateId: `${seed.threadId}-gate`,
+        gateId: `${descriptor.threadId}-gate`,
         gateKind: 'merge_signoff',
         draftMarkdown: turn.detail,
         qaVerified: true,
@@ -4638,17 +4685,20 @@ function buildRuntimeEventFromSeedTurn(
         event: 'hitl.resolved',
         from: 'owner',
         to: 'ara',
-        gateId: `${seed.threadId}-gate`,
-        decision: turn.decision === 'rejected' ? 'revisions_requested' : 'approved',
+        gateId: `${descriptor.threadId}-gate`,
+        decision:
+          turn.decision === 'rejected' || turn.decision === 'revisions_requested'
+            ? 'revisions_requested'
+            : 'approved',
       };
     case 'output.archived':
       return {
         ...base,
         event: 'output.archived',
         to: 'archive',
-        outputNumber: seed.prNumber,
-        outputTitle: seed.outputTitle,
-        markdownBody: `${turn.detail}\n\nOutput Kind: ${turn.outputKind ?? seed.outputKind} | Issue #${seed.issueNumber} | PR #${seed.prNumber}`,
+        outputNumber: descriptor.prNumber,
+        outputTitle: descriptor.outputTitle ?? turn.headline,
+        markdownBody: `${turn.detail}\n\nOutput Kind: ${turn.outputKind ?? descriptor.outputKind ?? 'code_pr'}${descriptor.issueNumber ? ` | Issue #${descriptor.issueNumber}` : ''}${descriptor.prNumber ? ` | PR #${descriptor.prNumber}` : ''}`,
         qaVerified: true,
       };
     default:
@@ -4675,6 +4725,1640 @@ export function formatOutputKindLabel(kind?: OutputKind): string {
   }
 }
 
+function compareAscii(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
+function parseStrictUtcMs(ts: string | undefined): number {
+  if (!ts || typeof ts !== 'string') return Number.NaN;
+  const parsed = Date.parse(ts);
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+}
+
+export function summarizeBlockLogs(logs: readonly BlockLogEntry[]): BlockLogSummary {
+  const countsByKind: Record<BlockLogKind, number> = {
+    comms: 0,
+    tool_read: 0,
+    tool_edit: 0,
+    command: 0,
+    test_check: 0,
+    verdict: 0,
+    git: 0,
+  };
+  for (const log of logs) {
+    countsByKind[log.kind] = (countsByKind[log.kind] ?? 0) + 1;
+  }
+  return {
+    total: logs.length,
+    countsByKind,
+  };
+}
+
+export function normalizeBlockLogs(
+  blockStartMs: number,
+  entries: readonly Omit<BlockLogEntry, 'seq' | 'offsetMs'>[],
+): readonly BlockLogEntry[] {
+  if (!Number.isFinite(blockStartMs)) {
+    throw new RangeError('blockStartMs must be a finite timestamp');
+  }
+  const indexed = entries.map((entry, idx) => {
+    if (!Number.isFinite(entry.tsMs)) {
+      throw new RangeError(`Log entry at index ${idx} has non-finite tsMs`);
+    }
+    if (entry.tsMs < blockStartMs) {
+      throw new RangeError(`Log entry at index ${idx} precedes blockStartMs`);
+    }
+    return { entry, idx };
+  });
+  indexed.sort((a, b) => a.entry.tsMs - b.entry.tsMs || a.idx - b.idx);
+  return indexed.map(({ entry }, seqIdx) => ({
+    ...entry,
+    seq: seqIdx + 1,
+    offsetMs: entry.tsMs - blockStartMs,
+  }));
+}
+
+interface DagValidationResult {
+  readonly valid: boolean;
+  readonly errors: readonly string[];
+  readonly topoOrderByBlockId: ReadonlyMap<string, number>;
+}
+
+interface ParsedDagBlock {
+  block: DagTrackBlock;
+  startMs: number;
+  endMs: number;
+}
+
+function parseBlockBounds(block: DagTrackBlock): { startMs: number; endMs: number } {
+  const startMs = parseStrictUtcMs(block.startedAt);
+  const endMs = parseStrictUtcMs(block.endedAt);
+  return { startMs, endMs };
+}
+
+export function allocateDagTrackLanes(
+  blocks: readonly DagTrackBlock[],
+): readonly DagTrackBlock[] {
+  const byId = new Map<string, ParsedDagBlock>();
+  for (const block of blocks) {
+    const { startMs, endMs } = parseBlockBounds(block);
+    byId.set(block.blockId, { block, startMs, endMs });
+  }
+
+  // Validate parent container containment & acyclicity before allocating non-container lanes
+  for (const entry of byId.values()) {
+    const parentId = entry.block.parentContainerBlockId;
+    if (!parentId) continue;
+    const seen = new Set<string>([entry.block.blockId]);
+    let curParentId: string | undefined = parentId;
+    while (curParentId) {
+      if (seen.has(curParentId)) {
+        throw new Error(`Cyclic parentContainerBlockId reference involving ${curParentId}`);
+      }
+      seen.add(curParentId);
+      const parentParsed = byId.get(curParentId);
+      if (!parentParsed) {
+        throw new Error(`Missing parentContainerBlockId ${curParentId} for block ${entry.block.blockId}`);
+      }
+      if (
+        parentParsed.block.threadId !== entry.block.threadId ||
+        parentParsed.block.trackAgentId !== entry.block.trackAgentId
+      ) {
+        throw new Error(
+          `Container parent ${curParentId} must share threadId and trackAgentId with ${entry.block.blockId}`,
+        );
+      }
+      if (
+        Number.isFinite(parentParsed.startMs) &&
+        Number.isFinite(parentParsed.endMs) &&
+        Number.isFinite(entry.startMs) &&
+        Number.isFinite(entry.endMs) &&
+        (entry.startMs < parentParsed.startMs || entry.endMs > parentParsed.endMs)
+      ) {
+        throw new Error(
+          `Child block ${entry.block.blockId} exceeds parent container ${curParentId} interval`,
+        );
+      }
+      curParentId = parentParsed.block.parentContainerBlockId;
+    }
+  }
+
+  const laneByBlockId = new Map<string, number>();
+  const byAgent = new Map<AgentId, ParsedDagBlock[]>();
+  for (const parsed of byId.values()) {
+    if (parsed.block.isContainer) {
+      laneByBlockId.set(parsed.block.blockId, Math.max(0, Math.floor(parsed.block.laneIndex || 0)));
+      continue;
+    }
+    const list = byAgent.get(parsed.block.trackAgentId) ?? [];
+    list.push(parsed);
+    byAgent.set(parsed.block.trackAgentId, list);
+  }
+
+  for (const agentBlocks of byAgent.values()) {
+    agentBlocks.sort(
+      (a, b) =>
+        a.startMs - b.startMs ||
+        a.endMs - b.endMs ||
+        compareAscii(a.block.blockId, b.block.blockId),
+    );
+    const laneEndMs: number[] = [];
+    for (const item of agentBlocks) {
+      let assigned = -1;
+      for (let lane = 0; lane < laneEndMs.length; lane++) {
+        // Release lane at exact endMs === nextStartMs before reusing
+        if (laneEndMs[lane] <= item.startMs) {
+          assigned = lane;
+          break;
+        }
+      }
+      if (assigned === -1) {
+        assigned = laneEndMs.length;
+        laneEndMs.push(item.endMs);
+      } else {
+        laneEndMs[assigned] = item.endMs;
+      }
+      laneByBlockId.set(item.block.blockId, assigned);
+    }
+  }
+
+  return blocks.map((b) => {
+    const lane = laneByBlockId.get(b.blockId) ?? 0;
+    return lane === b.laneIndex ? b : { ...b, laneIndex: lane };
+  });
+}
+
+export function validateDagGraph(
+  blocks: readonly DagTrackBlock[],
+  causalEdges: readonly DagCausalEdge[] = [],
+): DagValidationResult {
+  const errors: string[] = [];
+  const parsedById = new Map<string, ParsedDagBlock>();
+  const threadIds = new Set<string>();
+  const threadActors = new Set<AgentId>();
+
+  for (const block of blocks) {
+    if (parsedById.has(block.blockId)) {
+      errors.push(`Duplicate blockId: ${block.blockId}`);
+      continue;
+    }
+    threadIds.add(block.threadId);
+    threadActors.add(block.trackAgentId);
+    if (block.fromAgentId) threadActors.add(block.fromAgentId);
+    if (block.toAgentId) threadActors.add(block.toAgentId);
+    if (block.targetAgentId) threadActors.add(block.targetAgentId);
+
+    const { startMs, endMs } = parseBlockBounds(block);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
+      errors.push(`Block ${block.blockId} has invalid UTC timestamps`);
+    } else if (endMs < startMs) {
+      errors.push(`Block ${block.blockId} ends before it starts`);
+    } else if (!block.isOpenEnded && block.durationMs !== endMs - startMs) {
+      errors.push(
+        `Block ${block.blockId} durationMs (${block.durationMs}) does not match endMs - startMs (${endMs - startMs})`,
+      );
+    }
+    if (block.isMilestone && (endMs !== startMs || block.durationMs !== 0)) {
+      errors.push(`Milestone block ${block.blockId} must have zero duration`);
+    }
+    if (!Number.isInteger(block.laneIndex) || block.laneIndex < 0) {
+      errors.push(`Block ${block.blockId} has invalid laneIndex ${block.laneIndex}`);
+    }
+
+    if (block.logs) {
+      let prevTs = -Infinity;
+      for (let i = 0; i < block.logs.length; i++) {
+        const log = block.logs[i];
+        if (log.seq !== i + 1) {
+          errors.push(`Block ${block.blockId} log seq ${log.seq} expected ${i + 1}`);
+        }
+        if (!Number.isFinite(log.tsMs) || (Number.isFinite(startMs) && log.tsMs < startMs)) {
+          errors.push(`Block ${block.blockId} log seq ${log.seq} precedes block start`);
+        }
+        if (log.tsMs < prevTs) {
+          errors.push(`Block ${block.blockId} logs are not ascending`);
+        }
+        if (Number.isFinite(startMs) && log.offsetMs !== log.tsMs - startMs) {
+          errors.push(`Block ${block.blockId} log seq ${log.seq} offsetMs mismatch`);
+        }
+        prevTs = log.tsMs;
+      }
+      if (block.logSummary) {
+        const expected = summarizeBlockLogs(block.logs);
+        if (block.logSummary.total !== expected.total) {
+          errors.push(`Block ${block.blockId} logSummary total mismatch`);
+        }
+        for (const k of ALL_BLOCK_LOG_KINDS) {
+          if ((block.logSummary.countsByKind[k] ?? 0) !== expected.countsByKind[k]) {
+            errors.push(`Block ${block.blockId} logSummary count mismatch for ${k}`);
+          }
+        }
+      }
+    } else if (block.logSummary) {
+      let sum = 0;
+      for (const k of ALL_BLOCK_LOG_KINDS) {
+        if (typeof block.logSummary.countsByKind[k] !== 'number') {
+          errors.push(`Block ${block.blockId} logSummary missing kind ${k}`);
+        } else {
+          sum += block.logSummary.countsByKind[k];
+        }
+      }
+      if (sum !== block.logSummary.total) {
+        errors.push(`Block ${block.blockId} logSummary total does not match counts sum`);
+      }
+    }
+
+    if (block.dialogue) {
+      let prevOffset = -1;
+      for (const line of block.dialogue.lines) {
+        if (!isAgentId(line.speakerId)) {
+          errors.push(`Block ${block.blockId} dialogue invalid speakerId ${line.speakerId}`);
+        }
+        if (line.listenerId !== undefined && !isAgentId(line.listenerId)) {
+          errors.push(`Block ${block.blockId} dialogue invalid listenerId ${line.listenerId}`);
+        }
+        if (
+          line.channel !== undefined &&
+          line.channel !== 'co_room' &&
+          line.channel !== 'holo_comms'
+        ) {
+          errors.push(`Block ${block.blockId} dialogue invalid channel ${String(line.channel)}`);
+        }
+        if (
+          !Number.isFinite(line.offsetRatio) ||
+          !Number.isFinite(line.durationRatio) ||
+          line.offsetRatio < 0 ||
+          line.durationRatio < 0 ||
+          line.offsetRatio + line.durationRatio > 1 + 1e-9
+        ) {
+          errors.push(`Block ${block.blockId} dialogue ratios out of [0, 1] bounds`);
+        }
+        if (line.offsetRatio < prevOffset) {
+          errors.push(`Block ${block.blockId} dialogue lines must be sorted by offsetRatio`);
+        }
+        prevOffset = line.offsetRatio;
+      }
+    }
+
+    parsedById.set(block.blockId, { block, startMs, endMs });
+  }
+
+  if (threadIds.size > 1) {
+    errors.push(`Multiple threadIds present in single DAG: ${Array.from(threadIds).join(', ')}`);
+  }
+
+  // Validate dialogue actors belong to this Thread
+  for (const { block } of parsedById.values()) {
+    if (block.dialogue) {
+      for (const line of block.dialogue.lines) {
+        if (!threadActors.has(line.speakerId)) {
+          errors.push(`Dialogue speaker ${line.speakerId} is not a Thread actor in ${block.blockId}`);
+        }
+        if (line.listenerId && !threadActors.has(line.listenerId)) {
+          errors.push(`Dialogue listener ${line.listenerId} is not a Thread actor in ${block.blockId}`);
+        }
+      }
+    }
+  }
+
+  // Validate container containment & acyclicity
+  for (const entry of parsedById.values()) {
+    const parentId = entry.block.parentContainerBlockId;
+    if (!parentId) continue;
+    const seen = new Set<string>([entry.block.blockId]);
+    let curId: string | undefined = parentId;
+    while (curId) {
+      if (seen.has(curId)) {
+        errors.push(`Cyclic parentContainerBlockId involving ${curId}`);
+        break;
+      }
+      seen.add(curId);
+      const parent = parsedById.get(curId);
+      if (!parent) {
+        errors.push(`Missing parentContainerBlockId ${curId}`);
+        break;
+      }
+      if (
+        parent.block.threadId !== entry.block.threadId ||
+        parent.block.trackAgentId !== entry.block.trackAgentId
+      ) {
+        errors.push(`Container parent ${curId} actor/thread mismatch with ${entry.block.blockId}`);
+      }
+      if (
+        Number.isFinite(parent.startMs) &&
+        Number.isFinite(parent.endMs) &&
+        Number.isFinite(entry.startMs) &&
+        Number.isFinite(entry.endMs) &&
+        (entry.startMs < parent.startMs || entry.endMs > parent.endMs)
+      ) {
+        errors.push(`Child ${entry.block.blockId} exceeds parent container ${curId}`);
+      }
+      curId = parent.block.parentContainerBlockId;
+    }
+  }
+
+  // Validate causal edges & build Kahn topological order
+  const adj = new Map<string, string[]>();
+  const indegree = new Map<string, number>();
+  for (const id of parsedById.keys()) {
+    adj.set(id, []);
+    indegree.set(id, 0);
+  }
+
+  const seenEdgeIds = new Set<string>();
+  for (const edge of causalEdges) {
+    if (seenEdgeIds.has(edge.edgeId)) {
+      errors.push(`Duplicate edgeId: ${edge.edgeId}`);
+      continue;
+    }
+    seenEdgeIds.add(edge.edgeId);
+
+    const fromParsed = parsedById.get(edge.fromBlockId);
+    const toParsed = parsedById.get(edge.toBlockId);
+    if (!fromParsed || !toParsed) {
+      errors.push(`Dangling causal edge ${edge.edgeId}: ${edge.fromBlockId} -> ${edge.toBlockId}`);
+      continue;
+    }
+    if (edge.fromBlockId === edge.toBlockId) {
+      errors.push(`Self-causal edge ${edge.edgeId} on ${edge.fromBlockId}`);
+      continue;
+    }
+    if (fromParsed.block.threadId !== toParsed.block.threadId) {
+      errors.push(`Cross-Thread causal edge ${edge.edgeId}`);
+      continue;
+    }
+    if (edge.fromAgentId !== fromParsed.block.trackAgentId) {
+      errors.push(
+        `Edge ${edge.edgeId} fromAgentId (${edge.fromAgentId}) mismatches block track (${fromParsed.block.trackAgentId})`,
+      );
+    }
+    if (edge.toAgentId !== toParsed.block.trackAgentId) {
+      errors.push(
+        `Edge ${edge.edgeId} toAgentId (${edge.toAgentId}) mismatches block track (${toParsed.block.trackAgentId})`,
+      );
+    }
+    if (!Number.isFinite(edge.timestampMs)) {
+      errors.push(`Edge ${edge.edgeId} has non-finite timestampMs`);
+    } else if (
+      Number.isFinite(fromParsed.startMs) &&
+      edge.timestampMs < fromParsed.startMs
+    ) {
+      errors.push(`Edge ${edge.edgeId} timestampMs precedes source block start`);
+    }
+    if (
+      Number.isFinite(fromParsed.startMs) &&
+      Number.isFinite(toParsed.startMs) &&
+      toParsed.startMs < fromParsed.startMs
+    ) {
+      errors.push(`Backwards-causal edge ${edge.edgeId}: target starts before source`);
+    }
+
+    adj.get(edge.fromBlockId)!.push(edge.toBlockId);
+    indegree.set(edge.toBlockId, (indegree.get(edge.toBlockId) ?? 0) + 1);
+  }
+
+  const compareBlockDeterministic = (idA: string, idB: string): number => {
+    const a = parsedById.get(idA)!;
+    const b = parsedById.get(idB)!;
+    if (a.startMs !== b.startMs) return a.startMs - b.startMs;
+    if (a.block.laneIndex !== b.block.laneIndex) return a.block.laneIndex - b.block.laneIndex;
+    const agentCmp = compareAscii(a.block.trackAgentId, b.block.trackAgentId);
+    if (agentCmp !== 0) return agentCmp;
+    return compareAscii(a.block.blockId, b.block.blockId);
+  };
+
+  const ready: string[] = [];
+  for (const [id, deg] of indegree.entries()) {
+    if (deg === 0) ready.push(id);
+  }
+  ready.sort(compareBlockDeterministic);
+
+  const topoOrderByBlockId = new Map<string, number>();
+  let orderIdx = 0;
+  while (ready.length > 0) {
+    const currentId = ready.shift()!;
+    topoOrderByBlockId.set(currentId, orderIdx++);
+    for (const nextId of adj.get(currentId) ?? []) {
+      const nextDeg = (indegree.get(nextId) ?? 0) - 1;
+      indegree.set(nextId, nextDeg);
+      if (nextDeg === 0) {
+        ready.push(nextId);
+        ready.sort(compareBlockDeterministic);
+      }
+    }
+  }
+
+  if (topoOrderByBlockId.size !== parsedById.size) {
+    errors.push('Cyclic causal dependency detected across DAG edges');
+    const remaining = Array.from(parsedById.keys())
+      .filter((id) => !topoOrderByBlockId.has(id))
+      .sort(compareBlockDeterministic);
+    for (const remId of remaining) {
+      topoOrderByBlockId.set(remId, orderIdx++);
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    topoOrderByBlockId,
+  };
+}
+
+export function buildPiecewiseTimeMap(
+  blocks: readonly DagTrackBlock[],
+  opts?: { minSpanPx?: number },
+): PiecewiseTimeMap {
+  const minSpanPx = opts?.minSpanPx ?? 16;
+  if (typeof minSpanPx !== 'number' || !Number.isFinite(minSpanPx) || minSpanPx <= 0) {
+    throw new RangeError('minSpanPx must be a positive finite number');
+  }
+
+  const boundarySet = new Set<number>();
+  const markerSet = new Set<number>();
+  const positiveBlocks: ParsedDagBlock[] = [];
+
+  for (const block of blocks) {
+    if (block.isContainer) continue;
+    const { startMs, endMs } = parseBlockBounds(block);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
+      throw new RangeError(`Block ${block.blockId} has invalid interval bounds`);
+    }
+    boundarySet.add(startMs);
+    boundarySet.add(endMs);
+    if (endMs === startMs || block.isMilestone) {
+      markerSet.add(startMs);
+    } else {
+      positiveBlocks.push({ block, startMs, endMs });
+    }
+  }
+
+  const boundariesSimMs = Array.from(boundarySet).sort((a, b) => a - b);
+  const markerSimMs = Array.from(markerSet).sort((a, b) => a - b);
+
+  if (boundariesSimMs.length === 0 || positiveBlocks.length === 0) {
+    const simStartMs = boundariesSimMs[0] ?? 0;
+    const simEndMs = boundariesSimMs[boundariesSimMs.length - 1] ?? simStartMs;
+    return {
+      simStartMs,
+      simEndMs,
+      totalSimMs: simEndMs - simStartMs,
+      totalAxisPx: 0,
+      totalPlaybackMsAt3x: 0,
+      minSpanPx,
+      boundariesSimMs,
+      markerSimMs,
+      segments: [],
+    };
+  }
+
+  positiveBlocks.sort(
+    (a, b) =>
+      a.startMs - b.startMs ||
+      a.block.laneIndex - b.block.laneIndex ||
+      compareAscii(a.block.trackAgentId, b.block.trackAgentId) ||
+      compareAscii(a.block.blockId, b.block.blockId),
+  );
+
+  const rawIntervals: Array<{
+    index: number;
+    simStartMs: number;
+    simEndMs: number;
+    activeBlockIds: string[];
+  }> = [];
+
+  for (let i = 0; i < boundariesSimMs.length - 1; i++) {
+    const segStart = boundariesSimMs[i];
+    const segEnd = boundariesSimMs[i + 1];
+    const activeBlockIds: string[] = [];
+    for (const item of positiveBlocks) {
+      // Half-open [start, end): exits & starts resolve atomically at segStart
+      if (item.startMs <= segStart && item.endMs > segStart) {
+        activeBlockIds.push(item.block.blockId);
+      }
+    }
+    rawIntervals.push({
+      index: i,
+      simStartMs: segStart,
+      simEndMs: segEnd,
+      activeBlockIds,
+    });
+  }
+
+  const segments: PiecewiseTimeSpan[] = [];
+  let cumAxisPx = 0;
+  let cumPlaybackMs = 0;
+  let i = 0;
+
+  while (i < rawIntervals.length) {
+    const current = rawIntervals[i];
+    if (current.activeBlockIds.length > 0) {
+      const dur = current.simEndMs - current.simStartMs;
+      const basePx = 16 * Math.log1p(dur / 1000);
+      const width = Math.max(minSpanPx, basePx);
+      const playbackMs = Math.max(1, Math.round(12 * width));
+      segments.push({
+        index: current.index,
+        simStartMs: current.simStartMs,
+        simEndMs: current.simEndMs,
+        axisStartPx: cumAxisPx,
+        axisEndPx: cumAxisPx + width,
+        playbackStartMs: cumPlaybackMs,
+        playbackEndMs: cumPlaybackMs + playbackMs,
+        kind: 'active',
+        activeBlockIds: current.activeBlockIds,
+      });
+      cumAxisPx += width;
+      cumPlaybackMs += playbackMs;
+      i += 1;
+      continue;
+    }
+
+    // Maximal continuous zero-active run across any interior zero-width markers
+    let runEnd = i;
+    while (runEnd + 1 < rawIntervals.length && rawIntervals[runEnd + 1].activeBlockIds.length === 0) {
+      runEnd += 1;
+    }
+    const runStartMs = rawIntervals[i].simStartMs;
+    const runEndMs = rawIntervals[runEnd].simEndMs;
+    const runDur = runEndMs - runStartMs;
+
+    if (runDur > IDLE_FOLD_THRESHOLD_MS) {
+      const foldGroupId = `fold_${runStartMs}`;
+      const foldBaseAxis = cumAxisPx;
+      const foldBasePlayback = cumPlaybackMs;
+      for (let k = i; k <= runEnd; k++) {
+        const sub = rawIntervals[k];
+        const relStart = (sub.simStartMs - runStartMs) / runDur;
+        const relEnd = (sub.simEndMs - runStartMs) / runDur;
+        const axisStartPx = k === i ? foldBaseAxis : foldBaseAxis + IDLE_FOLD_WIDTH_PX * relStart;
+        const axisEndPx =
+          k === runEnd ? foldBaseAxis + IDLE_FOLD_WIDTH_PX : foldBaseAxis + IDLE_FOLD_WIDTH_PX * relEnd;
+        const playbackStartMs =
+          k === i ? foldBasePlayback : foldBasePlayback + IDLE_FOLD_PLAYBACK_3X_MS * relStart;
+        const playbackEndMs =
+          k === runEnd
+            ? foldBasePlayback + IDLE_FOLD_PLAYBACK_3X_MS
+            : foldBasePlayback + IDLE_FOLD_PLAYBACK_3X_MS * relEnd;
+        segments.push({
+          index: sub.index,
+          simStartMs: sub.simStartMs,
+          simEndMs: sub.simEndMs,
+          axisStartPx,
+          axisEndPx,
+          playbackStartMs,
+          playbackEndMs,
+          kind: 'idle_fold',
+          activeBlockIds: [],
+          foldGroupId,
+        });
+      }
+      cumAxisPx = foldBaseAxis + IDLE_FOLD_WIDTH_PX;
+      cumPlaybackMs = foldBasePlayback + IDLE_FOLD_PLAYBACK_3X_MS;
+    } else {
+      for (let k = i; k <= runEnd; k++) {
+        const sub = rawIntervals[k];
+        const dur = sub.simEndMs - sub.simStartMs;
+        const basePx = 16 * Math.log1p(dur / 1000);
+        const width = Math.max(1, basePx / 2);
+        const playbackMs = Math.max(1, Math.round(12 * width));
+        segments.push({
+          index: sub.index,
+          simStartMs: sub.simStartMs,
+          simEndMs: sub.simEndMs,
+          axisStartPx: cumAxisPx,
+          axisEndPx: cumAxisPx + width,
+          playbackStartMs: cumPlaybackMs,
+          playbackEndMs: cumPlaybackMs + playbackMs,
+          kind: 'short_idle',
+          activeBlockIds: [],
+        });
+        cumAxisPx += width;
+        cumPlaybackMs += playbackMs;
+      }
+    }
+    i = runEnd + 1;
+  }
+
+  const simStartMs = boundariesSimMs[0];
+  const simEndMs = boundariesSimMs[boundariesSimMs.length - 1];
+  return {
+    simStartMs,
+    simEndMs,
+    totalSimMs: simEndMs - simStartMs,
+    totalAxisPx: cumAxisPx,
+    totalPlaybackMsAt3x: cumPlaybackMs,
+    minSpanPx,
+    boundariesSimMs,
+    markerSimMs,
+    segments,
+  };
+}
+
+function binaryPiecewiseLookup(
+  segments: readonly PiecewiseTimeSpan[],
+  value: number,
+  getInStart: (seg: PiecewiseTimeSpan) => number,
+  getInEnd: (seg: PiecewiseTimeSpan) => number,
+  getOutStart: (seg: PiecewiseTimeSpan) => number,
+  getOutEnd: (seg: PiecewiseTimeSpan) => number,
+  emptyFallback: number,
+): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new RangeError('Time map lookup value must be finite');
+  }
+  if (segments.length === 0) {
+    return emptyFallback;
+  }
+  const first = segments[0];
+  if (value <= getInStart(first)) {
+    return getOutStart(first);
+  }
+  const last = segments[segments.length - 1];
+  if (value >= getInEnd(last)) {
+    return getOutEnd(last);
+  }
+
+  let lo = 0;
+  let hi = segments.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const seg = segments[mid];
+    const inStart = getInStart(seg);
+    const inEnd = getInEnd(seg);
+    if (value < inStart) {
+      hi = mid - 1;
+    } else if (value > inEnd) {
+      lo = mid + 1;
+    } else {
+      const span = inEnd - inStart;
+      if (span <= 0) {
+        return getOutStart(seg);
+      }
+      const t = (value - inStart) / span;
+      const outStart = getOutStart(seg);
+      const outEnd = getOutEnd(seg);
+      return outStart + t * (outEnd - outStart);
+    }
+  }
+  return getOutEnd(last);
+}
+
+export function mapSimMsToAxisPx(timeMap: PiecewiseTimeMap, simMs: number): number {
+  return binaryPiecewiseLookup(
+    timeMap.segments,
+    simMs,
+    (s) => s.simStartMs,
+    (s) => s.simEndMs,
+    (s) => s.axisStartPx,
+    (s) => s.axisEndPx,
+    0,
+  );
+}
+
+export function mapAxisPxToSimMs(timeMap: PiecewiseTimeMap, axisPx: number): number {
+  return binaryPiecewiseLookup(
+    timeMap.segments,
+    axisPx,
+    (s) => s.axisStartPx,
+    (s) => s.axisEndPx,
+    (s) => s.simStartMs,
+    (s) => s.simEndMs,
+    timeMap.simStartMs,
+  );
+}
+
+export function mapSimMsToPlaybackMs(timeMap: PiecewiseTimeMap, simMs: number): number {
+  return binaryPiecewiseLookup(
+    timeMap.segments,
+    simMs,
+    (s) => s.simStartMs,
+    (s) => s.simEndMs,
+    (s) => s.playbackStartMs,
+    (s) => s.playbackEndMs,
+    0,
+  );
+}
+
+export function mapPlaybackMsToSimMs(timeMap: PiecewiseTimeMap, playbackMs: number): number {
+  return binaryPiecewiseLookup(
+    timeMap.segments,
+    playbackMs,
+    (s) => s.playbackStartMs,
+    (s) => s.playbackEndMs,
+    (s) => s.simStartMs,
+    (s) => s.simEndMs,
+    timeMap.simStartMs,
+  );
+}
+
+export interface CompiledDagBlockPlan {
+  readonly block: DagTrackBlock;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly topoOrder: number;
+  readonly startSnapshot: StageWorldSnapshot;
+  readonly acts: readonly ChoreographyAct[];
+}
+
+interface DagKeyframeCheckpoint {
+  readonly boundaryIndex: number;
+  readonly simMs: number;
+  readonly settledStage: StageWorldSnapshot;
+  readonly committedOutboxBlockIds: ReadonlySet<string>;
+}
+
+export interface CompiledDagReplayPlan {
+  readonly timelineId: string;
+  readonly revision: number;
+  readonly castOrder: readonly AgentId[];
+  readonly initialSnapshot: StageWorldSnapshot;
+  readonly timeMap: PiecewiseTimeMap;
+  readonly blocksInTopoOrder: readonly CompiledDagBlockPlan[];
+  readonly blocksByEndOrder: readonly CompiledDagBlockPlan[];
+  readonly blockById: ReadonlyMap<string, CompiledDagBlockPlan>;
+  readonly checkpoints: readonly DagKeyframeCheckpoint[];
+  readonly snapshotEveryNSpans: number;
+}
+
+export interface DagPlayheadEvaluation {
+  readonly playheadSimMs: number;
+  readonly workingStage: StageWorldSnapshot;
+  readonly focusCamera: CameraPose;
+  readonly activeBlockIds: readonly string[];
+  readonly activeAgentIds: readonly AgentId[];
+  readonly settledBlockIds: readonly string[];
+}
+
+function clearTransientSnapshotLayersMut(snapshot: StageWorldSnapshot): void {
+  snapshot.activeDossierRelay = null;
+  snapshot.footstepTrails = [];
+  snapshot.auditProbes = [];
+  snapshot.ephemeralProps = [];
+  snapshot.propPresentationOverrides = [];
+  snapshot.agentPresentation = {};
+  snapshot.spotlight = null;
+}
+
+function getActPrimaryCollisionPriority(act: ChoreographyAct): number {
+  if (act.kind === 'gate_posture' || act.eventType === 'hitl.requested') {
+    return 0;
+  }
+  if (
+    act.kind === 'gate_resolution' ||
+    act.kind === 'qa_over_shoulder' ||
+    act.eventType === 'hitl.resolved' ||
+    act.eventType === 'qa.completed'
+  ) {
+    return 1;
+  }
+  if (
+    act.id.includes('_partner_') ||
+    (act.kind === 'command_briefing' && act.eventType === 'task.assigned')
+  ) {
+    return 3;
+  }
+  return 2;
+}
+
+function getBlockCollisionPriorityForActor(
+  cp: CompiledDagBlockPlan,
+  actorId: AgentId,
+): number | null {
+  let best: number | null = null;
+  for (const act of cp.acts) {
+    if (act.actorId !== actorId) continue;
+    const p = getActPrimaryCollisionPriority(act);
+    if (best === null || p < best) {
+      best = p;
+    }
+  }
+  return best;
+}
+
+function applyBlockSettlementToStageMut(
+  working: StageWorldSnapshot,
+  cp: CompiledDagBlockPlan,
+  committedOutboxBlockIds: Set<string>,
+): void {
+  if (cp.block.isOpenEnded) return;
+  const settledEval = evaluateChoreographyAtProgress(
+    cp.startSnapshot,
+    cp.acts,
+    1,
+    { isReplay: false },
+  ).workingStage;
+
+  const touchedPrimary = new Set<AgentId>();
+  const secondaryTargets = new Set<AgentId>();
+  let hasGatePosture = false;
+  let hasGateResolution = false;
+  let hasOutboxSeal = false;
+  let clearsGatePosture = false;
+  let hasRunStarted = false;
+  let runStartStationUV: WorldUV | null = null;
+  let outboxNum: number | undefined;
+
+  for (const act of cp.acts) {
+    touchedPrimary.add(act.actorId);
+    if (act.targetAgentId && act.targetAgentId !== act.actorId) {
+      secondaryTargets.add(act.targetAgentId);
+    }
+    if (act.kind === 'gate_posture') hasGatePosture = true;
+    if (act.kind === 'gate_resolution') hasGateResolution = true;
+    if (act.kind === 'outbox_seal') hasOutboxSeal = true;
+    if (act.kind === 'gate_resolution' || act.kind === 'outbox_seal') clearsGatePosture = true;
+    if (act.kind === 'command_briefing' && act.eventType === 'run.started') {
+      hasRunStarted = true;
+      runStartStationUV = act.station.uv;
+    }
+    if (act.kind === 'outbox_seal' && typeof act.outputNumber === 'number') {
+      outboxNum = act.outputNumber;
+    }
+  }
+
+  for (const aid of touchedPrimary) {
+    const nextAg = settledEval.agents[aid];
+    if (nextAg) {
+      if (!working.activeAgentIds.includes(aid)) {
+        working.activeAgentIds.push(aid);
+      }
+      working.agents[aid] = {
+        ...nextAg,
+        path: nextAg.path.map((pt) => ({ ...pt })),
+        targetStation: nextAg.targetStation ? { ...nextAg.targetStation } : null,
+      };
+    }
+    const nextCarried = settledEval.carriedByAgent[aid];
+    if (nextCarried) {
+      working.carriedByAgent[aid] = { ...nextCarried };
+    } else if (
+      cp.startSnapshot.carriedByAgent[aid] !== undefined ||
+      cp.acts.some(
+        (a) =>
+          a.actorId === aid &&
+          (a.kind === 'dossier_handoff' || a.kind === 'gate_resolution' || a.kind === 'outbox_seal'),
+      )
+    ) {
+      delete working.carriedByAgent[aid];
+    }
+
+    if (clearsGatePosture) {
+      working.postureRings = working.postureRings.filter(
+        (ring) => !(ring.agentId === aid && ring.tone === 'needs_you'),
+      );
+    }
+    if (!hasGateResolution && !hasOutboxSeal) {
+      working.postureRings = working.postureRings.filter(
+        (ring) => !(ring.agentId === aid && ring.tone === 'approved_seal'),
+      );
+    }
+    if (hasGatePosture) {
+      const gateRing = settledEval.postureRings.find(
+        (r) => r.agentId === aid && r.tone === 'needs_you',
+      );
+      if (gateRing) {
+        working.postureRings = [
+          ...working.postureRings.filter((r) => !(r.agentId === aid && r.tone === 'needs_you')),
+          { ...gateRing },
+        ];
+      }
+    }
+    if (hasGateResolution || hasOutboxSeal) {
+      const sealRing = settledEval.postureRings.find(
+        (r) => r.agentId === aid && r.tone === 'approved_seal',
+      );
+      if (sealRing) {
+        working.postureRings = [
+          ...working.postureRings.filter((r) => !(r.agentId === aid && r.tone === 'approved_seal')),
+          { ...sealRing },
+        ];
+      }
+    }
+  }
+
+  for (const tid of secondaryTargets) {
+    if (touchedPrimary.has(tid)) continue;
+    const targetWorking = working.agents[tid];
+    const targetEvaluated = settledEval.agents[tid];
+    if (targetWorking && targetEvaluated && !isAgentAwaitingGate(targetWorking)) {
+      targetWorking.facing = targetEvaluated.facing;
+      targetWorking.status = targetEvaluated.status;
+      targetWorking.activity = targetEvaluated.activity;
+      targetWorking.bubble = targetEvaluated.bubble;
+    }
+  }
+
+  if (hasRunStarted && runStartStationUV) {
+    for (const id of working.activeAgentIds) {
+      if (touchedPrimary.has(id)) continue;
+      const other = working.agents[id];
+      if (!other) continue;
+      other.facing = facingFromDelta(
+        runStartStationUV.u - other.u,
+        runStartStationUV.v - other.v,
+      );
+    }
+  }
+
+  const propKeys = Object.keys(cp.startSnapshot.propState) as Array<keyof PropInteractionState>;
+  for (const key of propKeys) {
+    if (settledEval.propState[key] !== cp.startSnapshot.propState[key]) {
+      (working.propState as unknown as Record<string, unknown>)[key] = settledEval.propState[key];
+    }
+  }
+
+  if (cp.block.eventType === 'output.archived' && !committedOutboxBlockIds.has(cp.block.blockId)) {
+    committedOutboxBlockIds.add(cp.block.blockId);
+    working.archivedOutputCount =
+      typeof outboxNum === 'number'
+        ? Math.max(working.archivedOutputCount + 1, outboxNum)
+        : working.archivedOutputCount + 1;
+  }
+}
+
+function buildCombinedStartSnapshot(
+  settledStage: StageWorldSnapshot,
+  activeBlocksAtStart: readonly CompiledDagBlockPlan[],
+  startTimeMs: number,
+  castOrder: readonly AgentId[],
+): StageWorldSnapshot {
+  const combined = cloneStageWorldSnapshot(settledStage);
+  clearTransientSnapshotLayersMut(combined);
+
+  for (const active of activeBlocksAtStart) {
+    if (active.startMs < startTimeMs) {
+      const localT = clampUnitProgress(
+        (startTimeMs - active.startMs) / Math.max(1, active.endMs - active.startMs),
+      );
+      const evalRes = evaluateChoreographyAtProgress(active.startSnapshot, active.acts, localT, {
+        isReplay: false,
+      }).workingStage;
+
+      for (const act of active.acts) {
+        if (getActPrimaryCollisionPriority(act) <= 2 && evalRes.agents[act.actorId]) {
+          const evAg = evalRes.agents[act.actorId];
+          combined.agents[act.actorId] = {
+            ...evAg,
+            stationKey: evAg.stationKey ?? act.endStationKey ?? null,
+            groupKey: evAg.groupKey ?? act.endGroupKey ?? null,
+            path: evAg.path.map((pt) => ({ ...pt })),
+            targetStation: evAg.targetStation ? { ...evAg.targetStation } : null,
+          };
+        }
+      }
+      for (const rig of evalRes.ephemeralProps) {
+        if (
+          !combined.ephemeralProps.some(
+            (existing) =>
+              existing.id === rig.id || doesRectsOverlap(existing.footprint, rig.footprint),
+          )
+        ) {
+          combined.ephemeralProps.push(cloneEphemeralProp(rig));
+        }
+      }
+    } else {
+      // Reserve same-timestamp higher-priority actors' destinations & rig footprints
+      for (const act of active.acts) {
+        if (getActPrimaryCollisionPriority(act) <= 2 && combined.agents[act.actorId]) {
+          combined.agents[act.actorId] = {
+            ...combined.agents[act.actorId],
+            u: act.endUV.u,
+            v: act.endUV.v,
+            walkOriginU: act.endWalkOriginUV?.u ?? act.endUV.u,
+            walkOriginV: act.endWalkOriginUV?.v ?? act.endUV.v,
+            stationKey: act.endStationKey ?? combined.agents[act.actorId].stationKey,
+            groupKey: act.endGroupKey ?? combined.agents[act.actorId].groupKey,
+            chairSlot: act.endChairSlot ?? combined.agents[act.actorId].chairSlot,
+          };
+        }
+        if (act.ephemeralRigPlan) {
+          const plan = act.ephemeralRigPlan;
+          if (
+            !combined.ephemeralProps.some(
+              (existing) =>
+                existing.id === plan.id || doesRectsOverlap(existing.footprint, plan.footprint),
+            )
+          ) {
+            combined.ephemeralProps.push({
+              id: plan.id,
+              kind: plan.kind,
+              u: plan.u,
+              v: plan.v,
+              roomKey: plan.roomKey,
+              participantAgentIds: [...plan.participantAgentIds],
+              footprint: { ...plan.footprint },
+              approaches: plan.approaches.map((a) => ({ agentId: a.agentId, uv: { ...a.uv } })),
+              phase: 'active',
+              phaseProgress: 0.5,
+              ...(plan.verdict ? { verdict: plan.verdict } : {}),
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return projectCastFilteredSnapshot(combined, castOrder);
+}
+
+export function compileDagReplayPlan(input: {
+  initialSnapshot: StageWorldSnapshot;
+  castOrder: readonly AgentId[];
+  dag: StudioThreadDag;
+  eventsByBlockId: ReadonlyMap<string, RuntimeEvent>;
+  snapshotEveryNSpans?: number;
+  disableCheckpoints?: boolean;
+  precompiledActsByBlockId?: ReadonlyMap<string, readonly ChoreographyAct[]>;
+}): CompiledDagReplayPlan {
+  const snapshotEveryNSpans = input.snapshotEveryNSpans ?? DEFAULT_SNAPSHOT_EVERY_N_SPANS;
+  if (
+    typeof snapshotEveryNSpans !== 'number' ||
+    !Number.isInteger(snapshotEveryNSpans) ||
+    snapshotEveryNSpans < 1
+  ) {
+    throw new RangeError('snapshotEveryNSpans must be a positive integer');
+  }
+
+  const validation = validateDagGraph(input.dag.blocks, input.dag.causalEdges);
+  if (!validation.valid) {
+    throw new Error(`Invalid DAG graph: ${validation.errors[0]}`);
+  }
+
+  const timeMap =
+    input.dag.timeMap ?? buildPiecewiseTimeMap(input.dag.blocks);
+  const baseSnapshot = projectCastFilteredSnapshot(
+    cloneStageWorldSnapshot(input.initialSnapshot),
+    input.castOrder,
+  );
+  clearTransientSnapshotLayersMut(baseSnapshot);
+
+  const nonContainerBlocks = input.dag.blocks.filter((b) => !b.isContainer);
+  const parsedBlocks = nonContainerBlocks.map((block) => {
+    const { startMs, endMs } = parseBlockBounds(block);
+    return {
+      block,
+      startMs,
+      endMs,
+      topoOrder: validation.topoOrderByBlockId.get(block.blockId) ?? 0,
+    };
+  });
+
+  parsedBlocks.sort((a, b) => a.topoOrder - b.topoOrder);
+
+  const settledStage = cloneStageWorldSnapshot(baseSnapshot);
+  const committedOutboxBlockIds = new Set<string>();
+  const compiledById = new Map<string, CompiledDagBlockPlan>();
+  const activeCompiled: CompiledDagBlockPlan[] = [];
+  const checkpoints: DagKeyframeCheckpoint[] = [];
+
+  const sortedBoundaries = timeMap.boundariesSimMs;
+  for (let bIdx = 0; bIdx < sortedBoundaries.length; bIdx++) {
+    const t = sortedBoundaries[bIdx];
+
+    // 1. Finalize all closed positive blocks ending at exact t before starting/checkpointing
+    const endingAtT = activeCompiled
+      .filter((cp) => !cp.block.isOpenEnded && cp.endMs === t)
+      .sort((a, b) => a.endMs - b.endMs || a.topoOrder - b.topoOrder);
+    for (const closing of endingAtT) {
+      applyBlockSettlementToStageMut(settledStage, closing, committedOutboxBlockIds);
+      const idx = activeCompiled.indexOf(closing);
+      if (idx >= 0) activeCompiled.splice(idx, 1);
+    }
+
+    // 2. Compile and finalize zero-width milestones at t in topological order
+    const milestonesAtT = parsedBlocks
+      .filter((p) => p.startMs === t && p.endMs === t)
+      .sort((a, b) => a.topoOrder - b.topoOrder);
+    for (const msBlock of milestonesAtT) {
+      const startSnapshot = buildCombinedStartSnapshot(
+        settledStage,
+        activeCompiled,
+        t,
+        input.castOrder,
+      );
+      const ev = input.eventsByBlockId.get(msBlock.block.blockId);
+      const preActs = input.precompiledActsByBlockId?.get(msBlock.block.blockId);
+      const acts = preActs
+        ? [...preActs]
+        : ev
+          ? compileChoreography(ev, startSnapshot)
+          : [];
+      const compiled: CompiledDagBlockPlan = {
+        block: msBlock.block,
+        startMs: msBlock.startMs,
+        endMs: msBlock.endMs,
+        topoOrder: msBlock.topoOrder,
+        startSnapshot,
+        acts,
+      };
+      compiledById.set(msBlock.block.blockId, compiled);
+      applyBlockSettlementToStageMut(settledStage, compiled, committedOutboxBlockIds);
+    }
+
+    // 3. Emit checkpoint AFTER finalizing all blocks with endMs <= t
+    if (!input.disableCheckpoints && bIdx % snapshotEveryNSpans === 0) {
+      checkpoints.push({
+        boundaryIndex: bIdx,
+        simMs: t,
+        settledStage: cloneStageWorldSnapshot(settledStage),
+        committedOutboxBlockIds: new Set(committedOutboxBlockIds),
+      });
+    }
+
+    // 4. Compile positive-duration blocks starting at t against combined active state
+    const startingAtT = parsedBlocks
+      .filter((p) => p.startMs === t && p.endMs > p.startMs)
+      .sort((a, b) => a.topoOrder - b.topoOrder);
+    for (const item of startingAtT) {
+      const startSnapshot = buildCombinedStartSnapshot(
+        settledStage,
+        activeCompiled,
+        t,
+        input.castOrder,
+      );
+      const ev = input.eventsByBlockId.get(item.block.blockId);
+      const preActs = input.precompiledActsByBlockId?.get(item.block.blockId);
+      const acts = preActs
+        ? [...preActs]
+        : ev
+          ? compileChoreography(ev, startSnapshot)
+          : [];
+      const compiled: CompiledDagBlockPlan = {
+        block: item.block,
+        startMs: item.startMs,
+        endMs: item.endMs,
+        topoOrder: item.topoOrder,
+        startSnapshot,
+        acts,
+      };
+      compiledById.set(item.block.blockId, compiled);
+      activeCompiled.push(compiled);
+    }
+  }
+
+  const blocksInTopoOrder = parsedBlocks
+    .map((p) => compiledById.get(p.block.blockId)!)
+    .filter(Boolean);
+  const blocksByEndOrder = [...blocksInTopoOrder].sort(
+    (a, b) =>
+      a.endMs - b.endMs ||
+      (a.startMs === a.endMs ? 1 : 0) - (b.startMs === b.endMs ? 1 : 0) ||
+      a.topoOrder - b.topoOrder,
+  );
+
+  return {
+    timelineId: input.dag.timelineId,
+    revision: input.dag.revision,
+    castOrder: [...input.castOrder],
+    initialSnapshot: baseSnapshot,
+    timeMap,
+    blocksInTopoOrder,
+    blocksByEndOrder,
+    blockById: compiledById,
+    checkpoints,
+    snapshotEveryNSpans,
+  };
+}
+
+export function evaluateDagAtPlayhead(
+  plan: CompiledDagReplayPlan,
+  playheadSimMs: number,
+  opts?: {
+    isReplay?: boolean;
+    viewportSize?: { width: number; height: number };
+    viewportMode?: 'desktop' | 'mobile';
+    focusBlockId?: string | null;
+  },
+): DagPlayheadEvaluation {
+  if (typeof playheadSimMs !== 'number' || !Number.isFinite(playheadSimMs)) {
+    throw new RangeError('playheadSimMs must be a finite number');
+  }
+
+  const clampedSimMs = Math.min(
+    plan.timeMap.simEndMs,
+    Math.max(plan.timeMap.simStartMs, playheadSimMs),
+  );
+  const isReplay = opts?.isReplay ?? true;
+  const viewportSize = opts?.viewportSize ?? { width: 1440, height: 900 };
+  const viewportMode = opts?.viewportMode ?? 'desktop';
+
+  // Find latest checkpoint with simMs <= clampedSimMs
+  let chosenCp: DagKeyframeCheckpoint | null = null;
+  for (let i = plan.checkpoints.length - 1; i >= 0; i--) {
+    if (plan.checkpoints[i].simMs <= clampedSimMs) {
+      chosenCp = plan.checkpoints[i];
+      break;
+    }
+  }
+
+  const working = cloneStageWorldSnapshot(chosenCp ? chosenCp.settledStage : plan.initialSnapshot);
+  const committedOutboxBlockIds = new Set<string>(
+    chosenCp ? chosenCp.committedOutboxBlockIds : [],
+  );
+  const cpSimMs = chosenCp ? chosenCp.simMs : Number.NEGATIVE_INFINITY;
+
+  const settledBlockIds: string[] = [];
+  for (const cp of plan.blocksByEndOrder) {
+    if (cp.block.isOpenEnded) continue;
+    if (cp.endMs <= clampedSimMs) {
+      settledBlockIds.push(cp.block.blockId);
+      if (cp.endMs > cpSimMs) {
+        applyBlockSettlementToStageMut(working, cp, committedOutboxBlockIds);
+      }
+    }
+  }
+
+  clearTransientSnapshotLayersMut(working);
+
+  // Determine concurrently active blocks at clampedSimMs
+  const activeBlocks: CompiledDagBlockPlan[] = [];
+  for (const cp of plan.blocksInTopoOrder) {
+    if (cp.block.isOpenEnded) {
+      if (cp.startMs <= clampedSimMs && clampedSimMs <= cp.endMs) {
+        activeBlocks.push(cp);
+      }
+    } else if (cp.startMs <= clampedSimMs && clampedSimMs < cp.endMs) {
+      activeBlocks.push(cp);
+    }
+  }
+
+  // Deterministic tie order: explicit causal topology, then (startMs, laneIndex, AgentId, blockId)
+  activeBlocks.sort(
+    (a, b) =>
+      a.topoOrder - b.topoOrder ||
+      a.startMs - b.startMs ||
+      a.block.laneIndex - b.block.laneIndex ||
+      compareAscii(a.block.trackAgentId, b.block.trackAgentId) ||
+      compareAscii(a.block.blockId, b.block.blockId),
+  );
+
+  // Resolve same-actor collision priority strictly:
+  // NEEDS YOU (0) > gate/review pose (1) > primary motion (2) > partner motion (3)
+  const winnerByActor = new Map<AgentId, { blockId: string; priority: number }>();
+  for (const cp of activeBlocks) {
+    const actorIdsInActs = new Set<AgentId>();
+    for (const act of cp.acts) {
+      actorIdsInActs.add(act.actorId);
+    }
+    for (const aid of actorIdsInActs) {
+      const p = getBlockCollisionPriorityForActor(cp, aid);
+      if (p === null) continue;
+      const prev = winnerByActor.get(aid);
+      if (!prev || p < prev.priority) {
+        winnerByActor.set(aid, { blockId: cp.block.blockId, priority: p });
+      }
+    }
+  }
+
+  const spotlightParticipants = new Set<AgentId>();
+  const spotlightRooms = new Set<string>();
+  const spotlightStations = new Set<string>();
+  const seenOutboxBlocks = new Set<string>(committedOutboxBlockIds);
+  const activeActsForCamera: ChoreographyAct[] = [];
+  const selectedActiveActs: ChoreographyAct[] = [];
+  let focusedRelay: DossierRelayState | null = null;
+  let fallbackActiveRelay: DossierRelayState | null = null;
+
+  for (const cp of activeBlocks) {
+    const spanMs = Math.max(1, cp.endMs - cp.startMs);
+    const rawLocalT = clampUnitProgress((clampedSimMs - cp.startMs) / spanMs);
+    const localProgress = cp.block.isOpenEnded ? Math.min(0.92, rawLocalT) : rawLocalT;
+
+    const evalRes = evaluateChoreographyAtProgress(cp.startSnapshot, cp.acts, localProgress, {
+      isReplay,
+      viewportSize,
+      viewportMode,
+    });
+    const evalWorking = evalRes.workingStage;
+
+    const winningAgentsForBlock = new Set<AgentId>();
+    const secondaryTargets = new Set<AgentId>();
+    for (const act of cp.acts) {
+      if (winnerByActor.get(act.actorId)?.blockId === cp.block.blockId) {
+        winningAgentsForBlock.add(act.actorId);
+      }
+      if (act.targetAgentId && act.targetAgentId !== act.actorId) {
+        secondaryTargets.add(act.targetAgentId);
+      }
+    }
+
+    if (winningAgentsForBlock.size > 0) {
+      activeActsForCamera.push(...cp.acts);
+      if (opts?.focusBlockId && opts.focusBlockId === cp.block.blockId) {
+        selectedActiveActs.push(...cp.acts);
+      }
+    }
+
+    for (const aid of winningAgentsForBlock) {
+      const nextAg = evalWorking.agents[aid];
+      if (nextAg) {
+        if (!working.activeAgentIds.includes(aid)) {
+          working.activeAgentIds.push(aid);
+        }
+        working.agents[aid] = {
+          ...nextAg,
+          path: nextAg.path.map((pt) => ({ ...pt })),
+          targetStation: nextAg.targetStation ? { ...nextAg.targetStation } : null,
+        };
+      }
+      const nextCarried = evalWorking.carriedByAgent[aid];
+      if (nextCarried) {
+        working.carriedByAgent[aid] = { ...nextCarried };
+      } else {
+        delete working.carriedByAgent[aid];
+      }
+      const nextPres = evalWorking.agentPresentation?.[aid];
+      if (nextPres) {
+        if (!working.agentPresentation) working.agentPresentation = {};
+        working.agentPresentation[aid] = { ...nextPres };
+      }
+      for (const trail of evalWorking.footstepTrails) {
+        if (trail.agentId === aid) {
+          working.footstepTrails.push({
+            agentId: trail.agentId,
+            points: trail.points.map((pt) => ({ ...pt })),
+          });
+        }
+      }
+      for (const probe of evalWorking.auditProbes) {
+        if (probe.auditorId === aid) {
+          working.auditProbes.push({
+            ...probe,
+            fromUV: { ...probe.fromUV },
+            toUV: { ...probe.toUV },
+          });
+        }
+      }
+      const clearsRing = cp.acts.some(
+        (a) =>
+          a.actorId === aid &&
+          (a.kind === 'gate_resolution' || a.kind === 'outbox_seal'),
+      );
+      if (clearsRing) {
+        working.postureRings = working.postureRings.filter(
+          (ring) => !(ring.agentId === aid && ring.tone === 'needs_you'),
+        );
+      }
+      for (const ring of evalWorking.postureRings) {
+        if (ring.agentId === aid) {
+          working.postureRings = [
+            ...working.postureRings.filter(
+              (r) => !(r.agentId === ring.agentId && r.tone === ring.tone),
+            ),
+            { ...ring },
+          ];
+        }
+      }
+    }
+
+    for (const tid of secondaryTargets) {
+      if (winnerByActor.has(tid)) continue;
+      const targetWorking = working.agents[tid];
+      const targetEval = evalWorking.agents[tid];
+      if (targetWorking && targetEval && !isAgentAwaitingGate(targetWorking)) {
+        targetWorking.facing = targetEval.facing;
+        targetWorking.status = targetEval.status;
+        targetWorking.activity = targetEval.activity;
+        targetWorking.bubble = targetEval.bubble;
+      }
+    }
+
+    if (winningAgentsForBlock.size > 0) {
+      for (const rig of evalWorking.ephemeralProps) {
+        if (
+          !working.ephemeralProps.some(
+            (existing) =>
+              existing.id === rig.id || doesRectsOverlap(existing.footprint, rig.footprint),
+          )
+        ) {
+          working.ephemeralProps.push(cloneEphemeralProp(rig));
+        }
+      }
+      for (const ov of evalWorking.propPresentationOverrides ?? []) {
+        working.propPresentationOverrides = [
+          ...(working.propPresentationOverrides ?? []).filter(
+            (e) => !(e.roomKey === ov.roomKey && e.placementKey === ov.placementKey),
+          ),
+          { ...ov },
+        ];
+      }
+      const propKeys = Object.keys(cp.startSnapshot.propState) as Array<keyof PropInteractionState>;
+      for (const key of propKeys) {
+        if (evalWorking.propState[key] !== cp.startSnapshot.propState[key]) {
+          (working.propState as unknown as Record<string, unknown>)[key] = evalWorking.propState[key];
+        }
+      }
+      if (
+        cp.block.eventType === 'output.archived' &&
+        !seenOutboxBlocks.has(cp.block.blockId) &&
+        evalWorking.archivedOutputCount > cp.startSnapshot.archivedOutputCount
+      ) {
+        seenOutboxBlocks.add(cp.block.blockId);
+        working.archivedOutputCount = Math.max(
+          working.archivedOutputCount + 1,
+          evalWorking.archivedOutputCount,
+        );
+      }
+      if (isReplay && evalWorking.spotlight) {
+        for (const pid of evalWorking.spotlight.participantAgentIds) spotlightParticipants.add(pid);
+        for (const rk of evalWorking.spotlight.targetRoomKeys) spotlightRooms.add(rk);
+        for (const sk of evalWorking.spotlight.targetStationKeys) spotlightStations.add(sk);
+      }
+      if (evalWorking.activeDossierRelay) {
+        const clonedRelay: DossierRelayState = {
+          ...evalWorking.activeDossierRelay,
+          waypoints: evalWorking.activeDossierRelay.waypoints.map((pt) => ({ ...pt })),
+        };
+        if (opts?.focusBlockId && opts.focusBlockId === cp.block.blockId) {
+          focusedRelay = clonedRelay;
+        } else if (!fallbackActiveRelay) {
+          fallbackActiveRelay = clonedRelay;
+        }
+      }
+    }
+  }
+
+  working.activeDossierRelay = focusedRelay ?? fallbackActiveRelay;
+
+  const isAtTerminalEnd =
+    activeBlocks.length === 0 && clampedSimMs >= plan.timeMap.simEndMs;
+  if (isReplay && activeBlocks.length > 0 && !isAtTerminalEnd) {
+    working.spotlight = {
+      active: true,
+      participantAgentIds: Array.from(spotlightParticipants),
+      targetRoomKeys: Array.from(spotlightRooms),
+      targetStationKeys: Array.from(spotlightStations),
+    };
+  } else {
+    working.spotlight = null;
+  }
+
+  const projected = projectCastFilteredSnapshot(working, plan.castOrder);
+  const cameraActs =
+    selectedActiveActs.length > 0 ? selectedActiveActs : activeActsForCamera;
+  const focusCamera =
+    cameraActs.length > 0
+      ? computeFocusCameraForSnapshot(projected, cameraActs, viewportSize, viewportMode)
+      : { ...projected.camera };
+  projected.camera = { ...focusCamera };
+
+  const activeAgentSet = new Set<AgentId>();
+  for (const [aid] of winnerByActor.entries()) {
+    if (projected.agents[aid]) activeAgentSet.add(aid);
+  }
+
+  return {
+    playheadSimMs: clampedSimMs,
+    workingStage: projected,
+    focusCamera,
+    activeBlockIds: activeBlocks.map((cp) => cp.block.blockId),
+    activeAgentIds: AGENT_ORDER.filter((id) => activeAgentSet.has(id)),
+    settledBlockIds,
+  };
+}
+
+export function buildStudioThreadDag(input: {
+  timelineId: string;
+  revision: number;
+  blocks: readonly DagTrackBlock[];
+  causalEdges?: readonly DagCausalEdge[];
+}): StudioThreadDag {
+  const lanedBlocks = allocateDagTrackLanes(input.blocks);
+  const causalEdges = [...(input.causalEdges ?? [])];
+  const validation = validateDagGraph(lanedBlocks, causalEdges);
+  if (!validation.valid) {
+    throw new Error(`Invalid StudioThreadDag: ${validation.errors[0]}`);
+  }
+  const timeMap = buildPiecewiseTimeMap(lanedBlocks);
+  return {
+    timelineId: input.timelineId,
+    revision: input.revision,
+    blocks: lanedBlocks,
+    causalEdges,
+    timeMap,
+  };
+}
+
+export function compileThreadDagReplayPlan(
+  thread: StudioThread,
+  opts?: {
+    snapshotEveryNSpans?: number;
+    disableCheckpoints?: boolean;
+  },
+): CompiledDagReplayPlan | null {
+  if (!thread.dag || thread.dag.blocks.length === 0) {
+    return null;
+  }
+
+  const castOrder =
+    thread.participantAgentIds.length > 0
+      ? [...thread.participantAgentIds]
+      : (Object.keys(thread.initialSnapshot?.agents ?? {}) as AgentId[]);
+
+  let initialSnapshot = thread.initialSnapshot;
+  if (!initialSnapshot) {
+    const rooms = thread.lockedRooms.map((r) => ({ ...r }));
+    const fullLoadouts = {} as Record<AgentId, AgentLoadout>;
+    for (const id of AGENT_ORDER) {
+      fullLoadouts[id] =
+        thread.participantLoadouts[id] ?? createDefaultLoadout(id);
+    }
+    const agents = assignAgentsToRooms(rooms, castOrder, {}, false, { current: 0 });
+    initialSnapshot = projectCastFilteredSnapshot(
+      buildStageWorldSnapshot({
+        rooms,
+        activeAgentIds: castOrder,
+        agentLoadouts: fullLoadouts,
+        agents,
+        propState: { ...DEFAULT_RECORDED_PROP_STATE },
+        archivedOutputCount: 0,
+        activeDossierRelay: null,
+        camera: { camX: 0, camY: 18, camZoom: rooms.length >= 5 ? 0.88 : 1.02 },
+      }),
+      castOrder,
+    );
+  }
+
+  const entryById = new Map<string, ThreadEntry>();
+  for (const entry of thread.entries) {
+    entryById.set(entry.id, entry);
+    if (entry.dagBlockId) entryById.set(entry.dagBlockId, entry);
+  }
+
+  const eventsByBlockId = new Map<string, RuntimeEvent>();
+  const precompiledActsByBlockId = new Map<string, readonly ChoreographyAct[]>();
+  let lastOutputKind: OutputKind | undefined;
+
+  const sortedBlocks = [...thread.dag.blocks]
+    .filter((b) => !b.isContainer)
+    .sort(
+      (a, b) =>
+        parseStrictUtcMs(a.startedAt) - parseStrictUtcMs(b.startedAt) ||
+        compareAscii(a.blockId, b.blockId),
+    );
+
+  for (const block of sortedBlocks) {
+    const matchedEntry =
+      (block.sourceEntryId ? entryById.get(block.sourceEntryId) : undefined) ??
+      entryById.get(block.blockId);
+    if (matchedEntry?.actScript && matchedEntry.actScript.length > 0) {
+      precompiledActsByBlockId.set(block.blockId, matchedEntry.actScript);
+    }
+    const ev = buildRuntimeEventFromBlockDescriptor(
+      {
+        threadId: thread.threadId,
+        issueNumber: thread.issueNumber,
+        prNumber: thread.prNumber,
+        outputKind: thread.outputKind,
+      },
+      {
+        blockId: block.blockId,
+        phase: block.phase,
+        eventType: block.eventType,
+        actorId: block.trackAgentId,
+        targetAgentId: block.targetAgentId,
+        fromAgentId: block.fromAgentId,
+        toAgentId: block.toAgentId,
+        role: block.role,
+        station: block.station,
+        verdict: block.verdict,
+        decision: block.decision,
+        outputKind: block.outputKind,
+        startedAt: block.startedAt,
+        endedAt: block.endedAt,
+        durationMs: block.durationMs,
+        headline: block.headline,
+        detail: block.summary,
+      },
+      lastOutputKind,
+    );
+    if (block.outputKind && block.outputKind !== 'audit_verdict') {
+      lastOutputKind = block.outputKind;
+    }
+    eventsByBlockId.set(block.blockId, ev);
+  }
+
+  return compileDagReplayPlan({
+    initialSnapshot,
+    castOrder,
+    dag: thread.dag,
+    eventsByBlockId,
+    precompiledActsByBlockId,
+    snapshotEveryNSpans: opts?.snapshotEveryNSpans,
+    disableCheckpoints: opts?.disableCheckpoints,
+  });
+}
+
+export function evaluateSettledDagThread(thread: StudioThread): StageWorldSnapshot | null {
+  const plan = compileThreadDagReplayPlan(thread, { disableCheckpoints: true });
+  if (!plan) return null;
+  return evaluateDagAtPlayhead(plan, plan.timeMap.simEndMs, {
+    isReplay: false,
+  }).workingStage;
+}
+
 export function compileRecordedFactoryThread(
   seed: RecordedFactoryThreadSeed,
 ): StudioThread {
@@ -4699,7 +6383,7 @@ export function compileRecordedFactoryThread(
   }
 
   const assignedAgents = assignAgentsToRooms(lockedRooms, castOrder, {}, false, { current: 0 });
-  let workingSnapshot = projectCastFilteredSnapshot(
+  const initialSnapshot = projectCastFilteredSnapshot(
     buildStageWorldSnapshot({
       rooms: lockedRooms,
       activeAgentIds: castOrder,
@@ -4712,14 +6396,241 @@ export function compileRecordedFactoryThread(
     }),
     castOrder,
   );
-  const initialSnapshot = workingSnapshot;
 
+  const rawBlocks: DagTrackBlock[] =
+    seed.blocks && seed.blocks.length > 0
+      ? seed.blocks.map((b) => ({ ...b }))
+      : seed.turns.map((turn) => ({
+          blockId: turn.turnId,
+          threadId: seed.threadId,
+          runId: seed.threadId,
+          trackAgentId: turn.actorId,
+          role: turn.role,
+          phase: turn.phase,
+          eventType: turn.eventType,
+          startedAt: turn.startedAt,
+          endedAt: turn.endedAt,
+          durationMs: turn.durationMs,
+          laneIndex: 0,
+          station: turn.station,
+          headline: turn.headline,
+          summary: turn.detail,
+          sourceEntryId: turn.turnId,
+          ...(turn.targetAgentId ? { targetAgentId: turn.targetAgentId } : {}),
+          ...(turn.fromAgentId ? { fromAgentId: turn.fromAgentId } : {}),
+          ...(turn.toAgentId ? { toAgentId: turn.toAgentId } : {}),
+          ...(turn.verdict ? { verdict: turn.verdict } : {}),
+          ...(turn.decision
+            ? {
+                decision: (turn.decision === 'rejected'
+                  ? 'revisions_requested'
+                  : 'approved') as ApprovalGateDecision,
+              }
+            : {}),
+          ...(turn.outputKind ? { outputKind: turn.outputKind } : {}),
+        }));
+
+  const hasValidDagIntervals =
+    rawBlocks.length > 0 &&
+    rawBlocks.every((b) => {
+      const s = parseStrictUtcMs(b.startedAt);
+      const e = parseStrictUtcMs(b.endedAt);
+      return Number.isFinite(s) && Number.isFinite(e) && e >= s;
+    });
+
+  if (hasValidDagIntervals) {
+    const dag = buildStudioThreadDag({
+      timelineId: seed.threadId,
+      revision: 1,
+      blocks: rawBlocks,
+      causalEdges: seed.causalEdges ?? [],
+    });
+
+    const eventsByBlockId = new Map<string, RuntimeEvent>();
+    let lastOutputKind: OutputKind | undefined;
+    const sortedBlocksForEvents = [...dag.blocks]
+      .filter((b) => !b.isContainer)
+      .sort(
+        (a, b) =>
+          parseStrictUtcMs(a.startedAt) - parseStrictUtcMs(b.startedAt) ||
+          compareAscii(a.blockId, b.blockId),
+      );
+    for (const block of sortedBlocksForEvents) {
+      eventsByBlockId.set(
+        block.blockId,
+        buildRuntimeEventFromBlockDescriptor(
+          {
+            threadId: seed.threadId,
+            issueNumber: seed.issueNumber,
+            prNumber: seed.prNumber,
+            outputKind: seed.outputKind,
+            outputTitle: seed.outputTitle,
+          },
+          {
+            blockId: block.blockId,
+            phase: block.phase,
+            eventType: block.eventType,
+            actorId: block.trackAgentId,
+            targetAgentId: block.targetAgentId,
+            fromAgentId: block.fromAgentId,
+            toAgentId: block.toAgentId,
+            role: block.role,
+            station: block.station,
+            verdict: block.verdict,
+            decision: block.decision,
+            outputKind: block.outputKind,
+            startedAt: block.startedAt,
+            endedAt: block.endedAt,
+            durationMs: block.durationMs,
+            headline: block.headline,
+            detail: block.summary,
+          },
+          lastOutputKind,
+        ),
+      );
+      if (block.outputKind && block.outputKind !== 'audit_verdict') {
+        lastOutputKind = block.outputKind;
+      }
+    }
+
+    const plan = compileDagReplayPlan({
+      initialSnapshot,
+      castOrder,
+      dag,
+      eventsByBlockId,
+    });
+
+    const blockById = new Map<string, DagTrackBlock>();
+    for (const b of dag.blocks) {
+      blockById.set(b.blockId, b);
+    }
+
+    const entries: ThreadEntry[] = [];
+    const archivedOutputs: ArchivedOutputEntry[] = [];
+
+    for (const turn of seed.turns) {
+      const compiledBlock = plan.blockById.get(turn.turnId);
+      const dagBlock = blockById.get(turn.turnId);
+      const snapshotBefore = compiledBlock?.startSnapshot ?? initialSnapshot;
+      const actScript = compiledBlock?.acts ?? [];
+
+      const entry: ThreadEntry = {
+        id: turn.turnId,
+        threadId: seed.threadId,
+        ts: turn.endedAt,
+        runId: seed.threadId,
+        eventId: turn.turnId,
+        lifecycle: 'completed',
+        startedAt: turn.startedAt,
+        endedAt: turn.endedAt,
+        durationMs: turn.durationMs,
+        ingestSeq: turn.sequence,
+        eventType: turn.eventType,
+        phase: turn.phase,
+        outputKind: turn.outputKind,
+        title: turn.headline,
+        summary: turn.detail,
+        fromAgentId: turn.fromAgentId ?? turn.actorId,
+        toAgentId: turn.toAgentId ?? turn.targetAgentId,
+        role: turn.role,
+        verdict: turn.verdict,
+        pr: seed.prNumber,
+        delivered: turn.eventType === 'dossier.relayed' || turn.eventType === 'output.archived',
+        snapshotBefore,
+        actScript,
+        dagBlockId: dagBlock?.blockId ?? turn.turnId,
+        ...(dagBlock?.logSummary ? { logSummary: dagBlock.logSummary } : {}),
+      };
+      entries.push(entry);
+
+      if (turn.eventType === 'output.archived') {
+        const provenance = resolveOutputProvenanceFocus(
+          {
+            id: `${seed.threadId}-out-${seed.prNumber}`,
+            threadId: seed.threadId,
+            outputKind: turn.outputKind ?? seed.outputKind,
+            number: seed.prNumber,
+            title: seed.outputTitle,
+            summary: turn.detail,
+            markdownBody: turn.detail,
+            authorId: turn.actorId,
+            role: turn.role,
+            qaVerified: true,
+            archivedAt: turn.endedAt,
+            destinationLabel: 'Outbox Archive',
+            pr: seed.prNumber,
+            sourceRunId: seed.threadId,
+            sourceThreadEntryId: turn.turnId,
+            sourceEventId: turn.turnId,
+          },
+          lockedRooms,
+        );
+        archivedOutputs.push({
+          id: `${seed.threadId}-out-${seed.prNumber}`,
+          threadId: seed.threadId,
+          outputKind: turn.outputKind ?? seed.outputKind,
+          number: seed.prNumber,
+          title: seed.outputTitle,
+          summary: turn.detail,
+          markdownBody: `${turn.detail}\n\nOutput Kind: ${formatOutputKindLabel(turn.outputKind ?? seed.outputKind)}\nIssue: #${seed.issueNumber}\nPR: #${seed.prNumber}`,
+          authorId: turn.actorId,
+          role: turn.role,
+          qaVerified: true,
+          archivedAt: turn.endedAt,
+          destinationLabel: provenance.outboxRoomKey ? 'Command Outbox' : 'Outbox Archive',
+          pr: seed.prNumber,
+          sourceRunId: seed.threadId,
+          sourceThreadEntryId: turn.turnId,
+          sourceEventId: turn.turnId,
+          provenanceStationLabel: provenance.provenanceStationLabel ?? 'Orchestrator -> Outbox',
+          outboxRoomKey: provenance.outboxRoomKey ?? undefined,
+          authorStationGroupKey: provenance.authorStationGroupKey ?? undefined,
+          snapshotBeforeSeal: snapshotBefore,
+          sealingActScript: actScript,
+        });
+      }
+    }
+
+    const derivedCast = deriveThreadParticipantCast(entries);
+
+    return {
+      threadId: seed.threadId,
+      squadId: 'factory',
+      origin: 'recorded',
+      title: seed.title,
+      subtitle: seed.subtitle,
+      status: 'completed',
+      lockedRooms,
+      participantLoadouts,
+      participantAgentIds: derivedCast.length > 0 ? derivedCast : castOrder,
+      entries,
+      archivedOutputs,
+      initialSnapshot,
+      issueNumber: seed.issueNumber,
+      prNumber: seed.prNumber,
+      outputKind: seed.outputKind,
+      dag,
+    };
+  }
+
+  // Legacy fallback for point-only / non-DAG Thread seeds without valid paired intervals
+  let workingSnapshot = initialSnapshot;
   const entries: ThreadEntry[] = [];
   const archivedOutputs: ArchivedOutputEntry[] = [];
   let lastOutputKind: OutputKind | undefined;
 
   for (const turn of seed.turns) {
-    const event = buildRuntimeEventFromSeedTurn(seed, turn, lastOutputKind);
+    const event = buildRuntimeEventFromBlockDescriptor(
+      {
+        threadId: seed.threadId,
+        issueNumber: seed.issueNumber,
+        prNumber: seed.prNumber,
+        outputKind: seed.outputKind,
+        outputTitle: seed.outputTitle,
+      },
+      { ...turn, blockId: turn.turnId },
+      lastOutputKind,
+    );
     const snapshotBefore = projectCastFilteredSnapshot(workingSnapshot, castOrder);
     const actScript = compileChoreography(event, snapshotBefore);
     if (turn.outputKind && turn.outputKind !== 'audit_verdict') {

@@ -56,6 +56,7 @@ const EXPECTED_ACTION_KEYS = [
   'seekReplay',
   'selectAgent',
   'selectArchivedOutput',
+  'selectDagBlock',
   'selectMobileTab',
   'selectSidebarTeam',
   'selectStudioThread',
@@ -69,6 +70,7 @@ const EXPECTED_ACTION_KEYS = [
   'setLabelsMode',
   'setManageTeamModalOpen',
   'setMobileAgentSubTab',
+  'setPlayheadSimMs',
   'setReplayMode',
   'setReplaySpeed',
   'setRoleCodexModalOpen',
@@ -98,8 +100,8 @@ const EXPECTED_ACTION_KEYS = [
   'zoomToCloseup',
 ] as const;
 
-describe('WorkspaceStore Regression Fixtures (Issue #41 75-Action Surface)', () => {
-  it('preserves exact public store surface, 75 action names, FIFO subscription order, no-op identity, and snapshot immutability', () => {
+describe('WorkspaceStore Regression Fixtures (Issue #45 77-Action Surface)', () => {
+  it('preserves exact public store surface, 77 action names, FIFO subscription order, no-op identity, and snapshot immutability', () => {
     const store = createWorkspaceStore({ autoAnimate: false, initialPreset: 'quad' });
 
     try {
@@ -139,6 +141,9 @@ describe('WorkspaceStore Regression Fixtures (Issue #41 75-Action Surface)', () 
         () => store.actions.cancelSquadSwitch(),
         () => store.actions.confirmSquadSwitch(),
         () => store.actions.selectStudioThread('missing_thread'),
+        () => store.actions.selectDagBlock(''),
+        () => store.actions.selectDagBlock('nonexistent'),
+        () => store.actions.setPlayheadSimMs(Number.NaN),
         () => store.actions.setReplayMode('flow'),
         () => store.actions.previousReplayTurn(),
         () => store.actions.nextReplayTurn(),

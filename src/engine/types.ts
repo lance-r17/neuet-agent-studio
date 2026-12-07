@@ -680,6 +680,144 @@ export interface ReplaySessionState {
   sourceDurationMs: number | null;
   sourceElapsedMs: number | null;
   sourceOutputKind?: OutputKind;
+  playheadSimMs?: number;
+  selectedDagBlockId?: string | null;
+  timelineId?: string;
+  timelineRevision?: number;
+  activeDagBlockIds?: readonly string[];
+}
+
+export type BlockLogKind =
+  | 'comms'
+  | 'tool_read'
+  | 'tool_edit'
+  | 'command'
+  | 'test_check'
+  | 'verdict'
+  | 'git';
+
+type BlockLogOutcome = 'ok' | 'warn' | 'fail';
+
+export interface BlockLogEntry {
+  readonly seq: number;
+  readonly tsMs: number;
+  readonly offsetMs: number;
+  readonly kind: BlockLogKind;
+  readonly actorId: AgentId;
+  readonly summary: string;
+  readonly targetRef?: string;
+  readonly outcome?: BlockLogOutcome;
+}
+
+export interface BlockLogSummary {
+  readonly total: number;
+  readonly countsByKind: Readonly<Record<BlockLogKind, number>>;
+}
+
+type DialogueMood = 'focus' | 'question' | 'revise' | 'approved' | 'celebrate';
+
+type DialogueChannel = 'co_room' | 'holo_comms';
+
+export interface DialogueLine {
+  readonly speakerId: AgentId;
+  readonly listenerId?: AgentId;
+  readonly text: string;
+  readonly mood: DialogueMood;
+  readonly channel?: DialogueChannel;
+  readonly offsetRatio: number;
+  readonly durationRatio: number;
+}
+
+export interface DialogueExchange {
+  readonly lines: readonly DialogueLine[];
+}
+
+export interface DagTrackBlock {
+  readonly blockId: string;
+  readonly threadId: string;
+  readonly runId: string;
+  readonly trackAgentId: AgentId;
+  readonly role: RoleId;
+  readonly phase: string;
+  readonly eventType: RuntimeEventType;
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly durationMs: number;
+  readonly laneIndex: number;
+  readonly parentContainerBlockId?: string;
+  readonly station: string;
+  readonly headline: string;
+  readonly summary: string;
+  readonly isMilestone?: boolean;
+  readonly isOpenEnded?: boolean;
+  readonly isContainer?: boolean;
+  readonly targetAgentId?: AgentId;
+  readonly fromAgentId?: AgentId;
+  readonly toAgentId?: AgentId;
+  readonly verdict?: AuditVerdict;
+  readonly decision?: ApprovalGateDecision;
+  readonly outputKind?: OutputKind;
+  readonly sourceEntryId?: string;
+  readonly logs?: readonly BlockLogEntry[];
+  readonly logSummary?: BlockLogSummary;
+  readonly logCursor?: string;
+  readonly dialogue?: DialogueExchange;
+}
+
+type DagCausalEdgeKind =
+  | 'dispatch'
+  | 'dossier'
+  | 'qa_feedback'
+  | 'gate_approval'
+  | 'seal';
+
+type DagTransferMode = 'drone' | 'portal' | 'holo_call' | 'co_room';
+
+export interface DagCausalEdge {
+  readonly edgeId: string;
+  readonly fromBlockId: string;
+  readonly fromAgentId: AgentId;
+  readonly toBlockId: string;
+  readonly toAgentId: AgentId;
+  readonly kind: DagCausalEdgeKind;
+  readonly transferMode?: DagTransferMode;
+  readonly timestampMs: number;
+}
+
+type PiecewiseTimeSpanKind = 'active' | 'short_idle' | 'idle_fold';
+
+export interface PiecewiseTimeSpan {
+  readonly index: number;
+  readonly simStartMs: number;
+  readonly simEndMs: number;
+  readonly axisStartPx: number;
+  readonly axisEndPx: number;
+  readonly playbackStartMs: number;
+  readonly playbackEndMs: number;
+  readonly kind: PiecewiseTimeSpanKind;
+  readonly activeBlockIds: readonly string[];
+  readonly foldGroupId?: string;
+}
+
+export interface PiecewiseTimeMap {
+  readonly simStartMs: number;
+  readonly simEndMs: number;
+  readonly totalSimMs: number;
+  readonly totalAxisPx: number;
+  readonly totalPlaybackMsAt3x: number;
+  readonly minSpanPx: number;
+  readonly boundariesSimMs: readonly number[];
+  readonly markerSimMs: readonly number[];
+  readonly segments: readonly PiecewiseTimeSpan[];
+}
+
+export interface StudioThreadDag {
+  readonly timelineId: string;
+  readonly revision: number;
+  readonly blocks: readonly DagTrackBlock[];
+  readonly causalEdges: readonly DagCausalEdge[];
+  readonly timeMap: PiecewiseTimeMap;
+  readonly logCursor?: string;
 }
 
 export interface StudioThread {
@@ -698,6 +836,7 @@ export interface StudioThread {
   issueNumber?: number;
   prNumber?: number;
   outputKind?: OutputKind;
+  dag?: StudioThreadDag;
 }
 
 export type ApprovalGateKind = 'pre_publish' | 'spec_signoff' | 'merge_signoff';
@@ -844,6 +983,9 @@ export interface ThreadEntry {
   delivered?: boolean;
   snapshotBefore?: StageWorldSnapshot;
   actScript?: readonly ChoreographyAct[];
+  dagBlockId?: string;
+  logSummary?: BlockLogSummary;
+  logCursor?: string;
 }
 
 export interface ArchivedOutputEntry {

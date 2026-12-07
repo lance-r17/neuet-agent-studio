@@ -8,6 +8,7 @@ import {
 import { AGENT_ORDER, AGENT_ROSTER } from '../../engine/catalog';
 import {
   buildStageWorldSnapshot,
+  buildStudioThreadDag,
   compileChoreography,
   composeApprovedSealingScript,
   computeSilhouettePresentation,
@@ -39,6 +40,8 @@ import type {
   ApprovalGateKind,
   ArchivedOutputEntry,
   ChoreographyAct,
+  DagCausalEdge,
+  DagTrackBlock,
   DossierRelayState,
   EphemeralStageProp,
   EphemeralStagePropPlan,
@@ -49,11 +52,13 @@ import type {
   PropPresentationOverride,
   RoomModuleInstance,
   RuntimeEvent,
+  RuntimeEventType,
   ScenarioPresetId,
   StageAuditProbeOverlay,
   StagePostureRingState,
   StageWorldSnapshot,
   StudioThread,
+  StudioThreadDag,
   TeamId,
   ThreadEntry,
   WorkflowRunStatus,
@@ -215,6 +220,243 @@ interface SuspendedDossierDelivery {
   sourceEvent: Extract<RuntimeEvent, { event: 'dossier.relayed' }>;
 }
 
+interface LifecycleObservation {
+  readonly threadId: string;
+  readonly runId: string;
+  readonly eventId: string;
+  readonly lifecycle: 'started' | 'completed';
+  readonly ts: string;
+  readonly startedAt?: string;
+  readonly endedAt?: string;
+  readonly durationMs?: number;
+  readonly eventType: RuntimeEventType;
+}
+
+function parseLiveUtcMs(ts: string | undefined): number | null {
+  if (!ts || typeof ts !== 'string') return null;
+  const parsed = Date.parse(ts);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function resolveLiveBlockActor(entry: ThreadEntry): AgentId {
+  if (entry.eventType === 'task.assigned') {
+    return entry.toAgentId ?? entry.fromAgentId ?? 'ara';
+  }
+  if (entry.eventType === 'qa.completed') {
+    return entry.fromAgentId ?? 'leo';
+  }
+  if (entry.eventType === 'hitl.resolved') {
+    return entry.toAgentId ?? entry.fromAgentId ?? 'ara';
+  }
+  return entry.fromAgentId ?? entry.toAgentId ?? 'ara';
+}
+
+function areDagsStructurallyEqual(a: StudioThreadDag | undefined, b: StudioThreadDag): boolean {
+  if (!a) return false;
+  if (a.timelineId !== b.timelineId) return false;
+  if (a.blocks.length !== b.blocks.length) return false;
+  if (a.causalEdges.length !== b.causalEdges.length) return false;
+  for (let i = 0; i < b.blocks.length; i++) {
+    const ab = a.blocks[i];
+    const bb = b.blocks[i];
+    if (
+      ab.blockId !== bb.blockId ||
+      ab.startedAt !== bb.startedAt ||
+      ab.endedAt !== bb.endedAt ||
+      ab.durationMs !== bb.durationMs ||
+      Boolean(ab.isOpenEnded) !== Boolean(bb.isOpenEnded) ||
+      ab.trackAgentId !== bb.trackAgentId ||
+      ab.laneIndex !== bb.laneIndex ||
+      ab.eventType !== bb.eventType ||
+      ab.verdict !== bb.verdict
+    ) {
+      return false;
+    }
+  }
+  for (let i = 0; i < b.causalEdges.length; i++) {
+    const ae = a.causalEdges[i];
+    const be = b.causalEdges[i];
+    if (
+      ae.edgeId !== be.edgeId ||
+      ae.fromBlockId !== be.fromBlockId ||
+      ae.toBlockId !== be.toBlockId ||
+      ae.kind !== be.kind ||
+      ae.timestampMs !== be.timestampMs
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function buildLiveThreadDagFromEntries(opts: {
+  runId: string;
+  entries: readonly ThreadEntry[];
+  participantLoadouts: Partial<Record<AgentId, AgentLoadout>>;
+  observations?: ReadonlyMap<string, { started?: LifecycleObservation; completed?: LifecycleObservation }>;
+  existingDag?: StudioThreadDag;
+}): StudioThreadDag | undefined {
+  const { runId, entries, participantLoadouts, observations, existingDag } = opts;
+  if (entries.length === 0) return existingDag;
+
+  let maxObservedMs = Number.NEGATIVE_INFINITY;
+  for (const entry of entries) {
+    for (const candidate of [entry.startedAt, entry.endedAt, entry.ts]) {
+      const ms = parseLiveUtcMs(candidate);
+      if (ms !== null && ms > maxObservedMs) maxObservedMs = ms;
+    }
+  }
+  if (observations) {
+    for (const pair of observations.values()) {
+      for (const obs of [pair.started, pair.completed]) {
+        if (!obs) continue;
+        for (const candidate of [obs.startedAt, obs.endedAt, obs.ts]) {
+          const ms = parseLiveUtcMs(candidate);
+          if (ms !== null && ms > maxObservedMs) maxObservedMs = ms;
+        }
+      }
+    }
+  }
+  if (!Number.isFinite(maxObservedMs)) {
+    maxObservedMs = Date.now();
+  }
+  const openHorizonEndMs = maxObservedMs + 1000;
+
+  const rawBlocks: DagTrackBlock[] = entries.map((entry) => {
+    const pair = entry.eventId ? observations?.get(entry.eventId) : undefined;
+    const obsStartMs = parseLiveUtcMs(pair?.started?.startedAt ?? pair?.started?.ts);
+    const entryStartMs = parseLiveUtcMs(entry.startedAt) ?? parseLiveUtcMs(entry.ts) ?? maxObservedMs;
+    const startMs =
+      obsStartMs !== null && obsStartMs < entryStartMs ? obsStartMs : entryStartMs;
+    const isOpenEnded = entry.lifecycle === 'started';
+    const rawEndMs = isOpenEnded
+      ? Math.max(openHorizonEndMs, startMs + 1000)
+      : Math.max(
+          startMs,
+          parseLiveUtcMs(entry.endedAt) ??
+            parseLiveUtcMs(pair?.completed?.endedAt ?? pair?.completed?.ts) ??
+            parseLiveUtcMs(entry.ts) ??
+            startMs,
+        );
+    const blockId = entry.dagBlockId ?? entry.id;
+    const trackAgentId = resolveLiveBlockActor(entry);
+    const role = entry.role ?? participantLoadouts[trackAgentId]?.role ?? 'orchestrator';
+    const durationMs = rawEndMs - startMs;
+
+    return {
+      blockId,
+      threadId: runId,
+      runId,
+      trackAgentId,
+      role,
+      phase: entry.phase ?? entry.eventType,
+      eventType: entry.eventType,
+      startedAt: new Date(startMs).toISOString(),
+      endedAt: new Date(rawEndMs).toISOString(),
+      durationMs,
+      laneIndex: 0,
+      station: entry.phase ?? 'command',
+      headline: entry.title,
+      summary: entry.summary,
+      sourceEntryId: entry.id,
+      ...(isOpenEnded ? { isOpenEnded: true } : {}),
+      ...(!isOpenEnded && durationMs === 0 ? { isMilestone: true } : {}),
+      ...(entry.toAgentId ? { targetAgentId: entry.toAgentId } : {}),
+      ...(entry.fromAgentId ? { fromAgentId: entry.fromAgentId } : {}),
+      ...(entry.toAgentId ? { toAgentId: entry.toAgentId } : {}),
+      ...(entry.verdict ? { verdict: entry.verdict } : {}),
+      ...(entry.outputKind ? { outputKind: entry.outputKind } : {}),
+      ...(entry.logSummary ? { logSummary: entry.logSummary } : {}),
+      ...(entry.logCursor ? { logCursor: entry.logCursor } : {}),
+    };
+  });
+
+  // Derive safe acyclic causal edges from live workflow order
+  const chronological = [...rawBlocks].sort((a, b) => {
+    const as = Date.parse(a.startedAt);
+    const bs = Date.parse(b.startedAt);
+    if (as !== bs) return as - bs;
+    return a.blockId < b.blockId ? -1 : a.blockId > b.blockId ? 1 : 0;
+  });
+
+  const causalEdges: DagCausalEdge[] = [];
+  const edgeKeys = new Set<string>();
+  const addEdge = (
+    fromBlock: DagTrackBlock | undefined,
+    toBlock: DagTrackBlock | undefined,
+    kind: DagCausalEdge['kind'],
+    transferMode?: DagCausalEdge['transferMode'],
+  ) => {
+    if (!fromBlock || !toBlock || fromBlock.blockId === toBlock.blockId) return;
+    const fromStart = Date.parse(fromBlock.startedAt);
+    const toStart = Date.parse(toBlock.startedAt);
+    if (!Number.isFinite(fromStart) || !Number.isFinite(toStart) || toStart < fromStart) return;
+    const dedupeKey = `${fromBlock.blockId}->${toBlock.blockId}:${kind}`;
+    if (edgeKeys.has(dedupeKey)) return;
+    edgeKeys.add(dedupeKey);
+    causalEdges.push({
+      edgeId: `edge_${runId}_${causalEdges.length + 1}`,
+      fromBlockId: fromBlock.blockId,
+      fromAgentId: fromBlock.trackAgentId,
+      toBlockId: toBlock.blockId,
+      toAgentId: toBlock.trackAgentId,
+      kind,
+      ...(transferMode ? { transferMode } : {}),
+      timestampMs: toStart,
+    });
+  };
+
+  let runStartBlock: DagTrackBlock | undefined;
+  const lastBlockByActor = new Map<AgentId, DagTrackBlock>();
+  let lastQaBlock: DagTrackBlock | undefined;
+  let lastGateReqBlock: DagTrackBlock | undefined;
+  let lastGateResBlock: DagTrackBlock | undefined;
+
+  for (const blk of chronological) {
+    if (blk.eventType === 'run.started') {
+      runStartBlock = runStartBlock ?? blk;
+    } else if (blk.eventType === 'task.assigned') {
+      addEdge(runStartBlock, blk, 'dispatch', 'holo_call');
+    } else if (blk.eventType === 'tool.invoked') {
+      const prevForActor = lastBlockByActor.get(blk.trackAgentId);
+      addEdge(prevForActor ?? runStartBlock, blk, 'dispatch', 'co_room');
+    } else if (blk.eventType === 'dossier.relayed') {
+      const prevFrom = blk.fromAgentId ? lastBlockByActor.get(blk.fromAgentId) : undefined;
+      addEdge(prevFrom ?? runStartBlock, blk, 'dossier', 'portal');
+    } else if (blk.eventType === 'qa.completed') {
+      const targetPrev = blk.targetAgentId ? lastBlockByActor.get(blk.targetAgentId) : undefined;
+      addEdge(targetPrev ?? runStartBlock, blk, 'qa_feedback', 'co_room');
+      lastQaBlock = blk;
+    } else if (blk.eventType === 'hitl.requested') {
+      addEdge(lastQaBlock ?? runStartBlock, blk, 'gate_approval', 'holo_call');
+      lastGateReqBlock = blk;
+    } else if (blk.eventType === 'hitl.resolved') {
+      addEdge(lastGateReqBlock ?? lastQaBlock ?? runStartBlock, blk, 'gate_approval', 'holo_call');
+      lastGateResBlock = blk;
+    } else if (blk.eventType === 'output.archived') {
+      addEdge(
+        lastGateResBlock ?? lastGateReqBlock ?? lastQaBlock ?? runStartBlock,
+        blk,
+        'seal',
+        'drone',
+      );
+    }
+    lastBlockByActor.set(blk.trackAgentId, blk);
+  }
+
+  const candidateDag = buildStudioThreadDag({
+    timelineId: runId,
+    revision: (existingDag?.revision ?? 0) + 1,
+    blocks: rawBlocks,
+    causalEdges,
+  });
+
+  if (areDagsStructurallyEqual(existingDag, candidateDag)) {
+    return existingDag;
+  }
+  return candidateDag;
+}
+
 export function createRuntimeSlice({
   autoAnimate,
   customAdapter,
@@ -267,6 +509,10 @@ export function createRuntimeSlice({
   >();
   const unarchivedApprovedGatesByRunAuthor = new Map<string, string[]>();
   const lastOutputKindByRun = new Map<string, OutputKind>();
+  const lifecycleObservationsByRun = new Map<
+    string,
+    Map<string, { started?: LifecycleObservation; completed?: LifecycleObservation }>
+  >();
   let preReplaySnapshot: {
     loadouts: Record<AgentId, AgentLoadout>;
     activeAgentIds: AgentId[];
@@ -1196,6 +1442,14 @@ export function createRuntimeSlice({
         ? projectCastFilteredSnapshot(firstSnapshot, participantAgentIds)
         : undefined);
 
+    const dag = buildLiveThreadDagFromEntries({
+      runId,
+      entries,
+      participantLoadouts,
+      observations: lifecycleObservationsByRun.get(runId),
+      existingDag: existing?.dag,
+    });
+
     const updatedThread: StudioThread = {
       threadId: runId,
       squadId,
@@ -1209,15 +1463,17 @@ export function createRuntimeSlice({
       lockedRooms,
       participantLoadouts,
       participantAgentIds,
-      entries: entries.map((e) =>
-        e.threadId && e.squadId
-          ? e
-          : { ...e, threadId: e.threadId ?? runId, squadId: e.squadId ?? squadId },
-      ),
+      entries: entries.map((e) => ({
+        ...e,
+        threadId: e.threadId ?? runId,
+        squadId: e.squadId ?? squadId,
+        dagBlockId: e.dagBlockId ?? e.id,
+      })),
       archivedOutputs: runOutputs,
       initialSnapshot,
       issueNumber: existing?.issueNumber,
       prNumber: existing?.prNumber,
+      ...(dag ? { dag } : {}),
     };
 
     const nextThreadsById = {
@@ -1393,10 +1649,21 @@ export function createRuntimeSlice({
       }
     }
     const isStartLifecycle = ev.lifecycle === 'started';
+    const effectiveLifecycle = isStartLifecycle ? 'started' : 'completed';
 
-    // Strict idempotency across active journal AND retained per-run history
+    let runObsMap = lifecycleObservationsByRun.get(runId);
+    if (!runObsMap) {
+      runObsMap = new Map();
+      lifecycleObservationsByRun.set(runId, runObsMap);
+    }
+    const existingObsPair = ev.eventId ? runObsMap.get(ev.eventId) : undefined;
+
+    // Strict idempotency across (runId, eventId, lifecycle) observations AND thread journal
+    if (existingObsPair?.[effectiveLifecycle]) {
+      return;
+    }
     if (matchedEntry) {
-      if (matchedEntry.lifecycle === 'completed') {
+      if (matchedEntry.lifecycle === 'completed' && !isStartLifecycle) {
         return;
       }
       if (matchedEntry.lifecycle === 'started' && isStartLifecycle) {
@@ -1404,9 +1671,101 @@ export function createRuntimeSlice({
       }
     }
 
+    const obsRecord: LifecycleObservation = {
+      threadId: runId,
+      runId,
+      eventId: ev.eventId ?? `${ev.event}::${ingestSeq + 1}`,
+      lifecycle: effectiveLifecycle,
+      ts: ev.ts,
+      startedAt: ev.startedAt,
+      endedAt: ev.endedAt,
+      durationMs: ev.durationMs,
+      eventType: ev.event,
+    };
+
+    // Out-of-order started arriving AFTER completed: enrich bounds idempotently without re-dispatching
+    if (isStartLifecycle && (existingObsPair?.completed || matchedEntry?.lifecycle === 'completed')) {
+      if (ev.eventId) {
+        runObsMap.set(ev.eventId, {
+          ...existingObsPair,
+          started: obsRecord,
+        });
+      }
+      if (matchedEntry) {
+        const candidateStart = ev.startedAt ?? ev.ts;
+        const candidateStartMs = parseLiveUtcMs(candidateStart);
+        const curStartMs = parseLiveUtcMs(matchedEntry.startedAt);
+        const curEndMs = parseLiveUtcMs(matchedEntry.endedAt ?? matchedEntry.ts);
+        if (
+          candidateStartMs !== null &&
+          curEndMs !== null &&
+          candidateStartMs <= curEndMs &&
+          (curStartMs === null || candidateStartMs < curStartMs)
+        ) {
+          const nextDurationMs = resolveValidatedDurationMs(
+            ev.durationMs,
+            candidateStart,
+            matchedEntry.endedAt ?? matchedEntry.ts,
+          );
+          const patchedEntry: ThreadEntry = {
+            ...matchedEntry,
+            startedAt: candidateStart,
+            durationMs: nextDurationMs,
+            dagBlockId: matchedEntry.dagBlockId ?? matchedEntry.id,
+          };
+          const baseList =
+            isStaleOtherRun || matchedInRetainedOnly ? retainedForRun : state.threadEntries;
+          const updatedList = baseList.map((item, idx) =>
+            idx === matchedIdx ? patchedEntry : item,
+          );
+          const nextRetainedMap = {
+            ...state.retainedThreadsByRun,
+            [runId]: updatedList,
+          };
+          const existingThreadObj = state.threadsById[runId];
+          const updatedDag = existingThreadObj
+            ? buildLiveThreadDagFromEntries({
+                runId,
+                entries: updatedList,
+                participantLoadouts: existingThreadObj.participantLoadouts,
+                observations: runObsMap,
+                existingDag: existingThreadObj.dag,
+              })
+            : undefined;
+          stateAccess.commit({
+            ...(isStaleOtherRun || matchedInRetainedOnly ? {} : { threadEntries: updatedList }),
+            retainedThreadsByRun: nextRetainedMap,
+            ...(existingThreadObj
+              ? {
+                  threadsById: {
+                    ...state.threadsById,
+                    [runId]: {
+                      ...existingThreadObj,
+                      entries: updatedList,
+                      ...(updatedDag ? { dag: updatedDag } : {}),
+                    },
+                  },
+                }
+              : {}),
+          });
+        }
+      }
+      return;
+    }
+
+    if (ev.eventId) {
+      runObsMap.set(ev.eventId, {
+        ...existingObsPair,
+        [effectiveLifecycle]: obsRecord,
+      });
+    }
+
     const archiveInfo =
       ev.event === 'output.archived' ? collectArchiveDedupeKeys(runId, ev) : null;
-    if (archiveInfo && isArchiveAlreadySeen(archiveInfo.dedupeKeys)) {
+    const isAlreadyHandledArchive = Boolean(
+      archiveInfo && isArchiveAlreadySeen(archiveInfo.dedupeKeys),
+    );
+    if (isAlreadyHandledArchive && !(matchedEntry && !isStartLifecycle)) {
       return;
     }
 
@@ -1420,7 +1779,6 @@ export function createRuntimeSlice({
 
     const snapshotBefore = buildStageSnapshotFromState(state);
     const compiledActs = compileChoreography(eventWithPriorOutputKind, snapshotBefore);
-    const effectiveLifecycle = isStartLifecycle ? 'started' : 'completed';
     const liveStartedAtMs =
       matchedEntry?.liveStartedAtMs ??
       (effectiveLifecycle === 'started' ? Date.now() : undefined);
@@ -1480,6 +1838,7 @@ export function createRuntimeSlice({
         pr: ev.pr,
         snapshotBefore,
         actScript: compiledActs,
+        dagBlockId: entryId,
       };
       nextThread = [startEntry];
       nextRetained = {
@@ -1514,6 +1873,7 @@ export function createRuntimeSlice({
           matchedEntry.actScript && matchedEntry.actScript.length > 0
             ? matchedEntry.actScript
             : compiledActs,
+        dagBlockId: matchedEntry.dagBlockId ?? entryId,
       };
       const baseList = isStaleOtherRun || matchedInRetainedOnly ? retainedForRun : state.threadEntries;
       const updatedRunList = baseList.map((item, idx) =>
@@ -1556,6 +1916,7 @@ export function createRuntimeSlice({
             : undefined,
         snapshotBefore,
         actScript: compiledActs,
+        dagBlockId: entryId,
       };
       if (isStaleOtherRun) {
         nextThread = state.threadEntries;
@@ -1573,7 +1934,9 @@ export function createRuntimeSlice({
     }
 
     if (isStaleOtherRun) {
-      if (ev.event === 'output.archived' && archiveInfo) {
+      const updatedRunList = nextRetained[runId] ?? retainedForRun;
+      const existingStaleThread = state.threadsById[runId];
+      if (ev.event === 'output.archived' && archiveInfo && !isAlreadyHandledArchive) {
         const author = ev.agentId ?? fromAgentId ?? 'miro';
         const outMeta = spatial.resolveOutboxMeta(state.rooms);
         const { record: lateArchived, outId } = buildArchivedOutputRecord({
@@ -1590,17 +1953,63 @@ export function createRuntimeSlice({
           stagedArchiveKeys.delete(k);
           committedArchiveKeys.add(k);
         }
+        const nextOutputsList = [
+          lateArchived,
+          ...state.archivedOutputs.filter((item) => item.id !== outId),
+        ];
+        const staleDag = existingStaleThread
+          ? buildLiveThreadDagFromEntries({
+              runId,
+              entries: updatedRunList,
+              participantLoadouts: existingStaleThread.participantLoadouts,
+              observations: runObsMap,
+              existingDag: existingStaleThread.dag,
+            })
+          : undefined;
         stateAccess.commit({
           retainedThreadsByRun: nextRetained,
-          archivedOutputs: [
-            lateArchived,
-            ...state.archivedOutputs.filter((item) => item.id !== outId),
-          ],
+          archivedOutputs: nextOutputsList,
           archivedOutputCount: state.archivedOutputCount + 1,
+          ...(existingStaleThread
+            ? {
+                threadsById: {
+                  ...state.threadsById,
+                  [runId]: {
+                    ...existingStaleThread,
+                    entries: updatedRunList,
+                    archivedOutputs: nextOutputsList.filter(
+                      (o) => o.threadId === runId || o.sourceRunId === runId,
+                    ),
+                    ...(staleDag ? { dag: staleDag } : {}),
+                  },
+                },
+              }
+            : {}),
         });
       } else {
+        const staleDag = existingStaleThread
+          ? buildLiveThreadDagFromEntries({
+              runId,
+              entries: updatedRunList,
+              participantLoadouts: existingStaleThread.participantLoadouts,
+              observations: runObsMap,
+              existingDag: existingStaleThread.dag,
+            })
+          : undefined;
         stateAccess.commit({
           retainedThreadsByRun: nextRetained,
+          ...(existingStaleThread
+            ? {
+                threadsById: {
+                  ...state.threadsById,
+                  [runId]: {
+                    ...existingStaleThread,
+                    entries: updatedRunList,
+                    ...(staleDag ? { dag: staleDag } : {}),
+                  },
+                },
+              }
+            : {}),
         });
       }
       return;
@@ -1976,6 +2385,9 @@ export function createRuntimeSlice({
       }
 
       case 'hitl.requested': {
+        if (matchedEntry && !isStartLifecycle && existingObsPair?.started) {
+          break;
+        }
         const gateOwner = ev.agentId ?? fromAgentId ?? 'miro';
         const resolvedGateId = ev.gateId ?? `${runId}_gate`;
         const isInteractive = ev.interactiveGate !== false;
@@ -2293,6 +2705,9 @@ export function createRuntimeSlice({
       }
 
       case 'output.archived': {
+        if (isAlreadyHandledArchive) {
+          break;
+        }
         const keyBundle = archiveInfo ?? collectArchiveDedupeKeys(runId, ev);
         const author = ev.agentId ?? fromAgentId ?? 'miro';
         spatial.ensureAgentActiveMut(author, nextActiveIds, nextAgents);
@@ -3354,6 +3769,7 @@ export function createRuntimeSlice({
     approvedSealingContextByRun.clear();
     unarchivedApprovedGatesByRunAuthor.clear();
     lastOutputKindByRun.clear();
+    lifecycleObservationsByRun.clear();
     workflowCountedRelays.clear();
     relayThreadEntryMap.clear();
     preReplaySnapshot = null;

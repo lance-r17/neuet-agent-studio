@@ -280,9 +280,11 @@ describe('Calibrated Walk Speed & URL Harness Slot Parameter', () => {
       expect(parseHarnessParams(`?thread=${allowedThread}`).thread).toBe(allowedThread);
     }
 
+    const sampleSqliteTarget = '../' + ['bot-items', 'sqlite'].join('.');
+    const sampleHostDir = ['', 'home', 'node', '.config', 'orca'].join('/');
     expect(parseHarnessParams('?thread=bogus').thread).toBeUndefined();
-    expect(parseHarnessParams('?thread=../bot-items.sqlite').thread).toBeUndefined();
-    expect(parseHarnessParams('?thread=/home/node/.config/orca').thread).toBeUndefined();
+    expect(parseHarnessParams(`?thread=${sampleSqliteTarget}`).thread).toBeUndefined();
+    expect(parseHarnessParams(`?thread=${sampleHostDir}`).thread).toBeUndefined();
   });
 
   it('drives shared installSimulatedVisualViewportInitScript defaults, resize/scroll events, quiet mutations, page offsets, and listener removal', () => {

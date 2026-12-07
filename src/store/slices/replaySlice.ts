@@ -1,11 +1,18 @@
 import {
   buildReplayRouteLabels,
   clampUnitProgress,
+  type CompiledDagBlockPlan,
+  type CompiledDagReplayPlan,
+  compileDagReplayPlan,
+  compileThreadDagReplayPlan,
   computeReplayWallDurationMs,
   deriveThreadParticipantCast,
   evaluateChoreographyAtProgress,
+  evaluateDagAtPlayhead,
   getChronologicalReplayableEntries,
   isEntryReplayable,
+  mapPlaybackMsToSimMs,
+  mapSimMsToPlaybackMs,
   normalizeReplayDurationAt3x,
   projectCastFilteredSnapshot,
 } from '../../engine/choreography';
@@ -22,6 +29,7 @@ import type {
   PendingApprovalGate,
   PendingLiveGateAlert,
   ReplayMode,
+  ReplaySessionState,
   ReplaySpeed,
   RuntimeEvent,
   SheetDetent,
@@ -195,9 +203,280 @@ export function createReplaySlice({
   let sourceActs: readonly ChoreographyAct[] = [];
   let base3xDurationMs = 3000;
   let elapsedWallMs = 0;
+  let activeDagPlan: CompiledDagReplayPlan | null = null;
+  let dagPlayback3xMs = 0;
+  let customSealingBlockId: string | null = null;
+  let customSealingActs: readonly ChoreographyAct[] | null = null;
   let enterGlide: EnterGlideState | null = null;
   let exitGlide: ExitGlideState | null = null;
   let mobileNavBookmark: MobileNavBookmark | null = null;
+
+  function ensureDagPlanForThread(thread: StudioThread | null): CompiledDagReplayPlan | null {
+    if (!thread?.dag || thread.dag.blocks.length === 0) {
+      return null;
+    }
+    if (
+      activeDagPlan &&
+      activeDagPlan.timelineId === thread.dag.timelineId &&
+      activeDagPlan.revision === thread.dag.revision
+    ) {
+      return activeDagPlan;
+    }
+    const basePlan = compileThreadDagReplayPlan(thread);
+    if (!basePlan) return null;
+
+    if (
+      customSealingBlockId &&
+      customSealingActs &&
+      customSealingActs.length > 0 &&
+      basePlan.blockById.has(customSealingBlockId)
+    ) {
+      const eventsMap = new Map<string, RuntimeEvent>();
+      const precompiled = new Map<string, readonly ChoreographyAct[]>();
+      for (const cp of basePlan.blocksInTopoOrder) {
+        precompiled.set(
+          cp.block.blockId,
+          cp.block.blockId === customSealingBlockId ? customSealingActs : cp.acts,
+        );
+      }
+      const patchedPlan = compileDagReplayPlan({
+        initialSnapshot: basePlan.initialSnapshot,
+        castOrder: basePlan.castOrder,
+        dag: thread.dag,
+        eventsByBlockId: eventsMap,
+        precompiledActsByBlockId: precompiled,
+      });
+      activeDagPlan = patchedPlan;
+      return patchedPlan;
+    }
+
+    activeDagPlan = basePlan;
+    return basePlan;
+  }
+
+  function resolveDagBlockAndEntry(
+    plan: CompiledDagReplayPlan,
+    thread: StudioThread,
+    preferredBlockId?: string | null,
+  ): {
+    blockPlan: CompiledDagBlockPlan;
+    chronological: ThreadEntry[];
+    entry: ThreadEntry | null;
+    turnIndex: number;
+    totalTurns: number;
+  } {
+    const chronological = getChronologicalReplayableEntries(thread.entries);
+    const totalTurns = Math.max(
+      1,
+      chronological.length > 0 ? chronological.length : plan.blocksInTopoOrder.length,
+    );
+    const fallbackBlockPlan = plan.blocksInTopoOrder[0];
+    const blockPlan =
+      (preferredBlockId ? plan.blockById.get(preferredBlockId) : undefined) ??
+      fallbackBlockPlan;
+    const matchedEntry =
+      chronological.find(
+        (e) =>
+          (e.dagBlockId ?? e.id) === blockPlan.block.blockId ||
+          e.id === blockPlan.block.sourceEntryId,
+      ) ??
+      thread.entries.find(
+        (e) =>
+          (e.dagBlockId ?? e.id) === blockPlan.block.blockId ||
+          e.id === blockPlan.block.sourceEntryId,
+      ) ??
+      null;
+    const turnIdxRaw = matchedEntry
+      ? chronological.findIndex((e) => e.id === matchedEntry.id)
+      : -1;
+    const turnIndex = turnIdxRaw >= 0 ? turnIdxRaw : 0;
+    return { blockPlan, chronological, entry: matchedEntry, turnIndex, totalTurns };
+  }
+
+  function computeDagBlockProgress(blockPlan: CompiledDagBlockPlan, simMs: number): {
+    progress: number;
+    sourceDurationMs: number | null;
+    sourceElapsedMs: number | null;
+  } {
+    const span = Math.max(0, blockPlan.endMs - blockPlan.startMs);
+    const progress =
+      span > 0
+        ? clampUnitProgress((simMs - blockPlan.startMs) / span)
+        : simMs >= blockPlan.endMs
+          ? 1
+          : 0;
+    const dur = blockPlan.block.durationMs;
+    const sourceDurationMs =
+      typeof dur === 'number' && Number.isFinite(dur) && dur >= 0 ? dur : null;
+    const sourceElapsedMs =
+      sourceDurationMs !== null && sourceDurationMs > 0
+        ? Math.round(sourceDurationMs * progress)
+        : sourceDurationMs === 0
+          ? 0
+          : null;
+    return { progress, sourceDurationMs, sourceElapsedMs };
+  }
+
+  function startOrUpdateDagReplay(opts: {
+    thread: StudioThread;
+    plan: CompiledDagReplayPlan;
+    selectedBlockId: string | null;
+    playheadSimMs: number;
+    mode?: ReplayMode;
+    speed?: ReplaySpeed;
+    paused?: boolean;
+    preserveMobileNav?: boolean;
+    preserveCamera?: boolean;
+  }) {
+    const state = stateAccess.getState();
+    const { thread, plan } = opts;
+    const clampedSimMs = Math.min(
+      plan.timeMap.simEndMs,
+      Math.max(plan.timeMap.simStartMs, opts.playheadSimMs),
+    );
+    const speed: ReplaySpeed = opts.speed ?? state.replaySession?.speed ?? 3;
+    const mode: ReplayMode = opts.mode ?? state.replaySession?.mode ?? 'flow';
+    const isPaused = opts.paused ?? false;
+
+    activeDagPlan = plan;
+    sourceSnapshot = null;
+    sourceActs = [];
+    dagPlayback3xMs = mapSimMsToPlaybackMs(plan.timeMap, clampedSimMs);
+    exitGlide = null;
+
+    const evaluated = evaluateDagAtPlayhead(plan, clampedSimMs, {
+      isReplay: true,
+      viewportSize: state.stageViewportSize,
+      viewportMode: resolveViewportMode(state),
+      focusBlockId: opts.selectedBlockId,
+    });
+    const displayPreferredId = opts.selectedBlockId ?? evaluated.activeBlockIds[0] ?? null;
+    const { blockPlan, entry, turnIndex, totalTurns } = resolveDagBlockAndEntry(
+      plan,
+      thread,
+      displayPreferredId,
+    );
+    const labels = buildReplayRouteLabels(blockPlan.acts, {
+      fromAgentId: blockPlan.block.fromAgentId ?? blockPlan.block.trackAgentId,
+      toAgentId: blockPlan.block.toAgentId ?? blockPlan.block.targetAgentId,
+      title: blockPlan.block.headline,
+    });
+    const { progress, sourceDurationMs, sourceElapsedMs } = computeDagBlockProgress(
+      blockPlan,
+      clampedSimMs,
+    );
+
+    const liveBookmark: CameraPose = state.replaySession
+      ? { ...state.replaySession.liveCameraBookmark }
+      : { camX: state.camX, camY: state.camY, camZoom: state.camZoom };
+
+    const startCamera: CameraPose = state.replaySession
+      ? { ...state.replaySession.workingStage.camera }
+      : state.displayedCamera
+        ? { ...state.displayedCamera }
+        : state.exitDisplayCamera
+          ? { ...state.exitDisplayCamera }
+          : { ...liveBookmark };
+
+    let workingStage = evaluated.workingStage;
+    const snapTransitions = shouldSnapTransitions(state) || Boolean(opts.preserveCamera);
+    let sessionEnterGlide: ReplaySessionState['enterGlide'] = null;
+
+    if (!snapTransitions) {
+      enterGlide = {
+        active: true,
+        elapsedMs: 0,
+        durationMs: state.replaySession ? 280 : 420,
+        from: startCamera,
+        to: { ...evaluated.focusCamera },
+      };
+      sessionEnterGlide = {
+        from: { ...startCamera },
+        to: { ...evaluated.focusCamera },
+        elapsedMs: 0,
+        durationMs: enterGlide.durationMs,
+      };
+      workingStage = {
+        ...workingStage,
+        camera: startCamera,
+      };
+    } else if (opts.preserveCamera && state.replaySession) {
+      enterGlide = null;
+      sessionEnterGlide = state.replaySession.enterGlide ?? null;
+      workingStage = {
+        ...workingStage,
+        camera: { ...evaluated.focusCamera },
+      };
+    } else {
+      enterGlide = null;
+    }
+
+    if (
+      !state.replaySession &&
+      !mobileNavBookmark &&
+      (state.sheetDetent !== 'collapsed' || state.mobileTab !== 'stage')
+    ) {
+      mobileNavBookmark = {
+        tab: state.mobileTab,
+        subTab: state.mobileAgentSubTab,
+        detent: state.sheetDetent,
+      };
+    }
+
+    const pendingLiveGateAlert: PendingLiveGateAlert | null = state.pendingApprovalGate
+      ? {
+          runId: state.pendingApprovalGate.runId,
+          gateId: state.pendingApprovalGate.gateId,
+          label: 'Needs Approval',
+        }
+      : null;
+
+    const entryId = entry?.id ?? blockPlan.block.sourceEntryId ?? blockPlan.block.blockId;
+
+    stateAccess.commit({
+      replaySession: {
+        entryId,
+        threadId: thread.threadId,
+        mode,
+        turnIndex,
+        totalTurns,
+        speed,
+        progress,
+        paused: isPaused,
+        workingStage,
+        liveCameraBookmark: liveBookmark,
+        enterGlide: sessionEnterGlide,
+        pendingHoldMs: 0,
+        unseenLiveEvents: state.replaySession?.unseenLiveEvents ?? 0,
+        pendingLiveGateAlert,
+        actorLabel: labels.actorLabel,
+        targetLabel: labels.targetLabel,
+        sourceElapsedMs,
+        sourceDurationMs,
+        sourceOutputKind: blockPlan.block.outputKind ?? entry?.outputKind,
+        playheadSimMs: clampedSimMs,
+        selectedDagBlockId: opts.selectedBlockId,
+        timelineId: plan.timelineId,
+        timelineRevision: plan.revision,
+        activeDagBlockIds: evaluated.activeBlockIds,
+      },
+      displayedThreadId: thread.threadId,
+      lastReplayFocusEntryId: entryId,
+      exitDisplayCamera: null,
+      ...(opts.preserveMobileNav
+        ? {}
+        : {
+            mobileTab: 'stage' as const,
+            sheetDetent: 'collapsed' as const,
+          }),
+      commandPopoverKind: null,
+      pickerTarget: null,
+    });
+
+    if (!isPaused || Boolean(enterGlide?.active)) {
+      ensureAnimationLoop();
+    }
+  }
 
   function beginReplaySession(opts: {
     entryId: string;
@@ -351,6 +630,10 @@ export function createReplaySlice({
   function clearReplaySources() {
     sourceSnapshot = null;
     sourceActs = [];
+    activeDagPlan = null;
+    dagPlayback3xMs = 0;
+    customSealingBlockId = null;
+    customSealingActs = null;
     enterGlide = null;
   }
 
@@ -438,6 +721,92 @@ export function createReplaySlice({
   }
 
   const actions = {
+    selectDagBlock(blockId: string) {
+      if (!blockId || typeof blockId !== 'string') return;
+      const state = stateAccess.getState();
+      const rs = state.replaySession;
+      const thread = rs
+        ? (state.threadsById[rs.threadId] ?? selectDisplayedThread(state))
+        : selectDisplayedThread(state);
+      if (!thread?.dag || thread.dag.blocks.length === 0) return;
+
+      const targetBlock = thread.dag.blocks.find(
+        (b) => !b.isContainer && b.blockId === blockId,
+      );
+      if (!targetBlock) return;
+
+      if (rs && rs.threadId === thread.threadId && rs.selectedDagBlockId === blockId) {
+        return;
+      }
+
+      const plan = ensureDagPlanForThread(thread);
+      if (!plan) return;
+
+      const retainedSimMs =
+        rs && rs.threadId === thread.threadId && typeof rs.playheadSimMs === 'number'
+          ? rs.playheadSimMs
+          : plan.timeMap.simStartMs;
+
+      startOrUpdateDagReplay({
+        thread,
+        plan,
+        selectedBlockId: blockId,
+        playheadSimMs: retainedSimMs,
+        mode: rs?.mode,
+        speed: rs?.speed,
+        paused: rs ? rs.paused : true,
+        preserveMobileNav: true,
+        preserveCamera: Boolean(rs),
+      });
+    },
+
+    setPlayheadSimMs(ms: number) {
+      if (typeof ms !== 'number' || !Number.isFinite(ms)) return;
+      const state = stateAccess.getState();
+      const rs = state.replaySession;
+      const thread = rs
+        ? (state.threadsById[rs.threadId] ?? selectDisplayedThread(state))
+        : selectDisplayedThread(state);
+      if (!thread?.dag || thread.dag.blocks.length === 0) return;
+
+      const clampedMs = Math.min(
+        thread.dag.timeMap.simEndMs,
+        Math.max(thread.dag.timeMap.simStartMs, ms),
+      );
+      if (
+        rs &&
+        rs.threadId === thread.threadId &&
+        rs.timelineId === thread.dag.timelineId &&
+        rs.timelineRevision === thread.dag.revision &&
+        rs.playheadSimMs === clampedMs
+      ) {
+        return;
+      }
+
+      const plan = ensureDagPlanForThread(thread);
+      if (!plan) return;
+
+      const preservedBlockId =
+        rs &&
+        rs.threadId === thread.threadId &&
+        rs.selectedDagBlockId &&
+        plan.blockById.has(rs.selectedDagBlockId)
+          ? rs.selectedDagBlockId
+          : null;
+
+      startOrUpdateDagReplay({
+        thread,
+        plan,
+        selectedBlockId: preservedBlockId,
+        playheadSimMs: clampedMs,
+        mode: rs?.mode,
+        speed: rs?.speed,
+        paused: rs ? rs.paused : true,
+        preserveMobileNav: true,
+        preserveCamera: Boolean(rs),
+      });
+    },
+
     startThreadReplay(entryId: string) {
       const state = stateAccess.getState();
       const found = findThreadEntryRecord(state, entryId);
@@ -445,6 +814,23 @@ export function createReplaySlice({
       const { entry, runId, thread } = found;
       if (!isEntryReplayable(entry) || !entry.snapshotBefore) {
         return;
+      }
+
+      if (thread?.dag && thread.dag.blocks.length > 0) {
+        customSealingBlockId = null;
+        customSealingActs = null;
+        const plan = ensureDagPlanForThread(thread);
+        const targetBlockId = entry.dagBlockId ?? entry.id;
+        const blockPlan = plan?.blockById.get(targetBlockId);
+        if (plan && blockPlan) {
+          startOrUpdateDagReplay({
+            thread,
+            plan,
+            selectedBlockId: blockPlan.block.blockId,
+            playheadSimMs: blockPlan.startMs,
+          });
+          return;
+        }
       }
 
       const entries =
@@ -484,6 +870,36 @@ export function createReplaySlice({
       const sourceEntry = findThreadEntryForArchivedOutput(state, output);
       const threadId = output.threadId ?? output.sourceRunId ?? state.displayedThreadId ?? 'live';
       const { entries, thread } = getEntriesAndThreadForReplay(state, threadId);
+
+      if (thread?.dag && thread.dag.blocks.length > 0) {
+        const sealBlock =
+          (sourceEntry
+            ? thread.dag.blocks.find(
+                (b) =>
+                  b.blockId === (sourceEntry.dagBlockId ?? sourceEntry.id) ||
+                  b.sourceEntryId === sourceEntry.id,
+              )
+            : undefined) ??
+          thread.dag.blocks.find((b) => b.eventType === 'output.archived');
+        if (sealBlock) {
+          activeDagPlan = null;
+          customSealingBlockId = sealBlock.blockId;
+          customSealingActs = output.sealingActScript;
+          const plan = ensureDagPlanForThread(thread);
+          const sealBlockPlan = plan?.blockById.get(sealBlock.blockId);
+          if (plan && sealBlockPlan) {
+            startOrUpdateDagReplay({
+              thread,
+              plan,
+              selectedBlockId: sealBlock.blockId,
+              playheadSimMs: sealBlockPlan.startMs,
+              mode: 'single',
+            });
+            return;
+          }
+        }
+      }
+
       const chronological = getChronologicalReplayableEntries(entries);
       const turnIndex = sourceEntry
         ? Math.max(0, chronological.findIndex((e) => e.id === sourceEntry.id))
@@ -543,6 +959,25 @@ export function createReplaySlice({
       const resolvedIdx = currentIdx >= 0 ? currentIdx : rs.turnIndex;
       if (resolvedIdx <= 0) return;
       const prevEntry = chronological[resolvedIdx - 1];
+
+      if (thread?.dag && activeDagPlan && rs.timelineId === thread.dag.timelineId) {
+        const plan = ensureDagPlanForThread(thread);
+        const prevBlock = plan?.blockById.get(prevEntry.dagBlockId ?? prevEntry.id);
+        if (plan && prevBlock) {
+          startOrUpdateDagReplay({
+            thread,
+            plan,
+            selectedBlockId: prevBlock.block.blockId,
+            playheadSimMs: prevBlock.startMs,
+            mode: rs.mode,
+            speed: rs.speed,
+            paused: rs.paused,
+            preserveMobileNav: true,
+          });
+          return;
+        }
+      }
+
       const derivedCast = deriveThreadParticipantCast(entries);
       const castIds =
         thread && thread.participantAgentIds.length > 0
@@ -569,6 +1004,25 @@ export function createReplaySlice({
       const resolvedIdx = currentIdx >= 0 ? currentIdx : rs.turnIndex;
       if (resolvedIdx >= chronological.length - 1) return;
       const nextEntry = chronological[resolvedIdx + 1];
+
+      if (thread?.dag && activeDagPlan && rs.timelineId === thread.dag.timelineId) {
+        const plan = ensureDagPlanForThread(thread);
+        const nextBlock = plan?.blockById.get(nextEntry.dagBlockId ?? nextEntry.id);
+        if (plan && nextBlock) {
+          startOrUpdateDagReplay({
+            thread,
+            plan,
+            selectedBlockId: nextBlock.block.blockId,
+            playheadSimMs: nextBlock.startMs,
+            mode: rs.mode,
+            speed: rs.speed,
+            paused: rs.paused,
+            preserveMobileNav: true,
+          });
+          return;
+        }
+      }
+
       const derivedCast = deriveThreadParticipantCast(entries);
       const castIds =
         thread && thread.participantAgentIds.length > 0
@@ -587,7 +1041,57 @@ export function createReplaySlice({
     seekReplay(progress: number) {
       const state = stateAccess.getState();
       const rs = state.replaySession;
-      if (!rs || !sourceSnapshot || typeof progress !== 'number' || !Number.isFinite(progress)) {
+      if (!rs || typeof progress !== 'number' || !Number.isFinite(progress)) {
+        return;
+      }
+
+      if (activeDagPlan && rs.timelineId === activeDagPlan.timelineId) {
+        const thread = state.threadsById[rs.threadId] ?? null;
+        const plan = (thread ? ensureDagPlanForThread(thread) : null) ?? activeDagPlan;
+        const clamped = clampUnitProgress(progress);
+        const selectedId = rs.selectedDagBlockId ?? null;
+        const selectedBlock =
+          (selectedId ? plan.blockById.get(selectedId) : undefined) ?? plan.blocksInTopoOrder[0];
+        if (!selectedBlock) return;
+        const targetSimMs =
+          selectedBlock.startMs +
+          clamped * Math.max(0, selectedBlock.endMs - selectedBlock.startMs);
+        dagPlayback3xMs = mapSimMsToPlaybackMs(plan.timeMap, targetSimMs);
+
+        const evaluated = evaluateDagAtPlayhead(plan, targetSimMs, {
+          isReplay: true,
+          viewportSize: state.stageViewportSize,
+          viewportMode: resolveViewportMode(state),
+          focusBlockId: selectedId,
+        });
+
+        if (enterGlide?.active) {
+          enterGlide.to = { ...evaluated.focusCamera };
+          const gT = clampUnitProgress(enterGlide.elapsedMs / enterGlide.durationMs);
+          evaluated.workingStage.camera = lerpCamera(
+            enterGlide.from,
+            enterGlide.to,
+            1 - Math.pow(1 - gT, 3),
+          );
+        }
+
+        const metrics = computeDagBlockProgress(selectedBlock, targetSimMs);
+        stateAccess.commit({
+          replaySession: {
+            ...rs,
+            progress: clamped,
+            paused: clamped >= 1 ? true : rs.paused,
+            sourceElapsedMs: metrics.sourceElapsedMs,
+            playheadSimMs: targetSimMs,
+            timelineRevision: plan.revision,
+            activeDagBlockIds: evaluated.activeBlockIds,
+            workingStage: evaluated.workingStage,
+          },
+        });
+        return;
+      }
+
+      if (!sourceSnapshot) {
         return;
       }
 
@@ -632,6 +1136,16 @@ export function createReplaySlice({
         return;
       }
 
+      if (activeDagPlan && rs.timelineId === activeDagPlan.timelineId) {
+        stateAccess.commit({
+          replaySession: {
+            ...rs,
+            speed,
+          },
+        });
+        return;
+      }
+
       const nextWallDur = computeReplayWallDurationMs(base3xDurationMs, speed);
       elapsedWallMs = rs.progress * nextWallDur;
 
@@ -646,7 +1160,63 @@ export function createReplaySlice({
     toggleReplayPlayback() {
       const state = stateAccess.getState();
       const rs = state.replaySession;
-      if (!rs || !sourceSnapshot) {
+      if (!rs) return;
+
+      if (activeDagPlan && rs.timelineId === activeDagPlan.timelineId) {
+        const thread = state.threadsById[rs.threadId] ?? null;
+        const plan = (thread ? ensureDagPlanForThread(thread) : null) ?? activeDagPlan;
+        const atEnd =
+          rs.mode === 'flow'
+            ? (rs.playheadSimMs ?? 0) >= plan.timeMap.simEndMs && rs.progress >= 1
+            : rs.progress >= 1;
+        if (atEnd && thread) {
+          if (rs.mode === 'flow') {
+            const firstBlock = plan.blocksInTopoOrder[0];
+            if (firstBlock) {
+              startOrUpdateDagReplay({
+                thread,
+                plan,
+                selectedBlockId: firstBlock.block.blockId,
+                playheadSimMs: plan.timeMap.simStartMs,
+                mode: rs.mode,
+                speed: rs.speed,
+                paused: false,
+                preserveMobileNav: true,
+              });
+            }
+          } else {
+            const sel =
+              (rs.selectedDagBlockId ? plan.blockById.get(rs.selectedDagBlockId) : undefined) ??
+              plan.blocksInTopoOrder[0];
+            if (sel) {
+              startOrUpdateDagReplay({
+                thread,
+                plan,
+                selectedBlockId: sel.block.blockId,
+                playheadSimMs: sel.startMs,
+                mode: rs.mode,
+                speed: rs.speed,
+                paused: false,
+                preserveMobileNav: true,
+              });
+            }
+          }
+          return;
+        }
+        const nextPaused = !rs.paused;
+        stateAccess.commit({
+          replaySession: {
+            ...rs,
+            paused: nextPaused,
+          },
+        });
+        if (!nextPaused) {
+          ensureAnimationLoop();
+        }
+        return;
+      }
+
+      if (!sourceSnapshot) {
         return;
       }
 
@@ -685,7 +1255,33 @@ export function createReplaySlice({
     restartReplay() {
       const state = stateAccess.getState();
       const rs = state.replaySession;
-      if (!rs || !sourceSnapshot) {
+      if (!rs) return;
+
+      if (activeDagPlan && rs.timelineId === activeDagPlan.timelineId) {
+        const thread = state.threadsById[rs.threadId] ?? null;
+        const plan = (thread ? ensureDagPlanForThread(thread) : null) ?? activeDagPlan;
+        if (!thread) return;
+        const targetBlock =
+          rs.mode === 'flow'
+            ? plan.blocksInTopoOrder[0]
+            : ((rs.selectedDagBlockId ? plan.blockById.get(rs.selectedDagBlockId) : undefined) ??
+              plan.blocksInTopoOrder[0]);
+        if (!targetBlock) return;
+        const startSimMs = rs.mode === 'flow' ? plan.timeMap.simStartMs : targetBlock.startMs;
+        startOrUpdateDagReplay({
+          thread,
+          plan,
+          selectedBlockId: targetBlock.block.blockId,
+          playheadSimMs: startSimMs,
+          mode: rs.mode,
+          speed: rs.speed,
+          paused: false,
+          preserveMobileNav: true,
+        });
+        return;
+      }
+
+      if (!sourceSnapshot) {
         return;
       }
 
@@ -955,10 +1551,49 @@ export function createReplaySlice({
   function forceReplayFrozenProgress(progress: number) {
     const state = stateAccess.getState();
     const rs = state.replaySession;
-    if (!rs || !sourceSnapshot) return;
+    if (!rs) return;
+    const clamped = clampUnitProgress(progress);
+
+    if (activeDagPlan && rs.timelineId === activeDagPlan.timelineId) {
+      const thread = state.threadsById[rs.threadId] ?? null;
+      const plan = (thread ? ensureDagPlanForThread(thread) : null) ?? activeDagPlan;
+      const selectedId = rs.selectedDagBlockId ?? null;
+      const selectedBlock =
+        (selectedId ? plan.blockById.get(selectedId) : undefined) ?? plan.blocksInTopoOrder[0];
+      if (!selectedBlock) return;
+      enterGlide = null;
+      exitGlide = null;
+      const targetSimMs =
+        selectedBlock.startMs +
+        clamped * Math.max(0, selectedBlock.endMs - selectedBlock.startMs);
+      dagPlayback3xMs = mapSimMsToPlaybackMs(plan.timeMap, targetSimMs);
+      const evaluated = evaluateDagAtPlayhead(plan, targetSimMs, {
+        isReplay: true,
+        viewportSize: state.stageViewportSize,
+        viewportMode: resolveViewportMode(state),
+        focusBlockId: selectedId,
+      });
+      const metrics = computeDagBlockProgress(selectedBlock, targetSimMs);
+      stateAccess.commit({
+        replaySession: {
+          ...rs,
+          progress: clamped,
+          paused: true,
+          enterGlide: null,
+          sourceElapsedMs: metrics.sourceElapsedMs,
+          playheadSimMs: targetSimMs,
+          timelineRevision: plan.revision,
+          activeDagBlockIds: evaluated.activeBlockIds,
+          workingStage: evaluated.workingStage,
+        },
+        exitDisplayCamera: null,
+      });
+      return;
+    }
+
+    if (!sourceSnapshot) return;
     enterGlide = null;
     exitGlide = null;
-    const clamped = clampUnitProgress(progress);
     const wallDur = computeReplayWallDurationMs(base3xDurationMs, rs.speed);
     elapsedWallMs = clamped * wallDur;
     const evaluated = evaluateChoreographyAtProgress(sourceSnapshot, sourceActs, clamped, {
@@ -1014,7 +1649,214 @@ export function createReplaySlice({
     }
 
     const rs = state.replaySession;
-    if (!rs || !sourceSnapshot) {
+    if (!rs) {
+      return { patch: {}, anyReplayActive: false };
+    }
+
+    if (activeDagPlan && rs.timelineId === activeDagPlan.timelineId) {
+      const thread = state.threadsById[rs.threadId] ?? null;
+      const plan = (thread ? ensureDagPlanForThread(thread) : null) ?? activeDagPlan;
+      let nextSimMs = Math.min(
+        plan.timeMap.simEndMs,
+        Math.max(plan.timeMap.simStartMs, rs.playheadSimMs ?? plan.timeMap.simStartMs),
+      );
+      if (plan.revision !== rs.timelineRevision) {
+        dagPlayback3xMs = mapSimMsToPlaybackMs(plan.timeMap, nextSimMs);
+      }
+      let nextPaused = rs.paused;
+      let nextSelectedBlockId: string | null = rs.selectedDagBlockId ?? null;
+      let nextEntryId = rs.entryId;
+      let nextTurnIndex = rs.turnIndex;
+      let nextTotalTurns = rs.totalTurns;
+      let nextActorLabel = rs.actorLabel;
+      let nextTargetLabel = rs.targetLabel;
+      let nextSourceDurationMs = rs.sourceDurationMs;
+      let nextSourceOutputKind = rs.sourceOutputKind;
+      let nextWorkingStage = rs.workingStage;
+      let nextSessionEnterGlide = rs.enterGlide ?? null;
+      let nextActiveDagBlockIds = rs.activeDagBlockIds ?? [];
+      let mutated = plan.revision !== rs.timelineRevision;
+
+      let selectedBlock =
+        (nextSelectedBlockId ? plan.blockById.get(nextSelectedBlockId) : undefined) ??
+        plan.blocksInTopoOrder[0];
+
+      const isTerminal =
+        rs.mode === 'flow'
+          ? nextSimMs >= plan.timeMap.simEndMs && rs.progress >= 1
+          : rs.progress >= 1;
+
+      if (!rs.paused && (!isTerminal || rs.mode === 'loop') && selectedBlock) {
+        const delta3xMs = dtMs * (rs.speed / 3);
+        const total3x = plan.timeMap.totalPlaybackMsAt3x;
+
+        if (rs.mode === 'flow') {
+          const nextPlay3x = dagPlayback3xMs + delta3xMs;
+          if (total3x <= 0 || nextPlay3x >= total3x) {
+            dagPlayback3xMs = total3x;
+            nextSimMs = plan.timeMap.simEndMs;
+            nextPaused = true;
+            if (thread) {
+              const chron = getChronologicalReplayableEntries(thread.entries);
+              if (chron.length > 0) {
+                const lastEntry = chron[chron.length - 1];
+                const lastBlock = plan.blockById.get(lastEntry.dagBlockId ?? lastEntry.id);
+                if (lastBlock) {
+                  selectedBlock = lastBlock;
+                  nextSelectedBlockId = lastBlock.block.blockId;
+                  nextEntryId = lastEntry.id;
+                  nextTurnIndex = chron.length - 1;
+                  nextTotalTurns = chron.length;
+                }
+              }
+            }
+          } else {
+            dagPlayback3xMs = nextPlay3x;
+            nextSimMs = mapPlaybackMsToSimMs(plan.timeMap, dagPlayback3xMs);
+            if (thread && nextSimMs >= selectedBlock.endMs) {
+              const chron = getChronologicalReplayableEntries(thread.entries);
+              const curChronIdx = chron.findIndex((e) => e.id === nextEntryId);
+              const startIdx = curChronIdx >= 0 ? curChronIdx : nextTurnIndex;
+              for (let idx = startIdx + 1; idx < chron.length; idx++) {
+                const candEntry = chron[idx];
+                const candBlock = plan.blockById.get(candEntry.dagBlockId ?? candEntry.id);
+                if (!candBlock) continue;
+                selectedBlock = candBlock;
+                nextSelectedBlockId = candBlock.block.blockId;
+                nextEntryId = candEntry.id;
+                nextTurnIndex = idx;
+                nextTotalTurns = chron.length;
+                if (candBlock.endMs > nextSimMs) break;
+              }
+            }
+          }
+        } else {
+          const bStart3x = mapSimMsToPlaybackMs(plan.timeMap, selectedBlock.startMs);
+          const bEnd3x = mapSimMsToPlaybackMs(plan.timeMap, selectedBlock.endMs);
+          const span3x = bEnd3x - bStart3x;
+
+          if (rs.mode === 'loop') {
+            if (span3x <= 0) {
+              dagPlayback3xMs = bStart3x;
+              nextSimMs = selectedBlock.startMs;
+            } else {
+              const rawOffset = dagPlayback3xMs - bStart3x + delta3xMs;
+              const wrappedOffset = ((rawOffset % span3x) + span3x) % span3x;
+              dagPlayback3xMs = bStart3x + wrappedOffset;
+              nextSimMs = mapPlaybackMsToSimMs(plan.timeMap, dagPlayback3xMs);
+            }
+          } else {
+            if (span3x <= 0 || dagPlayback3xMs + delta3xMs >= bEnd3x) {
+              dagPlayback3xMs = bEnd3x;
+              nextSimMs = selectedBlock.endMs;
+              nextPaused = true;
+            } else {
+              dagPlayback3xMs = Math.max(bStart3x, dagPlayback3xMs + delta3xMs);
+              nextSimMs = mapPlaybackMsToSimMs(plan.timeMap, dagPlayback3xMs);
+            }
+          }
+        }
+
+        const evaluated = evaluateDagAtPlayhead(plan, nextSimMs, {
+          isReplay: true,
+          viewportSize: state.stageViewportSize,
+          viewportMode: resolveViewportMode(state),
+          focusBlockId: nextSelectedBlockId,
+        });
+        nextWorkingStage = evaluated.workingStage;
+        nextActiveDagBlockIds = evaluated.activeBlockIds;
+
+        const labels = buildReplayRouteLabels(selectedBlock.acts, {
+          fromAgentId:
+            selectedBlock.block.fromAgentId ?? selectedBlock.block.trackAgentId,
+          toAgentId:
+            selectedBlock.block.toAgentId ?? selectedBlock.block.targetAgentId,
+          title: selectedBlock.block.headline,
+        });
+        nextActorLabel = labels.actorLabel;
+        nextTargetLabel = labels.targetLabel;
+        nextSourceDurationMs = selectedBlock.block.durationMs;
+        nextSourceOutputKind = selectedBlock.block.outputKind;
+
+        if (enterGlide?.active) {
+          enterGlide.to = { ...evaluated.focusCamera };
+        }
+        mutated = true;
+      }
+
+      if (enterGlide?.active) {
+        enterGlide.elapsedMs += dtMs;
+        const gT = clampUnitProgress(enterGlide.elapsedMs / enterGlide.durationMs);
+        const easeOut = 1 - Math.pow(1 - gT, 3);
+        nextWorkingStage = {
+          ...nextWorkingStage,
+          camera: lerpCamera(enterGlide.from, enterGlide.to, easeOut),
+        };
+        nextSessionEnterGlide = {
+          from: { ...enterGlide.from },
+          to: { ...enterGlide.to },
+          elapsedMs: enterGlide.elapsedMs,
+          durationMs: enterGlide.durationMs,
+        };
+        if (gT >= 1) {
+          enterGlide = null;
+          nextSessionEnterGlide = null;
+        }
+        mutated = true;
+      }
+
+      const metrics = selectedBlock
+        ? computeDagBlockProgress(selectedBlock, nextSimMs)
+        : { progress: rs.progress, sourceDurationMs: rs.sourceDurationMs, sourceElapsedMs: rs.sourceElapsedMs };
+      const finalProgress =
+        rs.mode === 'flow' && nextSimMs >= plan.timeMap.simEndMs && nextPaused
+          ? 1
+          : rs.mode === 'single' && nextPaused && selectedBlock && nextSimMs >= selectedBlock.endMs
+            ? 1
+            : metrics.progress;
+
+      const stillActive =
+        (!nextPaused &&
+          (rs.mode === 'loop' ||
+            (rs.mode === 'flow' ? nextSimMs < plan.timeMap.simEndMs : finalProgress < 1))) ||
+        Boolean(enterGlide?.active);
+
+      if (!mutated) {
+        return { patch: {}, anyReplayActive: stillActive };
+      }
+
+      return {
+        patch: {
+          lastReplayFocusEntryId: nextEntryId,
+          replaySession: {
+            ...rs,
+            entryId: nextEntryId,
+            turnIndex: nextTurnIndex,
+            totalTurns: nextTotalTurns,
+            progress: finalProgress,
+            paused: nextPaused,
+            enterGlide: nextSessionEnterGlide,
+            actorLabel: nextActorLabel,
+            targetLabel: nextTargetLabel,
+            sourceDurationMs: nextSourceDurationMs,
+            sourceElapsedMs:
+              nextSourceDurationMs !== null && nextSourceDurationMs > 0
+                ? Math.round(nextSourceDurationMs * finalProgress)
+                : metrics.sourceElapsedMs,
+            sourceOutputKind: nextSourceOutputKind,
+            playheadSimMs: nextSimMs,
+            selectedDagBlockId: nextSelectedBlockId,
+            timelineId: plan.timelineId,
+            timelineRevision: plan.revision,
+            activeDagBlockIds: nextActiveDagBlockIds,
+            workingStage: nextWorkingStage,
+          },
+        },
+        anyReplayActive: stillActive,
+      };
+    }
+
+    if (!sourceSnapshot) {
       return { patch: {}, anyReplayActive: false };
     }
 
@@ -1237,11 +2079,18 @@ export function createReplaySlice({
   function hasActiveReplayWork(): boolean {
     const state = stateAccess.getState();
     const rs = state.replaySession;
-    return Boolean(
-      exitGlide?.active ||
-        enterGlide?.active ||
-        (rs && !rs.paused && rs.progress < 1),
-    );
+    if (exitGlide?.active || enterGlide?.active) return true;
+    if (!rs || rs.paused) return false;
+    if (activeDagPlan && rs.timelineId === activeDagPlan.timelineId) {
+      if (rs.mode === 'loop') return true;
+      if (rs.mode === 'flow') {
+        const thread = state.threadsById[rs.threadId] ?? null;
+        const latestEndMs = thread?.dag?.timeMap.simEndMs ?? activeDagPlan.timeMap.simEndMs;
+        return (rs.playheadSimMs ?? 0) < latestEndMs;
+      }
+      return rs.progress < 1;
+    }
+    return rs.progress < 1;
   }
 
   function disposeReplay() {
