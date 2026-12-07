@@ -2119,8 +2119,12 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
     await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
 
-    // Jump half -> full (86%) via [Logs (N) ->]
-    await page.getByTestId('mobile-timeline-open-logs-btn').tap();
+    // Ensure Logs (N) -> button is unclipped inside 390px before jumping half -> full (86%)
+    const halfLogsBtn = page.getByTestId('mobile-timeline-open-logs-btn');
+    const halfLogsBox = await halfLogsBtn.boundingBox();
+    expect(halfLogsBox).not.toBeNull();
+    expect(halfLogsBox!.x + halfLogsBox!.width).toBeLessThanOrEqual(388);
+    await halfLogsBtn.tap();
     await expect(viewport).toHaveAttribute('data-sheet-detent', 'full');
     await expect(page.getByTestId('block-log-panel')).toBeVisible();
     const fullBox = await sheet.boundingBox();
@@ -2162,6 +2166,8 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await expect(sheet).toHaveAttribute('data-sheet-side', 'right');
     const sheetRightBox = await sheet.boundingBox();
     expect(sheetRightBox).not.toBeNull();
+    expect(sheetRightBox!.x).toBeGreaterThanOrEqual(844 * 0.44);
+    expect(sheetRightBox!.x + sheetRightBox!.width).toBeGreaterThanOrEqual(843);
     expect(sheetRightBox!.width / 844).toBeGreaterThan(0.45);
     expect(sheetRightBox!.width / 844).toBeLessThan(0.58);
     await assertMobileReplayChromeNonOverlap(page, 'mobile 844x390 landscape right 52% sheet');
