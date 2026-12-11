@@ -3420,8 +3420,8 @@ export function runPreAudit({
 
   let effectiveBaseRef = baseRef;
   let effectiveHeadRef = headRef;
-  let effectiveBody = draftBodyOverride;
-  let bodySource = draftBodyOverride !== null ? 'text-file' : 'pr-body';
+  let publishedBody = null;
+  let bodySource = 'text-file';
   let resolvedPrNumber = null;
 
   if (isPrMode) {
@@ -3584,22 +3584,20 @@ export function runPreAudit({
 
     effectiveBaseRef = baseOid;
     effectiveHeadRef = headOid;
-    if (draftBodyOverride === null) {
-      if (typeof prJson.body !== 'string') {
-        errors.push(
-          makeIssue(
-            `pr#${prStr}`,
-            1,
-            'body',
-            'pre-audit-missing-pr-body',
-            `PR #${resolvedPrNumber} payload is missing a string body.`,
-          ),
-        );
-        return { ok: false, mode: 'pr', prNumber: resolvedPrNumber, errors };
-      }
-      effectiveBody = prJson.body;
-      bodySource = 'pr-body';
+    if (typeof prJson.body !== 'string') {
+      errors.push(
+        makeIssue(
+          `pr#${prStr}`,
+          1,
+          'body',
+          'pre-audit-missing-pr-body',
+          `PR #${resolvedPrNumber} payload is missing a string body.`,
+        ),
+      );
+      return { ok: false, mode: 'pr', prNumber: resolvedPrNumber, errors };
     }
+    publishedBody = prJson.body;
+    bodySource = draftBodyOverride !== null ? 'pr-body+text-file' : 'pr-body';
   } else {
     if (draftBodyOverride === null) {
       errors.push(
@@ -3613,6 +3611,7 @@ export function runPreAudit({
       );
       return { ok: false, mode: 'refs', errors };
     }
+    bodySource = 'text-file';
   }
 
   const risk = classifyRiskFromRefs({
@@ -3738,22 +3737,51 @@ export function runPreAudit({
     );
   }
 
-  const bodyLabel = isPrMode ? `pr#${resolvedPrNumber}:body` : 'draft-body';
-  scanAstProseForGlossary(
-    repoRoot,
-    bodyLabel,
-    effectiveBody,
-    glossaryMatcher,
-    glossaryErrors,
-    0,
-    {
-      checkRelativeLinks: false,
-      omitGlossaryAvoidDefinitions: false,
-    },
-  );
+  if (isPrMode) {
+    scanAstProseForGlossary(
+      repoRoot,
+      `pr#${resolvedPrNumber}:body`,
+      publishedBody,
+      glossaryMatcher,
+      glossaryErrors,
+      0,
+      {
+        checkRelativeLinks: false,
+        omitGlossaryAvoidDefinitions: false,
+      },
+    );
+    if (draftBodyOverride !== null) {
+      scanAstProseForGlossary(
+        repoRoot,
+        `pr#${resolvedPrNumber}:draft-body`,
+        draftBodyOverride,
+        glossaryMatcher,
+        glossaryErrors,
+        0,
+        {
+          checkRelativeLinks: false,
+          omitGlossaryAvoidDefinitions: false,
+        },
+      );
+    }
+  } else {
+    scanAstProseForGlossary(
+      repoRoot,
+      'draft-body',
+      draftBodyOverride,
+      glossaryMatcher,
+      glossaryErrors,
+      0,
+      {
+        checkRelativeLinks: false,
+        omitGlossaryAvoidDefinitions: false,
+      },
+    );
+  }
   errors.push(...glossaryErrors);
 
   // Evidence verification over full Git-derived path list.
+  // In PR mode, always validate published PR body and also validate any --text-file draft.
   let evidenceOk = false;
   let evidenceDisposition = 'unverified';
   if (!isPrMode && risk.renderAffectingPaths.length > 0) {
@@ -3768,12 +3796,46 @@ export function runPreAudit({
         `Render-affecting paths changed (${risk.renderAffectingPaths.join(', ')}); PR-bound ui-evidence/pr-<N>/<HEAD> cannot be verified in ref-only mode. Re-run with --pre-audit --pr <N>.`,
       ),
     );
-  } else {
-    const evRes = verifyPrEvidence({
-      number: isPrMode ? resolvedPrNumber : 0,
+  } else if (isPrMode) {
+    const pubEvRes = verifyPrEvidence({
+      number: resolvedPrNumber,
       headRefOid: risk.headOid,
       files: risk.paths,
-      body: effectiveBody,
+      body: publishedBody,
+    });
+    evidenceOk = pubEvRes.ok;
+    evidenceDisposition = pubEvRes.mode;
+    if (!pubEvRes.ok) {
+      errors.push(...pubEvRes.errors);
+    }
+    if (draftBodyOverride !== null) {
+      const draftEvRes = verifyPrEvidence({
+        number: resolvedPrNumber,
+        headRefOid: risk.headOid,
+        files: risk.paths,
+        body: draftBodyOverride,
+      });
+      if (!draftEvRes.ok) {
+        evidenceOk = false;
+        for (const err of draftEvRes.errors) {
+          errors.push(
+            makeIssue(
+              `pr#${resolvedPrNumber}:draft-body`,
+              err.line,
+              err.field,
+              err.rule,
+              `[--text-file draft] ${err.message}`,
+            ),
+          );
+        }
+      }
+    }
+  } else {
+    const evRes = verifyPrEvidence({
+      number: 0,
+      headRefOid: risk.headOid,
+      files: risk.paths,
+      body: draftBodyOverride,
     });
     evidenceOk = evRes.ok;
     evidenceDisposition = evRes.mode;
@@ -3805,6 +3867,7 @@ export function runPreAudit({
       ok: glossaryErrors.length === 0,
       scannedDocs: survivingMarkdownPaths,
       scannedBody: true,
+      scannedDraft: draftBodyOverride !== null,
       violationCount: glossaryErrors.length,
     },
     gate2: {
@@ -4123,8 +4186,14 @@ function runCli() {
         console.log(`  Evidence Disposition: ${res.evidence.disposition} (${res.evidence.ok ? 'PASS' : 'FAIL'})`);
       }
       if (res.glossary) {
+        const bodyDesc =
+          res.mode === 'pr'
+            ? res.glossary.scannedDraft
+              ? 'PR body + draft'
+              : 'PR body'
+            : 'draft body';
         console.log(
-          `  Glossary Status: ${res.glossary.ok ? 'PASS' : 'FAIL'} (${res.glossary.scannedDocs.length} changed doc(s) + PR body, ${res.glossary.violationCount} violation(s))`,
+          `  Glossary Status: ${res.glossary.ok ? 'PASS' : 'FAIL'} (${res.glossary.scannedDocs.length} changed doc(s) + ${bodyDesc}, ${res.glossary.violationCount} violation(s))`,
         );
       }
       console.log(`  ${GATE2_SUMMARY_LINE}`);

@@ -1342,7 +1342,7 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         'Gate 2: explicit human approval required after independent Audit PASS, green checks and candidate preview',
       );
 
-      // Using frozen headOid GLOSSARY.md catches newly added "gizmo" in --text-file draft body!
+      // Using frozen headOid GLOSSARY.md catches newly added "gizmo" in --text-file draft body while also checking published PR body!
       const badDraftPath = path.join(repo, 'draft-bad.md');
       fs.writeFileSync(badDraftPath, `${EXEMPTION_BODY}\n\nAdded a new gizmo for testing.\n`, 'utf8');
       const failBodyGlossary = runPreAudit({
@@ -1352,13 +1352,93 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         ghRunner: ghOpenClean,
       });
       expect(failBodyGlossary.ok).toBe(false);
-      expect(failBodyGlossary.bodySource).toBe('text-file');
-      expect(failBodyGlossary.errors.some((e) => e.file === 'pr#52:body' && e.rule === 'glossary-avoid-leak')).toBe(true);
+      expect(failBodyGlossary.bodySource).toBe('pr-body+text-file');
+      expect(failBodyGlossary.glossary?.scannedBody).toBe(true);
+      expect(failBodyGlossary.glossary?.scannedDraft).toBe(true);
+      expect(failBodyGlossary.errors.some((e) => e.file === 'pr#52:draft-body' && e.rule === 'glossary-avoid-leak')).toBe(true);
       fs.rmSync(badDraftPath);
 
-      // --text-file does NOT bypass PR identity checks (closed PR / non-main base / stale HEAD still fail!)
+      // Clean published PR body + non-exempt --text-file draft FAILS evidence annotated to draft-body
+      const nonExemptDraftPath = path.join(repo, 'draft-no-exemption.md');
+      fs.writeFileSync(nonExemptDraftPath, '## Summary\nClean prose without exemption.\n', 'utf8');
+      const failDraftEvidence = runPreAudit({
+        repoRoot: repo,
+        prNumber: 52,
+        textFile: nonExemptDraftPath,
+        ghRunner: ghOpenClean,
+      });
+      expect(failDraftEvidence.ok).toBe(false);
+      expect(failDraftEvidence.bodySource).toBe('pr-body+text-file');
+      expect(failDraftEvidence.evidence?.ok).toBe(false);
+      expect(
+        failDraftEvidence.errors.some(
+          (e) => e.file === 'pr#52:draft-body' && e.rule === 'pr-missing-rule9-exemption',
+        ),
+      ).toBe(true);
+      fs.rmSync(nonExemptDraftPath);
+
+      // Clean local --text-file paired with clean published PR body PASSES with pr-body+text-file
       const goodDraftPath = path.join(repo, 'draft-good.md');
       fs.writeFileSync(goodDraftPath, EXEMPTION_BODY, 'utf8');
+      const passBothBodies = runPreAudit({
+        repoRoot: repo,
+        prNumber: 52,
+        textFile: goodDraftPath,
+        ghRunner: ghOpenClean,
+      });
+      expect(passBothBodies.ok, JSON.stringify(passBothBodies.errors)).toBe(true);
+      expect(passBothBodies.bodySource).toBe('pr-body+text-file');
+      expect(passBothBodies.glossary?.scannedDraft).toBe(true);
+
+      // Clean local --text-file CANNOT mask a non-compliant published PR body (Glossary leak + missing Rule 9 exemption)
+      const failMaskedNonRender = runPreAudit({
+        repoRoot: repo,
+        prNumber: 52,
+        textFile: goodDraftPath,
+        ghRunner: () => ({
+          ok: true,
+          stdout: JSON.stringify({
+            number: 52,
+            state: 'OPEN',
+            baseRefName: 'main',
+            baseRefOid: baseSha,
+            headRefOid: cleanDocHead,
+            body: '## Summary\nA brief for this cycle.\n',
+          }),
+        }),
+      });
+      expect(failMaskedNonRender.ok).toBe(false);
+      expect(failMaskedNonRender.bodySource).toBe('pr-body+text-file');
+      expect(failMaskedNonRender.glossary?.ok).toBe(false);
+      expect(failMaskedNonRender.evidence?.ok).toBe(false);
+      expect(
+        failMaskedNonRender.errors.some((e) => e.file === 'pr#52:body' && e.rule === 'glossary-avoid-leak'),
+      ).toBe(true);
+      expect(
+        failMaskedNonRender.errors.some((e) => e.rule === 'pr-missing-rule9-exemption'),
+      ).toBe(true);
+
+      // Missing published PR body FAILS even when clean --text-file is provided
+      expect(
+        runPreAudit({
+          repoRoot: repo,
+          prNumber: 52,
+          textFile: goodDraftPath,
+          ghRunner: () => ({
+            ok: true,
+            stdout: JSON.stringify({
+              number: 52,
+              state: 'OPEN',
+              baseRefName: 'main',
+              baseRefOid: baseSha,
+              headRefOid: cleanDocHead,
+              body: null,
+            }),
+          }),
+        }).errors.some((e) => e.rule === 'pre-audit-missing-pr-body'),
+      ).toBe(true);
+
+      // --text-file does NOT bypass PR identity checks (closed PR / non-main base / stale HEAD still fail!)
       expect(
         runPreAudit({
           repoRoot: repo,
@@ -1517,6 +1597,57 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         'docs/factory/skills/audit-checks/wkwebview-containment.md',
         'docs/factory/skills/audit-checks/ui-evidence-redesign.md',
       ]);
+
+      // Clean render --text-file CANNOT mask stale or missing visual evidence in published PR #77 body!
+      const goodRenderDraftPath = path.join(repo, 'draft-render-good.md');
+      fs.writeFileSync(goodRenderDraftPath, makeEvidenceBody(77, renderHead), 'utf8');
+
+      const failMaskedStaleEvidence = runPreAudit({
+        repoRoot: repo,
+        prNumber: 77,
+        textFile: goodRenderDraftPath,
+        ghRunner: () => ({
+          ok: true,
+          stdout: JSON.stringify({
+            number: 77,
+            state: 'OPEN',
+            baseRefName: 'main',
+            baseRefOid: baseSha,
+            headRefOid: renderHead,
+            body: makeEvidenceBody(77, 'deadbeef00000000000000000000000000000000'),
+          }),
+        }),
+      });
+      expect(failMaskedStaleEvidence.ok).toBe(false);
+      expect(failMaskedStaleEvidence.bodySource).toBe('pr-body+text-file');
+      expect(failMaskedStaleEvidence.evidence?.ok).toBe(false);
+      expect(
+        failMaskedStaleEvidence.errors.some((e) => e.rule === 'pr-stale-visual-evidence'),
+      ).toBe(true);
+
+      const failMaskedMissingEvidence = runPreAudit({
+        repoRoot: repo,
+        prNumber: 77,
+        textFile: goodRenderDraftPath,
+        ghRunner: () => ({
+          ok: true,
+          stdout: JSON.stringify({
+            number: 77,
+            state: 'OPEN',
+            baseRefName: 'main',
+            baseRefOid: baseSha,
+            headRefOid: renderHead,
+            body: EXEMPTION_BODY,
+          }),
+        }),
+      });
+      expect(failMaskedMissingEvidence.ok).toBe(false);
+      expect(failMaskedMissingEvidence.bodySource).toBe('pr-body+text-file');
+      expect(failMaskedMissingEvidence.evidence?.ok).toBe(false);
+      expect(
+        failMaskedMissingEvidence.errors.some((e) => e.rule === 'pr-missing-visual-evidence'),
+      ).toBe(true);
+      fs.rmSync(goodRenderDraftPath);
 
       // CLI end-to-end with stub gh verifying zero writes and clean human output
       const stubBinDir = path.join(repo, '.stub-bin');
