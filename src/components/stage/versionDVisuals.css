@@ -1,0 +1,124 @@
+/* ================= Version D Ligne Claire Stage Visual Kit Motion Rules ================= */
+
+@keyframes vdMaglevFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes vdMaglevRing {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.42;
+  }
+}
+
+@keyframes vdHoloFlicker {
+  0%,
+  100% {
+    opacity: 0.92;
+  }
+  50% {
+    opacity: 0.74;
+  }
+}
+
+@keyframes vdProbePulse {
+  0%,
+  100% {
+    opacity: 0.88;
+  }
+  50% {
+    opacity: 0.54;
+  }
+}
+
+@keyframes vdPortalShimmer {
+  0%,
+  100% {
+    opacity: 0.94;
+  }
+  50% {
+    opacity: 0.58;
+  }
+}
+
+@keyframes vdRotorSpin {
+  0%,
+  100% {
+    opacity: 0.84;
+  }
+  50% {
+    opacity: 0.44;
+  }
+}
+
+@keyframes vdCelebratePop {
+  0%,
+  100% {
+    opacity: 0.98;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
+.vd-maglev-float {
+  animation: vdMaglevFloat 2.6s ease-in-out infinite;
+}
+
+.vd-maglev-ring {
+  animation: vdMaglevRing 2.1s ease-in-out infinite;
+}
+
+.vd-holo-flicker {
+  animation: vdHoloFlicker 1.9s ease-in-out infinite;
+}
+
+.vd-probe-orbit-pulse {
+  animation: vdProbePulse 1.8s ease-in-out infinite;
+}
+
+.vd-portal-shimmer {
+  animation: vdPortalShimmer 2.2s ease-in-out infinite;
+}
+
+.vd-rotor-spin {
+  animation: vdRotorSpin 0.45s linear infinite;
+}
+
+.vd-celebrate-pop {
+  animation: vdCelebratePop 1.6s ease-in-out infinite;
+}
+
+[data-reduced-motion="true"] .vd-maglev-float,
+[data-reduced-motion="true"] .vd-maglev-ring,
+[data-reduced-motion="true"] .vd-holo-flicker,
+[data-reduced-motion="true"] .vd-probe-orbit-pulse,
+[data-reduced-motion="true"] .vd-portal-shimmer,
+[data-reduced-motion="true"] .vd-rotor-spin,
+[data-reduced-motion="true"] .vd-celebrate-pop,
+[data-reduced-motion="true"].vd-maglev-float,
+[data-reduced-motion="true"].vd-maglev-ring,
+[data-reduced-motion="true"].vd-holo-flicker,
+[data-reduced-motion="true"].vd-probe-orbit-pulse,
+[data-reduced-motion="true"].vd-portal-shimmer,
+[data-reduced-motion="true"].vd-rotor-spin,
+[data-reduced-motion="true"].vd-celebrate-pop,
+body[data-freeze="true"] .vd-maglev-float,
+body[data-freeze="true"] .vd-maglev-ring,
+body[data-freeze="true"] .vd-holo-flicker,
+body[data-freeze="true"] .vd-probe-orbit-pulse,
+body[data-freeze="true"] .vd-portal-shimmer,
+body[data-freeze="true"] .vd-rotor-spin,
+body[data-freeze="true"] .vd-celebrate-pop {
+  animation: none !important;
+  transition: none !important;
+}
