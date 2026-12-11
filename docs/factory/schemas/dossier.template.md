@@ -34,11 +34,15 @@ Every stage transition in the **Software Factory** produces a concise Markdown *
 
 ## 2. Implementation Dossier (`Creator / Builder → Orchestrator`)
 
+Record the deterministic `Risk Band` (`LOW` | `MEDIUM` | `HIGH`) computed from `--classify-risk`, self-flight receipt from `--pre-audit`, and `Blast Radius & Rollback Note`. For `HIGH` diffs, the **Implementation Dossier** note must name affected surfaces and consumers, the rollback trigger, and the safe reversal or host resync operation; non-`HIGH` diffs may mark the note `not-required`.
+
 ```markdown
 # Implementation Dossier — Issue #<N> (PR #<PR>)
 - **Authors**: NAS Creator (Zoe) / NAS Builder (Kai)
 - **Worktree & Branch**: `<branch-name>`
 - **Pull Request**: `<PR URL>` (`HEAD <sha>`)
+- **Risk Band**: `LOW` | `MEDIUM` | `HIGH` (`challengerMode`: `optional` | `ui-targeted` | `mandatory`)
+- **Blast Radius & Rollback Note**: `<HIGH: affected surfaces/consumers, rollback trigger, and safe reversal / Hard Rule 8 host resync operation>` | `not-required (non-HIGH)`
 
 ## Changes Made
 - ...
@@ -51,6 +55,8 @@ Every stage transition in the **Software Factory** produces a concise Markdown *
 - `pnpm test`: PASS (`<X>/<X>` tests)
 - `pnpm build`: PASS
 - `pnpm test:e2e`: PASS (`<Y>/<Y>` tests)
+- `node scripts/check-factory.mjs --classify-risk --base origin/main --head HEAD --json`: `<LOW|MEDIUM|HIGH>` (`<requiredCards>`)
+- `node scripts/check-factory.mjs --pre-audit --pr <PR>`: PASS
 - `node scripts/check-factory.mjs --check-pr <PR>`: PASS
 - **Hard Rule 9 Visual Evidence / Exemption**: `<ui-evidence/pr-N table @ HEAD>` OR `<verified zero-render-delta Hard Rule 9 Exemption>`
 - **Port 5173 Preview**: `pnpm preview:preflight` PASS (`<Local + Tailscale URLs>`)
@@ -64,13 +70,15 @@ Every stage transition in the **Software Factory** produces a concise Markdown *
 
 ## 3. Audit Verdict Dossier (`Auditor → Orchestrator`)
 
-For UI, store, or architecture-sensitive PRs, *Auditor* dispatches an isolated **Fresh-Context Consensus Challenger** receiving **only** the originating GitHub Issue, `GLOSSARY.md`, `docs/adr/`, `git diff`, and applicable visual crops (never the Implementation Dossier summary or initial verdict). *Auditor* independently reconciles every counterexample against frozen `HEAD` before issuing `PASS` or `REVISE`.
+*Auditor* independently verifies the computed `Risk Band` (`LOW` | `MEDIUM` | `HIGH`), loads the triggered `audit-checks` cards, and records its independent disposition on the `Blast Radius & Rollback Note` for `HIGH` changes (non-`HIGH` diffs may mark the note `not-required`). Following `challengerMode` (`HIGH` mandatory, `MEDIUM` targeted, `LOW` optional), *Auditor* dispatches an isolated **Fresh-Context Consensus Challenger** receiving **only** the originating GitHub Issue, `GLOSSARY.md`, `docs/adr/`, `git diff`, and applicable visual crops (never the Implementation Dossier summary or initial verdict). *Auditor* independently reconciles every counterexample against frozen `HEAD` before issuing `PASS` or `REVISE`.
 
 ```markdown
 # Audit Verdict Dossier — Issue #<N> (PR #<PR>)
 - **Author**: NAS Auditor (Leo)
 - **Verdict**: `PASS` | `REVISE`
 - **Audit Engine**: `<engine>` (`default` | `owner-approved fallback, Item #<n>`)
+- **Risk Band**: `LOW` | `MEDIUM` | `HIGH` (`challengerMode`: `optional` | `ui-targeted` | `mandatory`)
+- **Blast Radius & Rollback Note**: `verified (<independent disposition>)` | `not-required (non-HIGH)`
 - **Consensus Challenger**: `not-required` | `ran (<engine>, counterexamples accepted: <k>, rejected: <m>)`
 
 ## Axis 1 — Spec Compliance (vs. Issue #<N> & Spec Dossier)
@@ -87,6 +95,8 @@ For UI, store, or architecture-sensitive PRs, *Auditor* dispatches an isolated *
 ## Independent Verification Run
 - `pnpm typecheck && pnpm check:exports && pnpm check:zero-emoji && pnpm check:factory`: PASS/FAIL
 - `pnpm test && pnpm test:e2e`: PASS/FAIL
+- `node scripts/check-factory.mjs --classify-risk --base origin/main --head HEAD --json`: `<LOW|MEDIUM|HIGH>` (triggered cards loaded)
+- `node scripts/check-factory.mjs --pre-audit --pr <PR>`: PASS/FAIL
 - `node scripts/check-factory.mjs --check-pr <PR>`: PASS/FAIL
 - Live Preview HTTP/DOM sanity (`5173`): PASS/FAIL
 

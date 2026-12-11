@@ -15,20 +15,25 @@ Portable 5-**Role** SDLC orchestration contract ([ADR-0003](../../adr/0003-self-
 5. **Two Mandatory Human Approval Gates**:
    - **Gate 1 — Spec Gate (`spec_signoff`)**: Pause before implementation whenever an issue lacks `ready-for-agent` or *Strategist* surfaces an unresolved domain/ADR trade-off.
    - **Gate 2 — Merge & Live-Preview Gate (`merge_signoff`)**: Open only after *Auditor* emits `Verdict: PASS` on an open PR with all required verification gates green and candidate preview reachability verified. **Never merge a PR or close an issue without explicit human approval on Gate 2.** *(Even when CI skips Playwright E2E on inert-docs diffs, Gate 2 human sign-off remains mandatory.)*
-6. **Fresh-Context Adversarial Audit + Consensus Challenger**:
-   - *Auditor* runs on an independent cross-engine session (`pi` default per `ADR-0003`; fallback requires Gate 12 approval) and never shares write context with *Creator* or *Builder*.
-   - For UI, store, or architecture-sensitive PRs, *Auditor* dispatches a read-only **Fresh-Context Consensus Challenger** receiving **only** the originating GitHub Issue, `GLOSSARY.md`, `docs/adr/`, `git diff`, and applicable visual crops (never the **Implementation Dossier** summary or initial verdict). Challenger acts solely as an adversarial counterexample finder — never as implementer, Audit substitute, fallback authorization, or human sign-off.
+6. **Pre-Audit Self-Flight, Risk-Banded Adversarial Audit & Layer 1 / Layer 2 Separation**:
+   - **Read-Only Layer 1 Self-Flight**: Before relaying an **Implementation Dossier** for Audit, implementing **Roles** execute a read-only self-flight gate over the frozen candidate diff (`merge-base..HEAD`) to compute the deterministic blast-radius **Risk Band** (`LOW` | `MEDIUM` | `HIGH`), emit exact required verification cards, check changed surviving Markdown documents plus staged/published PR prose against frozen `GLOSSARY.md`, and verify visual-evidence or zero-render-delta exemption parity.
+   - **Independent Cross-Engine Audit & Layer 2 Semantics**: *Auditor* runs on an independent cross-engine session (`pi` default per `ADR-0003`; fallback requires Hard Rule 12 approval) and never shares write context with *Creator* or *Builder*. Layer 1 deterministic checks never substitute for Layer 2 semantic Audit (spec fidelity, `ADR-0001..0003` invariants, reciprocal `GLOSSARY.md` semantics, visual inspection, and rollback verification) or mandatory **Approval Gate 2** human sign-off.
+   - **Risk-Banded Fresh-Context Consensus Challenger**:
+     - `HIGH` (`challengerMode: mandatory`): Requires a concrete **Blast Radius & Rollback Note** (affected surfaces/consumers, rollback trigger, and safe reversal/resync steps) verified independently by *Auditor*, plus at least `1` read-only **Fresh-Context Consensus Challenger** round.
+     - `MEDIUM` (`challengerMode: ui-targeted`): Dispatches `1` targeted challenger round focused on the triggered verification cards.
+     - `LOW` (`challengerMode: optional`): Challenger sub-pass is optional without ever skipping baseline independent Audit or **Approval Gate 2**.
+     - Every challenger session receives **only** the originating issue, `GLOSSARY.md`, `docs/adr/`, `git diff`, and applicable visual crops (never the **Implementation Dossier** summary or initial verdict). Challenger acts solely as an adversarial counterexample finder — never as implementer, Audit substitute, fallback authorization, or human sign-off.
    - **Challenger Materiality Gate & Cap**: Cap **Fresh-Context Consensus Challenger** dispatches at **at most `1–2` rounds per PR**. Challenger findings may block (`REVISE`) **only** on realistic, reachable business/domain/`ADR` contract, security, or user-facing regression risks. Synthetic or contrived edge cases targeting internal validator scripts (such as pathological nested CommonMark HTML-block edge cases or natural-language grammar corner cases) **must** be classified as **`Non-blocking / Deferred`** and **must never** trigger infinite `REVISE` cycles.
 7. **Owner-Approved Engine Fallback (Hard Rule 12)**:
    - On quota/rate-limit/outage errors, halt and escalate to *Orchestrator*, who opens a human **Approval Gate** offering: (a) wait for quota reset/top-up, (b) owner model/engine switch, or (c) owner-authorized fresh read-only independent fallback session.
    - Never silently substitute engines, skip Audit, or let an implementing session audit its own PR. Record `Audit Engine: <engine> (owner-approved fallback, Item #<n>)` in the **Audit Verdict Dossier** and trace (`gate: "engine_fallback"`).
 8. **Ordered Post-Merge Teardown (Only After Gate 2 Merge)**:
-   1. Confirm GitHub records the PR state as `MERGED` (never gate on `git branch --merged`, because squash merges rewrite commit SHAs).
+   1. Confirm the pull request state is positively recorded as `MERGED` with an authoritative merge commit (never gate on `git branch --merged`, because squash merges rewrite commit SHAs).
    2. Verify every cycle child worktree has empty `git status --porcelain`; if dirty, stop and ask.
-   3. Fast-forward the primary `main` checkout and hand live preview back to `main` *before* deleting any child worktree.
-   4. Remove cycle child worktrees cleanly.
-   5. Prune squash-merged local feature branches (and any `ui-evidence/pr-<PR>` orphan branch locally and on `origin`) strictly after step 1 confirmed `MERGED`.
-   6. Confirm clean worktree/branch listings (`pnpm check:factory --check-pr <PR> --check-teardown` is read-only and never auto-deletes).
+   3. Fast-forward the primary `main` checkout, confirm `main` contains the merged revision, hand live preview back to `main`, and verify preview reachability and served-revision provenance *before* removing any child worktree.
+   4. Remove cycle child worktrees cleanly only after step 3 succeeds.
+   5. Complete safe branch cleanup (prune squash-merged local feature branches and any orphan visual-evidence branch strictly after step 1 confirmed `MERGED`) and verify clean worktree/branch listings via read-only inspection (never auto-delete on unverified state).
+   6. Verify deployment completion for the exact merged revision before archiving the **Output**, closing the issue, or completing the tracking item (any failed or unverified check leaves that teardown step incomplete and halts progression — never triggering automatic rollback, branch deletion, or issue closure).
 
 ---
 
@@ -38,10 +43,16 @@ These host bindings apply **only** while running over Orca (`orcad`):
 
 - **CLI Resolution**: Always invoke `"${ORCA_CLI_COMMAND:-/home/node/.config/orca/cli/bin/orca}"`.
 - **Child-Worktree Trust Policy (Hard Rule 6)**: Pre-trust `/home/node/orca/workspaces` in `~/.gemini/antigravity-cli/settings.json` (`trustedWorkspaces`) for routine child-worktree edits/tests while keeping `main` push and PR merge behind **Gate 2**.
+- **Deterministic Risk Banding & Pre-Audit Self-Flight**:
+  - Compute frozen blast-radius risk and required cards via `node scripts/check-factory.mjs --classify-risk --base origin/main --head HEAD --json` (`--paths ...` is inspection-only and conservatively reports `HIGH` with `changedLines: null`).
+  - Before Audit handoff, run `node scripts/check-factory.mjs --pre-audit --pr <PR#>` against the published PR (or `--pre-audit --base origin/main --head HEAD --text-file <draft.md>` before opening a zero-render-delta PR; render-affecting diffs require `--pr <PR#>`).
 - **Group Handoffs (Hard Rule 2)**: Child-worktree sessions report `worker_done` to their owning **Role**; **Roles** hand **Dossiers** back to *Orchestrator* via `orca orchestration send --to "bot:NAS Orchestrator (Ara)" --item <n> --type handoff` (omitting `--chat new` inside Bot Groups, setting Item status to `waiting` while peers own the turn).
 - **Sequential Multi-Role Branch Handoff (Hard Rule 7)**: When *Builder* adopts a branch still checked out in *Creator*'s sibling worktree, **never** run `git checkout -B <branch>`; instead run `git fetch origin`, `git reset --hard origin/<branch>`, and `git push -u origin HEAD:<branch>`.
 - **Retained-Session Revision Reuse (Hard Rule 10)**: Route *Auditor* (`REVISE`) and Gate 2 revision rounds via follow-up messages on the still-open child-worktree dispatch (`orca orchestration send --to dispatch:<id>`) whenever possible.
-- **Host Contract Sync (Hard Rule 8)**: After merging any PR modifying `docs/factory/bots/` or `docs/factory/skills/`, run `bash scripts/sync-nas-bots.sh` from fast-forwarded `main` (never mid-PR) and verify with `pnpm check:factory --check-host`.
+- **Post-Merge Preview Smoke & GitHub Pages Verification**:
+  - After fast-forwarding `main` and returning the persistent `:5173` Vite preview server to `main`, run `PREVIEW_PORT=5173 pnpm preview:preflight` and verify served `HEAD` matches fast-forwarded `main` before deleting any child worktree.
+  - Run read-only `node scripts/check-factory.mjs --check-pr <PR#> --check-teardown` to confirm conservative local branch eligibility and verify the newest GitHub Actions `.github/workflows/deploy-pages.yml` `push` run on `main` for the exact `mergeCommit.oid` completed with `status === "completed"` and `conclusion === "success"` before archiving the **Output**, closing the issue, or completing the Orca Bot Item.
+- **Host Contract Sync (Hard Rule 8)**: After merging any PR modifying `docs/factory/bots/` or `docs/factory/skills/`, run `bash scripts/sync-nas-bots.sh` (without `--sync-automation` unless explicitly reconciling queue automation) from fast-forwarded `main` (never mid-PR) and verify `5/5` parity with `node scripts/check-factory.mjs --check-host`.
 
 ### 2.1 Stage-1 Container Quota Broker Contract
 

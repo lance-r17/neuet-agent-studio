@@ -6,7 +6,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import MarkdownIt from 'markdown-it';
-import { classifyCiDiff } from './lib/ci-diff-classifier.mjs';
+import {
+  classifyCiDiff,
+  classifyRiskFromPaths,
+  classifyRiskFromRefs,
+  isRenderAffectingPath,
+  parseNulPathList,
+} from './lib/ci-diff-classifier.mjs';
 import { createGlossaryMatcher } from './lib/glossary-guard.mjs';
 import { FROZEN_TRACE_MANIFEST } from './lib/trace-manifest.mjs';
 
@@ -1564,6 +1570,16 @@ export function validateSchemaTemplates(repoRoot, glossaryMatcher = loadGlossary
     );
 
     checkTemplateHeading(dossierRel, parsed, implParentRe, 'schema-dossier-impl-section', 'Missing top-level Implementation Dossier section.', null, errors);
+    checkTemplateHeading(
+      dossierRel,
+      parsed,
+      /^Implementation Dossier\b/,
+      'schema-impl-risk-metadata',
+      'Implementation Dossier must include Risk Band and Blast Radius & Rollback Note fields.',
+      (sec) => /\bRisk Band\s*:/.test(sec.bodyText) && /\bBlast Radius & Rollback Note\s*:/.test(sec.bodyText),
+      errors,
+      implParentRe,
+    );
     checkTemplateHeading(dossierRel, parsed, /^Verification Evidence$/, 'schema-impl-evidence-heading', 'Implementation Dossier must define "## Verification Evidence".', null, errors, implParentRe);
 
     checkTemplateHeading(dossierRel, parsed, auditParentRe, 'schema-dossier-audit-section', 'Missing top-level Audit Verdict Dossier section.', null, errors);
@@ -1572,8 +1588,12 @@ export function validateSchemaTemplates(repoRoot, glossaryMatcher = loadGlossary
       parsed,
       /^Audit Verdict Dossier\b/,
       'schema-audit-metadata',
-      'Audit Verdict Dossier must include Verdict and Audit Engine fields.',
-      (sec) => /\bVerdict\s*:/.test(sec.bodyText) && /\bAudit Engine\s*:/.test(sec.bodyText),
+      'Audit Verdict Dossier must include Verdict, Audit Engine, Risk Band, and Blast Radius & Rollback Note fields.',
+      (sec) =>
+        /\bVerdict\s*:/.test(sec.bodyText) &&
+        /\bAudit Engine\s*:/.test(sec.bodyText) &&
+        /\bRisk Band\s*:/.test(sec.bodyText) &&
+        /\bBlast Radius & Rollback Note\s*:/.test(sec.bodyText),
       errors,
       auditParentRe,
     );
@@ -1749,15 +1769,142 @@ function validateRelativeLinks(repoRoot, relPath, tokens, errors) {
   }
 }
 
-function scanAstProseForGlossary(repoRoot, relPath, markdownText, glossaryMatcher, errors, lineOffset = 0) {
+function isGlossaryAvoidDefinitionLine(lineTokens) {
+  let idx = 0;
+  while (idx < lineTokens.length && lineTokens[idx].type === 'text' && !lineTokens[idx].content.trim()) {
+    idx += 1;
+  }
+  const open = lineTokens[idx];
+  const label = lineTokens[idx + 1];
+  const close = lineTokens[idx + 2];
+  const rest = lineTokens[idx + 3];
+  if (
+    open?.type === 'em_open' &&
+    open.markup === '_' &&
+    label?.type === 'text' &&
+    /^Avoid$/i.test(label.content.trim()) &&
+    close?.type === 'em_close' &&
+    rest?.type === 'text' &&
+    /^\s*:/.test(rest.content)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function getGlossaryProseOmittingAvoidLines(inlineToken) {
+  const children = inlineToken?.children;
+  if (!children || children.length === 0) {
+    return inlineToken?.content ?? '';
+  }
+  /** @type {Array<{ tokens: any[]; breakAfter: boolean }>} */
+  const visualLines = [];
+  let current = [];
+  for (const child of children) {
+    if (child.type === 'softbreak' || child.type === 'hardbreak') {
+      visualLines.push({ tokens: current, breakAfter: true });
+      current = [];
+    } else {
+      current.push(child);
+    }
+  }
+  visualLines.push({ tokens: current, breakAfter: false });
+
+  let out = '';
+  for (const vLine of visualLines) {
+    if (!isGlossaryAvoidDefinitionLine(vLine.tokens)) {
+      out += getInlineVisibleText({ children: vLine.tokens }, { includeCode: false });
+    }
+    if (vLine.breakAfter) {
+      out += '\n';
+    }
+  }
+  return out;
+}
+
+function scanAstProseForGlossary(
+  repoRoot,
+  relPath,
+  markdownText,
+  glossaryMatcher,
+  errors,
+  lineOffset = 0,
+  options = {},
+) {
+  const { checkRelativeLinks = true, omitGlossaryAvoidDefinitions = false } = options;
   const tokens = MD.parse(String(markdownText ?? '').replace(/\r\n/g, '\n'), {});
-  if (lineOffset === 0) {
+  if (lineOffset === 0 && checkRelativeLinks) {
     validateRelativeLinks(repoRoot, relPath, tokens, errors);
   }
 
-  for (const tok of tokens) {
+  let inThead = false;
+  let inTbody = false;
+  let colIndex = -1;
+  /** @type {Set<number>} */
+  const avoidCols = new Set();
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (omitGlossaryAvoidDefinitions) {
+      if (tok.type === 'table_open') {
+        avoidCols.clear();
+        inThead = false;
+        inTbody = false;
+        colIndex = -1;
+        continue;
+      }
+      if (tok.type === 'table_close') {
+        avoidCols.clear();
+        inThead = false;
+        inTbody = false;
+        colIndex = -1;
+        continue;
+      }
+      if (tok.type === 'thead_open') {
+        inThead = true;
+        continue;
+      }
+      if (tok.type === 'thead_close') {
+        inThead = false;
+        continue;
+      }
+      if (tok.type === 'tbody_open') {
+        inTbody = true;
+        continue;
+      }
+      if (tok.type === 'tbody_close') {
+        inTbody = false;
+        continue;
+      }
+      if (tok.type === 'tr_open') {
+        colIndex = -1;
+        continue;
+      }
+      if (tok.type === 'th_open') {
+        colIndex += 1;
+        const headerInline = tokens[i + 1];
+        if (inThead && headerInline?.type === 'inline') {
+          const headerText = getInlineVisibleText(headerInline, { includeCode: false }).trim();
+          if (/^avoid$/i.test(headerText)) {
+            avoidCols.add(colIndex);
+            i += 1;
+          }
+        }
+        continue;
+      }
+      if (tok.type === 'td_open') {
+        colIndex += 1;
+        if (inTbody && avoidCols.has(colIndex) && tokens[i + 1]?.type === 'inline') {
+          i += 1;
+        }
+        continue;
+      }
+    }
+
     if (tok.type === 'inline') {
-      const prose = getInlineVisibleText(tok, { includeCode: false });
+      const prose = omitGlossaryAvoidDefinitions
+        ? getGlossaryProseOmittingAvoidLines(tok)
+        : getInlineVisibleText(tok, { includeCode: false });
       if (!prose.trim()) continue;
       const baseLine = (tok.map ? tok.map[0] : 0) + lineOffset + 1;
       const leaks = glossaryMatcher.findMatches(prose, {
@@ -1779,7 +1926,15 @@ function scanAstProseForGlossary(repoRoot, relPath, markdownText, glossaryMatche
       const lang = tok.info.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
       if (lang === 'markdown' || lang === 'md') {
         const innerOffset = lineOffset + (tok.map ? tok.map[0] + 1 : 0);
-        scanAstProseForGlossary(repoRoot, relPath, tok.content, glossaryMatcher, errors, innerOffset);
+        scanAstProseForGlossary(
+          repoRoot,
+          relPath,
+          tok.content,
+          glossaryMatcher,
+          errors,
+          innerOffset,
+          { checkRelativeLinks: false, omitGlossaryAvoidDefinitions },
+        );
       }
     }
   }
@@ -2019,29 +2174,7 @@ export function checkHostParity({
   };
 }
 
-function isRenderAffectingPath(relPath) {
-  const normalized = String(relPath ?? '').replace(/\\/g, '/').trim();
-  if (!normalized) return false;
-  const isSrcPath = normalized.startsWith('src/');
-  const isSrcTest =
-    isSrcPath &&
-    (normalized.includes('/__tests__/') ||
-      /\.(?:test|spec)\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(normalized));
-  if (isSrcTest) {
-    return false;
-  }
-  if (
-    isSrcPath ||
-    normalized === 'index.html' ||
-    normalized.startsWith('public/') ||
-    /^vite\.config\./.test(normalized) ||
-    normalized.startsWith('docs/factory/traces/') ||
-    normalized.startsWith('docs/reference/')
-  ) {
-    return true;
-  }
-  return false;
-}
+// isRenderAffectingPath imported from ./lib/ci-diff-classifier.mjs
 
 const LEGACY_PRE_PR22_CANONICAL_EVIDENCE_SCENES = [
   'stage-daylight',
@@ -2804,35 +2937,1082 @@ export function classifyLocalBranchesForTeardown({
   return results;
 }
 
-function parseCliArgs(argv) {
+const TARGET_REPO_SLUG = 'lance-r17/neuet-agent-studio';
+const DEPLOY_PAGES_WORKFLOW_PATH = '.github/workflows/deploy-pages.yml';
+const DEPLOY_PAGES_RUN_URL_RE =
+  /^https:\/\/github\.com\/lance-r17\/neuet-agent-studio\/actions\/runs\/\d+(?:\/attempts\/\d+)?$/;
+const FULL_HEX_40_RE = /^[0-9a-f]{40}$/i;
+const ALL_ZERO_40_RE = /^0{40}$/;
+const GATE2_SUMMARY_LINE =
+  'Gate 2: explicit human approval required after independent Audit PASS, green checks and candidate preview';
+
+function isValidFullSha40(sha) {
+  return typeof sha === 'string' && FULL_HEX_40_RE.test(sha) && !ALL_ZERO_40_RE.test(sha);
+}
+
+function compareCodePoint(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function defaultGitExec(repoRoot, args) {
+  try {
+    const stdout = execFileSync('git', args, {
+      cwd: repoRoot,
+      encoding: null,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return { ok: true, stdout };
+  } catch (err) {
+    return {
+      ok: false,
+      stdout: Buffer.alloc(0),
+      stderr: err?.stderr ? Buffer.from(err.stderr).toString('utf8') : String(err?.message ?? err),
+    };
+  }
+}
+
+function defaultGhExec(repoRoot, args) {
+  try {
+    const stdout = execFileSync('gh', args, {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return { ok: true, stdout };
+  } catch (err) {
+    return {
+      ok: false,
+      stdout: '',
+      stderr: err?.stderr ? String(err.stderr).trim() : String(err?.message ?? err),
+    };
+  }
+}
+
+/**
+ * Verifies the newest matching GitHub Actions `deploy-pages.yml` push run on `main`
+ * for an authoritative `mergeCommit.oid` (strictly read-only, paginated GET).
+ * @param {{
+ *   repoRoot?: string;
+ *   prNumber: number | string;
+ *   mergeCommitOid: string;
+ *   ghRunner?: (repoRoot: string, args: string[]) => { ok: boolean; stdout: string; stderr?: string };
+ *   maxPages?: number;
+ * }} options
+ */
+export function verifyDeployPagesRunForMergedPr({
+  repoRoot = REPO_ROOT,
+  prNumber,
+  mergeCommitOid,
+  ghRunner = defaultGhExec,
+  maxPages = 20,
+}) {
+  const errors = [];
+  const label = `pr#${prNumber}`;
+  if (!isValidFullSha40(mergeCommitOid)) {
+    errors.push(
+      makeIssue(
+        label,
+        1,
+        'mergeCommit',
+        'teardown-missing-merge-commit',
+        `Merged PR #${prNumber} is missing an authoritative 40-hex mergeCommit.oid (got "${String(mergeCommitOid ?? '')}").`,
+      ),
+    );
+    return { ok: false, mergeCommitOid: null, run: null, errors };
+  }
+
+  const expectedSha = mergeCommitOid.toLowerCase();
+  const perPage = 100;
+  const allRuns = [];
+  let totalCount = null;
+  let pagesFetched = 0;
+
+  for (let page = 1; page <= maxPages; page++) {
+    const endpoint = `repos/${TARGET_REPO_SLUG}/actions/workflows/deploy-pages.yml/runs?event=push&branch=main&head_sha=${expectedSha}&per_page=${perPage}&page=${page}`;
+    const res = ghRunner(repoRoot, ['api', '--method', 'GET', endpoint]);
+    if (!res.ok) {
+      errors.push(
+        makeIssue(
+          label,
+          1,
+          'deploy-pages',
+          'teardown-pages-api-error',
+          `Failed to query deploy-pages.yml workflow runs via gh api: ${res.stderr || 'unknown error'}`,
+        ),
+      );
+      return { ok: false, mergeCommitOid: expectedSha, run: null, errors };
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(res.stdout);
+    } catch (err) {
+      errors.push(
+        makeIssue(
+          label,
+          1,
+          'deploy-pages',
+          'teardown-pages-invalid-payload',
+          `Malformed JSON from deploy-pages.yml workflow runs API: ${err.message}`,
+        ),
+      );
+      return { ok: false, mergeCommitOid: expectedSha, run: null, errors };
+    }
+
+    if (!payload || typeof payload !== 'object' || !Array.isArray(payload.workflow_runs)) {
+      errors.push(
+        makeIssue(
+          label,
+          1,
+          'deploy-pages',
+          'teardown-pages-invalid-payload',
+          'Missing workflow_runs array in deploy-pages.yml API response.',
+        ),
+      );
+      return { ok: false, mergeCommitOid: expectedSha, run: null, errors };
+    }
+
+    if (typeof payload.total_count === 'number' && Number.isFinite(payload.total_count)) {
+      totalCount = payload.total_count;
+    }
+
+    pagesFetched += 1;
+    allRuns.push(...payload.workflow_runs);
+
+    if (payload.workflow_runs.length < perPage) {
+      break;
+    }
+    if (totalCount !== null && allRuns.length >= totalCount) {
+      break;
+    }
+    if (page === maxPages) {
+      errors.push(
+        makeIssue(
+          label,
+          1,
+          'deploy-pages',
+          'teardown-pages-pagination-truncated',
+          `Stopped after ${maxPages} pages (${allRuns.length} runs); refusing truncated workflow run listing.`,
+        ),
+      );
+      return { ok: false, mergeCommitOid: expectedSha, run: null, errors };
+    }
+  }
+
+  const matchingRuns = [];
+  for (const run of allRuns) {
+    if (!run || typeof run !== 'object' || Array.isArray(run)) {
+      errors.push(
+        makeIssue(
+          label,
+          1,
+          'deploy-pages',
+          'teardown-pages-invalid-payload',
+          'Encountered non-object workflow run entry in deploy-pages.yml API response.',
+        ),
+      );
+      return { ok: false, mergeCommitOid: expectedSha, run: null, errors };
+    }
+    const hasPath = typeof run.path === 'string' && run.path.length > 0;
+    const hasWorkflow = typeof run.workflow === 'string' && run.workflow.length > 0;
+    const workflowMatch =
+      (hasPath || hasWorkflow) &&
+      (!hasPath || run.path === DEPLOY_PAGES_WORKFLOW_PATH) &&
+      (!hasWorkflow ||
+        run.workflow === DEPLOY_PAGES_WORKFLOW_PATH ||
+        run.workflow === 'deploy-pages.yml');
+    const eventMatch = run.event === 'push';
+    const branchMatch = run.head_branch === 'main';
+    const shaMatch = typeof run.head_sha === 'string' && run.head_sha.toLowerCase() === expectedSha;
+    if (!workflowMatch || !eventMatch || !branchMatch || !shaMatch) {
+      continue;
+    }
+
+    const createdMs = typeof run.created_at === 'string' ? Date.parse(run.created_at) : Number.NaN;
+    const idOk = Number.isSafeInteger(run.id) && run.id > 0;
+    const attemptOk = Number.isInteger(run.run_attempt) && run.run_attempt >= 1;
+    const urlOk = typeof run.html_url === 'string' && DEPLOY_PAGES_RUN_URL_RE.test(run.html_url);
+
+    if (!idOk || !attemptOk || !urlOk || Number.isNaN(createdMs)) {
+      errors.push(
+        makeIssue(
+          label,
+          1,
+          'deploy-pages',
+          'teardown-pages-invalid-run-metadata',
+          `Matching deploy-pages.yml run has malformed metadata (id=${String(run.id)}, attempt=${String(run.run_attempt)}, created_at=${String(run.created_at)}, html_url=${String(run.html_url)}).`,
+        ),
+      );
+      return { ok: false, mergeCommitOid: expectedSha, run: null, errors };
+    }
+
+    matchingRuns.push({
+      id: run.id,
+      runAttempt: run.run_attempt,
+      runUrl: run.html_url,
+      workflowPath: run.path ?? run.workflow,
+      event: run.event,
+      headBranch: run.head_branch,
+      headSha: run.head_sha.toLowerCase(),
+      status: String(run.status ?? ''),
+      conclusion: run.conclusion === null || run.conclusion === undefined ? null : String(run.conclusion),
+      createdAt: run.created_at,
+      createdMs,
+    });
+  }
+
+  if (matchingRuns.length === 0) {
+    errors.push(
+      makeIssue(
+        label,
+        1,
+        'deploy-pages',
+        'teardown-pages-run-missing',
+        `No matching deploy-pages.yml push run on main found for mergeCommit ${expectedSha} (inspected ${allRuns.length} run(s) across ${pagesFetched} page(s)).`,
+      ),
+    );
+    return { ok: false, mergeCommitOid: expectedSha, run: null, errors };
+  }
+
+  // Select strictly the newest matching run by creation order, then run ID, then run_attempt.
+  matchingRuns.sort(
+    (a, b) => b.createdMs - a.createdMs || b.id - a.id || b.runAttempt - a.runAttempt,
+  );
+  const newest = matchingRuns[0];
+
+  if (newest.status !== 'completed' || newest.conclusion !== 'success') {
+    errors.push(
+      makeIssue(
+        label,
+        1,
+        'deploy-pages',
+        'teardown-pages-run-not-succeeded',
+        `Newest deploy-pages.yml run ${newest.id} (attempt ${newest.runAttempt}) for ${expectedSha} is status=${newest.status}, conclusion=${String(newest.conclusion)} (${newest.runUrl}); required completed/success.`,
+      ),
+    );
+    return { ok: false, mergeCommitOid: expectedSha, run: newest, errors };
+  }
+
+  return {
+    ok: true,
+    mergeCommitOid: expectedSha,
+    run: newest,
+    errors: [],
+  };
+}
+
+/**
+ * Evaluates read-only PR teardown eligibility (state === MERGED, deploy-pages.yml push completion
+ * for mergeCommit.oid, and conservative local branch classification).
+ * Never mutates branches, worktrees, or remote state.
+ * @param {{
+ *   repoRoot?: string;
+ *   prJson: any;
+ *   ghRunner?: (repoRoot: string, args: string[]) => { ok: boolean; stdout: string; stderr?: string };
+ *   gitRunner?: (repoRoot: string, args: string[]) => { ok: boolean; stdout: Buffer; stderr?: string };
+ * }} options
+ */
+export function evaluatePrTeardown({
+  repoRoot = REPO_ROOT,
+  prJson,
+  ghRunner = defaultGhExec,
+  gitRunner = defaultGitExec,
+}) {
+  const errors = [];
+  const prNum = prJson?.number ?? '?';
+  const label = `pr#${prNum}`;
+
+  if (!prJson || typeof prJson !== 'object') {
+    errors.push(makeIssue(label, 1, 'pr', 'teardown-invalid-pr', 'Missing PR payload for teardown check.'));
+    return { ok: false, eligible: false, pages: null, branches: [], errors };
+  }
+
+  if (prJson.state !== 'MERGED') {
+    errors.push(
+      makeIssue(
+        label,
+        1,
+        'state',
+        'teardown-not-eligible-unmerged',
+        `PR #${prNum} is not eligible for teardown (state=${String(prJson.state ?? 'unknown')}); PR must be MERGED before teardown or deploy-pages.yml checks.`,
+      ),
+    );
+    return {
+      ok: false,
+      eligible: false,
+      pages: null,
+      branches: [],
+      errors,
+    };
+  }
+
+  const mergeCommitOid = prJson.mergeCommit?.oid ?? '';
+  const pagesRes = verifyDeployPagesRunForMergedPr({
+    repoRoot,
+    prNumber: prNum,
+    mergeCommitOid,
+    ghRunner,
+  });
+  if (!pagesRes.ok) {
+    errors.push(...pagesRes.errors);
+  }
+
+  const wtRes = gitRunner(repoRoot, ['worktree', 'list', '--porcelain']);
+  if (!wtRes.ok) {
+    errors.push(
+      makeIssue(
+        label,
+        1,
+        'worktree',
+        'teardown-git-error',
+        `Unable to list git worktrees: ${wtRes.stderr || 'git worktree list failed'}`,
+      ),
+    );
+    return { ok: false, eligible: true, pages: pagesRes, branches: [], errors };
+  }
+  const checkedOutBranches = [];
+  for (const line of wtRes.stdout.toString('utf8').split('\n')) {
+    if (line.startsWith('branch refs/heads/')) {
+      checkedOutBranches.push(line.slice('branch refs/heads/'.length).trim());
+    }
+  }
+
+  const refRes = gitRunner(repoRoot, [
+    'for-each-ref',
+    '--format=%(refname:short) %(objectname)',
+    'refs/heads/',
+  ]);
+  if (!refRes.ok) {
+    errors.push(
+      makeIssue(
+        label,
+        1,
+        'branches',
+        'teardown-git-error',
+        `Unable to list local branches: ${refRes.stderr || 'git for-each-ref failed'}`,
+      ),
+    );
+    return { ok: false, eligible: true, pages: pagesRes, branches: [], errors };
+  }
+
+  const localBranches = refRes.stdout
+    .toString('utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [name, tip] = line.split(' ');
+      const ancRes = gitRunner(repoRoot, ['merge-base', '--is-ancestor', tip, 'main']);
+      return { name, tip, isAncestorOfMain: ancRes.ok };
+    });
+
+  const prsRes = ghRunner(repoRoot, [
+    'pr',
+    'list',
+    '-R',
+    TARGET_REPO_SLUG,
+    '--state',
+    'all',
+    '--limit',
+    '50',
+    '--json',
+    'number,state,headRefName,headRefOid',
+  ]);
+  if (!prsRes.ok) {
+    errors.push(
+      makeIssue(
+        label,
+        1,
+        'pullRequests',
+        'teardown-gh-pr-list-error',
+        `Unable to list repository PRs via gh pr list: ${prsRes.stderr || 'unknown error'}`,
+      ),
+    );
+    return { ok: false, eligible: true, pages: pagesRes, branches: [], errors };
+  }
+
+  let pullRequests;
+  try {
+    pullRequests = JSON.parse(prsRes.stdout);
+    if (!Array.isArray(pullRequests)) {
+      throw new Error('Expected JSON array.');
+    }
+  } catch (err) {
+    errors.push(
+      makeIssue(
+        label,
+        1,
+        'pullRequests',
+        'teardown-gh-pr-list-invalid',
+        `Invalid JSON from gh pr list: ${err.message}`,
+      ),
+    );
+    return { ok: false, eligible: true, pages: pagesRes, branches: [], errors };
+  }
+
+  const branches = classifyLocalBranchesForTeardown({
+    localBranches,
+    checkedOutBranches,
+    pullRequests,
+    archivalMappings: [
+      { branch: 'lance-r17/issue-12-backfill', prNumber: 13, expectedTip: '459600589265d2b364e829d710a7eab38a3fdb4d' },
+      { branch: 'lance-r17/issue-16-layering', prNumber: 17, expectedTip: '4f9767f99ae331c26541a88f0d7dbc5296e9231f' },
+    ],
+  });
+
+  return {
+    ok: errors.length === 0,
+    eligible: true,
+    pages: pagesRes,
+    branches,
+    errors,
+  };
+}
+
+/**
+ * Runs read-only pre-audit self-flight checks over a frozen Git diff + PR identity or draft body.
+ * @param {{
+ *   repoRoot?: string;
+ *   prNumber?: string | number | null;
+ *   baseRef?: string | null;
+ *   headRef?: string | null;
+ *   textFile?: string | null;
+ *   gitRunner?: (repoRoot: string, args: string[]) => { ok: boolean; stdout: Buffer; stderr?: string };
+ *   ghRunner?: (repoRoot: string, args: string[]) => { ok: boolean; stdout: string; stderr?: string };
+ * }} options
+ */
+export function runPreAudit({
+  repoRoot = REPO_ROOT,
+  prNumber = null,
+  baseRef = null,
+  headRef = null,
+  textFile = null,
+  gitRunner = defaultGitExec,
+  ghRunner = defaultGhExec,
+}) {
+  const errors = [];
+  const isPrMode = prNumber !== null && prNumber !== undefined;
+
+  let draftBodyOverride = null;
+  if (textFile !== null && textFile !== undefined) {
+    const resolvedTextPath = path.resolve(repoRoot, textFile);
+    try {
+      const stat = fs.statSync(resolvedTextPath);
+      if (!stat.isFile()) {
+        errors.push(
+          makeIssue('text-file', 1, 'textFile', 'pre-audit-invalid-text-file', 'Provided --text-file is not a regular file.'),
+        );
+        return { ok: false, mode: isPrMode ? 'pr' : 'refs', errors };
+      }
+      draftBodyOverride = fs.readFileSync(resolvedTextPath, 'utf8');
+    } catch (err) {
+      errors.push(
+        makeIssue(
+          'text-file',
+          1,
+          'textFile',
+          'pre-audit-unreadable-text-file',
+          `Unable to read --text-file: ${err.message}`,
+        ),
+      );
+      return { ok: false, mode: isPrMode ? 'pr' : 'refs', errors };
+    }
+  }
+
+  let effectiveBaseRef = baseRef;
+  let effectiveHeadRef = headRef;
+  let effectiveBody = draftBodyOverride;
+  let bodySource = draftBodyOverride !== null ? 'text-file' : 'pr-body';
+  let resolvedPrNumber = null;
+
+  if (isPrMode) {
+    const prStr = String(prNumber).replace(/^#/, '');
+    if (!/^[1-9]\d*$/.test(prStr)) {
+      errors.push(
+        makeIssue('pr', 1, 'pr', 'pre-audit-invalid-pr-number', `Invalid --pr number: ${String(prNumber)}`),
+      );
+      return { ok: false, mode: 'pr', errors };
+    }
+    resolvedPrNumber = Number(prStr);
+
+    const ghRes = ghRunner(repoRoot, [
+      'pr',
+      'view',
+      '-R',
+      TARGET_REPO_SLUG,
+      prStr,
+      '--json',
+      'number,state,baseRefName,baseRefOid,headRefOid,body',
+    ]);
+    if (!ghRes.ok) {
+      errors.push(
+        makeIssue(
+          `pr#${prStr}`,
+          1,
+          'pr',
+          'pre-audit-gh-pr-view-failed',
+          `gh pr view failed: ${ghRes.stderr || 'unknown error'}`,
+        ),
+      );
+      return { ok: false, mode: 'pr', prNumber: resolvedPrNumber, errors };
+    }
+
+    let prJson;
+    try {
+      prJson = JSON.parse(ghRes.stdout);
+    } catch (err) {
+      errors.push(
+        makeIssue(
+          `pr#${prStr}`,
+          1,
+          'pr',
+          'pre-audit-invalid-pr-json',
+          `Malformed JSON from gh pr view: ${err.message}`,
+        ),
+      );
+      return { ok: false, mode: 'pr', prNumber: resolvedPrNumber, errors };
+    }
+
+    if (!prJson || typeof prJson !== 'object' || Number(prJson.number) !== resolvedPrNumber) {
+      errors.push(
+        makeIssue(
+          `pr#${prStr}`,
+          1,
+          'number',
+          'pre-audit-pr-identity-mismatch',
+          `PR payload number (${String(prJson?.number)}) does not match requested PR #${resolvedPrNumber}.`,
+        ),
+      );
+      return { ok: false, mode: 'pr', prNumber: resolvedPrNumber, errors };
+    }
+
+    if (prJson.state !== 'OPEN') {
+      errors.push(
+        makeIssue(
+          `pr#${prStr}`,
+          1,
+          'state',
+          'pre-audit-pr-not-open',
+          `PR #${resolvedPrNumber} must be OPEN for pre-audit self-flight (got state=${String(prJson.state)}).`,
+        ),
+      );
+      return { ok: false, mode: 'pr', prNumber: resolvedPrNumber, errors };
+    }
+
+    if (prJson.baseRefName !== 'main') {
+      errors.push(
+        makeIssue(
+          `pr#${prStr}`,
+          1,
+          'baseRefName',
+          'pre-audit-non-main-base',
+          `PR #${resolvedPrNumber} baseRefName must be "main" (got "${String(prJson.baseRefName)}").`,
+        ),
+      );
+      return { ok: false, mode: 'pr', prNumber: resolvedPrNumber, errors };
+    }
+
+    if (!isValidFullSha40(prJson.baseRefOid) || !isValidFullSha40(prJson.headRefOid)) {
+      errors.push(
+        makeIssue(
+          `pr#${prStr}`,
+          1,
+          'refs',
+          'pre-audit-invalid-pr-refs',
+          `PR #${resolvedPrNumber} has invalid baseRefOid/headRefOid.`,
+        ),
+      );
+      return { ok: false, mode: 'pr', prNumber: resolvedPrNumber, errors };
+    }
+
+    const baseOid = prJson.baseRefOid.toLowerCase();
+    const headOid = prJson.headRefOid.toLowerCase();
+
+    const baseTypeRes = gitRunner(repoRoot, ['cat-file', '-t', baseOid]);
+    if (!baseTypeRes.ok || baseTypeRes.stdout.toString('utf8').trim() !== 'commit') {
+      errors.push(
+        makeIssue(
+          `pr#${prStr}`,
+          1,
+          'baseRefOid',
+          'pre-audit-missing-local-commit',
+          `PR baseRefOid ${baseOid} is not available locally (no auto-fetch performed).`,
+        ),
+      );
+      return { ok: false, mode: 'pr', prNumber: resolvedPrNumber, errors };
+    }
+
+    const headTypeRes = gitRunner(repoRoot, ['cat-file', '-t', headOid]);
+    if (!headTypeRes.ok || headTypeRes.stdout.toString('utf8').trim() !== 'commit') {
+      errors.push(
+        makeIssue(
+          `pr#${prStr}`,
+          1,
+          'headRefOid',
+          'pre-audit-missing-local-commit',
+          `PR headRefOid ${headOid} is not available locally (no auto-fetch performed).`,
+        ),
+      );
+      return { ok: false, mode: 'pr', prNumber: resolvedPrNumber, errors };
+    }
+
+    const checkoutHeadRes = gitRunner(repoRoot, ['rev-parse', '--verify', 'HEAD^{commit}']);
+    if (!checkoutHeadRes.ok) {
+      errors.push(
+        makeIssue(
+          `pr#${prStr}`,
+          1,
+          'HEAD',
+          'pre-audit-unresolved-checkout-head',
+          'Unable to resolve checked-out HEAD commit.',
+        ),
+      );
+      return { ok: false, mode: 'pr', prNumber: resolvedPrNumber, errors };
+    }
+    const checkoutHeadOid = checkoutHeadRes.stdout.toString('utf8').trim().toLowerCase();
+    if (checkoutHeadOid !== headOid) {
+      errors.push(
+        makeIssue(
+          `pr#${prStr}`,
+          1,
+          'HEAD',
+          'pre-audit-head-mismatch',
+          `Checked-out HEAD (${checkoutHeadOid}) does not match PR #${resolvedPrNumber} headRefOid (${headOid}).`,
+        ),
+      );
+      return { ok: false, mode: 'pr', prNumber: resolvedPrNumber, errors };
+    }
+
+    effectiveBaseRef = baseOid;
+    effectiveHeadRef = headOid;
+    if (draftBodyOverride === null) {
+      if (typeof prJson.body !== 'string') {
+        errors.push(
+          makeIssue(
+            `pr#${prStr}`,
+            1,
+            'body',
+            'pre-audit-missing-pr-body',
+            `PR #${resolvedPrNumber} payload is missing a string body.`,
+          ),
+        );
+        return { ok: false, mode: 'pr', prNumber: resolvedPrNumber, errors };
+      }
+      effectiveBody = prJson.body;
+      bodySource = 'pr-body';
+    }
+  } else {
+    if (draftBodyOverride === null) {
+      errors.push(
+        makeIssue(
+          'cli',
+          1,
+          'textFile',
+          'pre-audit-missing-text-file',
+          'Ref-only --pre-audit (--base/--head) requires --text-file <draft.md>.',
+        ),
+      );
+      return { ok: false, mode: 'refs', errors };
+    }
+  }
+
+  const risk = classifyRiskFromRefs({
+    repoRoot,
+    baseRef: effectiveBaseRef,
+    headRef: effectiveHeadRef,
+    gitRunner,
+  });
+  if (!risk.ok) {
+    errors.push(makeIssue('diff', 1, 'diff', risk.error.rule, risk.error.message));
+    return {
+      ok: false,
+      mode: isPrMode ? 'pr' : 'refs',
+      prNumber: resolvedPrNumber,
+      errors,
+    };
+  }
+
+  // Load GLOSSARY.md from frozen headOid (never working tree).
+  const glossaryBlobRes = gitRunner(repoRoot, ['show', `${risk.headOid}:GLOSSARY.md`]);
+  if (!glossaryBlobRes.ok) {
+    errors.push(
+      makeIssue(
+        'GLOSSARY.md',
+        1,
+        'glossary',
+        'pre-audit-glossary-missing',
+        `Unable to read GLOSSARY.md from frozen head commit ${risk.headOid.slice(0, 7)}.`,
+      ),
+    );
+    return {
+      ok: false,
+      mode: isPrMode ? 'pr' : 'refs',
+      prNumber: resolvedPrNumber,
+      baseOid: risk.baseOid,
+      headOid: risk.headOid,
+      mergeBaseOid: risk.mergeBaseOid,
+      band: risk.band,
+      challengerMode: risk.challengerMode,
+      reasons: risk.reasons,
+      requiredCards: risk.requiredCards,
+      changedLines: risk.changedLines,
+      pathCount: risk.pathCount,
+      errors,
+    };
+  }
+  const glossaryMatcher = createGlossaryMatcher(glossaryBlobRes.stdout.toString('utf8'));
+
+  // Determine surviving changed paths (exclude deleted files via --diff-filter=d).
+  const survivingRes = gitRunner(repoRoot, [
+    'diff',
+    '-z',
+    '--diff-filter=d',
+    '--name-only',
+    '--no-renames',
+    '--no-ext-diff',
+    '--no-textconv',
+    risk.mergeBaseOid,
+    risk.headOid,
+    '--',
+  ]);
+  if (!survivingRes.ok) {
+    errors.push(
+      makeIssue(
+        'diff',
+        1,
+        'diff',
+        'pre-audit-surviving-diff-failed',
+        `Unable to enumerate surviving changed files for ${risk.mergeBaseOid.slice(0, 7)}..${risk.headOid.slice(0, 7)}.`,
+      ),
+    );
+    return {
+      ok: false,
+      mode: isPrMode ? 'pr' : 'refs',
+      prNumber: resolvedPrNumber,
+      baseOid: risk.baseOid,
+      headOid: risk.headOid,
+      mergeBaseOid: risk.mergeBaseOid,
+      band: risk.band,
+      challengerMode: risk.challengerMode,
+      reasons: risk.reasons,
+      requiredCards: risk.requiredCards,
+      changedLines: risk.changedLines,
+      pathCount: risk.pathCount,
+      errors,
+    };
+  }
+
+  const survivingMarkdownPaths = Array.from(
+    new Set(
+      parseNulPathList(survivingRes.stdout)
+        .map((p) => p.replace(/\\/g, '/'))
+        .filter((p) => /\.(?:md|markdown)$/i.test(p)),
+    ),
+  ).sort(compareCodePoint);
+
+  const glossaryErrors = [];
+  for (const relPath of survivingMarkdownPaths) {
+    const blobRes = gitRunner(repoRoot, ['show', `${risk.headOid}:${relPath}`]);
+    if (!blobRes.ok) {
+      glossaryErrors.push(
+        makeIssue(
+          relPath,
+          1,
+          'blob',
+          'pre-audit-doc-blob-unreadable',
+          `Unable to read changed document "${relPath}" at frozen head ${risk.headOid.slice(0, 7)}.`,
+        ),
+      );
+      continue;
+    }
+    scanAstProseForGlossary(
+      repoRoot,
+      relPath,
+      blobRes.stdout.toString('utf8'),
+      glossaryMatcher,
+      glossaryErrors,
+      0,
+      {
+        checkRelativeLinks: false,
+        omitGlossaryAvoidDefinitions: relPath === 'GLOSSARY.md',
+      },
+    );
+  }
+
+  const bodyLabel = isPrMode ? `pr#${resolvedPrNumber}:body` : 'draft-body';
+  scanAstProseForGlossary(
+    repoRoot,
+    bodyLabel,
+    effectiveBody,
+    glossaryMatcher,
+    glossaryErrors,
+    0,
+    {
+      checkRelativeLinks: false,
+      omitGlossaryAvoidDefinitions: false,
+    },
+  );
+  errors.push(...glossaryErrors);
+
+  // Evidence verification over full Git-derived path list.
+  let evidenceOk = false;
+  let evidenceDisposition = 'unverified';
+  if (!isPrMode && risk.renderAffectingPaths.length > 0) {
+    evidenceOk = false;
+    evidenceDisposition = 'unverified-requires-pr';
+    errors.push(
+      makeIssue(
+        'evidence',
+        1,
+        'evidence',
+        'pre-audit-render-requires-pr',
+        `Render-affecting paths changed (${risk.renderAffectingPaths.join(', ')}); PR-bound ui-evidence/pr-<N>/<HEAD> cannot be verified in ref-only mode. Re-run with --pre-audit --pr <N>.`,
+      ),
+    );
+  } else {
+    const evRes = verifyPrEvidence({
+      number: isPrMode ? resolvedPrNumber : 0,
+      headRefOid: risk.headOid,
+      files: risk.paths,
+      body: effectiveBody,
+    });
+    evidenceOk = evRes.ok;
+    evidenceDisposition = evRes.mode;
+    if (!evRes.ok) {
+      errors.push(...evRes.errors);
+    }
+  }
+
+  return {
+    ok: errors.length === 0,
+    mode: isPrMode ? 'pr' : 'refs',
+    prNumber: resolvedPrNumber,
+    bodySource,
+    baseOid: risk.baseOid,
+    headOid: risk.headOid,
+    mergeBaseOid: risk.mergeBaseOid,
+    band: risk.band,
+    challengerMode: risk.challengerMode,
+    reasons: risk.reasons,
+    requiredCards: risk.requiredCards,
+    changedLines: risk.changedLines,
+    pathCount: risk.pathCount,
+    evidence: {
+      ok: evidenceOk,
+      disposition: evidenceDisposition,
+      renderAffectingPaths: risk.renderAffectingPaths,
+    },
+    glossary: {
+      ok: glossaryErrors.length === 0,
+      scannedDocs: survivingMarkdownPaths,
+      scannedBody: true,
+      violationCount: glossaryErrors.length,
+    },
+    gate2: {
+      required: true,
+      summary: GATE2_SUMMARY_LINE,
+    },
+    errors,
+  };
+}
+
+/**
+ * Strictly parses CLI arguments, failing closed on unknown options, missing values,
+ * duplicate flags, or incompatible flag combinations.
+ * @param {string[]} argv
+ */
+export function parseCliArgs(argv) {
   const opts = {
+    ok: true,
+    error: null,
     mode: 'repo',
     homeDir: os.homedir(),
     repoRoot: REPO_ROOT,
     prNumber: null,
     githubOutput: null,
     checkTeardown: false,
+    json: false,
+    baseRef: null,
+    headRef: null,
+    paths: null,
+    textFile: null,
+  };
+
+  let modeSetBy = null;
+  const seenFlags = new Set();
+
+  const fail = (message) => ({ ...opts, ok: false, error: message });
+
+  const setMode = (mode, flag) => {
+    if (modeSetBy !== null) {
+      return `Incompatible or duplicate mode flag "${flag}" (mode already set by "${modeSetBy}").`;
+    }
+    modeSetBy = flag;
+    opts.mode = mode;
+    return null;
+  };
+
+  const requireSingleValue = (flag, idx) => {
+    if (seenFlags.has(flag)) {
+      return { ok: false, error: `Duplicate flag "${flag}".` };
+    }
+    const next = argv[idx + 1];
+    if (next === undefined || next === '' || next.startsWith('--')) {
+      return { ok: false, error: `Missing value for flag "${flag}".` };
+    }
+    seenFlags.add(flag);
+    return { ok: true, value: next };
   };
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--check-host') {
-      opts.mode = 'check-host';
+      const err = setMode('check-host', arg);
+      if (err) return fail(err);
     } else if (arg === '--classify-ci') {
-      opts.mode = 'classify-ci';
-    } else if (arg === '--check-pr' && argv[i + 1]) {
-      opts.mode = 'check-pr';
-      opts.prNumber = argv[++i].replace(/^#/, '');
+      const err = setMode('classify-ci', arg);
+      if (err) return fail(err);
+    } else if (arg === '--classify-risk') {
+      const err = setMode('classify-risk', arg);
+      if (err) return fail(err);
+    } else if (arg === '--pre-audit') {
+      const err = setMode('pre-audit', arg);
+      if (err) return fail(err);
+    } else if (arg === '--check-pr') {
+      const err = setMode('check-pr', arg);
+      if (err) return fail(err);
+      const val = requireSingleValue('--check-pr', i);
+      if (!val.ok) return fail(val.error);
+      opts.prNumber = val.value.replace(/^#/, '');
+      i += 1;
+    } else if (arg === '--pr') {
+      const val = requireSingleValue('--pr', i);
+      if (!val.ok) return fail(val.error);
+      opts.prNumber = val.value.replace(/^#/, '');
+      i += 1;
     } else if (arg === '--check-teardown') {
+      if (seenFlags.has(arg)) return fail(`Duplicate flag "${arg}".`);
+      seenFlags.add(arg);
       opts.checkTeardown = true;
-    } else if (arg === '--home' && argv[i + 1]) {
-      opts.homeDir = path.resolve(argv[++i]);
-    } else if (arg === '--repo-root' && argv[i + 1]) {
-      opts.repoRoot = path.resolve(argv[++i]);
-    } else if (arg === '--github-output' && argv[i + 1]) {
-      opts.githubOutput = argv[++i];
+    } else if (arg === '--json') {
+      if (seenFlags.has(arg)) return fail(`Duplicate flag "${arg}".`);
+      seenFlags.add(arg);
+      opts.json = true;
+    } else if (arg === '--home') {
+      const val = requireSingleValue('--home', i);
+      if (!val.ok) return fail(val.error);
+      opts.homeDir = path.resolve(val.value);
+      i += 1;
+    } else if (arg === '--repo-root') {
+      const val = requireSingleValue('--repo-root', i);
+      if (!val.ok) return fail(val.error);
+      opts.repoRoot = path.resolve(val.value);
+      i += 1;
+    } else if (arg === '--github-output') {
+      const val = requireSingleValue('--github-output', i);
+      if (!val.ok) return fail(val.error);
+      opts.githubOutput = val.value;
+      i += 1;
+    } else if (arg === '--base') {
+      const val = requireSingleValue('--base', i);
+      if (!val.ok) return fail(val.error);
+      opts.baseRef = val.value;
+      i += 1;
+    } else if (arg === '--head') {
+      const val = requireSingleValue('--head', i);
+      if (!val.ok) return fail(val.error);
+      opts.headRef = val.value;
+      i += 1;
+    } else if (arg === '--text-file') {
+      const val = requireSingleValue('--text-file', i);
+      if (!val.ok) return fail(val.error);
+      opts.textFile = path.resolve(val.value);
+      i += 1;
+    } else if (arg === '--paths') {
+      if (seenFlags.has(arg)) return fail(`Duplicate flag "${arg}".`);
+      seenFlags.add(arg);
+      const collected = [];
+      while (i + 1 < argv.length && !argv[i + 1].startsWith('-')) {
+        collected.push(argv[++i]);
+      }
+      if (collected.length === 0) {
+        return fail('Flag "--paths" requires one or more repo-relative path arguments.');
+      }
+      opts.paths = collected;
+    } else {
+      return fail(`Unknown or unexpected option "${arg}".`);
     }
   }
+
+  // Validate flag compatibility per mode.
+  if (opts.checkTeardown && opts.mode !== 'check-pr') {
+    return fail('Flag "--check-teardown" requires "--check-pr <N>".');
+  }
+  if (seenFlags.has('--home') && opts.mode !== 'check-host') {
+    return fail('Flag "--home" is only valid with "--check-host".');
+  }
+  if (seenFlags.has('--github-output') && opts.mode !== 'classify-ci') {
+    return fail('Flag "--github-output" is only valid with "--classify-ci".');
+  }
+  if (seenFlags.has('--pr') && opts.mode !== 'pre-audit') {
+    return fail('Flag "--pr" is only valid with "--pre-audit" (use "--check-pr <N>" for PR checks).');
+  }
+  if (seenFlags.has('--text-file') && opts.mode !== 'pre-audit') {
+    return fail('Flag "--text-file" is only valid with "--pre-audit".');
+  }
+  if (seenFlags.has('--paths')) {
+    if (opts.mode === 'pre-audit') {
+      return fail('Flag "--paths" is forbidden in "--pre-audit" mode (use frozen refs or --pr <N>).');
+    }
+    if (opts.mode !== 'classify-risk') {
+      return fail('Flag "--paths" is only valid with "--classify-risk".');
+    }
+  }
+  if ((seenFlags.has('--base') || seenFlags.has('--head')) && opts.mode !== 'classify-risk' && opts.mode !== 'pre-audit') {
+    return fail('Flags "--base" and "--head" are only valid with "--classify-risk" or "--pre-audit".');
+  }
+  if (opts.json && opts.mode !== 'classify-risk' && opts.mode !== 'pre-audit') {
+    return fail('Flag "--json" is only valid with "--classify-risk" or "--pre-audit".');
+  }
+
+  if (opts.mode === 'check-pr') {
+    if (!opts.prNumber || !/^[1-9]\d*$/.test(opts.prNumber)) {
+      return fail(`Invalid --check-pr number: ${String(opts.prNumber ?? '')}`);
+    }
+  }
+
+  if (opts.mode === 'classify-risk') {
+    const hasPaths = opts.paths !== null;
+    const hasBase = opts.baseRef !== null;
+    const hasHead = opts.headRef !== null;
+    if (hasPaths && (hasBase || hasHead)) {
+      return fail('Cannot combine "--paths" with "--base" or "--head" in "--classify-risk".');
+    }
+    if (!hasPaths && (!hasBase || !hasHead)) {
+      return fail('Mode "--classify-risk" requires either "--base <ref> --head <ref>" or "--paths <path>...".');
+    }
+  }
+
+  if (opts.mode === 'pre-audit') {
+    const hasPr = seenFlags.has('--pr');
+    const hasBase = opts.baseRef !== null;
+    const hasHead = opts.headRef !== null;
+    if (hasPr && (hasBase || hasHead)) {
+      return fail('Cannot combine "--pr" with "--base" or "--head" in "--pre-audit".');
+    }
+    if (hasPr) {
+      if (!opts.prNumber || !/^[1-9]\d*$/.test(opts.prNumber)) {
+        return fail(`Invalid --pr number: ${String(opts.prNumber ?? '')}`);
+      }
+    } else {
+      if (!hasBase || !hasHead) {
+        return fail('Mode "--pre-audit" requires "--pr <N>" or "--base <ref> --head <ref> --text-file <draft.md>".');
+      }
+      if (!opts.textFile) {
+        return fail('Ref-only "--pre-audit" (--base/--head) requires "--text-file <draft.md>".');
+      }
+    }
+  }
+
   return opts;
 }
 
@@ -2842,8 +4022,33 @@ function printErrors(errors) {
   }
 }
 
+function formatRiskJsonPayload(res) {
+  const payload = {
+    mode: res.mode,
+    band: res.band,
+    challengerMode: res.challengerMode,
+    reasons: res.reasons,
+    requiredCards: res.requiredCards,
+    changedLines: res.changedLines,
+    pathCount: res.pathCount,
+    paths: res.paths,
+    renderAffectingPaths: res.renderAffectingPaths,
+    binaryPaths: res.binaryPaths,
+  };
+  if (res.mode === 'refs') {
+    payload.baseOid = res.baseOid;
+    payload.headOid = res.headOid;
+    payload.mergeBaseOid = res.mergeBaseOid;
+  }
+  return payload;
+}
+
 function runCli() {
   const opts = parseCliArgs(process.argv.slice(2));
+  if (!opts.ok) {
+    console.error(`Factory CLI Error: ${opts.error}`);
+    process.exit(1);
+  }
 
   if (opts.mode === 'classify-ci') {
     const res = classifyCiDiff({
@@ -2863,6 +4068,75 @@ function runCli() {
     process.exit(0);
   }
 
+  if (opts.mode === 'classify-risk') {
+    const res =
+      opts.paths !== null
+        ? classifyRiskFromPaths(opts.paths)
+        : classifyRiskFromRefs({
+            repoRoot: opts.repoRoot,
+            baseRef: opts.baseRef,
+            headRef: opts.headRef,
+          });
+    if (!res.ok) {
+      if (opts.json) {
+        console.log(JSON.stringify({ ok: false, mode: res.mode, error: res.error }, null, 2));
+      } else {
+        console.error(`Risk Classification FAILED [${res.error.rule}]: ${res.error.message}`);
+      }
+      process.exit(1);
+    }
+    if (opts.json) {
+      console.log(JSON.stringify(formatRiskJsonPayload(res), null, 2));
+    } else {
+      console.log(
+        `Risk Classification: ${res.band} (challengerMode=${res.challengerMode}, changedLines=${res.changedLines === null ? 'unmeasured' : res.changedLines}, pathCount=${res.pathCount})`,
+      );
+      if (res.mode === 'refs') {
+        console.log(`  Range: base=${res.baseOid.slice(0, 7)} mergeBase=${res.mergeBaseOid.slice(0, 7)} head=${res.headOid.slice(0, 7)}`);
+      }
+      console.log(`  Reasons: ${res.reasons.join(', ')}`);
+      console.log(`  Required Cards: ${res.requiredCards.join(', ')}`);
+    }
+    process.exit(0);
+  }
+
+  if (opts.mode === 'pre-audit') {
+    const res = runPreAudit({
+      repoRoot: opts.repoRoot,
+      prNumber: opts.prNumber,
+      baseRef: opts.baseRef,
+      headRef: opts.headRef,
+      textFile: opts.textFile,
+    });
+    if (opts.json) {
+      console.log(JSON.stringify(res, null, 2));
+      process.exit(res.ok ? 0 : 1);
+    }
+    if (res.band) {
+      console.log(`Pre-Audit Self-Flight ${res.ok ? 'PASSED' : 'FAILED'}`);
+      console.log(
+        `  Risk Band: ${res.band} (challengerMode=${res.challengerMode}, changedLines=${res.changedLines === null ? 'unmeasured' : res.changedLines}, pathCount=${res.pathCount})`,
+      );
+      console.log(`  Reasons: ${res.reasons.join(', ')}`);
+      console.log(`  Required Cards: ${res.requiredCards.join(', ')}`);
+      if (res.evidence) {
+        console.log(`  Evidence Disposition: ${res.evidence.disposition} (${res.evidence.ok ? 'PASS' : 'FAIL'})`);
+      }
+      if (res.glossary) {
+        console.log(
+          `  Glossary Status: ${res.glossary.ok ? 'PASS' : 'FAIL'} (${res.glossary.scannedDocs.length} changed doc(s) + PR body, ${res.glossary.violationCount} violation(s))`,
+        );
+      }
+      console.log(`  ${GATE2_SUMMARY_LINE}`);
+    }
+    if (!res.ok) {
+      console.error(`Pre-Audit Self-Flight FAILED (${res.errors.length} issue(s)):`);
+      printErrors(res.errors);
+      process.exit(1);
+    }
+    process.exit(0);
+  }
+
   if (opts.mode === 'check-host') {
     const res = checkHostParity({ repoRoot: opts.repoRoot, homeDir: opts.homeDir });
     if (!res.ok) {
@@ -2875,29 +4149,31 @@ function runCli() {
   }
 
   if (opts.mode === 'check-pr') {
-    if (!opts.prNumber || !/^\d+$/.test(opts.prNumber)) {
-      console.error(`Invalid --check-pr number: ${String(opts.prNumber)}`);
+    const prViewRes = defaultGhExec(opts.repoRoot, [
+      'pr',
+      'view',
+      '-R',
+      TARGET_REPO_SLUG,
+      opts.prNumber,
+      '--json',
+      'number,headRefOid,headRefName,state,body,files,mergeCommit',
+    ]);
+    if (!prViewRes.ok) {
+      console.error(`Factory PR Check UNVERIFIED (gh pr view failed): ${prViewRes.stderr}`);
       process.exit(1);
     }
     let prJson;
     try {
-      const stdout = execFileSync(
-        'gh',
-        [
-          'pr',
-          'view',
-          '-R',
-          'lance-r17/neuet-agent-studio',
-          opts.prNumber,
-          '--json',
-          'number,headRefOid,headRefName,state,body,files',
-        ],
-        { cwd: opts.repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-      );
-      prJson = JSON.parse(stdout);
+      prJson = JSON.parse(prViewRes.stdout);
     } catch (err) {
-      const msg = err?.stderr ? String(err.stderr).trim() : String(err?.message ?? err);
-      console.error(`Factory PR Check UNVERIFIED (gh pr view failed): ${msg}`);
+      console.error(`Factory PR Check UNVERIFIED (invalid gh pr view JSON): ${err.message}`);
+      process.exit(1);
+    }
+
+    if (!prJson || typeof prJson !== 'object' || Number(prJson.number) !== Number(opts.prNumber)) {
+      console.error(
+        `Factory PR Check UNVERIFIED: PR payload number (${String(prJson?.number)}) does not match requested PR #${opts.prNumber}.`,
+      );
       process.exit(1);
     }
 
@@ -2912,67 +4188,29 @@ function runCli() {
     );
 
     if (opts.checkTeardown) {
-      const wtOut = execFileSync('git', ['worktree', 'list', '--porcelain'], {
-        cwd: opts.repoRoot,
-        encoding: 'utf8',
+      const tdRes = evaluatePrTeardown({
+        repoRoot: opts.repoRoot,
+        prJson,
       });
-      const checkedOutBranches = [];
-      for (const line of wtOut.split('\n')) {
-        if (line.startsWith('branch refs/heads/')) {
-          checkedOutBranches.push(line.slice('branch refs/heads/'.length).trim());
-        }
+      if (!tdRes.eligible) {
+        console.error(`Factory PR #${opts.prNumber} Teardown NOT ELIGIBLE (${tdRes.errors[0]?.message ?? 'PR not merged'}).`);
+        process.exit(1);
       }
-      const refOut = execFileSync(
-        'git',
-        ['for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/heads/'],
-        { cwd: opts.repoRoot, encoding: 'utf8' },
-      );
-      const localBranches = refOut
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => {
-          const [name, tip] = line.split(' ');
-          let isAncestorOfMain = false;
-          try {
-            execFileSync('git', ['merge-base', '--is-ancestor', tip, 'main'], {
-              cwd: opts.repoRoot,
-              stdio: 'ignore',
-            });
-            isAncestorOfMain = true;
-          } catch {
-            isAncestorOfMain = false;
-          }
-          return { name, tip, isAncestorOfMain };
-        });
-      const prsOut = execFileSync(
-        'gh',
-        [
-          'pr',
-          'list',
-          '-R',
-          'lance-r17/neuet-agent-studio',
-          '--state',
-          'all',
-          '--limit',
-          '50',
-          '--json',
-          'number,state,headRefName,headRefOid',
-        ],
-        { cwd: opts.repoRoot, encoding: 'utf8' },
-      );
-      const pullRequests = JSON.parse(prsOut);
-      const classified = classifyLocalBranchesForTeardown({
-        localBranches,
-        checkedOutBranches,
-        pullRequests,
-        archivalMappings: [
-          { branch: 'lance-r17/issue-12-backfill', prNumber: 13, expectedTip: '459600589265d2b364e829d710a7eab38a3fdb4d' },
-          { branch: 'lance-r17/issue-16-layering', prNumber: 17, expectedTip: '4f9767f99ae331c26541a88f0d7dbc5296e9231f' },
-        ],
-      });
-      for (const item of classified) {
+      if (tdRes.pages?.ok && tdRes.pages.run) {
+        const run = tdRes.pages.run;
+        console.log(
+          `  [teardown:pages] PASS deploy-pages.yml mergeCommit=${tdRes.pages.mergeCommitOid} run=${run.id} attempt=${run.runAttempt} status=${run.status} conclusion=${run.conclusion} url=${run.runUrl}`,
+        );
+      }
+      for (const item of tdRes.branches) {
         console.log(`  [teardown] ${item.branch} (${item.tip.slice(0, 7)}) -> ${item.status}: ${item.reason}`);
       }
+      if (!tdRes.ok) {
+        console.error(`Factory PR #${opts.prNumber} Teardown Check FAILED (${tdRes.errors.length} issue(s)):`);
+        printErrors(tdRes.errors);
+        process.exit(1);
+      }
+      console.log(`Factory PR #${opts.prNumber} Teardown Check PASSED.`);
     }
 
     process.exit(0);
