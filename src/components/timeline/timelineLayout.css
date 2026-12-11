@@ -789,14 +789,13 @@ body[data-splitter-dragging="true"] .timeline-deck * {
   z-index: 2;
 }
 
+.timeline-deck__ruler-tick[data-tick-anchor="left"],
 .timeline-deck__ruler-tick[data-tick-edge="start"] {
-  left: 4px;
   transform: translate(0, -50%);
 }
 
+.timeline-deck__ruler-tick[data-tick-anchor="right"],
 .timeline-deck__ruler-tick[data-tick-edge="end"] {
-  left: auto;
-  right: 4px;
   transform: translate(0, -50%);
 }
 
@@ -905,11 +904,11 @@ body[data-splitter-dragging="true"] .timeline-deck * {
 .timeline-deck__playhead-cap::after {
   content: '';
   position: absolute;
-  left: 50%;
-  top: 100%;
+  left: calc(50% + var(--playhead-stem-offset, 0px));
+  top: calc(100% - 4.5px);
   transform: translateX(-50%);
   width: 2px;
-  height: 5px;
+  height: 9.5px;
   background: #f97316;
   pointer-events: none;
 }

@@ -2953,4 +2953,225 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await assertZeroCjkInDom(page, 'mobile Issue #46 Rev 4');
     expect(errors).toEqual([]);
   });
+
+  test('Stage 2 Phase B Rev 5 Mobile: playhead cap clamping and 06:56/13:07 ruler tick 0px overlap across half, full, landscape, and WKWebView', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    const assertMobileRulerGeometryClean = async (
+      label: string,
+      opts: { expectedStart: string; expectedEnd: string; checkStartVisibleInViewport: boolean },
+    ) => {
+      const report = await page.evaluate((checkStartVis) => {
+        const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
+        const cap = document.querySelector<HTMLElement>('[data-testid="timeline-playhead-cap"]');
+        const playhead = document.querySelector<HTMLElement>('[data-testid="timeline-playhead"]');
+        const leoLane = document.querySelector<HTMLElement>('[data-testid="timeline-lane-leo"]');
+        const badge = document.querySelector<HTMLElement>('[data-testid="timeline-date-badge"]');
+        const corner = document.querySelector<HTMLElement>('.timeline-deck__rail-corner');
+        const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
+        if (!ruler || !cap || !playhead || !leoLane || !corner || !scroller) {
+          return { missing: true as const };
+        }
+
+        const ticks = Array.from(ruler.querySelectorAll<HTMLElement>('.timeline-deck__ruler-tick'));
+        const rr = ruler.getBoundingClientRect();
+        const cr = cap.getBoundingClientRect();
+        const pr = playhead.getBoundingClientRect();
+        const lr = leoLane.getBoundingClientRect();
+        const cornerR = corner.getBoundingClientRect();
+        const badgeR = badge?.getBoundingClientRect() ?? null;
+        const scrollerR = scroller.getBoundingClientRect();
+
+        const overlapArea = (
+          a: { left: number; right: number; top: number; bottom: number },
+          b: { left: number; right: number; top: number; bottom: number },
+        ) => {
+          const w = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+          const h = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+          return w * h;
+        };
+
+        const clipToScroller = (r: DOMRect) => ({
+          left: Math.max(r.left, scrollerR.left),
+          right: Math.min(r.right, scrollerR.right),
+          top: Math.max(r.top, scrollerR.top),
+          bottom: Math.min(r.bottom, scrollerR.bottom),
+        });
+
+        const tickMetrics = ticks.map((el) => {
+          const r = el.getBoundingClientRect();
+          const visR = clipToScroller(r);
+          return {
+            text: el.textContent ?? '',
+            edge: el.getAttribute('data-tick-edge'),
+            width: r.width,
+            height: r.height,
+            insideRuler: r.left >= rr.left - 0.5 && r.right <= rr.right + 0.5 && r.top >= rr.top - 0.5 && r.bottom <= rr.bottom + 0.5,
+            overflow: el.scrollWidth - el.clientWidth,
+            capOverlap: overlapArea(cr, r),
+            badgeOverlap: badgeR ? overlapArea(badgeR, visR) : 0,
+            cornerOverlap: overlapArea(cornerR, visR),
+            insideViewportX: r.left >= scrollerR.left - 0.5 && r.right <= scrollerR.right + 0.5,
+          };
+        });
+
+        let maxTickTickOverlap = 0;
+        for (let i = 0; i < ticks.length; i += 1) {
+          const ri = ticks[i].getBoundingClientRect();
+          for (let j = i + 1; j < ticks.length; j += 1) {
+            const area = overlapArea(ri, ticks[j].getBoundingClientRect());
+            if (area > maxTickTickOverlap) maxTickTickOverlap = area;
+          }
+        }
+
+        const visCap = clipToScroller(cr);
+        return {
+          missing: false as const,
+          rulerH: rr.height,
+          capContained:
+            cr.left >= rr.left - 0.5 &&
+            cr.right <= rr.right + 0.5 &&
+            cr.top >= rr.top - 0.5 &&
+            cr.bottom <= rr.bottom + 0.5,
+          playheadOvershoot: Math.abs(pr.bottom - lr.bottom),
+          capBadgeOverlap: badgeR ? overlapArea(visCap, badgeR) : 0,
+          capCornerOverlap: overlapArea(visCap, cornerR),
+          maxTickTickOverlap,
+          tickMetrics,
+          checkStartVis,
+        };
+      }, opts.checkStartVisibleInViewport);
+
+      expect(report.missing, `${label} mobile ruler geometry nodes present`).toBe(false);
+      if (report.missing) return;
+      expect(report.rulerH, `${label} ruler height 26px`).toBeGreaterThanOrEqual(25);
+      expect(report.rulerH, `${label} ruler height 26px`).toBeLessThanOrEqual(27);
+      expect(report.capContained, `${label} playhead cap contained in ruler`).toBe(true);
+      expect(report.playheadOvershoot, `${label} 0px playhead bottom overshoot`).toBeLessThanOrEqual(2);
+      expect(report.capBadgeOverlap, `${label} 0px cap-vs-badge overlap`).toBe(0);
+      expect(report.capCornerOverlap, `${label} 0px cap-vs-corner overlap`).toBe(0);
+      expect(report.maxTickTickOverlap, `${label} 0px tick-vs-tick overlap`).toBe(0);
+
+      const startTick = report.tickMetrics.find((t) => t.edge === 'start');
+      const endTick = report.tickMetrics.find((t) => t.edge === 'end');
+      expect(startTick, `${label} start tick rendered`).toBeDefined();
+      expect(endTick, `${label} end tick rendered`).toBeDefined();
+      expect(startTick!.text, `${label} start tick text`).toBe(opts.expectedStart);
+      expect(endTick!.text, `${label} end tick text`).toBe(opts.expectedEnd);
+      if (opts.checkStartVisibleInViewport) {
+        expect(startTick!.insideViewportX, `${label} start tick visible in viewport`).toBe(true);
+      }
+
+      for (const t of report.tickMetrics) {
+        expect(t.width).toBeGreaterThan(0);
+        expect(t.height).toBeGreaterThan(0);
+        expect(t.insideRuler, `${label} tick "${t.text}" unclipped`).toBe(true);
+        expect(t.overflow).toBeLessThanOrEqual(1);
+        expect(t.capOverlap, `${label} 0px cap overlap on "${t.text}"`).toBe(0);
+        expect(t.badgeOverlap, `${label} 0px badge overlap on "${t.text}"`).toBe(0);
+        expect(t.cornerOverlap, `${label} 0px corner overlap on "${t.text}"`).toBe(0);
+      }
+    };
+
+    const seekMobileRulerEdge = async (edge: 'start' | 'end') => {
+      await page.evaluate((targetEdge) => {
+        const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
+        if (scroller) {
+          scroller.scrollLeft = targetEdge === 'start' ? 0 : scroller.scrollWidth;
+        }
+      }, edge);
+      await page.waitForTimeout(40);
+      const boxes = await page.evaluate(() => {
+        const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
+        const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
+        if (!ruler || !scroller) return null;
+        return { rr: ruler.getBoundingClientRect(), sr: scroller.getBoundingClientRect() };
+      });
+      expect(boxes).not.toBeNull();
+      const clickX =
+        edge === 'start'
+          ? Math.max(boxes!.sr.left + 2, boxes!.rr.left + 2)
+          : Math.min(boxes!.sr.right - 2, boxes!.rr.right - 2);
+      const clickY = boxes!.rr.top + boxes!.rr.height / 2;
+      await page.mouse.click(clickX, clickY);
+      await page.waitForTimeout(40);
+      const valAttr = edge === 'start' ? 'aria-valuemin' : 'aria-valuemax';
+      const targetVal = await page.getByTestId('timeline-ruler').getAttribute(valAttr);
+      await expect(page.getByTestId('timeline-ruler')).toHaveAttribute('aria-valuenow', targetVal!);
+    };
+
+    const verifyModeEdges = async (label: string) => {
+      await assertMobileRulerGeometryClean(`${label} startup Fit`, {
+        expectedStart: '06:56',
+        expectedEnd: '13:07',
+        checkStartVisibleInViewport: true,
+      });
+      await page.getByTestId('timeline-zoom-4x').tap();
+      await assertMobileRulerGeometryClean(`${label} startup 4x`, {
+        expectedStart: '06:56:45',
+        expectedEnd: '13:07:06',
+        checkStartVisibleInViewport: true,
+      });
+      await seekMobileRulerEdge('start');
+      await assertMobileRulerGeometryClean(`${label} t=0 4x`, {
+        expectedStart: '06:56:45',
+        expectedEnd: '13:07:06',
+        checkStartVisibleInViewport: true,
+      });
+      await page.getByTestId('timeline-zoom-fit').tap();
+      await assertMobileRulerGeometryClean(`${label} t=0 Fit`, {
+        expectedStart: '06:56',
+        expectedEnd: '13:07',
+        checkStartVisibleInViewport: true,
+      });
+      await seekMobileRulerEdge('end');
+      await assertMobileRulerGeometryClean(`${label} t=end Fit`, {
+        expectedStart: '06:56',
+        expectedEnd: '13:07',
+        checkStartVisibleInViewport: false,
+      });
+      await page.getByTestId('timeline-zoom-4x').tap();
+      await assertMobileRulerGeometryClean(`${label} t=end 4x`, {
+        expectedStart: '06:56:45',
+        expectedEnd: '13:07:06',
+        checkStartVisibleInViewport: false,
+      });
+    };
+
+    // 1. 390x844 mobile_half + mobile_full
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(page.getByTestId('stage-timeline-deck')).toHaveAttribute('data-layout-mode', 'mobile_half');
+    await verifyModeEdges('390x844 mobile_half');
+
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await page.getByTestId('mobile-timeline-open-logs-btn').tap();
+    await expect(page.getByTestId('stage-timeline-deck')).toHaveAttribute('data-layout-mode', 'mobile_full');
+    await expect(page.getByTestId('block-log-duration')).toHaveText('Active 5h 06m');
+    await verifyModeEdges('390x844 mobile_full');
+
+    // 2. 844x390 mobile_landscape_right
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(page.getByTestId('stage-timeline-deck')).toHaveAttribute(
+      'data-layout-mode',
+      'mobile_landscape_right',
+    );
+    await verifyModeEdges('844x390 landscape_right');
+
+    // 3. 669x547 simulated WKWebView
+    await installSimulatedVisualViewport(page, { width: 669, height: 547, scale: 1 });
+    await page.setViewportSize({ width: 871, height: 547 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(page.getByTestId('stage-timeline-deck')).toHaveAttribute('data-layout-mode', 'mobile_half');
+    await verifyModeEdges('669x547 WKWebView');
+
+    await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile Issue #46 Rev 5');
+    await assertZeroEmojiInDom(page, 'mobile Issue #46 Rev 5');
+    await assertZeroCjkInDom(page, 'mobile Issue #46 Rev 5');
+    expect(errors).toEqual([]);
+  });
 });

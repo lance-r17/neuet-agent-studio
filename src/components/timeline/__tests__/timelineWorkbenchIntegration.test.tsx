@@ -7,6 +7,7 @@ import {
   compileThreadDagReplayPlan,
   computeFocusCameraForSnapshot,
   evaluateDagAtPlayhead,
+  mapAxisPxToSimMs,
 } from '../../../engine/choreography';
 import {
   formatElapsedClock,
@@ -1405,6 +1406,194 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
     } finally {
       storeClockA.dispose();
       storeClockB.dispose();
+    }
+  });
+
+  it('clamps 9x16 playhead cap within ruler bounds and dodges first/trailing/intermediate ruler ticks with 0px overlap across startup, t=0, t=end, themes, and presets', () => {
+    const extractCssNumberPx = (openingTag: string, prop: string): number | null => {
+      const styleMatch = /\bstyle="([^"]+)"/.exec(openingTag);
+      if (!styleMatch) return null;
+      const escaped = prop.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const propMatch = new RegExp(`(?:^|;)\\s*${escaped}\\s*:\\s*(-?\\d+(?:\\.\\d+)?)px(?:\\s*;|$)`, 'i').exec(
+        styleMatch[1],
+      );
+      return propMatch ? Number(propMatch[1]) : null;
+    };
+
+    const parseTickTags = (html: string, axisWidthPx: number) => {
+      const matches = Array.from(
+        html.matchAll(/<span\b([^>]*class="[^"]*\btimeline-deck__ruler-tick\b[^"]*"[^>]*)>([^<]*)<\/span>/g),
+      );
+      return matches.map((m) => {
+        const attrs = m[1];
+        const label = m[2];
+        const edgeMatch = /\bdata-tick-edge="(start|end)"/.exec(attrs);
+        const anchorMatch = /\bdata-tick-anchor="(left|right|center)"/.exec(attrs);
+        const edge = edgeMatch ? (edgeMatch[1] as 'start' | 'end') : undefined;
+        const anchor = (anchorMatch ? anchorMatch[1] : 'center') as 'left' | 'right' | 'center';
+        const leftPx = extractCssNumberPx(attrs, 'left');
+        const rightPx = extractCssNumberPx(attrs, 'right');
+        const estW = Math.ceil(label.length * 6.2) + 14;
+        let boxLeft = 0;
+        let boxRight = estW;
+        if (anchor === 'left' && leftPx !== null) {
+          boxLeft = leftPx;
+          boxRight = leftPx + estW;
+        } else if (anchor === 'right' && rightPx !== null) {
+          boxRight = axisWidthPx - rightPx;
+          boxLeft = boxRight - estW;
+        } else if (leftPx !== null) {
+          boxLeft = leftPx - estW / 2;
+          boxRight = leftPx + estW / 2;
+        }
+        return { label, edge, anchor, leftPx, rightPx, boxLeft, boxRight };
+      });
+    };
+
+    const assertZeroOverlapAndClampedRuler = (
+      html: string,
+      opts: { expectedStart: string; expectedEnd: string; expectStartDodgedRight?: boolean; expectEndDodgedLeft?: boolean; expectCapEdge?: 'start' | 'end' },
+    ) => {
+      const canvasMatch = /<div\b[^>]*class="[^"]*\btimeline-deck__canvas\b[^"]*"[^>]*>/i.exec(html);
+      const capMatch = /<span\b[^>]*data-testid="timeline-playhead-cap"[^>]*>/i.exec(html);
+      const phMatch = /<div\b[^>]*data-testid="timeline-playhead"[^>]*>/i.exec(html);
+      expect(canvasMatch).not.toBeNull();
+      expect(capMatch).not.toBeNull();
+      expect(phMatch).not.toBeNull();
+
+      const axisWidthPx = extractCssNumberPx(canvasMatch![0], 'width')!;
+      const capCenterPx = extractCssNumberPx(capMatch![0], 'left')!;
+      const stemOffsetPx = extractCssNumberPx(capMatch![0], '--playhead-stem-offset')!;
+      const lineCenterPx = extractCssNumberPx(phMatch![0], 'left')!;
+
+      expect(capCenterPx).toBeGreaterThanOrEqual(4.5);
+      expect(capCenterPx).toBeLessThanOrEqual(axisWidthPx - 4.5);
+      expect(lineCenterPx).toBeGreaterThanOrEqual(1);
+      expect(lineCenterPx).toBeLessThanOrEqual(axisWidthPx - 1);
+      expect(stemOffsetPx).toBeCloseTo(lineCenterPx - capCenterPx, 2);
+
+      if (opts.expectCapEdge === 'start') {
+        expect(capCenterPx).toBe(4.5);
+        expect(lineCenterPx).toBe(1);
+      } else if (opts.expectCapEdge === 'end') {
+        expect(capCenterPx).toBe(axisWidthPx - 4.5);
+        expect(lineCenterPx).toBe(axisWidthPx - 1);
+      }
+
+      const avoidLeft = capCenterPx - 4.5 - 4;
+      const avoidRight = capCenterPx + 4.5 + 4;
+      const ticks = parseTickTags(html, axisWidthPx);
+      const startTick = ticks.find((t) => t.edge === 'start');
+      const endTick = ticks.find((t) => t.edge === 'end');
+      expect(startTick).toBeDefined();
+      expect(endTick).toBeDefined();
+      expect(startTick!.label).toBe(opts.expectedStart);
+      expect(endTick!.label).toBe(opts.expectedEnd);
+
+      if (opts.expectStartDodgedRight) {
+        expect(startTick!.anchor).toBe('left');
+        expect(startTick!.boxLeft).toBeGreaterThanOrEqual(avoidRight - 0.01);
+      }
+      if (opts.expectEndDodgedLeft) {
+        expect(endTick!.anchor).toBe('right');
+        expect(endTick!.boxRight).toBeLessThanOrEqual(avoidLeft + 0.01);
+      }
+
+      for (const tick of ticks) {
+        expect(tick.boxLeft).toBeGreaterThanOrEqual(2 - 0.01);
+        expect(tick.boxRight).toBeLessThanOrEqual(axisWidthPx - 2 + 0.01);
+        const overlapsCap = tick.boxRight > avoidLeft + 0.01 && tick.boxLeft < avoidRight - 0.01;
+        expect(overlapsCap).toBe(false);
+      }
+      for (let i = 0; i < ticks.length - 1; i += 1) {
+        expect(ticks[i + 1].boxLeft - ticks[i].boxRight).toBeGreaterThanOrEqual(6 - 0.05);
+      }
+    };
+
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?thread=factory-14&replay=1&freeze=1&clock=09:42'),
+    });
+    try {
+      const factoryThread = store.getState().threadsById['factory-14']!;
+      const replaySession = store.getState().replaySession!;
+      const timeMap = factoryThread.dag!.timeMap;
+      const middleSimMs = mapAxisPxToSimMs(timeMap, Math.round(timeMap.totalAxisPx * 0.35));
+
+      for (const theme of ALL_THEMES) {
+        for (const [preset, mode] of [
+          ['desktop_bottom', 'horizontal_split'],
+          ['desktop_right', 'vertical_split'],
+          ['mobile_sticky', 'mobile_half'],
+        ] as const) {
+          const cases: Array<{
+            playheadSimMs: number;
+            expectStartDodgedRight?: boolean;
+            expectEndDodgedLeft?: boolean;
+            expectCapEdge?: 'start' | 'end';
+          }> = [
+            { playheadSimMs: replaySession.playheadSimMs!, expectStartDodgedRight: true },
+            { playheadSimMs: timeMap.simStartMs, expectStartDodgedRight: true, expectCapEdge: 'start' },
+            { playheadSimMs: timeMap.simEndMs, expectEndDodgedLeft: true, expectCapEdge: 'end' },
+            { playheadSimMs: middleSimMs },
+          ];
+          for (const testCase of cases) {
+            const html = renderToStaticMarkup(
+              <StageTimelineDeck
+                theme={theme}
+                thread={factoryThread}
+                replaySession={{ ...replaySession, playheadSimMs: testCase.playheadSimMs }}
+                railPreset={preset}
+                interactionMode={preset === 'mobile_sticky' ? 'mobile_two_tap' : 'desktop'}
+                layoutMode={mode}
+                onSelectDagBlock={() => {}}
+                onSetPlayheadSimMs={() => {}}
+              />,
+            );
+            assertZeroOverlapAndClampedRuler(html, {
+              expectedStart: '06:56',
+              expectedEnd: '13:07',
+              ...testCase,
+            });
+          }
+        }
+      }
+
+      // Second-precision (<10m epoch) edge & startup checks
+      const shortRichThread = createSyntheticRichDagThread(factoryThread);
+      const shortTimeMap = shortRichThread.dag!.timeMap;
+      for (const playheadSimMs of [
+        shortTimeMap.simStartMs + 2_500,
+        shortTimeMap.simStartMs,
+        shortTimeMap.simEndMs,
+      ]) {
+        const shortHtml = renderToStaticMarkup(
+          <StageTimelineDeck
+            theme="daylight"
+            thread={shortRichThread}
+            replaySession={{ ...replaySession, timelineId: shortRichThread.dag!.timelineId, threadId: shortRichThread.threadId, playheadSimMs }}
+            railPreset="desktop_bottom"
+            interactionMode="desktop"
+            layoutMode="horizontal_split"
+            onSelectDagBlock={() => {}}
+            onSetPlayheadSimMs={() => {}}
+          />,
+        );
+        assertZeroOverlapAndClampedRuler(shortHtml, {
+          expectedStart: '09:00:01',
+          expectedEnd: '09:02:46',
+          expectStartDodgedRight: playheadSimMs === shortTimeMap.simStartMs,
+          expectEndDodgedLeft: playheadSimMs === shortTimeMap.simEndMs,
+          expectCapEdge:
+            playheadSimMs === shortTimeMap.simStartMs
+              ? 'start'
+              : playheadSimMs === shortTimeMap.simEndMs
+                ? 'end'
+                : undefined,
+        });
+      }
+    } finally {
+      store.dispose();
     }
   });
 });

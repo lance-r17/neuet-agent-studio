@@ -209,6 +209,250 @@ function computeTrackRowHeight(
   return Math.max(minRowHeightPx, 40 + (maxSubLanes - 1) * 32);
 }
 
+const PLAYHEAD_CAP_WIDTH_PX = 9;
+const PLAYHEAD_CAP_HALF_PX = PLAYHEAD_CAP_WIDTH_PX / 2;
+const PLAYHEAD_LINE_HALF_PX = 1;
+const RULER_EDGE_INSET_PX = 4;
+const RULER_MIN_EDGE_PX = 2;
+const RULER_CAP_CLEARANCE_PX = 4;
+const RULER_TICK_GAP_PX = 6;
+
+type RulerTickAnchor = 'left' | 'right' | 'center';
+
+interface RawRulerTick {
+  readonly key: string;
+  readonly ratio: number;
+  readonly edge?: 'start' | 'end';
+  readonly label: string;
+}
+
+interface PlacedRulerTick {
+  readonly key: string;
+  readonly edge?: 'start' | 'end';
+  readonly label: string;
+  readonly anchor: RulerTickAnchor;
+  readonly leftPx?: number;
+  readonly rightPx?: number;
+}
+
+interface RulerLayoutResult {
+  readonly capCenterPx: number;
+  readonly lineCenterPx: number;
+  readonly stemOffsetPx: number;
+  readonly ticks: ReadonlyArray<PlacedRulerTick>;
+}
+
+function formatCssPx(value: number): string {
+  const rounded = Number(value.toFixed(2));
+  return `${Math.abs(rounded) < 0.005 ? 0 : rounded}px`;
+}
+
+function estimateRulerTickWidthPx(label: string): number {
+  return Math.ceil(label.length * 6.2) + 14;
+}
+
+function computeRulerLayout(
+  axisWidthPx: number,
+  rawPlayheadX: number,
+  rawTicks: ReadonlyArray<RawRulerTick>,
+): RulerLayoutResult {
+  const safeW = Math.max(0, axisWidthPx);
+  const clampedX = Math.max(0, Math.min(safeW, rawPlayheadX));
+
+  const capCenterPx =
+    safeW >= PLAYHEAD_CAP_WIDTH_PX
+      ? Math.min(
+          Math.max(PLAYHEAD_CAP_HALF_PX, clampedX),
+          Math.max(PLAYHEAD_CAP_HALF_PX, safeW - PLAYHEAD_CAP_HALF_PX),
+        )
+      : safeW / 2;
+  const capLeftPx = capCenterPx - PLAYHEAD_CAP_HALF_PX;
+  const capRightPx = capCenterPx + PLAYHEAD_CAP_HALF_PX;
+
+  const lineCenterPx =
+    safeW >= PLAYHEAD_LINE_HALF_PX * 2
+      ? Math.min(
+          Math.max(PLAYHEAD_LINE_HALF_PX, clampedX),
+          Math.max(PLAYHEAD_LINE_HALF_PX, safeW - PLAYHEAD_LINE_HALF_PX),
+        )
+      : safeW / 2;
+  const stemOffsetPx = lineCenterPx - capCenterPx;
+
+  const avoidLeftPx = capLeftPx - RULER_CAP_CLEARANCE_PX;
+  const avoidRightPx = capRightPx + RULER_CAP_CLEARANCE_PX;
+  const overlapsAvoid = (l: number, r: number) => r > avoidLeftPx && l < avoidRightPx;
+  const insideBounds = (l: number, r: number) =>
+    l >= RULER_MIN_EDGE_PX && r <= safeW - RULER_MIN_EDGE_PX;
+
+  const placedByIndex = new Map<number, PlacedRulerTick>();
+  const occupied: Array<[number, number]> = [];
+
+  if (rawTicks.length > 0) {
+    const startTick = rawTicks[0];
+    const startW = estimateRulerTickWidthPx(startTick.label);
+    const defStartLeft = RULER_EDGE_INSET_PX;
+    const defStartRight = defStartLeft + startW;
+    if (!overlapsAvoid(defStartLeft, defStartRight) && insideBounds(defStartLeft, defStartRight)) {
+      placedByIndex.set(0, {
+        key: startTick.key,
+        edge: startTick.edge,
+        label: startTick.label,
+        anchor: 'left',
+        leftPx: defStartLeft,
+      });
+      occupied.push([defStartLeft, defStartRight]);
+    } else if (
+      avoidLeftPx - startW >= RULER_MIN_EDGE_PX &&
+      avoidLeftPx <= safeW - RULER_MIN_EDGE_PX
+    ) {
+      placedByIndex.set(0, {
+        key: startTick.key,
+        edge: startTick.edge,
+        label: startTick.label,
+        anchor: 'right',
+        rightPx: safeW - avoidLeftPx,
+      });
+      occupied.push([avoidLeftPx - startW, avoidLeftPx]);
+    } else {
+      const nudgedLeft = Math.max(
+        RULER_MIN_EDGE_PX,
+        Math.min(avoidRightPx, Math.max(RULER_MIN_EDGE_PX, safeW - RULER_MIN_EDGE_PX - startW)),
+      );
+      placedByIndex.set(0, {
+        key: startTick.key,
+        edge: startTick.edge,
+        label: startTick.label,
+        anchor: 'left',
+        leftPx: nudgedLeft,
+      });
+      occupied.push([nudgedLeft, nudgedLeft + startW]);
+    }
+  }
+
+  if (rawTicks.length > 1) {
+    const endIdx = rawTicks.length - 1;
+    const endTick = rawTicks[endIdx];
+    const endW = estimateRulerTickWidthPx(endTick.label);
+    const defEndRight = safeW - RULER_EDGE_INSET_PX;
+    const defEndLeft = defEndRight - endW;
+    if (!overlapsAvoid(defEndLeft, defEndRight) && insideBounds(defEndLeft, defEndRight)) {
+      placedByIndex.set(endIdx, {
+        key: endTick.key,
+        edge: endTick.edge,
+        label: endTick.label,
+        anchor: 'right',
+        rightPx: RULER_EDGE_INSET_PX,
+      });
+      occupied.push([defEndLeft, defEndRight]);
+    } else if (
+      avoidRightPx >= RULER_MIN_EDGE_PX &&
+      avoidRightPx + endW <= safeW - RULER_MIN_EDGE_PX
+    ) {
+      placedByIndex.set(endIdx, {
+        key: endTick.key,
+        edge: endTick.edge,
+        label: endTick.label,
+        anchor: 'left',
+        leftPx: avoidRightPx,
+      });
+      occupied.push([avoidRightPx, avoidRightPx + endW]);
+    } else {
+      const nudgedRightEdge = Math.min(
+        safeW - RULER_MIN_EDGE_PX,
+        Math.max(RULER_MIN_EDGE_PX + endW, avoidLeftPx),
+      );
+      placedByIndex.set(endIdx, {
+        key: endTick.key,
+        edge: endTick.edge,
+        label: endTick.label,
+        anchor: 'right',
+        rightPx: safeW - nudgedRightEdge,
+      });
+      occupied.push([nudgedRightEdge - endW, nudgedRightEdge]);
+    }
+  }
+
+  const fitsAll = (l: number, r: number) =>
+    insideBounds(l, r) &&
+    !overlapsAvoid(l, r) &&
+    occupied.every(([occL, occR]) => r + RULER_TICK_GAP_PX <= occL || l >= occR + RULER_TICK_GAP_PX);
+
+  for (let i = 1; i < rawTicks.length - 1; i += 1) {
+    const tick = rawTicks[i];
+    const targetPx = tick.ratio * safeW;
+    const estW = estimateRulerTickWidthPx(tick.label);
+    const defLeft = targetPx - estW / 2;
+    const defRight = targetPx + estW / 2;
+    if (fitsAll(defLeft, defRight)) {
+      placedByIndex.set(i, {
+        key: tick.key,
+        edge: tick.edge,
+        label: tick.label,
+        anchor: 'center',
+        leftPx: targetPx,
+      });
+      occupied.push([defLeft, defRight]);
+    } else if (overlapsAvoid(defLeft, defRight)) {
+      const leftCandL = avoidLeftPx - estW;
+      const leftCandR = avoidLeftPx;
+      const rightCandL = avoidRightPx;
+      const rightCandR = avoidRightPx + estW;
+      const candidates: Array<{ l: number; r: number; tick: PlacedRulerTick }> = [];
+      if (fitsAll(rightCandL, rightCandR)) {
+        candidates.push({
+          l: rightCandL,
+          r: rightCandR,
+          tick: {
+            key: tick.key,
+            edge: tick.edge,
+            label: tick.label,
+            anchor: 'left',
+            leftPx: rightCandL,
+          },
+        });
+      }
+      if (fitsAll(leftCandL, leftCandR)) {
+        candidates.push({
+          l: leftCandL,
+          r: leftCandR,
+          tick: {
+            key: tick.key,
+            edge: tick.edge,
+            label: tick.label,
+            anchor: 'right',
+            rightPx: safeW - leftCandR,
+          },
+        });
+      }
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => {
+          const distA = Math.abs((a.l + a.r) / 2 - targetPx);
+          const distB = Math.abs((b.l + b.r) / 2 - targetPx);
+          return distA - distB;
+        });
+        const chosen = candidates[0];
+        placedByIndex.set(i, chosen.tick);
+        occupied.push([chosen.l, chosen.r]);
+      }
+    }
+  }
+
+  const ticks: PlacedRulerTick[] = [];
+  for (let i = 0; i < rawTicks.length; i += 1) {
+    const placed = placedByIndex.get(i);
+    if (placed) {
+      ticks.push(placed);
+    }
+  }
+
+  return {
+    capCenterPx,
+    lineCenterPx,
+    stemOffsetPx,
+    ticks,
+  };
+}
+
 export function StageTimelineDeck({
   theme,
   thread,
@@ -1339,7 +1583,6 @@ export function StageTimelineDeck({
     const hasRealEpoch = timeMap.simStartMs >= REAL_EPOCH_FLOOR_MS;
     const useSecondPrecision = totalSimMs < 600_000 || axisZoom === 4;
     const contentHeightPx = 26 + trackData.totalHeightPx;
-    const playheadPct = canvasWidthPx > 0 ? (playheadX / canvasWidthPx) * 100 : 0;
     const dateBadge = hasRealEpoch ? formatUtcDateBadge(timeMap.simStartMs, timeMap.simEndMs) : '';
     const dateRangeParts = dateBadge.includes(' - ') ? dateBadge.split(' - ') : null;
     const stackDateRange = railPreset === 'mobile_sticky' && Boolean(dateRangeParts);
@@ -1380,7 +1623,7 @@ export function StageTimelineDeck({
         : canvasWidthPx >= 340
           ? [0, 0.35, 0.65, 1]
           : [0, 0.5, 1];
-    const rulerTicks = tickRatios.map((ratio, idx) => {
+    const rawRulerTicks: RawRulerTick[] = tickRatios.map((ratio, idx) => {
       const targetPx = ratio * canvasWidthPx;
       const rawTickSimMs =
         idx === 0
@@ -1399,11 +1642,12 @@ export function StageTimelineDeck({
         idx === 0 ? 'start' : idx === tickRatios.length - 1 ? 'end' : undefined;
       return {
         key: `tick-${idx}`,
-        leftPct: (ratio * 100).toFixed(2),
+        ratio,
         edge,
         label,
       };
     });
+    const rulerLayout = computeRulerLayout(canvasWidthPx, playheadX, rawRulerTicks);
 
     return (
       <div
@@ -1511,12 +1755,17 @@ export function StageTimelineDeck({
               className="timeline-deck__ruler"
             >
               <div className="timeline-deck__ruler-dots" aria-hidden="true" />
-              {rulerTicks.map((tick) => (
+              {rulerLayout.ticks.map((tick) => (
                 <span
                   key={tick.key}
                   data-tick-edge={tick.edge}
+                  data-tick-anchor={tick.anchor}
                   className="timeline-deck__ruler-tick"
-                  style={tick.edge ? undefined : { left: `${tick.leftPct}%` }}
+                  style={
+                    tick.anchor === 'right'
+                      ? { left: 'auto', right: formatCssPx(tick.rightPx ?? RULER_EDGE_INSET_PX) }
+                      : { left: formatCssPx(tick.leftPx ?? RULER_EDGE_INSET_PX), right: 'auto' }
+                  }
                 >
                   {tick.label}
                 </span>
@@ -1542,7 +1791,12 @@ export function StageTimelineDeck({
                 data-testid="timeline-playhead-cap"
                 aria-hidden="true"
                 className="timeline-deck__playhead-cap"
-                style={{ left: `${playheadPct.toFixed(4)}%` }}
+                style={
+                  {
+                    left: formatCssPx(rulerLayout.capCenterPx),
+                    '--playhead-stem-offset': formatCssPx(rulerLayout.stemOffsetPx),
+                  } as CSSProperties
+                }
               />
             </div>
 
@@ -1766,7 +2020,7 @@ export function StageTimelineDeck({
               data-playhead-sim-ms={String(Math.round(playheadSimMs))}
               aria-hidden="true"
               className="timeline-deck__playhead"
-              style={{ left: `${playheadPct.toFixed(4)}%` }}
+              style={{ left: formatCssPx(rulerLayout.lineCenterPx) }}
             />
             </div>
           </div>

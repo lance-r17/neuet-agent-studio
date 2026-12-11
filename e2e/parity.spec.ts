@@ -3756,4 +3756,229 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 Rev 4');
     expect(errors).toEqual([]);
   });
+
+  test('Stage 2 Phase B Rev 5: playhead cap clamping and first/trailing ruler tick 0px overlap across startup, t=0, t=end, Fit/4x, docks, and themes', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    const assertRulerGeometryClean = async (
+      label: string,
+      opts: { expectedStart: string; expectedEnd: string; checkStartVisibleInViewport: boolean },
+    ) => {
+      const report = await page.evaluate((checkStartVis) => {
+        const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
+        const cap = document.querySelector<HTMLElement>('[data-testid="timeline-playhead-cap"]');
+        const playhead = document.querySelector<HTMLElement>('[data-testid="timeline-playhead"]');
+        const badge = document.querySelector<HTMLElement>('[data-testid="timeline-date-badge"]');
+        const corner = document.querySelector<HTMLElement>('.timeline-deck__rail-corner');
+        const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
+        if (!ruler || !cap || !playhead || !corner || !scroller) {
+          return { missing: true as const };
+        }
+
+        const ticks = Array.from(ruler.querySelectorAll<HTMLElement>('.timeline-deck__ruler-tick'));
+        const rr = ruler.getBoundingClientRect();
+        const cr = cap.getBoundingClientRect();
+        const pr = playhead.getBoundingClientRect();
+        const cornerR = corner.getBoundingClientRect();
+        const badgeR = badge?.getBoundingClientRect() ?? null;
+        const scrollerR = scroller.getBoundingClientRect();
+
+        const overlapArea = (
+          a: { left: number; right: number; top: number; bottom: number },
+          b: { left: number; right: number; top: number; bottom: number },
+        ) => {
+          const w = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+          const h = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+          return w * h;
+        };
+
+        const clipToScroller = (r: DOMRect) => ({
+          left: Math.max(r.left, scrollerR.left),
+          right: Math.min(r.right, scrollerR.right),
+          top: Math.max(r.top, scrollerR.top),
+          bottom: Math.min(r.bottom, scrollerR.bottom),
+        });
+
+        const tickMetrics = ticks.map((el) => {
+          const r = el.getBoundingClientRect();
+          const visR = clipToScroller(r);
+          return {
+            text: el.textContent ?? '',
+            edge: el.getAttribute('data-tick-edge'),
+            width: r.width,
+            height: r.height,
+            insideRuler: r.left >= rr.left - 0.5 && r.right <= rr.right + 0.5 && r.top >= rr.top - 0.5 && r.bottom <= rr.bottom + 0.5,
+            overflow: el.scrollWidth - el.clientWidth,
+            capOverlap: overlapArea(cr, r),
+            badgeOverlap: badgeR ? overlapArea(badgeR, visR) : 0,
+            cornerOverlap: overlapArea(cornerR, visR),
+            insideViewportX: r.left >= scrollerR.left - 0.5 && r.right <= scrollerR.right + 0.5,
+          };
+        });
+
+        let maxTickTickOverlap = 0;
+        for (let i = 0; i < ticks.length; i += 1) {
+          const ri = ticks[i].getBoundingClientRect();
+          for (let j = i + 1; j < ticks.length; j += 1) {
+            const area = overlapArea(ri, ticks[j].getBoundingClientRect());
+            if (area > maxTickTickOverlap) maxTickTickOverlap = area;
+          }
+        }
+
+        const visCap = clipToScroller(cr);
+        return {
+          missing: false as const,
+          rulerH: rr.height,
+          capW: cr.width,
+          capH: cr.height,
+          capContained:
+            cr.left >= rr.left - 0.5 &&
+            cr.right <= rr.right + 0.5 &&
+            cr.top >= rr.top - 0.5 &&
+            cr.bottom <= rr.bottom + 0.5,
+          playheadContainedX: pr.left >= rr.left - 0.5 && pr.right <= rr.right + 0.5,
+          capBadgeOverlap: badgeR ? overlapArea(visCap, badgeR) : 0,
+          capCornerOverlap: overlapArea(visCap, cornerR),
+          maxTickTickOverlap,
+          tickMetrics,
+          checkStartVis,
+        };
+      }, opts.checkStartVisibleInViewport);
+
+      expect(report.missing, `${label} ruler geometry nodes present`).toBe(false);
+      if (report.missing) return;
+      expect(report.rulerH, `${label} ruler height 26px`).toBeGreaterThanOrEqual(25);
+      expect(report.rulerH, `${label} ruler height 26px`).toBeLessThanOrEqual(27);
+      expect(report.capW, `${label} 9px cap width`).toBeGreaterThanOrEqual(8.5);
+      expect(report.capW, `${label} 9px cap width`).toBeLessThanOrEqual(9.5);
+      expect(report.capH, `${label} 16px cap height`).toBeGreaterThanOrEqual(15.5);
+      expect(report.capH, `${label} 16px cap height`).toBeLessThanOrEqual(16.5);
+      expect(report.capContained, `${label} playhead cap contained in ruler`).toBe(true);
+      expect(report.playheadContainedX, `${label} playhead hairline contained horizontally`).toBe(true);
+      expect(report.capBadgeOverlap, `${label} 0px cap-vs-badge overlap`).toBe(0);
+      expect(report.capCornerOverlap, `${label} 0px cap-vs-corner overlap`).toBe(0);
+      expect(report.maxTickTickOverlap, `${label} 0px tick-vs-tick overlap`).toBe(0);
+
+      const startTick = report.tickMetrics.find((t) => t.edge === 'start');
+      const endTick = report.tickMetrics.find((t) => t.edge === 'end');
+      expect(startTick, `${label} start tick rendered`).toBeDefined();
+      expect(endTick, `${label} end tick rendered`).toBeDefined();
+      expect(startTick!.text, `${label} start tick text`).toBe(opts.expectedStart);
+      expect(endTick!.text, `${label} end tick text`).toBe(opts.expectedEnd);
+      if (opts.checkStartVisibleInViewport) {
+        expect(startTick!.insideViewportX, `${label} start tick visible in scroller viewport`).toBe(true);
+      }
+
+      for (const t of report.tickMetrics) {
+        expect(t.width, `${label} tick "${t.text}" visible`).toBeGreaterThan(0);
+        expect(t.height, `${label} tick "${t.text}" visible`).toBeGreaterThan(0);
+        expect(t.insideRuler, `${label} tick "${t.text}" unclipped in ruler`).toBe(true);
+        expect(t.overflow, `${label} tick "${t.text}" zero overflow`).toBeLessThanOrEqual(1);
+        expect(t.capOverlap, `${label} 0px cap overlap on "${t.text}"`).toBe(0);
+        expect(t.badgeOverlap, `${label} 0px badge overlap on "${t.text}"`).toBe(0);
+        expect(t.cornerOverlap, `${label} 0px corner overlap on "${t.text}"`).toBe(0);
+      }
+    };
+
+    const seekRulerEdge = async (edge: 'start' | 'end') => {
+      await page.evaluate((targetEdge) => {
+        const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
+        if (scroller) {
+          scroller.scrollLeft = targetEdge === 'start' ? 0 : scroller.scrollWidth;
+        }
+      }, edge);
+      await page.waitForTimeout(40);
+      const boxes = await page.evaluate(() => {
+        const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
+        const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
+        if (!ruler || !scroller) return null;
+        return { rr: ruler.getBoundingClientRect(), sr: scroller.getBoundingClientRect() };
+      });
+      expect(boxes).not.toBeNull();
+      const clickX =
+        edge === 'start'
+          ? Math.max(boxes!.sr.left + 2, boxes!.rr.left + 2)
+          : Math.min(boxes!.sr.right - 2, boxes!.rr.right - 2);
+      const clickY = boxes!.rr.top + boxes!.rr.height / 2;
+      await page.mouse.click(clickX, clickY);
+      await page.waitForTimeout(40);
+      const valAttr = edge === 'start' ? 'aria-valuemin' : 'aria-valuemax';
+      const targetVal = await page.getByTestId('timeline-ruler').getAttribute(valAttr);
+      await expect(page.getByTestId('timeline-ruler')).toHaveAttribute('aria-valuenow', targetVal!);
+    };
+
+    const runDockCheck = async (
+      viewport: { width: number; height: number },
+      theme: 'daylight' | 'watercolor' | 'cyber',
+      dock: 'bottom' | 'right',
+    ) => {
+      const label = `${viewport.width}x${viewport.height} ${theme} ${dock}`;
+      await page.setViewportSize(viewport);
+      await page.goto(`./?freeze=1&clock=09:42&theme=${theme}&thread=factory-14&replay=1&dock=${dock}`);
+      await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+      await expect(page.getByTestId('block-log-duration')).toHaveText('Active 5h 06m');
+
+      const nleScrollOverflow = await page.evaluate(() => {
+        const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+        return body ? body.scrollHeight - body.clientHeight : 99;
+      });
+      expect(nleScrollOverflow, `${label} zero vertical scroll`).toBeLessThanOrEqual(1);
+
+      // Startup Fit + 4x
+      await assertRulerGeometryClean(`${label} startup Fit`, {
+        expectedStart: '06:56',
+        expectedEnd: '13:07',
+        checkStartVisibleInViewport: true,
+      });
+      await page.getByTestId('timeline-zoom-4x').click();
+      await assertRulerGeometryClean(`${label} startup 4x`, {
+        expectedStart: '06:56:45',
+        expectedEnd: '13:07:06',
+        checkStartVisibleInViewport: true,
+      });
+
+      // t = 0 (4x -> Fit)
+      await seekRulerEdge('start');
+      await assertRulerGeometryClean(`${label} t=0 4x`, {
+        expectedStart: '06:56:45',
+        expectedEnd: '13:07:06',
+        checkStartVisibleInViewport: true,
+      });
+      await page.getByTestId('timeline-zoom-fit').click();
+      await assertRulerGeometryClean(`${label} t=0 Fit`, {
+        expectedStart: '06:56',
+        expectedEnd: '13:07',
+        checkStartVisibleInViewport: true,
+      });
+
+      // t = end (Fit -> 4x)
+      await seekRulerEdge('end');
+      await assertRulerGeometryClean(`${label} t=end Fit`, {
+        expectedStart: '06:56',
+        expectedEnd: '13:07',
+        checkStartVisibleInViewport: false,
+      });
+      await page.getByTestId('timeline-zoom-4x').click();
+      await assertRulerGeometryClean(`${label} t=end 4x`, {
+        expectedStart: '06:56:45',
+        expectedEnd: '13:07:06',
+        checkStartVisibleInViewport: false,
+      });
+    };
+
+    for (const theme of ['daylight', 'watercolor', 'cyber'] as const) {
+      await runDockCheck({ width: 1440, height: 900 }, theme, 'bottom');
+      await runDockCheck({ width: 1440, height: 900 }, theme, 'right');
+    }
+    await runDockCheck({ width: 1024, height: 664 }, 'daylight', 'bottom');
+    await runDockCheck({ width: 1024, height: 664 }, 'daylight', 'right');
+
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'Desktop Issue #46 Rev 5');
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #46 Rev 5');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 Rev 5');
+    expect(errors).toEqual([]);
+  });
 });
