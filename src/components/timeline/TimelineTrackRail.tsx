@@ -9,8 +9,8 @@ export const TIMELINE_RAIL_PRESET_METRICS: Record<
   TimelineRailPreset,
   { railWidthPx: number; portraitSizePx: number; minRowHeightPx: number }
 > = {
-  desktop_bottom: { railWidthPx: 168, portraitSizePx: 26, minRowHeightPx: 42 },
-  desktop_right: { railWidthPx: 112, portraitSizePx: 22, minRowHeightPx: 40 },
+  desktop_bottom: { railWidthPx: 168, portraitSizePx: 26, minRowHeightPx: 38 },
+  desktop_right: { railWidthPx: 112, portraitSizePx: 22, minRowHeightPx: 38 },
   mobile_sticky: { railWidthPx: 46, portraitSizePx: 26, minRowHeightPx: 38 },
 };
 

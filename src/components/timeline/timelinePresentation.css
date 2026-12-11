@@ -255,6 +255,7 @@
 
 .timeline-rail__row {
   position: relative;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   border-bottom: 1px solid var(--chrome-border, rgba(42, 36, 33, 0.12));
@@ -278,8 +279,8 @@
 .timeline-rail__accent {
   position: absolute;
   left: 0;
-  top: 4px;
-  bottom: 4px;
+  top: 3px;
+  bottom: 3px;
   width: 4px;
   border-radius: 0 3px 3px 0;
   background: var(--timeline-role-color, #2563eb);
@@ -294,7 +295,8 @@
 .timeline-rail__select {
   width: 100%;
   min-height: 100%;
-  padding: 4px 6px 4px 9px;
+  align-self: stretch;
+  padding: 2px 6px 2px 9px;
   border: none;
   background: transparent;
   color: inherit;
@@ -308,8 +310,8 @@
 
 .timeline-rail--mobile_sticky .timeline-rail__select {
   justify-content: center;
-  padding: 4px 4px 4px 6px;
-  min-height: 38px;
+  padding: 2px 4px 2px 6px;
+  min-height: 36px;
 }
 
 .timeline-rail__portrait-frame {
@@ -345,7 +347,7 @@
 .timeline-rail__name {
   font-size: 11px;
   font-weight: 800;
-  line-height: 1.15;
+  line-height: 1.1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -354,7 +356,7 @@
 .timeline-rail__role {
   font-size: 9.5px;
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.1;
   color: var(--chrome-sub, #64748b);
   white-space: nowrap;
   overflow: visible;
@@ -388,7 +390,7 @@
 }
 
 .timeline-rail--desktop_right .timeline-rail__select {
-  padding: 4px 5px 4px 7px;
+  padding: 2px 5px 2px 7px;
   gap: 5px;
 }
 
@@ -398,7 +400,7 @@
 }
 
 .timeline-rail--desktop_right .timeline-rail__name-line {
-  min-height: 14px;
+  min-height: 13px;
 }
 
 .timeline-rail--desktop_right .timeline-rail__row[data-has-overlap="true"] .timeline-rail__name-line {
@@ -416,10 +418,10 @@
 
 .timeline-rail--desktop_right .timeline-rail__expand-btn {
   position: absolute;
-  top: 4px;
+  top: 3px;
   right: 3px;
   margin-right: 0;
-  height: 15px;
+  height: 14px;
   min-width: 18px;
   padding: 0 4px;
   font-size: 8px;
@@ -822,7 +824,7 @@
   top: 6px;
   left: 0;
   min-width: 196px;
-  max-width: 256px;
+  max-width: 272px;
   padding: 7px 10px;
   border-radius: 10px;
   border: 1.5px solid #f97316;
@@ -883,15 +885,32 @@
   font-size: 9.5px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .timeline-idle-fold__hud-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  row-gap: 2px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 9.5px;
+  line-height: 1.3;
   color: #cbd5e1;
+}
+
+.timeline-idle-fold__hud-range {
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: #f8fafc;
+}
+
+.timeline-idle-fold__hud-summary {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* 4. TimelineCausalOverlay */
@@ -1126,10 +1145,13 @@
 }
 
 .block-log-panel__offset {
+  min-width: 8ch;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 9.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
   color: var(--chrome-sub, #64748b);
   white-space: nowrap;
   flex-shrink: 0;
@@ -1301,6 +1323,7 @@
   color: #67e8f9;
 }
 
+.block-log-panel[data-theme="cyber"] .block-log-panel__offset,
 .block-log-panel[data-theme="cyber"] .block-log-panel__chapter-time {
   color: #94a3b8;
 }

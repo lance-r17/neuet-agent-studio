@@ -7,6 +7,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { ALL_VECTOR_ICON_IDS } from '../../../engine/icons';
 import { ROLES_SPEC } from '../../../engine/roles';
 import { THEMES } from '../../../engine/themes';
+import {
+  REAL_EPOCH_FLOOR_MS,
+  formatDurationSummary,
+  formatElapsedClock,
+  formatUtcDateBadge,
+  formatWallClockHhMm,
+  formatWallClockHhMmSs,
+} from '../../../engine/timelineFormatting';
 import type {
   BlockLogEntry,
   BlockLogKind,
@@ -26,6 +34,7 @@ import {
   BlockLogPanel,
   filterBlockLogEntries,
   formatLogOffsetMs,
+  formatLogStartTimestamp,
   type BlockLogFilterId,
   type BlockLogPanelProps,
 } from '../BlockLogPanel';
@@ -379,12 +388,12 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
     expect(TIMELINE_RAIL_PRESET_METRICS.desktop_bottom).toEqual({
       railWidthPx: 168,
       portraitSizePx: 26,
-      minRowHeightPx: 42,
+      minRowHeightPx: 38,
     });
     expect(TIMELINE_RAIL_PRESET_METRICS.desktop_right).toEqual({
       railWidthPx: 112,
       portraitSizePx: 22,
-      minRowHeightPx: 40,
+      minRowHeightPx: 38,
     });
     expect(TIMELINE_RAIL_PRESET_METRICS.mobile_sticky).toEqual({
       railWidthPx: 46,
@@ -683,6 +692,34 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
       expect(foldHudHtml).toContain('01:12 -&gt; 01:31');
       expect(foldHudHtml).toContain('Owner Gate Wait');
       assertCleanVisibleText(foldHudHtml, `TimelineIdleFoldHud-${theme}`);
+
+      const longFoldHudHtml = renderToStaticMarkup(
+        <TimelineIdleFoldBridge
+          {...foldProps}
+          durationMs={3_900_000}
+          variant="hud"
+          revealed
+          timeRangeLabel="06:56:45 - 08:01:45"
+          summaryLabel="Owner Gate Wait"
+        />,
+      );
+      expect(longFoldHudHtml).toContain('+1h 05m');
+      expect(longFoldHudHtml).toContain('class="timeline-idle-fold__hud-range"');
+      expect(longFoldHudHtml).toContain('06:56:45 - 08:01:45');
+      expect(longFoldHudHtml).toContain('class="timeline-idle-fold__hud-summary"');
+      assertCleanVisibleText(longFoldHudHtml, `TimelineIdleFoldHud-long-${theme}`);
+
+      const longClipHtml = renderToStaticMarkup(
+        <TimelineClip
+          block={makeBlock({ blockId: 'blk-long', durationMs: 22_820_000 })}
+          leftPx={24}
+          widthPx={220}
+          theme={theme}
+        />,
+      );
+      expect(longClipHtml).toContain('6h 20m');
+      expect(longClipHtml).not.toContain('380m');
+      assertCleanVisibleText(longClipHtml, `TimelineClip-long-${theme}`);
     }
 
     // Pure Stealth Idle Fold hover, focus, tap reveal, ruler stopPropagation, and zero-rebuild HUD updates
@@ -1172,12 +1209,79 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
     assertCleanVisibleText(focusActiveHtml, 'TimelineCausalOverlay-focus-active');
   });
 
+  it('exercises pure UTC wall-clock, date badge, elapsed clock, and hour-aware duration formatters', () => {
+    expect(REAL_EPOCH_FLOOR_MS).toBe(Date.UTC(2000, 0, 1, 0, 0, 0));
+
+    const startEpoch = Date.UTC(2026, 11, 1, 6, 56, 45);
+    const endEpoch = Date.UTC(2026, 11, 1, 13, 7, 6);
+    const nextDayEpoch = Date.UTC(2026, 11, 2, 0, 15, 0);
+
+    expect(formatWallClockHhMm(startEpoch)).toBe('06:56');
+    expect(formatWallClockHhMm(endEpoch)).toBe('13:07');
+    expect(formatWallClockHhMm(REAL_EPOCH_FLOOR_MS + 5_000)).toBe('00:00');
+    expect(formatWallClockHhMm(Number.NaN)).toBe('00:00');
+    expect(formatWallClockHhMm(Number.POSITIVE_INFINITY)).toBe('00:00');
+    expect(formatWallClockHhMm(Number.NEGATIVE_INFINITY)).toBe('00:00');
+    expect(formatWallClockHhMm(1e20)).toBe('00:00');
+    expect(formatWallClockHhMm(-1e20)).toBe('00:00');
+
+    expect(formatWallClockHhMmSs(startEpoch)).toBe('06:56:45');
+    expect(formatWallClockHhMmSs(endEpoch)).toBe('13:07:06');
+    expect(formatWallClockHhMmSs(REAL_EPOCH_FLOOR_MS + 5_000)).toBe('00:00:05');
+    expect(formatWallClockHhMmSs(Number.NaN)).toBe('00:00:00');
+    expect(formatWallClockHhMmSs(Number.POSITIVE_INFINITY)).toBe('00:00:00');
+    expect(formatWallClockHhMmSs(1e20)).toBe('00:00:00');
+    expect(formatWallClockHhMmSs(-1e20)).toBe('00:00:00');
+
+    expect(formatUtcDateBadge(startEpoch)).toBe('Dec 01');
+    expect(formatUtcDateBadge(startEpoch, endEpoch)).toBe('Dec 01');
+    expect(formatUtcDateBadge(startEpoch, nextDayEpoch)).toBe('Dec 01 - Dec 02');
+    expect(formatUtcDateBadge(REAL_EPOCH_FLOOR_MS)).toBe('Jan 01');
+    expect(formatUtcDateBadge(startEpoch, 120_000)).toBe('Dec 01');
+    expect(formatUtcDateBadge(REAL_EPOCH_FLOOR_MS - 1)).toBe('');
+    expect(formatUtcDateBadge(0)).toBe('');
+    expect(formatUtcDateBadge(Number.NaN)).toBe('');
+    expect(formatUtcDateBadge(1e20)).toBe('');
+
+    expect(formatElapsedClock(Number.NaN)).toBe('00:00');
+    expect(formatElapsedClock(-5_000)).toBe('00:00');
+    expect(formatElapsedClock(0)).toBe('00:00');
+    expect(formatElapsedClock(3_599_000)).toBe('59:59');
+    expect(formatElapsedClock(3_600_000)).toBe('1:00:00');
+    expect(formatElapsedClock(4_455_000)).toBe('1:14:15');
+    expect(formatElapsedClock(14_313_000)).toBe('3:58:33');
+    expect(formatElapsedClock(22_221_000)).toBe('6:10:21');
+
+    expect(formatDurationSummary(Number.NaN)).toBe('0ms');
+    expect(formatDurationSummary(-100)).toBe('0ms');
+    expect(formatDurationSummary(0)).toBe('0ms');
+    expect(formatDurationSummary(450)).toBe('450ms');
+    expect(formatDurationSummary(14_200)).toBe('14.2s');
+    expect(formatDurationSummary(3_599_000)).toBe('59m 59s');
+    expect(formatDurationSummary(3_600_000)).toBe('1h 00m');
+    expect(formatDurationSummary(3_900_000)).toBe('1h 05m');
+    expect(formatDurationSummary(11_528_000)).toBe('3h 12m');
+    expect(formatDurationSummary(18_360_000)).toBe('5h 06m');
+    expect(formatDurationSummary(22_820_000)).toBe('6h 20m');
+  });
+
   it('exercises BlockLogPanel helpers, all 7 BlockLogKinds, clean badges, and all 3 truthful empty/footer states', () => {
     expect(formatLogOffsetMs(-150)).toBe('+00:00.0');
     expect(formatLogOffsetMs(0)).toBe('+00:00.0');
     expect(formatLogOffsetMs(4350)).toBe('+00:04.3');
     expect(formatLogOffsetMs(59_999)).toBe('+00:59.9');
     expect(formatLogOffsetMs(7_504_200)).toBe('+125:04.2');
+
+    const epochLogTs = Date.UTC(2026, 11, 1, 10, 2, 1);
+    expect(formatLogStartTimestamp({ tsMs: epochLogTs, offsetMs: 3_720_400 })).toBe('10:02:01');
+    expect(formatLogStartTimestamp({ tsMs: 75_000, offsetMs: 5_000 })).toBe('01:15');
+    expect(formatLogStartTimestamp({ tsMs: 4_455_000, offsetMs: 5_000 })).toBe('1:14:15');
+    expect(formatLogStartTimestamp({ tsMs: 0, offsetMs: 4_350 })).toBe('+00:04.3');
+    expect(formatLogStartTimestamp({ tsMs: -100, offsetMs: 4_350 })).toBe('+00:04.3');
+    expect(formatLogStartTimestamp({ tsMs: Number.NaN, offsetMs: 4_350 })).toBe('+00:04.3');
+    expect(formatLogStartTimestamp({ tsMs: Number.POSITIVE_INFINITY, offsetMs: 4_350 })).toBe(
+      '+00:04.3',
+    );
 
     const allKinds: readonly BlockLogKind[] = [
       'comms',
@@ -1467,10 +1571,91 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
     const backBtn = findByTestId(clipBackTree, 'block-log-back-to-role');
     (backBtn.props.onClick as () => void)();
     expect(onBackToRoleLogs).toHaveBeenCalledTimes(1);
+
+    // Per-event UTC occurrence start clock, synthetic elapsed clock, and fallback tooltip parity
+    const clockSampleEntries: BlockLogEntry[] = [
+      makeLogEntry({
+        seq: 11,
+        tsMs: Date.UTC(2026, 11, 1, 10, 2, 1),
+        offsetMs: 3_720_400,
+        kind: 'comms',
+        summary: 'Real UTC epoch entry',
+      }),
+      makeLogEntry({
+        seq: 12,
+        tsMs: 75_000,
+        offsetMs: 5_000,
+        kind: 'test_check',
+        summary: 'Synthetic elapsed entry',
+      }),
+      makeLogEntry({
+        seq: 13,
+        tsMs: 0,
+        offsetMs: 4_350,
+        kind: 'verdict',
+        summary: 'Zero timestamp fallback entry',
+      }),
+    ];
+
+    const clockHtml = renderToStaticMarkup(
+      <BlockLogPanel
+        theme="daylight"
+        logScope="clip"
+        selectedBlock={{
+          id: 'blk-clock',
+          agentId: 'kai',
+          agentName: 'Kai',
+          roleLabel: 'Builder',
+          title: 'Clock verification',
+        }}
+        entries={clockSampleEntries}
+        activeFilter="all"
+        onFilterChange={() => {}}
+      />,
+    );
+    expect(clockHtml).toContain('title="2026-12-01 10:02:01 UTC (+62:00.4 in clip)"');
+    expect(clockHtml).toContain('>10:02:01<');
+    expect(clockHtml).toContain('title="01:15 elapsed (+00:05.0 in clip)"');
+    expect(clockHtml).toContain('>01:15<');
+    expect(clockHtml).toContain('title="+00:04.3 in clip"');
+    expect(clockHtml).toContain('>+00:04.3<');
+    expect(clockHtml).not.toContain('1970-01-01');
+    assertCleanVisibleText(clockHtml, 'BlockLogPanel-clocks');
+
+    const clockTree = BlockLogPanel({
+      theme: 'daylight',
+      logScope: 'clip',
+      selectedBlock: {
+        id: 'blk-clock',
+        agentId: 'kai',
+        agentName: 'Kai',
+        roleLabel: 'Builder',
+        title: 'Clock verification',
+      },
+      entries: clockSampleEntries,
+      activeFilter: 'all',
+      onFilterChange: () => {},
+    });
+    const offsetNodes = findElements(
+      clockTree,
+      (el) => el.props?.className === 'block-log-panel__offset',
+    );
+    expect(offsetNodes).toHaveLength(3);
+    expect(offsetNodes.map((n) => n.props.children)).toEqual([
+      '+00:04.3',
+      '01:15',
+      '10:02:01',
+    ]);
+    expect(offsetNodes.map((n) => n.props.title)).toEqual([
+      '+00:04.3 in clip',
+      '01:15 elapsed (+00:05.0 in clip)',
+      '2026-12-01 10:02:01 UTC (+62:00.4 in clip)',
+    ]);
   });
 
-  it('enforces Option A CSS, pure stealth Idle Fold CSS, Hard Rule 13, layering, zero-emoji, zero-innerHTML, and clean-copy invariants across all 6 Phase A files', () => {
+  it('enforces Option A CSS, pure stealth Idle Fold CSS, Hard Rule 13, layering, zero-emoji, zero-innerHTML, and clean-copy invariants across all Phase A files', () => {
     const phaseAFiles = [
+      'src/engine/timelineFormatting.ts',
       'src/components/desktop/ViewSwitcherPopover.tsx',
       'src/components/timeline/TimelineTrackRail.tsx',
       'src/components/timeline/TimelineClip.tsx',
@@ -1516,6 +1701,9 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
         expect(source).toMatch(/\.timeline-idle-fold__veil\s*\{[^}]*opacity:\s*0;/s);
         expect(source).toMatch(/\.timeline-idle-fold--ruler\s*\{[^}]*z-index:\s*6;/s);
         expect(source).toMatch(/\.timeline-idle-fold__hud\s*\{[^}]*position:\s*absolute;[^}]*border:\s*1\.5px solid #f97316;[^}]*background:\s*rgba\(19,\s*22,\s*31,\s*0\.95\);[^}]*z-index:\s*30;[^}]*opacity:\s*0;/s);
+        expect(source).toMatch(/\.timeline-idle-fold__hud-range\s*\{[^}]*white-space:\s*nowrap;/s);
+        expect(source).toMatch(/\.block-log-panel__offset\s*\{[^}]*font-variant-numeric:\s*tabular-nums;[^}]*white-space:\s*nowrap;/s);
+        expect(source).toMatch(/\.timeline-rail__row\s*\{[^}]*box-sizing:\s*border-box;/s);
         expect(GLOSSARY_AVOID_RE.test(source), `Glossary avoid term in CSS ${relPath}`).toBe(
           false,
         );

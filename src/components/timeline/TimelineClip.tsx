@@ -7,6 +7,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import { ROLES_SPEC } from '../../engine/roles';
+import { formatDurationSummary } from '../../engine/timelineFormatting';
 import type { DagTrackBlock, RoleId, RuntimeEventType, ThemeId } from '../../engine/types';
 import './timelinePresentation.css';
 
@@ -210,20 +211,6 @@ function resolveClipIconKey(block: DagTrackBlock): ClipIconKey {
   return EVENT_CLIP_ICON_MAP[block.eventType] ?? ROLE_CLIP_ICON_MAP[block.role];
 }
 
-function formatClipDuration(durationMs: number): string {
-  const safeMs = Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 0;
-  if (safeMs < 1000) {
-    return `${Math.round(safeMs)}ms`;
-  }
-  if (safeMs < 60_000) {
-    return `${(safeMs / 1000).toFixed(1)}s`;
-  }
-  const totalSec = Math.floor(safeMs / 1000);
-  const mins = Math.floor(totalSec / 60);
-  const remSec = totalSec % 60;
-  return `${mins}m ${String(remSec).padStart(2, '0')}s`;
-}
-
 function resolveClipBadge(
   block: DagTrackBlock,
   badgeOverride?: string,
@@ -373,9 +360,10 @@ function renderFoldHudBody(
   timeRangeLabel?: string,
   summaryLabel?: string,
 ): ReactElement {
-  const detailLine =
-    [timeRangeLabel?.trim(), summaryLabel?.trim()].filter(Boolean).join(' · ') ||
-    'Compressed to 24px (0.35s at 3x)';
+  const trimmedRange = timeRangeLabel?.trim() ?? '';
+  const trimmedSummary = summaryLabel?.trim() ?? '';
+  const resolvedSummary =
+    trimmedSummary || (!trimmedRange ? 'Compressed to 24px (0.35s at 3x)' : '');
 
   return (
     <>
@@ -384,7 +372,15 @@ function renderFoldHudBody(
         <span className="timeline-idle-fold__hud-title">Idle Fold</span>
         <span className="timeline-idle-fold__hud-badge">{durationCaption}</span>
       </span>
-      <span className="timeline-idle-fold__hud-sub">{detailLine}</span>
+      <span className="timeline-idle-fold__hud-sub">
+        {trimmedRange ? (
+          <span className="timeline-idle-fold__hud-range">{trimmedRange}</span>
+        ) : null}
+        {trimmedRange && resolvedSummary ? ' ' : null}
+        {resolvedSummary ? (
+          <span className="timeline-idle-fold__hud-summary">{resolvedSummary}</span>
+        ) : null}
+      </span>
     </>
   );
 }
@@ -422,7 +418,7 @@ export function TimelineClip({
   const roleTokens = ROLE_VISUAL_TOKENS[block.role];
   const iconKey = resolveClipIconKey(block);
   const badge = resolveClipBadge(block, badgeOverride);
-  const durationLabel = formatClipDuration(block.durationMs);
+  const durationLabel = formatDurationSummary(block.durationMs);
   const resolvedConcurrentCount =
     typeof concurrentCount === 'number' && Number.isFinite(concurrentCount)
       ? Math.floor(concurrentCount)
@@ -736,7 +732,7 @@ export function TimelineIdleFoldBridge({
   const isRevealed = revealed ?? (localHoveredOrFocused || localPinned);
 
   const safeLeftPx = Number.isFinite(leftPx) ? leftPx : 0;
-  const durationCaption = `+${formatClipDuration(durationMs)}`;
+  const durationCaption = `+${formatDurationSummary(durationMs)}`;
   const foldAriaLabel = [
     `Idle Fold ${durationCaption}`,
     timeRangeLabel?.trim() || null,

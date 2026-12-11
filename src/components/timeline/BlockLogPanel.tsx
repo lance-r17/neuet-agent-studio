@@ -1,4 +1,9 @@
 import type { CSSProperties, ReactElement } from 'react';
+import {
+  REAL_EPOCH_FLOOR_MS,
+  formatElapsedClock,
+  formatWallClockHhMmSs,
+} from '../../engine/timelineFormatting';
 import type { AgentId, BlockLogEntry, BlockLogKind, ThemeId } from '../../engine/types';
 import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
@@ -105,6 +110,40 @@ export function formatLogOffsetMs(offsetMs: number): string {
   const seconds = totalSeconds % 60;
   const minutes = Math.floor(totalSeconds / 60);
   return `+${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${tenths}`;
+}
+
+export function formatLogStartTimestamp(
+  entry: Pick<BlockLogEntry, 'tsMs' | 'offsetMs'>,
+): string {
+  if (Number.isFinite(entry.tsMs) && entry.tsMs >= REAL_EPOCH_FLOOR_MS) {
+    return formatWallClockHhMmSs(entry.tsMs);
+  }
+  if (Number.isFinite(entry.tsMs) && entry.tsMs > 0) {
+    return formatElapsedClock(entry.tsMs);
+  }
+  return formatLogOffsetMs(entry.offsetMs);
+}
+
+const MAX_VALID_UTC_DATE_MS = 8_640_000_000_000_000;
+
+function formatLogStartTooltip(
+  entry: Pick<BlockLogEntry, 'tsMs' | 'offsetMs'>,
+): string {
+  const offsetLabel = formatLogOffsetMs(entry.offsetMs);
+  if (Number.isFinite(entry.tsMs) && entry.tsMs >= REAL_EPOCH_FLOOR_MS) {
+    const timeLabel = formatWallClockHhMmSs(entry.tsMs);
+    if (Math.abs(entry.tsMs) <= MAX_VALID_UTC_DATE_MS) {
+      const date = new Date(entry.tsMs);
+      if (!Number.isNaN(date.getTime())) {
+        return `${date.toISOString().slice(0, 10)} ${timeLabel} UTC (${offsetLabel} in clip)`;
+      }
+    }
+    return `${timeLabel} UTC (${offsetLabel} in clip)`;
+  }
+  if (Number.isFinite(entry.tsMs) && entry.tsMs > 0) {
+    return `${formatElapsedClock(entry.tsMs)} elapsed (${offsetLabel} in clip)`;
+  }
+  return `${offsetLabel} in clip`;
 }
 
 export function filterBlockLogEntries(
@@ -311,8 +350,11 @@ function renderEntryRow(
       data-log-kind={entry.kind}
       className="block-log-panel__entry"
     >
-      <span className="block-log-panel__offset">
-        {formatLogOffsetMs(entry.offsetMs)}
+      <span
+        className="block-log-panel__offset"
+        title={formatLogStartTooltip(entry)}
+      >
+        {formatLogStartTimestamp(entry)}
       </span>
       <span
         data-testid={`block-log-kind-${entry.seq}`}
@@ -423,7 +465,7 @@ export function BlockLogPanel({
                 {`#${chapterNum} ${row.headline}`}
               </span>
               <span className="block-log-panel__chapter-time">
-                {row.startTimeLabel ?? formatLogOffsetMs(row.entry.offsetMs)}
+                {row.startTimeLabel ?? formatLogStartTimestamp(row.entry)}
               </span>
             </button>
           </li>,
