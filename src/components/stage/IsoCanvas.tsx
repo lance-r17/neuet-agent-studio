@@ -1274,8 +1274,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     }
 
     for (const probe of effectiveQaProbes) {
-      const orbPt = wPt(probe.orbUV.u, probe.orbUV.v, probe.orbZ, center);
-      const targetPt = wPt(probe.targetUV.u, probe.targetUV.v, probe.targetZ, center);
+      const orbPt = wPt(probe.orbUV.u, probe.orbUV.v, Math.max(probe.orbZ + 26, 72), center);
+      const targetPt = wPt(probe.targetUV.u, probe.targetUV.v, Math.max(probe.targetZ + 22, 56), center);
       const qaParticipating =
         !isSpotlightActive || participantSet.has(probe.auditorId) || participantSet.has(probe.targetId);
       combined.push({
@@ -1476,7 +1476,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       const effectiveKind = cel.useThemeFallback
         ? resolveCelebrationForOutputKind(undefined, T.id).kind
         : cel.kind;
-      const anchorPt = wPt(cel.anchorUV.u, cel.anchorUV.v, 48, center);
+      const celebrationZ = effectiveKind === 'harmonic_wave' ? 54 : 82;
+      const anchorPt = wPt(cel.anchorUV.u, cel.anchorUV.v, celebrationZ, center);
       combined.push({
         key: `cel_${cel.id}`,
         depth: cel.anchorUV.u + cel.anchorUV.v,

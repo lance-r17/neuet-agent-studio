@@ -119,6 +119,9 @@ const WORLD_OBSTACLE_SELECTORS = [
   '#isoSvg [data-testid="aero-probe-orb"]',
   '#isoSvg [data-testid="aero-probe-verdict"]',
   '#isoSvg [data-testid="voice-projection-bust"]',
+  '#isoSvg [data-testid="whiteboard-live-rag-badge"]',
+  '#isoSvg [data-testid="arcade-fuzz-readout"]',
+  '#isoSvg [data-testid="output-outbox-station"]',
 ].join(', ');
 
 function boxesOverlap(a: StageOverlayRect, b: StageOverlayRect, pad: number = 6): boolean {
