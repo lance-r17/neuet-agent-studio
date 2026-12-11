@@ -14,15 +14,8 @@ import {
   getAgentWalkSpeed,
   sendAgentToFloorPointMut,
 } from '../../engine/coordination';
-import { getObstacleRectsFromEphemeralProps } from '../../engine/choreography';
 import { hasRoom } from '../../engine/isometric';
-import {
-  computeAStarPath,
-  doesPathIntersectObstacles,
-  facingFromDelta,
-  findNearestWalkableUV,
-  isPointWalkable,
-} from '../../engine/pathfinding';
+import { facingFromDelta } from '../../engine/pathfinding';
 import {
   MCP_MODULES,
   migrateLoadoutForRole,
@@ -33,6 +26,7 @@ import {
 import {
   buildDossierRelayWaypoints,
   isFloorplanConnectedAfterRemoval,
+  resolveCanonicalOutboxPlacement,
   resolveStationByCapability,
 } from '../../engine/spatialLoops';
 import type {
@@ -160,10 +154,13 @@ export function resolveOutboxDestinationMeta(rooms: readonly RoomModuleInstance[
   fallbackResolution: CapabilityResolution;
 } {
   const res = resolveStationByCapability('outbox', rooms);
+  const canonical = resolveCanonicalOutboxPlacement(rooms);
   return {
-    destinationLabel: res.degraded
-      ? 'Command Desk (Compact Floorplan Fallback)'
-      : 'Output Outbox (Arcade & Supply)',
+    destinationLabel:
+      canonical?.destinationLabel ??
+      (res.degraded
+        ? 'Command Desk (Compact Floorplan Fallback)'
+        : 'Output Outbox (Arcade & Supply)'),
     degradedFallback: res.degraded,
     fallbackResolution: res,
   };
@@ -307,9 +304,6 @@ export function createSpatialSlice({
     if (targetGroup) {
       coordinateGroupArrivalMut(rooms, activeIds, agentsMap, agentId, targetGroup, arrivalSeq, {
         agentLoadouts: loadouts,
-        extraObstacles: getObstacleRectsFromEphemeralProps(
-          stateAccess.getState().liveEphemeralProps,
-        ),
       });
       if (snapInstantly) {
         settleWalkingAgentsMut(activeIds, agentsMap);
@@ -343,7 +337,6 @@ export function createSpatialSlice({
         curState.rooms,
         opts.fromUV,
         opts.toUV,
-        getObstacleRectsFromEphemeralProps(curState.liveEphemeralProps),
       ),
       progress: opts.initialProgress,
     };
@@ -379,6 +372,7 @@ export function createSpatialSlice({
     let fallbackRes: CapabilityResolution | null = null;
 
     if (kind === 'output') {
+      const canonical = resolveCanonicalOutboxPlacement(state.rooms);
       const outboxRes = resolveStationByCapability('outbox', state.rooms, undefined, state.agents);
       if (outboxRes.degraded) {
         fallbackRes = outboxRes;
@@ -388,7 +382,9 @@ export function createSpatialSlice({
         otherActiveIds.find((id) => state.agentLoadouts[id]?.role === 'auditor') ??
         otherActiveIds[0] ??
         fromId;
-      if (outboxRes.group) {
+      if (canonical) {
+        toUV = { ...canonical.monumentUV };
+      } else if (outboxRes.group) {
         const outSlot = getGroupPrimarySlot(outboxRes.group);
         toUV = { u: outSlot.walkU, v: outSlot.walkV };
       } else {
@@ -429,43 +425,11 @@ export function createSpatialSlice({
   function stepSpatialFrame(clampedDt: number, simClockMs: number): SpatialStepResult {
     const state = stateAccess.getState();
     const nextAgents = cloneAgents(state.agents);
-    const liveObstacles = getObstacleRectsFromEphemeralProps(state.liveEphemeralProps);
     let anySpatialActive = false;
 
     for (const id of state.activeAgentIds) {
       const ag = nextAgents[id];
       if (!ag || !ag.path || ag.path.length === 0) continue;
-
-      if (
-        liveObstacles.length > 0 &&
-        doesPathIntersectObstacles(ag.path, { u: ag.u, v: ag.v }, liveObstacles)
-      ) {
-        const finalWp = ag.path[ag.path.length - 1];
-        const safeGoal = isPointWalkable(state.rooms, finalWp.u, finalWp.v, liveObstacles)
-          ? finalWp
-          : ag.targetStation
-            ? findNearestWalkableUV(
-                state.rooms,
-                ag.targetStation.walkU,
-                ag.targetStation.walkV,
-                liveObstacles,
-              )
-            : findNearestWalkableUV(state.rooms, finalWp.u, finalWp.v, liveObstacles);
-        const replanned = safeGoal
-          ? computeAStarPath(state.rooms, ag.u, ag.v, safeGoal.u, safeGoal.v, liveObstacles)
-          : [];
-        if (
-          replanned.length > 0 &&
-          !doesPathIntersectObstacles(replanned, { u: ag.u, v: ag.v }, liveObstacles)
-        ) {
-          ag.path = replanned;
-        } else {
-          // Hold safely outside active live obstacle until reservation releases
-          ag.pose = 'stand_mug';
-          anySpatialActive = true;
-          continue;
-        }
-      }
 
       const speed = getAgentWalkSpeed(state.agentLoadouts[id]);
       let moveRem = speed * clampedDt;
@@ -745,7 +709,6 @@ export function createSpatialSlice({
         {
           ...opts,
           agentLoadouts: state.agentLoadouts,
-          extraObstacles: getObstacleRectsFromEphemeralProps(state.liveEphemeralProps),
         },
       );
       if (res.moved) {
@@ -784,7 +747,6 @@ export function createSpatialSlice({
         targetV,
         arrivalSeq,
         false,
-        getObstacleRectsFromEphemeralProps(state.liveEphemeralProps),
       );
       if (!res.moved || !res.goal) return;
 
@@ -887,7 +849,6 @@ export function createSpatialSlice({
                 clickU: opts.clickU,
                 clickV: opts.clickV,
                 agentLoadouts: state.agentLoadouts,
-                extraObstacles: getObstacleRectsFromEphemeralProps(state.liveEphemeralProps),
               },
             );
             ensureAnimationLoop();

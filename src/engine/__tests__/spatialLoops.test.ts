@@ -148,7 +148,6 @@ describe('Station Capability Fallback Chains (resolveStationByCapability)', () =
       for (const [cap, expectedMissing] of [
         ['deep_focus', 'focus'],
         ['fuzz_rig', 'maker'],
-        ['outbox', 'maker'],
       ] as const) {
         const res = resolveStationByCapability(cap, compactRooms);
         expect(res.degraded).toBe(true);
@@ -159,7 +158,25 @@ describe('Station Capability Fallback Chains (resolveStationByCapability)', () =
         expect(CJK_RE.test(res.hint ?? '')).toBe(false);
         expect(BANNED_GLOSSARY_RE.test(res.hint ?? '')).toBe(false);
       }
+
+      const compactOutbox = resolveStationByCapability('outbox', compactRooms);
+      expect(compactOutbox.degraded).toBe(true);
+      expect(compactOutbox.missingRoomKind).toBe('maker');
+      expect(compactOutbox.group?.subKey).toBe('holo');
+      expect(compactOutbox.hint && compactOutbox.hint.length > 15).toBe(true);
+      expect(ZERO_EMOJI_RE.test(compactOutbox.hint ?? '')).toBe(false);
+      expect(CJK_RE.test(compactOutbox.hint ?? '')).toBe(false);
+      expect(BANNED_GLOSSARY_RE.test(compactOutbox.hint ?? '')).toBe(false);
     }
+
+    // Pitchless Floorplan without maker OR pitch degrades outbox cleanly to Command Desk
+    const pitchlessOutbox = resolveStationByCapability('outbox', [
+      { ru: 0, rv: 0, kind: 'cmd' },
+      { ru: 0, rv: 1, kind: 'lounge' },
+    ]);
+    expect(pitchlessOutbox.degraded).toBe(true);
+    expect(pitchlessOutbox.missingRoomKind).toBe('maker');
+    expect(pitchlessOutbox.group?.subKey).toBe('cmd');
 
     // lshape lacks Dual Dev Studio -> workstation falls back to Command Desk
     const lshapeWorkstation = resolveStationByCapability('workstation', PRESET_LAYOUTS.lshape);

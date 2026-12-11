@@ -356,20 +356,26 @@ describe('Audit Round 1 Revisions: Live 60fps vs Replay QA & Paired Dossier Pari
       ).toBeGreaterThan(0.05);
       expect(earlyState.floatingFx.filter((f) => f.text === 'DOSSIER RECEIVED')).toHaveLength(0);
 
-      // Post-handoff threshold (t >= 0.58): receipt fires strictly ONCE, never duplicated at settle
+      // Portal transit [0.58..0.78): payload is still inTransit and ownership stays guarded until receipt
       stepFrames(store, 28, 1 / 60);
+      const midPortalState = store.getState();
+      expect(midPortalState.liveCarriedByAgent.zoe?.inTransit).toBe(true);
+      expect(midPortalState.floatingFx.filter((f) => f.text === 'DOSSIER RECEIVED')).toHaveLength(0);
+
+      // Post-receipt threshold (t >= 0.78): receipt fires strictly ONCE and retired solo bubbles stay null
+      stepFrames(store, 20, 1 / 60);
       const handoffState = store.getState();
       expect(handoffState.floatingFx.filter((f) => f.text === 'DOSSIER RECEIVED')).toHaveLength(1);
       expect(handoffState.agents.kai.status).toBe('RECEIVED DOSSIER');
-      expect(handoffState.agents.kai.bubble).toBe('bulb');
+      expect(handoffState.agents.kai.bubble).toBeNull();
       expect(handoffState.pendingApprovalGate).toBeNull();
 
       // Finish beat to t = 1: single receipt preserved, no duplicate FX, rig cleaned up
-      stepFrames(store, 45, 1 / 60);
+      stepFrames(store, 35, 1 / 60);
       const settledState = store.getState();
       expect(settledState.floatingFx.filter((f) => f.text === 'DOSSIER RECEIVED')).toHaveLength(1);
       expect(settledState.agents.kai.status).toBe('RECEIVED DOSSIER');
-      expect(settledState.agents.kai.bubble).toBe('bulb');
+      expect(settledState.agents.kai.bubble).toBeNull();
       expect(settledState.liveEphemeralProps).toEqual([]);
       expect(settledState.liveCarriedByAgent.zoe).toBeUndefined();
 
@@ -559,7 +565,7 @@ describe('Audit Round 2 Final Revisions: Recipient Gate Preemption Resumption & 
       expect(resumedState.threadEntries.find((e) => e.eventId === 'r2_relay_approve')?.delivered).toBe(true);
       expect(receiptFxIds.size).toBe(1);
       expect(resumedState.agents.kai.status).toBe('RECEIVED DOSSIER');
-      expect(resumedState.agents.kai.bubble).toBe('bulb');
+      expect(resumedState.agents.kai.bubble).toBeNull();
       expect(resumedState.agents.zoe.status).not.toBe('RELAYING DOSSIER');
       expect(resumedState.liveEphemeralProps).toEqual([]);
 
@@ -698,8 +704,8 @@ describe('Audit Round 2 Final Revisions: Recipient Gate Preemption Resumption & 
         title: 'Post-Receipt Kit',
       });
 
-      // Step past t = 0.58 while Zoe is mid-return (54 / 60 = 0.90s -> t = 0.643)
-      stepFrames(store, 54, 1 / 60);
+      // Step past t >= 0.78 Portal receipt completion before gate arrives (72 / 60 = 1.20s -> t = 0.857)
+      stepFrames(store, 72, 1 / 60);
       expect(store.getState().threadEntries.find((e) => e.eventId === 'r2_relay_post')?.delivered).toBe(true);
       expect(receiptFxIds.size).toBe(1);
 
@@ -826,11 +832,14 @@ describe('Audit Round 2 Final Revisions: Recipient Gate Preemption Resumption & 
       expect(midTask.liveEphemeralProps).toEqual([]);
       expect(midTask.agents.zoe.stationKey).toBe('1_0_board_left');
       expect(midTask.agents.zoe.pose).toBe('point_back');
-      expect(midTask.livePropPresentationOverrides).toContainEqual({
-        roomKey: '1_0',
-        placementKey: '1_0_board',
-        whiteboardSlide: (initialSlide + 1) % 3,
-      });
+      expect(midTask.livePropPresentationOverrides).toContainEqual(
+        expect.objectContaining({
+          roomKey: '1_0',
+          placementKey: '1_0_board',
+          whiteboardSlide: (initialSlide + 1) % 3,
+          substituteHoloEasel: true,
+        }),
+      );
       // Authoritative state.propState never mutated by composed override
       expect(midTask.propState.whiteboardSlide).toBe(initialSlide);
 
@@ -864,11 +873,14 @@ describe('Audit Round 2 Final Revisions: Recipient Gate Preemption Resumption & 
       ).toBe(true);
       // Zoe already stands at 1_0_board_left (0 waypoints -> interactFrac = t >= 0.35 at frame 32)
       stepFrames(store, 32, 1 / 60);
-      expect(store.getState().livePropPresentationOverrides).toContainEqual({
-        roomKey: '1_0',
-        placementKey: '1_0_board',
-        whiteboardSlide: (initialSlide + 1) % 3,
-      });
+      expect(store.getState().livePropPresentationOverrides).toContainEqual(
+        expect.objectContaining({
+          roomKey: '1_0',
+          placementKey: '1_0_board',
+          whiteboardSlide: (initialSlide + 1) % 3,
+          substituteHoloEasel: true,
+        }),
+      );
       expect(store.getState().propState.whiteboardSlide).toBe(initialSlide);
 
       stepFrames(store, 65, 1 / 60);
@@ -884,11 +896,14 @@ describe('Audit Round 2 Final Revisions: Recipient Gate Preemption Resumption & 
       const s0 = JSON.stringify(store.getState().replaySession!.workingStage);
       store.actions.seekReplay(0.5);
       const s50First = JSON.stringify(store.getState().replaySession!.workingStage);
-      expect(store.getState().replaySession!.workingStage.propPresentationOverrides).toContainEqual({
-        roomKey: '1_0',
-        placementKey: '1_0_board',
-        whiteboardSlide: (initialSlide + 1) % 3,
-      });
+      expect(store.getState().replaySession!.workingStage.propPresentationOverrides).toContainEqual(
+        expect.objectContaining({
+          roomKey: '1_0',
+          placementKey: '1_0_board',
+          whiteboardSlide: (initialSlide + 1) % 3,
+          substituteHoloEasel: true,
+        }),
+      );
       store.actions.seekReplay(1);
       expect(store.getState().replaySession!.workingStage.propPresentationOverrides).toEqual([]);
       store.actions.seekReplay(0.5);

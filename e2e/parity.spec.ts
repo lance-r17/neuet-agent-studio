@@ -85,6 +85,7 @@ const DESKTOP_FLOATING_SURFACE_TEST_IDS = [
   'background-gate-chip',
   'viewport-debug-pill',
   'timeline-idle-fold-hud',
+  'stage-conversation-caption',
 ] as const;
 
 const INTENTIONAL_PARENT_CHILD_PAIRS = new Set<string>([
@@ -202,6 +203,21 @@ async function assertZeroDesktopSurfaceOverlap(page: Page, contextLabel: string)
       `${testId} bottom <= ${vp.height} (${contextLabel})`,
     ).toBeLessThanOrEqual(vp.height);
     rects.push({ id: testId, ...box! });
+  }
+
+  const calloutLocs = page.locator('#stageHtmlOverlayLayer [data-testid^="stage-conversation-callout-"]');
+  const calloutCount = await calloutLocs.count();
+  for (let cIdx = 0; cIdx < calloutCount; cIdx++) {
+    const loc = calloutLocs.nth(cIdx);
+    if (!(await loc.isVisible())) continue;
+    const tid = (await loc.getAttribute('data-testid')) || `stage-conversation-callout-${cIdx}`;
+    const box = await loc.boundingBox();
+    expect(box, `Visible overlay ${tid} has boundingBox (${contextLabel})`).not.toBeNull();
+    expect(box!.x, `${tid} left >= 0 (${contextLabel})`).toBeGreaterThanOrEqual(0);
+    expect(box!.y, `${tid} top >= 0 (${contextLabel})`).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width, `${tid} right <= ${vp.width} (${contextLabel})`).toBeLessThanOrEqual(vp.width);
+    expect(box!.y + box!.height, `${tid} bottom <= ${vp.height} (${contextLabel})`).toBeLessThanOrEqual(vp.height);
+    rects.push({ id: tid, ...box! });
   }
 
   const overlaps: string[] = [];
@@ -1071,16 +1087,15 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(kaiDeployment).toBeVisible();
     await expect(kaiDeployment).toHaveAttribute('data-mcp', 'mcp_stylus_bridge');
 
-    // 2. Loop 02: Cross-room A* Dossier relay via Inspector button & ?loop=relay&freeze=1
+    // 2. Loop 02: Version D Paired Slipstream Portal relay via Inspector button & ?loop=relay&freeze=1
     await page.getByTestId('inspector-relay-dossier-btn').click();
-    await expect(page.locator('#dossierRelayFloorLayer path')).toBeVisible();
-    await expect(page.getByTestId('dossier-relay-token')).toBeVisible();
-    await expect(page.getByTestId('dossier-relay-token')).toContainText('Build Dossier');
+    await expect(page.getByTestId('smart-transfer-portal').first()).toBeVisible();
+    await expect(page.locator('#depthSortedLayer [data-relay-label="Build Dossier"]').first()).toBeVisible();
     await assertZeroDesktopSurfaceOverlap(page, '1440x900 Inspector with Relay Dossier active');
 
     await page.goto('./?freeze=1&clock=09:42&loop=relay');
-    await expect(page.locator('#dossierRelayFloorLayer path')).toBeVisible();
-    await expect(page.getByTestId('dossier-relay-token')).toContainText('Research Dossier');
+    await expect(page.getByTestId('smart-transfer-portal').first()).toBeVisible();
+    await expect(page.locator('#depthSortedLayer [data-relay-label="Research Dossier"]').first()).toBeVisible();
 
     // 3. Loop 03: Holo Roundtable Consensus sectors & elevated prism
     await page.goto('./?freeze=1&clock=09:42&loop=consensus');
@@ -1093,16 +1108,16 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.locator('[data-consensus-sector="strategist"]')).toBeVisible();
     await expect(page.locator('[data-consensus-sector="creator"]')).toBeVisible();
 
-    // 4. Loop 04: Auditor QA Scan with Ace (?loop=qa) AND reassigned Auditor (Luna -> Auditor)
+    // 4. Loop 04: Unified AeroProbeOrbSvg QA Scan with Ace (?loop=qa) AND reassigned Auditor (Luna -> Auditor)
     await page.goto('./?freeze=1&clock=09:42&loop=qa');
-    await expect(page.getByTestId('auditor-scan-beam-0_1_col2_grp')).toBeVisible();
-    await expect(page.getByTestId('qa-scan-stamp-0_1_col2_grp')).toContainText('QA PASS');
+    await expect(page.getByTestId('aero-probe-orb').first()).toBeVisible();
+    await expect(page.getByTestId('aero-probe-verdict').first()).toContainText('QA PASS');
 
     // Reassign Luna -> Auditor on live stage and dispatch to occupied desk via Inspector grid -> non-evicting QA scan
     await page.goto('./?agent=luna');
     await page.locator('#roleSelectorPills').getByTestId('role-tab-auditor').click();
     await page.getByTestId('inspector-dispatch-desk').click();
-    await expect(page.locator('[data-testid^="qa-scan-stamp-"]').first()).toBeVisible({
+    await expect(page.getByTestId('aero-probe-verdict').first()).toBeVisible({
       timeout: 10000,
     });
 
@@ -1163,15 +1178,20 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
           stageRects.push({ id: tid, ...box! });
         }
 
-        const bubbles = page.locator('#isoSvg [data-agent-bubble]');
-        const bubbleCount = await bubbles.count();
-        expect(bubbleCount, `Active AgentBubbles present (${label})`).toBeGreaterThanOrEqual(2);
-        for (let b = 0; b < bubbleCount; b++) {
-          const bubbleLoc = bubbles.nth(b);
-          const agentId = (await bubbleLoc.getAttribute('data-agent-bubble')) || `idx-${b}`;
-          const bBox = await bubbleLoc.boundingBox();
-          expect(bBox, `agent-bubble-${agentId} has boundingBox (${label})`).not.toBeNull();
-          stageRects.push({ id: `agent-bubble-${agentId}`, ...bBox! });
+        // Permanent solo idle bubbles are retired in Version D; check active foreground overlays instead
+        await expect(page.locator('#isoSvg [data-agent-bubble]')).toHaveCount(0);
+        const calloutLocs = page.locator(
+          '#stageHtmlOverlayLayer [data-testid^="stage-conversation-callout-"], #stageHtmlOverlayLayer [data-testid="stage-conversation-caption"]',
+        );
+        const calloutCount = await calloutLocs.count();
+        for (let b = 0; b < calloutCount; b++) {
+          const loc = calloutLocs.nth(b);
+          if (!(await loc.isVisible())) continue;
+          const tid = (await loc.getAttribute('data-testid')) || `callout-${b}`;
+          const bBox = await loc.boundingBox();
+          if (bBox) {
+            stageRects.push({ id: tid, ...bBox });
+          }
         }
 
         for (let i = 0; i < stageRects.length; i++) {
@@ -1191,20 +1211,21 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await assertForegroundBadgesClearOnLoopAll('daylight');
     await assertForegroundBadgesClearOnLoopAll('cyber');
 
-    // Also verify inspector-cyber (Remi presenting at board_solo with lightbulb AgentBubble) has zero LIVE RAG overlap
+    // Also verify inspector-cyber (Remi presenting at board_solo with retired solo AgentBubble) has zero LIVE RAG overlap
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('./?freeze=1&clock=09:42&theme=cyber&agent=kai&tab=agent&detent=half');
     await expect(page.getByTestId('whiteboard-live-rag-badge')).toHaveCount(1);
+    await expect(page.getByTestId('agent-bubble-remi')).toHaveCount(0);
     const liveRagInspectorBox = await page.getByTestId('whiteboard-live-rag-badge').boundingBox();
-    const remiBubbleBox = await page.getByTestId('agent-bubble-remi').boundingBox();
+    const remiAgentBox = await page.getByTestId('stage-agent-remi').boundingBox();
     expect(liveRagInspectorBox).not.toBeNull();
-    expect(remiBubbleBox).not.toBeNull();
+    expect(remiAgentBox).not.toBeNull();
     expect(
       rectsOverlap(
         { id: 'whiteboard-live-rag-badge', ...liveRagInspectorBox! },
-        { id: 'agent-bubble-remi', ...remiBubbleBox! },
+        { id: 'stage-agent-remi', ...remiAgentBox! },
       ),
-      'Expected zero overlap between whiteboard-live-rag-badge and agent-bubble-remi on inspector-cyber',
+      'Expected zero overlap between whiteboard-live-rag-badge and stage-agent-remi on inspector-cyber',
     ).toBe(false);
 
     // Compact lshape inspector-dispatch-arcade fallback to Command Desk with hint toast
@@ -1421,14 +1442,19 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
           }
         }
 
-        const bubbles = page.locator('#isoSvg [data-agent-bubble]');
-        const bubbleCount = await bubbles.count();
-        for (let idx = 0; idx < bubbleCount; idx++) {
-          const bLoc = bubbles.nth(idx);
-          const bId = (await bLoc.getAttribute('data-agent-bubble')) || `idx-${idx}`;
-          const bRect = await bLoc.boundingBox();
-          if (bRect) {
-            stageSurfaceRects.push({ id: `agent-bubble-${bId}`, ...bRect });
+        // Solo agent bubbles are retired; collect any visible foreground conversation overlays for stage non-overlap
+        await expect(page.locator('#isoSvg [data-agent-bubble]')).toHaveCount(0);
+        const calloutLocs = page.locator(
+          '#stageHtmlOverlayLayer [data-testid^="stage-conversation-callout-"], #stageHtmlOverlayLayer [data-testid="stage-conversation-caption"]',
+        );
+        const calloutCount = await calloutLocs.count();
+        for (let idx = 0; idx < calloutCount; idx++) {
+          const cLoc = calloutLocs.nth(idx);
+          if (!(await cLoc.isVisible())) continue;
+          const cid = (await cLoc.getAttribute('data-testid')) || `callout-${idx}`;
+          const cRect = await cLoc.boundingBox();
+          if (cRect) {
+            stageSurfaceRects.push({ id: cid, ...cRect });
           }
         }
 
@@ -2512,11 +2538,12 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(0);
     await expect(page.locator('#auditorScanLayer > *')).toHaveCount(0);
 
-    // Physical-Station QA on factory-14 (turn 13: qa.completed PASS) retains legacy foreground DiagnosticAuditProbe without audit_spec_grid
+    // Physical-Station QA on factory-14 (turn 13: qa.completed PASS) mounts unified AeroProbeOrbSvg
     await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=13');
     await expect(page.getByTestId('ephemeral-holo-rig')).toHaveCount(0);
-    await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(1);
-    await expect(page.getByTestId('glyph-audit-probe')).toBeVisible();
+    await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(0);
+    await expect(page.getByTestId('aero-probe-orb')).toHaveCount(1);
+    await expect(page.getByTestId('aero-probe-orb')).toBeVisible();
 
     await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-outbox&replay=1');
     await expect(page.getByTestId('ephemeral-holo-rig')).toHaveCount(0);
@@ -3979,6 +4006,91 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await assertZeroDuplicateIdsAndPrototypeCopy(page, 'Desktop Issue #46 Rev 5');
     await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #46 Rev 5');
     await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 Rev 5');
+    expect(errors).toEqual([]);
+  });
+
+  test('Issue #47 Version D Spatial Choreography: Holo-Comms, RPG Callouts vs 3x Caption, Aero-Probe QA, Portal/Drone, Single Monument & Celebrations across viewports', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. Cross-room Holo-Bust + 3x HUD Caption consolidation -> 2x RPG Callout placement -> 3x back
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=cyber&scenario=choreo-comms&replay=1');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await expect(page.getByTestId('voice-projection-bust').first()).toBeVisible();
+    await expect(page.getByTestId('voice-direction-arc').first()).toBeVisible();
+    await expect(page.locator('#isoSvg [data-agent-bubble]')).toHaveCount(0);
+    await expect(page.getByTestId('stage-conversation-caption')).toBeVisible();
+    await expect(page.locator('#stageHtmlOverlayLayer [data-testid^="stage-conversation-callout-"]')).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 choreo-comms 3x caption');
+
+    // Switch replay speed to 2x -> mounts floating RPG callouts and removes HUD caption
+    await page.getByTestId('stage-replay-speed-2').click();
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await expect(page.locator('#stageHtmlOverlayLayer [data-testid^="stage-conversation-callout-"]').first()).toBeVisible();
+    await expect(page.getByTestId('stage-conversation-caption')).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 choreo-comms 2x callouts');
+
+    // Switch replay speed back to 3x -> returns to single HUD Caption
+    await page.getByTestId('stage-replay-speed-3').click();
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await expect(page.getByTestId('stage-conversation-caption')).toBeVisible();
+    await expect(page.locator('#stageHtmlOverlayLayer [data-testid^="stage-conversation-callout-"]')).toHaveCount(0);
+
+    // 2. Unified AeroProbeOrbSvg QA Verdicts (PASS vs REVISE vs neutral)
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-qa-verdicts&replay=1');
+    await expect(page.getByTestId('aero-probe-orb').first()).toBeVisible();
+    await expect(page.getByTestId('aero-probe-verdict-revise')).toBeVisible();
+    await expect(page.getByTestId('glyph-audit-probe')).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 choreo-qa-verdicts REVISE');
+
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-qa-verdicts&replay=2');
+    await expect(page.getByTestId('aero-probe-verdict-pass')).toBeVisible();
+
+    // Absent explicit targetAgentId NEVER fabricates a fake QA target scan onto an empty chair or unrelated Agent
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-qa-verdicts&replay=3');
+    await expect(page.getByTestId('aero-probe-orb')).toHaveCount(0);
+    await expect(page.getByTestId('aero-probe-verdict-pass')).toHaveCount(0);
+
+    // 3. Smart Transfers (Portal vs Drone) & Single Canonical Orbital Showcase Monument across mega/quad/lshape
+    await page.goto('./?freeze=1&clock=09:42&theme=cyber&scenario=choreo-transfer&replay=1');
+    await expect(page.getByTestId('smart-transfer-portal').first()).toBeVisible();
+    await page.goto('./?freeze=1&clock=09:42&theme=cyber&scenario=choreo-transfer');
+    await expect(page.getByTestId('smart-transfer-drone').first()).toBeVisible();
+
+    for (const [preset, expectedMode] of [
+      ['mega', 'standard'],
+      ['quad', 'compact'],
+      ['lshape', 'compact'],
+    ] as const) {
+      await page.goto(`./?freeze=1&clock=09:42&theme=watercolor&preset=${preset}`);
+      await expect(page.getByTestId('output-outbox-station')).toHaveCount(1);
+      await expect(page.getByTestId('output-outbox-station')).toHaveAttribute(
+        'data-layout-mode',
+        expectedMode,
+      );
+    }
+
+    // 4. Collective Celebrations across 3 themes + 1024x664 + 59px safe-area insets
+    for (const theme of ['daylight', 'cyber', 'watercolor'] as const) {
+      await page.goto(`./?freeze=1&clock=09:42&theme=${theme}&scenario=choreo-celebrate`);
+      await expect(page.getByTestId('celebration-effect').first()).toBeVisible();
+      await expect(page.locator('[data-celebration-kind="drone_crown"]').first()).toBeVisible();
+      await expect(page.locator('#isoSvg g.iso-agent[data-spotlight-dimmed="true"]')).toHaveCount(0);
+    }
+
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await page.goto('./?freeze=1&clock=09:42&theme=cyber&scenario=choreo-comms&replay=1');
+    await page.addStyleTag({
+      content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
+    });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 + 59px choreo-comms');
+
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #47 Version D');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #47 Version D');
     expect(errors).toEqual([]);
   });
 });

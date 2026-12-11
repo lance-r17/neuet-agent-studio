@@ -17,7 +17,6 @@ import type {
   AgentId,
   AgentLoadout,
   AgentRuntimeState,
-  BubbleKind,
   CenterUV,
   CharacterOutfitPalette,
   ThemeId,
@@ -230,116 +229,6 @@ const TorsoDetails: React.FC<{
   );
 };
 
-const AgentBubble: React.FC<{
-  bubble: BubbleKind;
-  agentId: AgentId;
-  bx: number;
-  by: number;
-  T: ThemePalette;
-}> = ({ bubble, agentId, bx, by, T }) => {
-  if (!bubble) return null;
-  const ink = T.ink;
-  const testId = `agent-bubble-${agentId}`;
-  if (bubble === 'bulb') {
-    return (
-      <g
-        transform={`translate(${bx}, ${by})`}
-        className="anim-float"
-        data-agent-bubble={agentId}
-        data-testid={testId}
-      >
-        <circle
-          cx={0}
-          cy={-2}
-          r={6.2}
-          fill={T.id === 'cyber' ? '#67e8f9' : '#fde047'}
-          stroke={ink}
-          strokeWidth={1.6}
-          filter={T.id === 'cyber' ? 'url(#neonGlow)' : undefined}
-        />
-        <rect
-          x={-2.2}
-          y={4}
-          width={4.4}
-          height={2.6}
-          rx={1}
-          fill="#94a3b8"
-          stroke={ink}
-          strokeWidth={1.2}
-        />
-        <line
-          x1={0}
-          y1={-11}
-          x2={0}
-          y2={-14}
-          stroke={T.id === 'cyber' ? '#22d3ee' : '#f59e0b'}
-          strokeWidth={1.5}
-          strokeLinecap="round"
-        />
-      </g>
-    );
-  }
-  if (bubble === 'coffee') {
-    return (
-      <g
-        transform={`translate(${bx}, ${by})`}
-        className="anim-float"
-        data-agent-bubble={agentId}
-        data-testid={testId}
-      >
-        <ellipse
-          cx={0}
-          cy={0}
-          rx={10.5}
-          ry={8}
-          fill={T.id === 'cyber' ? '#2d2654' : '#ffffff'}
-          stroke={ink}
-          strokeWidth={1.6}
-        />
-        <rect
-          x={-3.5}
-          y={-3.5}
-          width={6.5}
-          height={6.8}
-          rx={1.3}
-          fill={T.chart1}
-          stroke={ink}
-          strokeWidth={1.2}
-        />
-        <path d="M3,-2.5 C5,-2.5 5,1.5 3,1.5" fill="none" stroke={ink} strokeWidth={1.2} />
-      </g>
-    );
-  }
-  return (
-    <g
-      transform={`translate(${bx}, ${by})`}
-      className="anim-float"
-      data-agent-bubble={agentId}
-      data-testid={testId}
-    >
-      <ellipse
-        cx={0}
-        cy={0}
-        rx={10.5}
-        ry={7.8}
-        fill={T.id === 'cyber' ? '#3b336a' : '#ffffff'}
-        stroke={ink}
-        strokeWidth={1.6}
-      />
-      <polygon
-        points="-4,6 -9,10 -1,7"
-        fill={T.id === 'cyber' ? '#3b336a' : '#ffffff'}
-        stroke={ink}
-        strokeWidth={1.4}
-        strokeLinejoin="round"
-      />
-      <circle cx={-3.8} cy={0} r={1.2} fill={T.chart2} />
-      <circle cx={0} cy={0} r={1.2} fill={T.chart2} />
-      <circle cx={3.8} cy={0} r={1.2} fill={T.chart2} />
-    </g>
-  );
-};
-
 export function getAgentDepth(ag: AgentRuntimeState): number {
   const isWalking = !!(ag.path && ag.path.length > 0);
   const pose = isWalking ? 'walk' : ag.pose || 'stand_mug';
@@ -497,8 +386,8 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
   opacity,
   replayDimmed = false,
 }) => {
-  const effectiveBubble = suppressBubble ? null : ag.bubble;
   const resolvedTheme = theme ?? T.id;
+  void suppressBubble;
   const charId = ag.id;
   const { style: C, skin, skinShade: skinS, armCol, armColS } = resolveCharacterAppearance(
     T,
@@ -559,7 +448,7 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
   const carrierFacing: 1 | -1 = facing === 'SW' || facing === 'NW' ? -1 : 1;
 
   const renderCarriedProp = (gx: number, gy: number) => {
-    if (!carriedAttachment) return null;
+    if (!carriedAttachment || carriedAttachment.inTransit) return null;
     const adjY = +(gy + gripYOff).toFixed(2);
     if (carriedAttachment.carrierKind) {
       const carrierProps: ContextDeliveryCarrierProps = {
@@ -761,7 +650,6 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
             ) : null}
           </g>
           {renderCarriedProp(11, -40)}
-          <AgentBubble bubble={effectiveBubble} agentId={charId} bx={20} by={-76} T={T} />
         </g>
       </g>
     );
@@ -961,13 +849,6 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
             </g>
           </g>
           {renderCarriedProp(12, -38)}
-          <AgentBubble
-            bubble={effectiveBubble}
-            agentId={charId}
-            bx={orientedGeom.bubbleOffset.x}
-            by={orientedGeom.bubbleOffset.y}
-            T={T}
-          />
         </g>
       </g>
     );
@@ -978,7 +859,8 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
   const stride = isWalking ? Math.sin(effectiveWalkPhase) : 0;
   const walkBounce = isWalking ? -Math.abs(Math.sin(effectiveWalkPhase)) * 2.2 : 0;
   const isPointing = !isWalking && (pose === 'point_back' || pose === 'point_front');
-  const isHoldingProp = !isWalking && !isPointing;
+  const isCelebrating = !isWalking && (pose === 'wave' || pose === 'cheer' || pose === 'clap');
+  const isHoldingProp = !isWalking && !isPointing && !isCelebrating;
   const isOnCoffeeBreak =
     ag.status === 'COFFEE BREAK' || ag.status === 'COFFEE CHAT' || ag.status === 'BREWING';
 
@@ -989,10 +871,46 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
     const lFootX = isWalking ? -stride * 6.5 : 2;
     const lFootY = isWalking ? stride * 2.5 : -3.5;
 
-    const rArmEndX = isPointing ? 20 : isWalking ? -stride * 7.5 : 6;
-    const rArmEndY = (isPointing ? -58 : isWalking ? -33 + stride * 3 : -32) + gripYOff;
-    const lArmEndX = isWalking ? stride * 7.5 : -10.5;
-    const lArmEndY = (isWalking ? -35 - stride * 3 : -33) + gripYOff;
+    const rArmEndX = isCelebrating
+      ? pose === 'clap'
+        ? 2.5
+        : 16
+      : isPointing
+        ? 20
+        : isWalking
+          ? -stride * 7.5
+          : 6;
+    const rArmEndY =
+      (isCelebrating
+        ? pose === 'wave'
+          ? -74
+          : pose === 'cheer'
+            ? -78
+            : -56
+        : isPointing
+          ? -58
+          : isWalking
+            ? -33 + stride * 3
+            : -32) + gripYOff;
+    const lArmEndX = isCelebrating
+      ? pose === 'cheer'
+        ? -16
+        : pose === 'clap'
+          ? -2.5
+          : -10.5
+      : isWalking
+        ? stride * 7.5
+        : -10.5;
+    const lArmEndY =
+      (isCelebrating
+        ? pose === 'cheer'
+          ? -78
+          : pose === 'clap'
+            ? -56
+            : -33
+        : isWalking
+          ? -35 - stride * 3
+          : -33) + gripYOff;
 
     charGraphic = (
       <g transform={`translate(0, ${walkBounce.toFixed(2)}) scale(${flipX}, 1)`}>
@@ -1074,7 +992,9 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
           yBot={-28}
         />
 
-        {isWalking ? <TerminalWalkingFolio terminal={ld.primary} backView={true} T={T} /> : null}
+        {isWalking && !carriedAttachment ? (
+          <TerminalWalkingFolio terminal={ld.primary} backView={true} T={T} />
+        ) : null}
         {isHoldingProp && !isOnCoffeeBreak ? (
           <TerminalHeldItem terminal={ld.primary} backView={true} T={T} />
         ) : null}
@@ -1128,11 +1048,50 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
   } else {
     const nearFootX = isWalking ? stride * 7.2 : isHoldingProp ? -4 : 2;
     const farFootX = isWalking ? -stride * 7.2 : isHoldingProp ? 4.5 : -3.5;
-    const farArmX = isPointing ? 21 : isWalking ? stride * 8.5 : isHoldingProp ? 11.5 : 11;
+    const farArmX = isCelebrating
+      ? pose === 'clap'
+        ? 2.5
+        : 16
+      : isPointing
+        ? 21
+        : isWalking
+          ? stride * 8.5
+          : isHoldingProp
+            ? 11.5
+            : 11;
     const farArmY =
-      (isPointing ? -58 : isWalking ? -34 : isHoldingProp ? -38 : -32) + gripYOff;
-    const nearArmX = isWalking ? -stride * 8.5 : -10.5;
-    const nearArmY = (isWalking ? -33 : -32) + gripYOff;
+      (isCelebrating
+        ? pose === 'wave'
+          ? -74
+          : pose === 'cheer'
+            ? -78
+            : -56
+        : isPointing
+          ? -58
+          : isWalking
+            ? -34
+            : isHoldingProp
+              ? -38
+              : -32) + gripYOff;
+    const nearArmX = isCelebrating
+      ? pose === 'cheer'
+        ? -16
+        : pose === 'clap'
+          ? -2.5
+          : -10.5
+      : isWalking
+        ? -stride * 8.5
+        : -10.5;
+    const nearArmY =
+      (isCelebrating
+        ? pose === 'cheer'
+          ? -78
+          : pose === 'clap'
+            ? -56
+            : -32
+        : isWalking
+          ? -33
+          : -32) + gripYOff;
 
     charGraphic = (
       <g transform={`translate(0, ${walkBounce.toFixed(2)}) scale(${flipX}, 1)`}>
@@ -1170,7 +1129,9 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
           strokeWidth={1.5}
         />
 
-        {isWalking ? <TerminalWalkingFolio terminal={ld.primary} backView={false} T={T} /> : null}
+        {isWalking && !carriedAttachment ? (
+          <TerminalWalkingFolio terminal={ld.primary} backView={false} T={T} />
+        ) : null}
 
         <path
           d={`M0.5,-29 L${(farFootX - 3).toFixed(1)},-2.5 L${(farFootX + 4.5).toFixed(1)},-2.5 L7.5,-29 Z`}
@@ -1321,10 +1282,18 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
     );
   }
 
+  const bodyAnimClass = isWalking
+    ? ''
+    : isCelebrating && !reducedMotion
+      ? `anim-celebrate-${pose}`
+      : 'anim-agent-bob';
+
   return (
     <g
       className="iso-agent"
       data-agent={charId}
+      data-pose={pose}
+      data-facing={facing}
       data-spotlight-dimmed={replayDimmed ? 'true' : 'false'}
       data-replay-dimmed={replayDimmed ? 'true' : undefined}
       opacity={opacity}
@@ -1336,9 +1305,8 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
         {selRing(0, 2)}
         <ellipse cx={0} cy={2} rx={15} ry={6.5} fill="rgba(15,23,42,0.16)" />
         {floorDot(0, 6.5)}
-        <g className={isWalking ? '' : 'anim-agent-bob'}>{charGraphic}</g>
+        <g className={bodyAnimClass}>{charGraphic}</g>
         {renderCarriedProp(flipX * 14, -34)}
-        <AgentBubble bubble={effectiveBubble} agentId={charId} bx={22} by={-84} T={T} />
       </g>
     </g>
   );

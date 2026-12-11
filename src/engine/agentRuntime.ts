@@ -21,6 +21,7 @@ export interface RuntimeRunRequest {
   agentLoadouts?: Readonly<Record<AgentId, AgentLoadout>>;
   nextOutputNumber?: number;
   degradedOutboxFallback?: boolean;
+  outboxDestinationLabel?: string;
 }
 
 export interface ApprovalGateResolution {

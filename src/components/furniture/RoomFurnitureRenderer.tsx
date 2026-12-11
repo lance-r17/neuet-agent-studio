@@ -1,7 +1,7 @@
 import React from 'react';
 import { ROOM_BLUEPRINTS } from '../../engine/blueprints/roomBlueprints';
 import { hasRoom, pStr, ROOM_S, SLAB_H, WALL_H, WALL_T, wPt } from '../../engine/isometric';
-import { deriveHoloConsensusState } from '../../engine/spatialLoops';
+import { type CanonicalOutboxPlacement, deriveHoloConsensusState } from '../../engine/spatialLoops';
 import type {
   AgentId,
   AgentLoadout,
@@ -51,6 +51,8 @@ export function buildRoomFurnitureEntries(
     archivedOutputCount?: number;
     activeDossierRelay?: DossierRelayState | null;
     propPresentationOverrides?: readonly PropPresentationOverride[];
+    canonicalOutbox?: CanonicalOutboxPlacement | null;
+    outboxArrivalProgress?: number | null;
   },
 ): DepthItem[] {
   const { ru, rv, kind } = room;
@@ -198,6 +200,9 @@ export function buildRoomFurnitureEntries(
         ),
       });
     } else if (pl.kind === 'whiteboard') {
+      if (!isMiniPreview && propOverride?.substituteHoloEasel) {
+        continue;
+      }
       items.push({
         key,
         depth: u0 + pl.depthLu + (v0 + pl.depthLv),
@@ -303,6 +308,10 @@ export function buildRoomFurnitureEntries(
         ),
       });
     } else if (pl.kind === 'boxes_bin') {
+      const canonical = spatialContext?.canonicalOutbox;
+      if (!isMiniPreview && canonical && (canonical.layoutMode !== 'standard' || canonical.roomKey !== rk)) {
+        continue;
+      }
       const outboxPt = wPt(u0 + 4.15, v0 + 3.8, 0, center);
       const outboxGroupKey = `${rk}_outbox_grp`;
       const outboxActive =
@@ -322,6 +331,9 @@ export function buildRoomFurnitureEntries(
             x={outboxPt.x}
             y={outboxPt.y}
             T={T}
+            theme={T.id}
+            layoutMode="standard"
+            arrivalProgress={spatialContext?.outboxArrivalProgress ?? undefined}
             outputCount={spatialContext?.archivedOutputCount ?? 8}
             active={outboxActive}
             roomAttr={roomAttr}
@@ -409,6 +421,44 @@ export function buildRoomFurnitureEntries(
         node: <FringedRug u={u0 + pl.lu} v={v0 + pl.lv} T={T} center={center} />,
       });
     }
+  }
+
+  const canonical = !isMiniPreview ? spatialContext?.canonicalOutbox : null;
+  if (canonical && canonical.compactAtRoundtable && canonical.roomKey === rk) {
+    const outPt = wPt(canonical.monumentUV.u, canonical.monumentUV.v, 0, center);
+    const outboxActive =
+      Boolean(spatialContext?.activeDossierRelay?.kind === 'output') ||
+      Boolean(
+        typeof spatialContext?.outboxArrivalProgress === 'number' &&
+          spatialContext.outboxArrivalProgress > 0,
+      );
+    items.push({
+      key: `${rk}_compact_outbox`,
+      depth: canonical.depth,
+      node: (
+        <OutputOutboxStation
+          x={outPt.x}
+          y={outPt.y}
+          T={T}
+          theme={T.id}
+          layoutMode="compact"
+          arrivalProgress={spatialContext?.outboxArrivalProgress ?? undefined}
+          outputCount={spatialContext?.archivedOutputCount ?? 8}
+          active={outboxActive}
+          roomAttr={roomAttr}
+          events={bindPropEvents(
+            'boxes',
+            canonical.destinationLabel,
+            rU,
+            rV,
+            'outbox',
+            onPropClick,
+            onHoverTip,
+            onHideTip,
+          )}
+        />
+      ),
+    });
   }
 
   return items;

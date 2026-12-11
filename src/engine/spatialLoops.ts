@@ -17,11 +17,162 @@ import type {
   RoomExecutionField,
   RoomKind,
   RoomModuleInstance,
+  StageSmartTransferPhase,
   StationCapability,
   StationGroup,
   WorldObstacleRect,
   WorldUV,
 } from './types';
+
+export interface CanonicalOutboxPlacement {
+  roomKey: string;
+  ru: number;
+  rv: number;
+  group: StationGroup;
+  layoutMode: 'standard' | 'compact';
+  compactAtRoundtable: boolean;
+  degraded: boolean;
+  monumentUV: WorldUV;
+  approachUV: WorldUV;
+  depth: number;
+  destinationLabel: string;
+}
+
+export function resolveCanonicalOutboxPlacement(
+  rooms: readonly RoomModuleInstance[],
+  stationGroups?: readonly StationGroup[],
+): CanonicalOutboxPlacement | null {
+  const groups = stationGroups ?? collectStationGroups([...rooms]);
+  const makerRoom = rooms.find((r) => r.kind === 'maker');
+  if (makerRoom) {
+    const outGroup = groups.find(
+      (g) => g.ru === makerRoom.ru && g.rv === makerRoom.rv && g.subKey === 'outbox',
+    );
+    if (outGroup) {
+      const u0 = makerRoom.ru * ROOM_S;
+      const v0 = makerRoom.rv * ROOM_S;
+      const primary =
+        outGroup.archetype === 'formation' ? outGroup.soloSlot : outGroup.archetype === 'seat_with_partners' ? outGroup.primarySeat : outGroup.cushions[0];
+      return {
+        roomKey: `${makerRoom.ru}_${makerRoom.rv}`,
+        ru: makerRoom.ru,
+        rv: makerRoom.rv,
+        group: outGroup,
+        layoutMode: 'standard',
+        compactAtRoundtable: false,
+        degraded: false,
+        monumentUV: { u: +(u0 + 4.15).toFixed(2), v: +(v0 + 3.8).toFixed(2) },
+        approachUV: { u: primary.walkU, v: primary.walkV },
+        depth: +(u0 + 3.85 + (v0 + 3.55)).toFixed(2),
+        destinationLabel: 'Output Outbox (Arcade & Supply)',
+      };
+    }
+  }
+
+  const pitchRoom = rooms.find((r) => r.kind === 'pitch');
+  if (pitchRoom) {
+    const holoGroup =
+      groups.find((g) => g.ru === pitchRoom.ru && g.rv === pitchRoom.rv && g.subKey === 'holo') ??
+      groups.find((g) => g.ru === pitchRoom.ru && g.rv === pitchRoom.rv);
+    if (holoGroup) {
+      const u0 = pitchRoom.ru * ROOM_S;
+      const v0 = pitchRoom.rv * ROOM_S;
+      const monumentUV: WorldUV = { u: +(u0 + 4.55).toFixed(2), v: +(v0 + 1.25).toFixed(2) };
+      return {
+        roomKey: `${pitchRoom.ru}_${pitchRoom.rv}`,
+        ru: pitchRoom.ru,
+        rv: pitchRoom.rv,
+        group: holoGroup,
+        layoutMode: 'compact',
+        compactAtRoundtable: true,
+        degraded: true,
+        monumentUV,
+        approachUV: { u: +(u0 + 4.15).toFixed(2), v: +(v0 + 1.65).toFixed(2) },
+        depth: +(monumentUV.u + monumentUV.v).toFixed(2),
+        destinationLabel: 'Output Outbox (Pitch Roundtable Compact)',
+      };
+    }
+  }
+
+  const cmdRoom = rooms.find((r) => r.kind === 'cmd');
+  const cmdGroup = cmdRoom
+    ? groups.find((g) => g.ru === cmdRoom.ru && g.rv === cmdRoom.rv && g.subKey === 'cmd') ??
+      groups.find((g) => g.ru === cmdRoom.ru && g.rv === cmdRoom.rv)
+    : null;
+  if (cmdGroup) {
+    const primary =
+      cmdGroup.archetype === 'seat_with_partners'
+        ? cmdGroup.primarySeat
+        : cmdGroup.archetype === 'sofa2'
+          ? cmdGroup.cushions[0]
+          : cmdGroup.soloSlot;
+    return {
+      roomKey: `${cmdGroup.ru}_${cmdGroup.rv}`,
+      ru: cmdGroup.ru,
+      rv: cmdGroup.rv,
+      group: cmdGroup,
+      layoutMode: 'compact',
+      compactAtRoundtable: false,
+      degraded: true,
+      monumentUV: { u: cmdGroup.centerU, v: cmdGroup.centerV },
+      approachUV: { u: primary.walkU, v: primary.walkV },
+      depth: +(cmdGroup.centerU + cmdGroup.centerV).toFixed(2),
+      destinationLabel: 'Command Desk (Compact Floorplan Fallback)',
+    };
+  }
+
+  const fallbackGroup = groups.find((g) => g.tag === 'desk') ?? groups[0] ?? null;
+  if (!fallbackGroup) {
+    return null;
+  }
+  const fallbackPrimary =
+    fallbackGroup.archetype === 'seat_with_partners'
+      ? fallbackGroup.primarySeat
+      : fallbackGroup.archetype === 'sofa2'
+        ? fallbackGroup.cushions[0]
+        : fallbackGroup.soloSlot;
+  return {
+    roomKey: `${fallbackGroup.ru}_${fallbackGroup.rv}`,
+    ru: fallbackGroup.ru,
+    rv: fallbackGroup.rv,
+    group: fallbackGroup,
+    layoutMode: 'compact',
+    compactAtRoundtable: false,
+    degraded: true,
+    monumentUV: { u: fallbackGroup.centerU, v: fallbackGroup.centerV },
+    approachUV: { u: fallbackPrimary.walkU, v: fallbackPrimary.walkV },
+    depth: +(fallbackGroup.centerU + fallbackGroup.centerV).toFixed(2),
+    destinationLabel: 'Available Station (Compact Floorplan Fallback)',
+  };
+}
+
+export function computeDroneFlightPose(
+  fromUV: WorldUV,
+  toUV: WorldUV,
+  progress: number,
+): {
+  u: number;
+  v: number;
+  z: number;
+  phase: StageSmartTransferPhase;
+  headingDeg: number;
+} {
+  const t = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
+  const u = +(fromUV.u + (toUV.u - fromUV.u) * t).toFixed(3);
+  const v = +(fromUV.v + (toUV.v - fromUV.v) * t).toFixed(3);
+  const dist = Math.hypot(toUV.u - fromUV.u, toUV.v - fromUV.v);
+  const arcHeight = Math.min(48, Math.max(18, 14 + dist * 4.5));
+  const baseZ = 26 + (22 - 26) * t;
+  const z = +(baseZ + 4 * arcHeight * t * (1 - t)).toFixed(2);
+  const phase: StageSmartTransferPhase = t < 0.16 ? 'depart' : t < 0.86 ? 'transit' : 'arrive';
+  const sx = ((toUV.v - toUV.u) - (fromUV.v - fromUV.u)) * 32;
+  const sy = ((toUV.v + toUV.u) - (fromUV.v + fromUV.u)) * 16;
+  const headingDeg =
+    Math.abs(sx) < 0.01 && Math.abs(sy) < 0.01
+      ? 0
+      : +((Math.atan2(sy, sx) * 180) / Math.PI).toFixed(1);
+  return { u, v, z, phase, headingDeg };
+}
 
 const STANDBY_SLIDE_ACCENTS: readonly [string, string, string] = [
   '#38bdf8',
@@ -196,6 +347,16 @@ export function resolveStationByCapability(
           degraded: false,
           missingRoomKind: null,
           hint: null,
+        };
+      }
+      const pitchHolo = findInRoomKind('pitch', ['holo']);
+      if (pitchHolo) {
+        return {
+          capability,
+          group: pitchHolo,
+          degraded: true,
+          missingRoomKind: 'maker',
+          hint: 'Arcade & Supply not on Floorplan — sealed Output at compact Outbox beside Pitch Holo Roundtable (open Space Edit to add Arcade & Supply).',
         };
       }
       return resolveDegradedFallback(

@@ -82,6 +82,10 @@ const VALID_SCENARIOS: ReadonlySet<HarnessScenarioParam> = new Set([
   'choreo-diff',
   'choreo-audit',
   'choreo-outbox',
+  'choreo-comms',
+  'choreo-qa-verdicts',
+  'choreo-transfer',
+  'choreo-celebrate',
 ]);
 
 const FROZEN_ONLY_CHOREO_SCENARIOS: ReadonlySet<HarnessScenarioParam> = new Set([
@@ -89,6 +93,10 @@ const FROZEN_ONLY_CHOREO_SCENARIOS: ReadonlySet<HarnessScenarioParam> = new Set(
   'choreo-diff',
   'choreo-audit',
   'choreo-outbox',
+  'choreo-comms',
+  'choreo-qa-verdicts',
+  'choreo-transfer',
+  'choreo-celebrate',
 ]);
 const VALID_PANELS: ReadonlySet<DesktopInspectorTab> = new Set([
   'inspector',

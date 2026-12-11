@@ -403,6 +403,12 @@ export function selectBoundStageProjection(state: WorkspaceState): StageWorldSna
         ephemeralProps: [],
         propPresentationOverrides: [],
         agentPresentation: {},
+        voiceProjections: [],
+        conversationCallouts: [],
+        qaProbes: [],
+        smartTransfers: [],
+        celebrations: [],
+        outboxArrivalProgress: null,
         camera: state.displayedCamera ?? { camX: 0, camY: 18, camZoom: 0.88 },
       };
     }
@@ -437,6 +443,12 @@ export function selectBoundStageProjection(state: WorkspaceState): StageWorldSna
     ephemeralProps: [],
     propPresentationOverrides: [],
     agentPresentation: {},
+    voiceProjections: [],
+    conversationCallouts: [],
+    qaProbes: [],
+    smartTransfers: [],
+    celebrations: [],
+    outboxArrivalProgress: null,
     camera: state.displayedCamera ?? {
       camX: 0,
       camY: 18,

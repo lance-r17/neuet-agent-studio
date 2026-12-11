@@ -315,6 +315,11 @@ describe('DAG Replay Store Bridge & Live Lifecycle Observations', () => {
         outputKind: 'code_pr',
         qaVerified: true,
       });
+      // Wait for Quad-Drone Courier arrival to commit the canonical Output once (started + completed never duplicates)
+      expect(store.getState().archivedOutputCount).toBe(initialArchivedCount);
+      for (let i = 0; i < 90; i++) {
+        store.stepSimulation(1 / 60);
+      }
       expect(store.getState().archivedOutputCount).toBe(initialArchivedCount + 1);
       const outBlock = store
         .getState()
