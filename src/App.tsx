@@ -383,25 +383,39 @@ const DesktopShell: React.FC<{
 
   const clockText = useWorkspaceClock(pinnedClock);
   const curTeam = TEAMS.find((t) => t.id === displayedSquadId) || TEAMS[0];
+  const shortcutStateRef = useRef({
+    actions,
+    handleChangeDockSide,
+    timelineDockSide,
+    timelineOpen,
+  });
+  shortcutStateRef.current = {
+    actions,
+    handleChangeDockSide,
+    timelineDockSide,
+    timelineOpen,
+  };
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229) return;
       if (e.metaKey || e.ctrlKey) return;
       if (isEditableKeyboardTarget(e.target)) return;
 
+      const cur = shortcutStateRef.current;
+
       if (!e.altKey && (e.key === 't' || e.key === 'T')) {
         if (e.repeat) return;
         e.preventDefault();
-        actions.setTimelineOpen(!timelineOpen);
+        cur.actions.setTimelineOpen(!cur.timelineOpen);
         return;
       }
 
       if (e.shiftKey && !e.altKey && (e.key === 'D' || e.key === 'd')) {
         if (e.repeat) return;
         e.preventDefault();
-        const nextSide: TimelineDockSide = timelineDockSide === 'bottom' ? 'right' : 'bottom';
-        handleChangeDockSide(nextSide);
+        const nextSide: TimelineDockSide = cur.timelineDockSide === 'bottom' ? 'right' : 'bottom';
+        cur.handleChangeDockSide(nextSide);
         return;
       }
 
@@ -414,11 +428,11 @@ const DesktopShell: React.FC<{
       if (digitMatch) {
         e.preventDefault();
         if (digitMatch === '1') {
-          if (!timelineOpen) {
-            actions.setTimelineOpen(true);
+          if (!cur.timelineOpen) {
+            cur.actions.setTimelineOpen(true);
           }
-          if (timelineDockSide === 'right') {
-            actions.setTimelineView('timeline');
+          if (cur.timelineDockSide === 'right') {
+            cur.actions.setTimelineView('timeline');
           } else {
             document
               .querySelector<HTMLElement>('[data-testid="bottom-studio-deck"] [data-testid="timeline-ruler"]')
@@ -433,9 +447,9 @@ const DesktopShell: React.FC<{
         };
         const nextView = mapView[digitMatch];
         if (nextView) {
-          actions.setTimelineView(nextView);
-          if (timelineDockSide === 'bottom' || !timelineOpen) {
-            actions.setInspectorOpen(true);
+          cur.actions.setTimelineView(nextView);
+          if (cur.timelineDockSide === 'bottom' || !cur.timelineOpen) {
+            cur.actions.setInspectorOpen(true);
           }
         }
         return;
@@ -444,15 +458,15 @@ const DesktopShell: React.FC<{
       if (e.altKey) return;
       if (e.key === '[') {
         e.preventDefault();
-        actions.toggleSquadDrawer();
+        cur.actions.toggleSquadDrawer();
       } else if (e.key === ']') {
         e.preventDefault();
-        actions.toggleInspectorOpen();
+        cur.actions.toggleInspectorOpen();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [actions, handleChangeDockSide, timelineDockSide, timelineOpen]);
+  }, []);
 
   const isCompactShell = shellSize.width < 1280;
   const maxBottomDeckHeightPx = Math.max(180, Math.min(320, Math.round(shellSize.height * 0.45)));

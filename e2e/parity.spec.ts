@@ -2757,6 +2757,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     // 2. 1024x664 Right Workbench + Open 288px Squad Drawer + Open ViewSwitcherPopover + Gate Pill + 59px inset stress
     await page.setViewportSize({ width: 1024, height: 664 });
     await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=hitl&dock=right');
+    await expect(page.getByTestId('desktop-bottom-dock')).toBeVisible();
     await page.keyboard.press('t');
     await expect(rightWb).toBeVisible();
 
@@ -3523,6 +3524,15 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
+    const waitPaintedFrames = async () => {
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+    };
+
     const assertSynchronizedScrolledView = async (label: string) => {
       const report = await page.evaluate(() => {
         const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
@@ -3710,9 +3720,12 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
 
     await page.evaluate(() => {
       const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
-      if (body) body.scrollTop = body.scrollHeight;
+      if (body) {
+        body.scrollTop = body.scrollHeight;
+        body.dispatchEvent(new Event('scroll'));
+      }
     });
-    await page.waitForTimeout(50);
+    await waitPaintedFrames();
     await assertSynchronizedScrolledView('1440x900 Bottom 180px scrolled');
     await expect(page.getByTestId('timeline-recenter-btn')).toHaveCount(0);
 
@@ -3773,9 +3786,12 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     // Reset vertical scroll back to 0 -> --nle-scroll-top resets cleanly to 0px
     await page.evaluate(() => {
       const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
-      if (body) body.scrollTop = 0;
+      if (body) {
+        body.scrollTop = 0;
+        body.dispatchEvent(new Event('scroll'));
+      }
     });
-    await page.waitForTimeout(50);
+    await waitPaintedFrames();
     const resetVar = await page.evaluate(() =>
       document.querySelector<HTMLElement>('.timeline-deck__nle-body')?.style.getPropertyValue('--nle-scroll-top'),
     );
@@ -3784,21 +3800,29 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     // 2B. Expanded Ara x2 sub-lanes at 288px Bottom + 2C. StudioRightWorkbench expanded Ara x2
     await page.getByTestId('bottom-deck-height-splitter').dblclick();
     await page.getByTestId('timeline-rail-expand-ara').click();
+    await waitPaintedFrames();
     await page.evaluate(() => {
       const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
-      if (body) body.scrollTop = body.scrollHeight;
+      if (body) {
+        body.scrollTop = body.scrollHeight;
+        body.dispatchEvent(new Event('scroll'));
+      }
     });
-    await page.waitForTimeout(50);
+    await waitPaintedFrames();
     await assertSynchronizedScrolledView('1440x900 Bottom x2 expanded scrolled');
 
     await page.keyboard.press('Shift+D');
     await expect(page.getByTestId('studio-right-workbench')).toBeVisible();
     await page.getByTestId('timeline-rail-expand-ara').click();
+    await waitPaintedFrames();
     await page.evaluate(() => {
       const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
-      if (body) body.scrollTop = body.scrollHeight;
+      if (body) {
+        body.scrollTop = body.scrollHeight;
+        body.dispatchEvent(new Event('scroll'));
+      }
     });
-    await page.waitForTimeout(50);
+    await waitPaintedFrames();
     await assertSynchronizedScrolledView('1440x900 Right x2 expanded scrolled');
 
     // 3. Real UTC ruler, transports, Active 5h 06m & per-event HH:MM:SS across daylight, watercolor & cyber + ?clock independence
@@ -3980,7 +4004,12 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
           scroller.scrollLeft = targetEdge === 'start' ? 0 : scroller.scrollWidth;
         }
       }, edge);
-      await page.waitForTimeout(40);
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
       const boxes = await page.evaluate(() => {
         const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
         const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
@@ -3994,7 +4023,12 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
           : Math.min(boxes!.sr.right - 2, boxes!.rr.right - 2);
       const clickY = boxes!.rr.top + boxes!.rr.height / 2;
       await page.mouse.click(clickX, clickY);
-      await page.waitForTimeout(40);
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
       const valAttr = edge === 'start' ? 'aria-valuemin' : 'aria-valuemax';
       const targetVal = await page.getByTestId('timeline-ruler').getAttribute(valAttr);
       await expect(page.getByTestId('timeline-ruler')).toHaveAttribute('aria-valuenow', targetVal!);

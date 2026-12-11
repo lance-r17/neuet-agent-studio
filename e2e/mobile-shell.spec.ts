@@ -2922,20 +2922,42 @@ test.describe('WKWebView dual-monitor divergence', () => {
 
     // Confirm Leo clip is 2-tap selectable while scrolled down, then reset scrollTop -> --nle-scroll-top resets to 0px
     await page.getByTestId('timeline-zoom-fit').tap();
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
     await page.evaluate(() => {
       const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
-      if (body) body.scrollTop = body.scrollHeight;
+      if (body) {
+        body.scrollTop = body.scrollHeight;
+        body.dispatchEvent(new Event('scroll'));
+      }
     });
-    await page.waitForTimeout(50);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
     await page.getByTestId('timeline-clip-factory-14-27').tap();
     await page.getByTestId('timeline-clip-factory-14-27').tap();
     await expect(page.getByTestId('timeline-clip-factory-14-27')).toHaveAttribute('data-selected', 'true');
 
     await page.evaluate(() => {
       const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
-      if (body) body.scrollTop = 0;
+      if (body) {
+        body.scrollTop = 0;
+        body.dispatchEvent(new Event('scroll'));
+      }
     });
-    await page.waitForTimeout(50);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
     const mobileResetVar = await page.evaluate(() =>
       document.querySelector<HTMLElement>('.timeline-deck__nle-body')?.style.getPropertyValue('--nle-scroll-top'),
     );
@@ -3116,7 +3138,12 @@ test.describe('WKWebView dual-monitor divergence', () => {
           scroller.scrollLeft = targetEdge === 'start' ? 0 : scroller.scrollWidth;
         }
       }, edge);
-      await page.waitForTimeout(40);
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
       const boxes = await page.evaluate(() => {
         const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
         const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
@@ -3130,7 +3157,12 @@ test.describe('WKWebView dual-monitor divergence', () => {
           : Math.min(boxes!.sr.right - 2, boxes!.rr.right - 2);
       const clickY = boxes!.rr.top + boxes!.rr.height / 2;
       await page.mouse.click(clickX, clickY);
-      await page.waitForTimeout(40);
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
       const valAttr = edge === 'start' ? 'aria-valuemin' : 'aria-valuemax';
       const targetVal = await page.getByTestId('timeline-ruler').getAttribute(valAttr);
       await expect(page.getByTestId('timeline-ruler')).toHaveAttribute('aria-valuenow', targetVal!);

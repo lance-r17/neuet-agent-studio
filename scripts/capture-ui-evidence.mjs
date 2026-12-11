@@ -406,10 +406,20 @@ async function captureShot(browser, baseUrl, queryString, viewport, outputPath, 
         await document.fonts.ready;
       }
     });
-    await page.screenshot({
+    const screenshotOptions = {
       path: outputPath,
       animations: 'disabled',
-    });
+      fullPage: false,
+    };
+    if (viewport.visualViewport) {
+      screenshotOptions.clip = {
+        x: viewport.visualViewport.offsetLeft ?? 0,
+        y: viewport.visualViewport.offsetTop ?? 0,
+        width: viewport.visualViewport.width,
+        height: viewport.visualViewport.height,
+      };
+    }
+    await page.screenshot(screenshotOptions);
     return true;
   } catch {
     return false;
