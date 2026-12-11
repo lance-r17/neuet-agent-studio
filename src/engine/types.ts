@@ -139,7 +139,10 @@ export type AgentPose =
   | 'stand_tablet'
   | 'stand_gamepad'
   | 'point_back'
-  | 'point_front';
+  | 'point_front'
+  | 'wave'
+  | 'cheer'
+  | 'clap';
 
 export type BubbleKind = 'bulb' | 'coffee' | 'dots' | null;
 
@@ -478,13 +481,17 @@ export type HarnessScenarioParam =
   | 'choreo-easel'
   | 'choreo-diff'
   | 'choreo-audit'
-  | 'choreo-outbox';
+  | 'choreo-outbox'
+  | 'choreo-comms'
+  | 'choreo-qa-verdicts'
+  | 'choreo-transfer'
+  | 'choreo-celebrate';
 
 export type HarnessReplayParam = number | 'output';
 
 type EventLifecycle = 'started' | 'completed';
 
-export type ReplaySpeed = 2 | 3 | 4;
+export type ReplaySpeed = 0.5 | 1 | 2 | 3 | 4;
 
 export interface CameraPose {
   camX: number;
@@ -500,6 +507,7 @@ export interface AgentCarriedAttachment {
   carrierKind?: ContextCarrierKind;
   carrierPhase?: ContextCarrierPhase;
   verdict?: AuditVerdict;
+  inTransit?: boolean;
 }
 
 export interface EphemeralStageProp {
@@ -534,6 +542,104 @@ export interface PropPresentationOverride {
   whiteboardSlide?: number;
   holoProjectorMode?: number;
   cmdScreenSlide?: number;
+  substituteHoloEasel?: boolean;
+  rigPhase?: HoloRigPhase;
+  rigPhaseProgress?: number;
+  rigId?: string;
+  anchorUV?: WorldUV;
+}
+
+export type StageConversationMode = 'co_room' | 'holo_comms';
+
+export type StageConversationMood = 'focus' | 'question' | 'revise' | 'approved' | 'celebrate';
+
+export interface StageVoiceProjection {
+  id: string;
+  cueId: string;
+  speakerId: AgentId;
+  listenerId: AgentId;
+  speakerBustUV?: WorldUV;
+  listenerBustUV?: WorldUV;
+  fromUV: WorldUV;
+  toUV: WorldUV;
+  progress: number;
+  speakerBustFacing?: 1 | -1;
+  listenerBustFacing?: 1 | -1;
+}
+
+export interface StageConversationCallout {
+  id: string;
+  cueId: string;
+  speakerId: AgentId;
+  listenerId?: AgentId;
+  mode: StageConversationMode;
+  mood: StageConversationMood;
+  text: string;
+  progress: number;
+}
+
+export interface StageQaProbe {
+  id: string;
+  runId?: string;
+  eventId?: string;
+  auditorId: AgentId;
+  targetId: AgentId;
+  verdict?: AuditVerdict;
+  orbUV: WorldUV;
+  orbZ: number;
+  targetUV: WorldUV;
+  targetZ: number;
+  progress: number;
+  remote?: boolean;
+}
+
+export type StageSmartTransferKind = 'portal' | 'drone';
+
+export type StageSmartTransferPhase = 'depart' | 'transit' | 'arrive';
+
+export interface StageSmartTransfer {
+  id: string;
+  kind: StageSmartTransferKind;
+  phase: StageSmartTransferPhase;
+  actorId: AgentId;
+  targetAgentId?: AgentId;
+  fromUV: WorldUV;
+  toUV: WorldUV;
+  u: number;
+  v: number;
+  z: number;
+  headingDeg?: number;
+  progress: number;
+  outputNumber?: number;
+  outputKind?: OutputKind;
+  label?: string;
+  pairToUV?: WorldUV;
+}
+
+export type StageCelebrationKind = 'confetti' | 'lounge_toast' | 'drone_crown' | 'harmonic_wave';
+
+export type StageCelebrationPose = 'wave' | 'cheer' | 'clap';
+
+export interface StageCelebrationAgentBeat {
+  agentId: AgentId;
+  uv: WorldUV;
+  pose: StageCelebrationPose;
+  progress: number;
+  overlayOnly?: boolean;
+}
+
+export interface StageCelebrationCue {
+  id: string;
+  archiveIdentityKey: string;
+  kind: StageCelebrationKind;
+  pose: StageCelebrationPose;
+  outputKind?: OutputKind;
+  useThemeFallback?: boolean;
+  anchorUV: WorldUV;
+  castAgentIds: readonly AgentId[];
+  agentBeats: readonly StageCelebrationAgentBeat[];
+  progress: number;
+  durationMs: number;
 }
 
 export interface AgentChoreographyPresentation {
@@ -591,6 +697,12 @@ export interface StageWorldSnapshot {
   ephemeralProps: EphemeralStageProp[];
   propPresentationOverrides?: readonly PropPresentationOverride[];
   agentPresentation?: Partial<Record<AgentId, AgentChoreographyPresentation>>;
+  voiceProjections?: StageVoiceProjection[];
+  conversationCallouts?: StageConversationCallout[];
+  qaProbes?: StageQaProbe[];
+  smartTransfers?: StageSmartTransfer[];
+  celebrations?: StageCelebrationCue[];
+  outboxArrivalProgress?: number | null;
   camera: CameraPose;
 }
 
@@ -655,9 +767,51 @@ export interface ChoreographyAct {
     propKey: 'whiteboard' | 'holo_table' | 'cmd_desk';
     minInteractFraction: number;
     nextSlide: number;
+    substituteHoloEasel?: boolean;
+    rigId?: string;
+    anchorUV?: WorldUV;
   } | null;
   useSilhouettePresentation?: boolean;
   resolvedViaFallbackRig?: boolean;
+  conversationMode?: StageConversationMode;
+  dialogue?: DialogueExchange;
+  communicationText?: string;
+  communicationMood?: StageConversationMood;
+  voiceProjection?: Omit<StageVoiceProjection, 'id' | 'progress'> | null;
+  restoreActorPose?: AgentPose;
+  restoreActorFacing?: Facing;
+  restoreTargetPose?: AgentPose;
+  restoreTargetFacing?: Facing;
+  targetPoseOverride?: AgentPose;
+  smartTransfer?: {
+    id: string;
+    kind: StageSmartTransferKind;
+    fromUV: WorldUV;
+    toUV: WorldUV;
+    outputNumber?: number;
+    outputKind?: OutputKind;
+    label?: string;
+    instant?: boolean;
+  } | null;
+  qaProbePlan?: {
+    id: string;
+    runId?: string;
+    eventId?: string;
+    auditorId: AgentId;
+    targetId: AgentId;
+    verdict?: AuditVerdict;
+    auditorUV: WorldUV;
+    targetUV: WorldUV;
+    remote?: boolean;
+  } | null;
+  celebrationPlan?: {
+    archiveIdentityKey: string;
+    kind: StageCelebrationKind;
+    pose: StageCelebrationPose;
+    outputKind?: OutputKind;
+    useThemeFallback?: boolean;
+    anchorUV: WorldUV;
+  } | null;
 }
 
 export interface PendingLiveGateAlert {
@@ -888,6 +1042,7 @@ export interface RuntimeEventBase {
   requiredProp?: PreferredCollabProp;
   intentHint?: SceneIntent;
   fuzzIntent?: boolean;
+  dialogue?: DialogueExchange;
 }
 
 export type RuntimeEvent =

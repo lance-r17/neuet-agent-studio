@@ -404,7 +404,7 @@ describe('Bound Thread Envelopes, Option 1A Switch Guard, Whole-Thread Cast & Co
       store.actions.setReplaySpeed(4);
       let sawWrap = false;
       let prevProg = 0;
-      for (let i = 0; i < 45; i++) {
+      for (let i = 0; i < 80; i++) {
         flushRafSteps(1, 80);
         const cur = store.getState().replaySession!;
         expect(cur.entryId).toBe(chronological[2].id);
@@ -448,6 +448,8 @@ describe('Bound Thread Envelopes, Option 1A Switch Guard, Whole-Thread Cast & Co
       );
       const baseline3x = normalizeReplayDurationAt3x(3000);
       expect(baseline3x).toBe(2200);
+      expect(computeReplayWallDurationMs(baseline3x, 0.5)).toBe(13200);
+      expect(computeReplayWallDurationMs(baseline3x, 1)).toBe(6600);
       expect(computeReplayWallDurationMs(baseline3x, 3)).toBe(2200);
       expect(computeReplayWallDurationMs(baseline3x, 2)).toBe(3300);
       expect(computeReplayWallDurationMs(baseline3x, 4)).toBe(1650);

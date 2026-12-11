@@ -31,8 +31,13 @@ import type {
   RuntimeEvent,
   SheetDetent,
   StageAuditProbeOverlay,
+  StageCelebrationCue,
   StageChromeInsets,
+  StageConversationCallout,
   StagePostureRingState,
+  StageQaProbe,
+  StageSmartTransfer,
+  StageVoiceProjection,
   StationGroup,
   StationSlot,
   StudioThread,
@@ -122,6 +127,12 @@ export interface WorkspaceState {
   liveEphemeralProps: EphemeralStageProp[];
   livePropPresentationOverrides: PropPresentationOverride[];
   liveAgentPresentation: Partial<Record<AgentId, AgentChoreographyPresentation>>;
+  liveVoiceProjections: StageVoiceProjection[];
+  liveConversationCallouts: StageConversationCallout[];
+  liveQaProbes: StageQaProbe[];
+  liveSmartTransfers: StageSmartTransfer[];
+  liveCelebrations: StageCelebrationCue[];
+  liveOutboxArrivalProgress: number | null;
   exitDisplayCamera: CameraPose | null;
 
   threadsById: Record<string, StudioThread>;

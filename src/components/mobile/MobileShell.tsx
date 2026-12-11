@@ -52,9 +52,11 @@ import { MobileTopBar } from './MobileTopBar';
 import { SnapSheet } from './SnapSheet';
 
 const MOBILE_SPEED_CYCLE: Record<ReplaySpeed, ReplaySpeed> = {
+  0.5: 1,
+  1: 2,
   2: 3,
   3: 4,
-  4: 2,
+  4: 0.5,
 };
 
 const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([

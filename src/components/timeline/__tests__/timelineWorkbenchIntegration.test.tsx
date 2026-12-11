@@ -41,7 +41,9 @@ import { createWorkspaceStore, selectDisplayedStage } from '../../../store/creat
 import { BottomStudioDeck } from '../../desktop/BottomStudioDeck';
 import { StudioRightWorkbench } from '../../desktop/StudioRightWorkbench';
 import {
+  bindNleScrollSync,
   StageTimelineDeck,
+  syncNleBodyScrollTop,
   type StageTimelineLayoutMode,
   type TimelineAxisZoomLevel,
 } from '../StageTimelineDeck';
@@ -707,7 +709,11 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
       expect(bottomDeckHtml).toContain('role="separator"');
       expect(bottomDeckHtml).toContain('aria-orientation="vertical"');
       expect(bottomDeckHtml).toContain('aria-orientation="horizontal"');
+      expect(bottomDeckHtml).toContain('data-testid="stage-replay-speed-0.5"');
+      expect(bottomDeckHtml).toContain('data-testid="stage-replay-speed-1"');
+      expect(bottomDeckHtml).toContain('data-testid="stage-replay-speed-2"');
       expect(bottomDeckHtml).toContain('data-testid="stage-replay-speed-3"');
+      expect(bottomDeckHtml).toContain('data-testid="stage-replay-speed-4"');
       expect(bottomDeckHtml).toContain('data-testid="workbench-timecode"');
       expect(bottomDeckHtml).toContain('data-testid="stage-replay-return-live"');
       expect(bottomDeckHtml).toContain('data-testid="dock-switch-bottom"');
@@ -1594,6 +1600,127 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
       }
     } finally {
       store.dispose();
+    }
+  });
+
+  it('synchronizes --nle-scroll-top across inner rail/grid ResizeObserver growth, native passive scroll events, and persistent layout commits', () => {
+    const observedTargets: Element[] = [];
+    const callbacks: ResizeObserverCallback[] = [];
+    let disconnected = false;
+    class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb);
+      }
+      observe(target: Element) {
+        observedTargets.push(target);
+      }
+      unobserve() {}
+      disconnect() {
+        disconnected = true;
+      }
+    }
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+
+    try {
+      const styleMap = new Map<string, string>();
+      const listeners = new Map<string, Array<{ fn: EventListenerOrEventListenerObject; options: unknown }>>();
+      const railEl = { className: 'timeline-deck__rail-col' } as unknown as Element;
+      const gridEl = { className: 'timeline-deck__track-grid' } as unknown as Element;
+
+      const bodyState = {
+        clientHeight: 217,
+        scrollHeight: 217,
+        scrollTop: 0,
+      };
+      const bodyEl = {
+        get clientHeight() {
+          return bodyState.clientHeight;
+        },
+        get scrollHeight() {
+          return bodyState.scrollHeight;
+        },
+        get scrollTop() {
+          return bodyState.scrollTop;
+        },
+        set scrollTop(v: number) {
+          bodyState.scrollTop = v;
+        },
+        style: {
+          setProperty(name: string, value: string) {
+            styleMap.set(name, value);
+          },
+          getPropertyValue(name: string) {
+            return styleMap.get(name) ?? '';
+          },
+        },
+        querySelector(sel: string) {
+          if (sel === '.timeline-deck__rail-col') return railEl;
+          if (sel === '.timeline-deck__track-grid') return gridEl;
+          return null;
+        },
+        addEventListener(type: string, fn: EventListenerOrEventListenerObject, options?: unknown) {
+          const list = listeners.get(type) ?? [];
+          list.push({ fn, options });
+          listeners.set(type, list);
+        },
+        removeEventListener(type: string, fn: EventListenerOrEventListenerObject) {
+          const list = listeners.get(type) ?? [];
+          listeners.set(
+            type,
+            list.filter((entry) => entry.fn !== fn),
+          );
+        },
+        dispatchEvent(ev: { type: string }) {
+          for (const entry of listeners.get(ev.type) ?? []) {
+            if (typeof entry.fn === 'function') entry.fn(ev as Event);
+          }
+          return true;
+        },
+      } as unknown as HTMLElement;
+
+      let syncCalls = 0;
+      const cleanup = bindNleScrollSync(bodyEl, () => {
+        syncCalls += 1;
+        syncNleBodyScrollTop(bodyEl);
+      });
+
+      expect(syncCalls).toBe(1);
+      expect(styleMap.get('--nle-scroll-top')).toBe('0px');
+      expect(observedTargets).toEqual([bodyEl, railEl, gridEl]);
+      expect(listeners.get('scroll')).toHaveLength(1);
+      expect(listeners.get('scroll')![0].options).toEqual({ passive: true });
+
+      // Simulate Ara x2 expansion: inner scrollHeight grows from 217 -> 250 while outer clientHeight stays 217
+      bodyState.scrollHeight = 250;
+      bodyState.scrollTop = 33;
+      callbacks[0]([], {} as ResizeObserver);
+      expect(styleMap.get('--nle-scroll-top')).toBe('33px');
+
+      // Native passive scroll event updates --nle-scroll-top synchronously
+      bodyState.scrollTop = 18;
+      bodyEl.dispatchEvent(new Event('scroll'));
+      expect(styleMap.get('--nle-scroll-top')).toBe('18px');
+
+      // Reset to 0 updates to 0px
+      bodyState.scrollTop = 0;
+      bodyEl.dispatchEvent(new Event('scroll'));
+      expect(styleMap.get('--nle-scroll-top')).toBe('0px');
+
+      // Cleanup detaches ResizeObserver and scroll listener cleanly
+      cleanup();
+      expect(disconnected).toBe(true);
+      expect(listeners.get('scroll')).toEqual([]);
+
+      // StageTimelineDeck source performs unconditional layout-commit sync without tearing down on totalHeightPx
+      const deckSrc = fs.readFileSync(
+        path.resolve(__dirname, '..', 'StageTimelineDeck.tsx'),
+        'utf8',
+      );
+      expect(deckSrc).toMatch(/useIsomorphicLayoutEffect\(\(\)\s*=>\s*\{\s*syncNleScrollTop\(\);/);
+      expect(deckSrc).toContain('bindNleScrollSync(bodyEl');
+      expect(deckSrc).not.toMatch(/ro\.disconnect\(\);\s*\},\s*\[[^\]]*trackData\.totalHeightPx/s);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

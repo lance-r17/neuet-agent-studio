@@ -979,3 +979,269 @@ body[data-freeze="true"] .carrier-dock-pulse {
   animation: none !important;
   transition: none !important;
 }
+
+/* Version D Foreground Conversation Overlay (RPG Callouts & Replay 3x/4x Caption) */
+.stage-conversation-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 22;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.stage-conversation-callout {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(42, 36, 33, 0.24);
+  background: rgba(255, 252, 245, 0.96);
+  color: #1f2937;
+  box-shadow: 0 2px 0 rgba(42, 36, 33, 0.14), 0 8px 18px rgba(15, 23, 42, 0.12);
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.stage-conversation-callout[data-theme="cyber"] {
+  border-color: rgba(34, 211, 238, 0.45);
+  background: rgba(20, 22, 46, 0.95);
+  color: #f1f5f9;
+  box-shadow: 0 2px 0 rgba(2, 6, 23, 0.45), 0 8px 20px rgba(8, 47, 73, 0.32);
+}
+
+.stage-conversation-callout[data-theme="watercolor"] {
+  border-color: rgba(82, 125, 95, 0.34);
+  background: rgba(250, 247, 239, 0.96);
+  color: #2c3531;
+}
+
+.stage-conversation-callout[data-mood="approved"] {
+  border-color: #15803d;
+}
+
+.stage-conversation-callout[data-mood="revise"] {
+  border-color: #b45309;
+}
+
+.stage-conversation-callout[data-mood="celebrate"] {
+  border-color: #2563eb;
+}
+
+.stage-conversation-callout__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+}
+
+.stage-conversation-callout__speaker {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-conversation-callout__badge {
+  flex-shrink: 0;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  background: rgba(59, 118, 173, 0.14);
+  color: #285680;
+}
+
+.stage-conversation-callout[data-theme="cyber"] .stage-conversation-callout__badge {
+  background: rgba(34, 211, 238, 0.18);
+  color: #67e8f9;
+}
+
+.stage-conversation-callout[data-mood="approved"] .stage-conversation-callout__badge {
+  background: rgba(22, 163, 74, 0.16);
+  color: #166534;
+}
+
+.stage-conversation-callout[data-mood="revise"] .stage-conversation-callout__badge {
+  background: rgba(217, 119, 6, 0.18);
+  color: #92400e;
+}
+
+.stage-conversation-callout__text {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.stage-conversation-callout__tail {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: inherit;
+  border-right: 1.5px solid rgba(42, 36, 33, 0.24);
+  border-bottom: 1.5px solid rgba(42, 36, 33, 0.24);
+  transform: rotate(45deg);
+}
+
+.stage-conversation-callout[data-theme="cyber"] .stage-conversation-callout__tail {
+  border-right-color: rgba(34, 211, 238, 0.45);
+  border-bottom-color: rgba(34, 211, 238, 0.45);
+}
+
+.stage-conversation-callout__tail--bottom {
+  bottom: -5px;
+  left: calc(50% - 4px);
+}
+
+.stage-conversation-callout__tail--bottom-left {
+  bottom: -5px;
+  left: 16px;
+}
+
+.stage-conversation-callout__tail--bottom-right {
+  bottom: -5px;
+  right: 16px;
+}
+
+.stage-conversation-callout__tail--top {
+  top: -5px;
+  left: calc(50% - 4px);
+  transform: rotate(225deg);
+}
+
+.stage-conversation-callout__tail--left {
+  left: -5px;
+  top: calc(50% - 4px);
+  transform: rotate(135deg);
+}
+
+.stage-conversation-callout__tail--right {
+  right: -5px;
+  top: calc(50% - 4px);
+  transform: rotate(315deg);
+}
+
+.stage-conversation-caption {
+  position: absolute;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(42, 36, 33, 0.22);
+  background: rgba(255, 252, 245, 0.94);
+  color: #1f2937;
+  box-shadow: 0 2px 0 rgba(42, 36, 33, 0.12), 0 8px 18px rgba(15, 23, 42, 0.12);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.stage-conversation-caption[data-theme="cyber"] {
+  border-color: rgba(34, 211, 238, 0.42);
+  background: rgba(20, 22, 46, 0.94);
+  color: #e2e8f0;
+}
+
+.stage-conversation-caption[data-theme="watercolor"] {
+  border-color: rgba(82, 125, 95, 0.34);
+  background: rgba(250, 247, 239, 0.95);
+  color: #2c3531;
+}
+
+.stage-conversation-caption[data-verdict="PASS"] {
+  border-color: #15803d;
+}
+
+.stage-conversation-caption[data-verdict="REVISE"] {
+  border-color: #b45309;
+}
+
+.stage-conversation-caption__text {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Collective Celebration Cast Animations (Bounded 1.4s archive window) */
+@keyframes celebrateWaveBob {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  30% {
+    transform: translateY(-2.5px) rotate(-1.5deg);
+  }
+  65% {
+    transform: translateY(-1.5px) rotate(1.5deg);
+  }
+}
+
+@keyframes celebrateCheerLift {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  40% {
+    transform: translateY(-3.5px) scale(1.02);
+  }
+}
+
+@keyframes celebrateClapPulse {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  25%,
+  75% {
+    transform: translateY(-1.6px);
+  }
+  50% {
+    transform: translateY(0px);
+  }
+}
+
+.anim-celebrate-wave {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: celebrateWaveBob 0.7s ease-in-out infinite;
+}
+
+.anim-celebrate-cheer {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: celebrateCheerLift 0.65s ease-in-out infinite;
+}
+
+.anim-celebrate-clap {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: celebrateClapPulse 0.55s ease-in-out infinite;
+}
+
+[data-reduced-motion="true"] .anim-celebrate-wave,
+[data-reduced-motion="true"] .anim-celebrate-cheer,
+[data-reduced-motion="true"] .anim-celebrate-clap,
+[data-reduced-motion="true"] .stage-conversation-callout,
+[data-reduced-motion="true"] .stage-conversation-caption,
+body[data-freeze="true"] .anim-celebrate-wave,
+body[data-freeze="true"] .anim-celebrate-cheer,
+body[data-freeze="true"] .anim-celebrate-clap,
+body[data-freeze="true"] .stage-conversation-callout,
+body[data-freeze="true"] .stage-conversation-caption {
+  animation: none !important;
+  transition: none !important;
+}

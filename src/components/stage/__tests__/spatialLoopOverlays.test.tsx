@@ -6,12 +6,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { THEMES } from '../../../engine/themes';
 import type {
-  AuditorScanBeam,
   DeskDockingState,
   DeskScreenMode,
   DeskSideDockKind,
-  DossierRelayKind,
-  DossierRelayState,
   ExecutionFieldKind,
   HoloConsensusState,
   RoomExecutionField,
@@ -24,11 +21,11 @@ import {
   type OutputOutboxStationProps,
 } from '../../furniture/OutputOutboxStation';
 import { bindPropEvents } from '../../furniture/types';
+import { AeroProbeOrbSvg } from '../AeroProbeOrbSvg';
+import { SmartTransferSvg } from '../SmartTransferSvg';
 import {
   ArcadeFuzzReadoutBadge,
   type ArcadeFuzzReadoutBadgeProps,
-  AuditorScanOverlay,
-  type AuditorScanOverlayProps,
   BridgeLockStageBadge,
   type BridgeLockStageBadgeProps,
   type DeskScreenLayout,
@@ -36,10 +33,6 @@ import {
   type DeskScreenOverlayProps,
   DeskSideDockRig,
   type DeskSideDockRigProps,
-  DossierRelayFloorTrail,
-  type DossierRelayFloorTrailProps,
-  DossierRelayTokenBadge,
-  type DossierRelayTokenBadgeProps,
   HoloConsensusOverlay,
   type HoloConsensusOverlayProps,
   RoomExecutionFieldOverlay,
@@ -97,8 +90,6 @@ const ALL_FIELD_KINDS: readonly ExecutionFieldKind[] = [
   'redteam_fuzz',
   'memory_compaction',
 ];
-
-const ALL_RELAY_KINDS: readonly DossierRelayKind[] = ['dossier', 'output'];
 
 function renderSvgFragment(node: ReactNode): string {
   return renderToStaticMarkup(<svg>{node}</svg>);
@@ -273,30 +264,30 @@ describe('Phase 1 Spatial Loop Overlays & Output Outbox Station', () => {
     }
   });
 
-  it('renders AuditorScanOverlay with emerald cone, anim-dash centerline, and QA PASS stamp', () => {
-    const beam: AuditorScanBeam = {
-      groupKey: '0_1_col2_grp',
-      auditorId: 'ace',
-      targetId: 'miro',
-      fromUV: { u: 4.72, v: 8.52 },
-      toUV: { u: 3.36, v: 7.37 },
-      stampLabel: 'QA PASS',
-    };
-
+  it('renders unified AeroProbeOrbSvg across PASS, REVISE, and neutral verdicts across all 3 themes', () => {
     for (const theme of ALL_THEMES) {
-      const scanProps: AuditorScanOverlayProps = {
-        beam,
-        fromScreen: { x: 274, y: 352 },
-        toScreen: { x: 212, y: 320 },
-        T: THEMES[theme],
-        theme,
-      };
-      const html = renderSvgFragment(<AuditorScanOverlay {...scanProps} />);
-      assertCleanMarkup(html);
-      expect(html).toContain('rgba(16, 185, 129, 0.22)');
-      expect(html).toContain('anim-dash');
-      expect(html).toContain('data-testid="qa-scan-stamp-0_1_col2_grp"');
-      expect(html).toContain('QA PASS');
+      for (const verdict of ['PASS', 'REVISE', undefined] as const) {
+        const html = renderSvgFragment(
+          <AeroProbeOrbSvg
+            id={`qa-${theme}-${verdict ?? 'neutral'}`}
+            x={274}
+            y={352}
+            targetX={212}
+            targetY={320}
+            theme={theme}
+            progress={0.72}
+            verdict={verdict}
+          />,
+        );
+        assertCleanMarkup(html);
+        expect(html).toContain('data-testid="aero-probe-orb"');
+        expect(html).toContain(`data-verdict="${verdict ?? 'neutral'}"`);
+        if (verdict === 'PASS') {
+          expect(html).toContain('QA PASS');
+        } else if (verdict === 'REVISE') {
+          expect(html).toContain('QA REVISE');
+        }
+      }
     }
   });
 
@@ -379,59 +370,25 @@ describe('Phase 1 Spatial Loop Overlays & Output Outbox Station', () => {
     }
   });
 
-  it('renders DossierRelayFloorTrail and DossierRelayTokenBadge for dossier and output relays across all 3 themes', () => {
+  it('renders SmartTransferSvg for portal and parabolic drone transfers across all 3 themes', () => {
     for (const theme of ALL_THEMES) {
-      const T = THEMES[theme];
-      for (const kind of ALL_RELAY_KINDS) {
-        const relay: DossierRelayState = {
-          id: `relay_${kind}`,
-          kind,
-          label: kind === 'dossier' ? 'Research Dossier' : 'Verified Output',
-          fromAgentId: 'remi',
-          toAgentId: 'miro',
-          waypoints: [
-            { u: 7.1, v: 2.0 },
-            { u: 8.8, v: 3.3 },
-            { u: 4.5, v: 7.4 },
-          ],
-          progress: 0.52,
-        };
-
-        const trailProps: DossierRelayFloorTrailProps = {
-          relay,
-          points: [
-            { x: 416, y: 118 },
-            { x: 482, y: 175 },
-            { x: 256, y: 298 },
-          ],
-          T,
-          theme,
-        };
-        const trailHtml = renderSvgFragment(<DossierRelayFloorTrail {...trailProps} />);
-        assertCleanMarkup(trailHtml);
-        expect(trailHtml).toContain('data-testid="dossier-relay-trail"');
-        expect(trailHtml).toContain(`data-relay-kind="${kind}"`);
-        expect(trailHtml).toContain('anim-dash');
-
-        if (kind === 'dossier') {
-          expect(trailHtml).toContain(theme === 'cyber' ? '#22d3ee' : '#0891b2');
-        } else {
-          expect(trailHtml).toContain(theme === 'cyber' ? '#34d399' : '#10b981');
-        }
-
-        const badgeProps: DossierRelayTokenBadgeProps = {
-          relay,
-          x: 352,
-          y: 224,
-          T,
-          theme,
-        };
-        const badgeHtml = renderSvgFragment(<DossierRelayTokenBadge {...badgeProps} />);
-        assertCleanMarkup(badgeHtml);
-        expect(badgeHtml).toContain('data-testid="dossier-relay-token"');
-        expect(badgeHtml).toContain(`data-relay-kind="${kind}"`);
-        expect(badgeHtml).toContain('data-vector-icon="proto_handoff"');
-        expect(badgeHtml).toContain(relay.label);
+      for (const kind of ['portal', 'drone'] as const) {
+        const html = renderSvgFragment(
+          <SmartTransferSvg
+            id={`xfer_${kind}_${theme}`}
+            kind={kind}
+            phase="transit"
+            x={352}
+            y={224}
+            headingDeg={kind === 'drone' ? 28 : undefined}
+            outputNumber={kind === 'drone' ? 12 : undefined}
+            theme={theme}
+            progress={0.52}
+          />,
+        );
+        assertCleanMarkup(html);
+        expect(html).toContain('data-testid="smart-transfer"');
+        expect(html).toContain(`data-testid="smart-transfer-${kind}"`);
       }
     }
   });

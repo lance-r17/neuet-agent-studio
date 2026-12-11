@@ -188,4 +188,140 @@ describe('IsoCanvas Painter Order, Carrier Mount & Targeted Prop Overrides (C3/C
     expect(html).toContain('data-prop="whiteboard" data-room="1,0" data-sub="board" data-prop-slide="2"');
     expect(html).toContain('data-prop="cmd_desk" data-room="0,0" data-sub="cmd" data-screen-mode="orchestrator_dag" data-side-dock="memory_tube" data-prop-slide="0"');
   });
+
+  it('sorts Version D world overlays at layerRank=1 between rank 0 furniture and rank 2 Agents and renders single compact Outbox', () => {
+    const rooms = PRESET_LAYOUTS.quad.map((r) => ({ ...r }));
+    const activeAgentIds: AgentId[] = ['ara', 'miro', 'zoe', 'kai'];
+    const agentLoadouts = makeLoadouts();
+    const agents = assignAgentsToRooms(rooms, activeAgentIds, {}, false, { current: 1 });
+    agents.ara = { ...agents.ara, u: 2.0, v: 2.0, z: 0 };
+    agents.zoe = { ...agents.zoe, u: 7.4, v: 1.4, z: 0 };
+    agents.kai = { ...agents.kai, u: 1.8, v: 8.6, z: 0 };
+
+    const displayedStage = buildStageWorldSnapshot({
+      rooms,
+      activeAgentIds,
+      agentLoadouts,
+      agents,
+      propState: TEST_PROP_STATE,
+      archivedOutputCount: 9,
+      activeDossierRelay: null,
+      camera: { camX: 0, camY: 0, camZoom: 0.9 },
+      propPresentationOverrides: [
+        {
+          roomKey: '1_0',
+          placementKey: '1_0_board',
+          whiteboardSlide: 1,
+          substituteHoloEasel: true,
+          rigId: 'wb_holo_test',
+          rigPhase: 'active',
+          rigPhaseProgress: 0.5,
+          anchorUV: { u: 7.25, v: 0.92 },
+        },
+      ],
+      voiceProjections: [
+        {
+          id: 'vp_depth',
+          cueId: 'cue_1',
+          speakerId: 'ara',
+          listenerId: 'kai',
+          speakerBustUV: { u: 2.1, v: 8.4 },
+          listenerBustUV: { u: 2.4, v: 2.1 },
+          fromUV: { u: 2.0, v: 2.0 },
+          toUV: { u: 1.8, v: 8.6 },
+          progress: 0.55,
+          speakerBustFacing: 1,
+          listenerBustFacing: -1,
+        },
+      ],
+      qaProbes: [
+        {
+          id: 'probe_depth',
+          auditorId: 'leo',
+          targetId: 'kai',
+          verdict: 'REVISE',
+          orbUV: { u: 3.0, v: 7.5 },
+          orbZ: 44,
+          targetUV: { u: 1.8, v: 8.6 },
+          targetZ: 28,
+          progress: 0.65,
+        },
+      ],
+      smartTransfers: [
+        {
+          id: 'xfer_drone_depth',
+          kind: 'drone',
+          phase: 'transit',
+          actorId: 'kai',
+          fromUV: { u: 1.8, v: 8.6 },
+          toUV: { u: 9.55, v: 1.25 },
+          u: 5.5,
+          v: 5.0,
+          z: 52,
+          headingDeg: -35,
+          progress: 0.5,
+          outputNumber: 12,
+        },
+      ],
+      celebrations: [
+        {
+          id: 'cel_depth',
+          archiveIdentityKey: 'arch_12',
+          kind: 'drone_crown',
+          pose: 'cheer',
+          outputKind: 'code_pr',
+          anchorUV: { u: 9.55, v: 1.25 },
+          castAgentIds: activeAgentIds,
+          agentBeats: [],
+          progress: 0.45,
+          durationMs: 1400,
+        },
+      ],
+    });
+
+    const html = renderToStaticMarkup(
+      <IsoCanvas
+        T={THEMES.cyber}
+        rooms={rooms}
+        spliceMode={false}
+        pickerTarget={null}
+        propState={TEST_PROP_STATE}
+        activeAgentIds={activeAgentIds}
+        agentLoadouts={agentLoadouts}
+        agents={agents}
+        selectedAgentId="ara"
+        walkRipple={null}
+        floatingFx={[]}
+        toast={{ icon: { kind: 'icon', icon: 'ui_check' }, text: '', visible: false }}
+        camX={0}
+        camY={0}
+        camZoom={0.9}
+        pendingApprovalGate={null}
+        archivedOutputCount={9}
+        displayedStage={displayedStage}
+        onSetCamera={() => {}}
+        onStepZoom={() => {}}
+        onSelectAgent={() => {}}
+        onFloorClick={() => {}}
+        onOpenRoomPicker={() => {}}
+        onCloseRoomPicker={() => {}}
+        onRemoveRoom={() => {}}
+        onPropClick={() => {}}
+        onApproveGate={() => {}}
+        onRequestGateRevisions={() => {}}
+      />,
+    );
+
+    const outboxMatches = html.match(/data-testid="output-outbox-station"/g) ?? [];
+    expect(outboxMatches).toHaveLength(1);
+    expect(html).toContain('data-rig-id="wb_holo_test"');
+    expect(html).toContain('data-testid="voice-projection-bust"');
+    expect(html).toContain('data-testid="voice-direction-arc"');
+    expect(html).toContain('data-testid="aero-probe-orb"');
+    expect(html).toContain('data-testid="smart-transfer-drone"');
+    expect(html).toContain('data-testid="celebration-effect"');
+    expect(html).toContain('data-celebration-kind="drone_crown"');
+    expect(html).not.toContain('data-testid="glyph-audit-probe"');
+    expect(html).not.toContain('data-testid="dossier-relay-token"');
+  });
 });

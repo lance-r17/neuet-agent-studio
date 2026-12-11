@@ -3,6 +3,7 @@ import { clampApprovalCardPosition } from '../../engine/agentRuntime';
 import { AGENT_ROSTER, MODULE_CATALOG } from '../../engine/catalog';
 import { collectStationGroups } from '../../engine/coordination';
 import type { ToastIcon } from '../../engine/icons';
+import { resolveCelebrationForOutputKind } from '../../engine/choreography';
 import {
   computeSnapCandidates,
   getRoomsCenterUV,
@@ -17,10 +18,11 @@ import {
 } from '../../engine/isometric';
 import { ROLES_SPEC } from '../../engine/roles';
 import {
+  computeDroneFlightPose,
   deriveAuditorScanBeams,
   deriveRoomExecutionFields,
-  interpolateRelayPoint,
   isFloorplanConnectedAfterRemoval,
+  resolveCanonicalOutboxPlacement,
 } from '../../engine/spatialLoops';
 import type {
   AgentId,
@@ -39,6 +41,7 @@ import type {
   ReplaySpeed,
   RoomModuleInstance,
   SheetDetent,
+  StageQaProbe,
   StageWorldSnapshot,
   ThemePalette,
   TimelineDockSide,
@@ -53,8 +56,9 @@ import {
   AgentSprite,
   getAgentDepth,
 } from '../sprites/AgentSprite';
+import { AeroProbeOrbSvg } from './AeroProbeOrbSvg';
+import { CelebrationEffectsSvg } from './CelebrationEffectsSvg';
 import {
-  DiagnosticAuditProbe,
   ReplayFootstepChevrons,
   StagePosturePulseRing,
 } from './ChoreographyGlyphs';
@@ -64,15 +68,14 @@ import {
   type HoloRigPhase,
   type HoloRigVerdict,
 } from './EphemeralHoloRigSvg';
+import { SmartTransferSvg } from './SmartTransferSvg';
 import {
   ArcadeFuzzReadoutBadge,
-  AuditorScanOverlay,
   BridgeLockStageBadge,
-  DossierRelayFloorTrail,
-  DossierRelayTokenBadge,
   RoomExecutionFieldOverlay,
   WhiteboardLiveRagBadge,
 } from './SpatialLoopOverlays';
+import { StageConversationOverlay } from './StageConversationOverlay';
 import {
   BackgroundGateChip,
   STAGE_REPLAY_DIMMED_OPACITY,
@@ -84,6 +87,8 @@ import {
   TAP_MAX_TRAVEL_PX,
 } from './stageGestures';
 import { ApprovalGateOverlayCard } from './ApprovalGateOverlayCard';
+import { VoiceDirectionArcSvg, VoiceProjectionSvg } from './VoiceProjectionSvg';
+import './versionDVisuals.css';
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -144,13 +149,14 @@ const STAGE_OBSTACLE_SELECTORS = [
   '[data-testid="stage-replay-pill"]',
   '[data-testid="stage-replay-jump-gate"]',
   '[data-testid="background-gate-chip"]',
-  '#isoSvg [data-agent-bubble]',
 ].join(', ');
 
 const STAGE_SOFT_OBSTACLE_SELECTORS = [
   '#isoSvg [data-agent]',
   '#isoSvg [data-agent-pill]',
-  '#isoSvg [data-testid^="qa-scan-stamp-"]',
+  '#isoSvg [data-testid="aero-probe-orb"]',
+  '#isoSvg [data-testid="aero-probe-verdict"]',
+  '#isoSvg [data-testid="voice-projection-bust"]',
 ].join(', ');
 
 const BRIDGE_LOCK_TOOLTIP =
@@ -342,10 +348,15 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   const effectivePickerTarget = isReplaying ? null : pickerTarget;
   const spotlight = displayedStage?.spotlight ?? null;
   const isSpotlightActive = Boolean(spotlight?.active);
-  const participantSet = useMemo(
-    () => new Set<AgentId>(spotlight?.participantAgentIds ?? []),
-    [spotlight?.participantAgentIds],
-  );
+  const participantSet = useMemo(() => {
+    const set = new Set<AgentId>(spotlight?.participantAgentIds ?? []);
+    for (const cel of displayedStage?.celebrations ?? []) {
+      for (const cid of cel.castAgentIds) {
+        set.add(cid);
+      }
+    }
+    return set;
+  }, [displayedStage?.celebrations, spotlight?.participantAgentIds]);
   const targetRoomSet = useMemo(
     () => new Set<string>(spotlight?.targetRoomKeys ?? []),
     [spotlight?.targetRoomKeys],
@@ -747,6 +758,21 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     return map;
   }, [effectiveActiveAgentIds, effectiveAgents]);
 
+  const canonicalOutbox = useMemo(
+    () => resolveCanonicalOutboxPlacement(sortedRooms),
+    [sortedRooms],
+  );
+
+  const effectiveOutboxArrivalProgress = useMemo(() => {
+    if (displayedStage?.outboxArrivalProgress !== undefined) {
+      return displayedStage.outboxArrivalProgress;
+    }
+    if (effectiveRelay?.kind === 'output' && effectiveRelay.progress >= 0.85) {
+      return Math.max(0, Math.min(1, (effectiveRelay.progress - 0.85) / 0.15));
+    }
+    return null;
+  }, [displayedStage?.outboxArrivalProgress, effectiveRelay]);
+
   const wallAndFurnitureQueue = useMemo(() => {
     const queue: DepthItem[] = [];
 
@@ -945,6 +971,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
           archivedOutputCount: effectiveArchivedCount,
           activeDossierRelay: effectiveRelay,
           propPresentationOverrides: displayedStage?.propPresentationOverrides,
+          canonicalOutbox,
+          outboxArrivalProgress: effectiveOutboxArrivalProgress,
         },
       );
       if (isSpotlightActive) {
@@ -975,12 +1003,14 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     return queue;
   }, [
     T,
+    canonicalOutbox,
     center,
     displayedStage?.propPresentationOverrides,
     effectiveActiveAgentIds,
     effectiveAgents,
     effectiveArchivedCount,
     effectiveLoadouts,
+    effectiveOutboxArrivalProgress,
     effectivePropState,
     effectiveRelay,
     effectiveRooms,
@@ -995,6 +1025,66 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   ]);
 
   const showAllLabels = labelsMode === 'all';
+
+  const stationGroups = useMemo(
+    () => collectStationGroups(effectiveRooms),
+    [effectiveRooms],
+  );
+
+  const activeAuditRigs = useMemo(
+    () => (displayedStage?.ephemeralProps ?? []).filter((rig) => rig.kind === 'audit_spec_grid'),
+    [displayedStage?.ephemeralProps],
+  );
+
+  const auditorScanBeams = useMemo(() => {
+    if (isReplaying) return [];
+    const beams = deriveAuditorScanBeams(
+      effectiveRooms,
+      stationGroups,
+      effectiveActiveAgentIds,
+      effectiveAgents,
+      effectiveLoadouts,
+    );
+    if (activeAuditRigs.length === 0) return beams;
+    return beams.filter(
+      (beam) =>
+        !activeAuditRigs.some(
+          (rig) =>
+            rig.participantAgentIds.includes(beam.auditorId) ||
+            rig.participantAgentIds.includes(beam.targetId),
+        ),
+    );
+  }, [
+    activeAuditRigs,
+    effectiveActiveAgentIds,
+    effectiveAgents,
+    effectiveLoadouts,
+    effectiveRooms,
+    isReplaying,
+    stationGroups,
+  ]);
+
+  const effectiveQaProbes = useMemo<StageQaProbe[]>(() => {
+    const explicit = displayedStage?.qaProbes ?? [];
+    if (explicit.length > 0) return explicit;
+    if (isReplaying || auditorScanBeams.length === 0) return [];
+    return auditorScanBeams.map((beam) => ({
+      id: `passive_${beam.groupKey}_${beam.auditorId}_${beam.targetId}`,
+      auditorId: beam.auditorId,
+      targetId: beam.targetId,
+      verdict:
+        beam.stampLabel === 'QA PASS'
+          ? 'PASS'
+          : beam.stampLabel === 'QA REVISE'
+            ? 'REVISE'
+            : undefined,
+      orbUV: beam.fromUV,
+      orbZ: 72,
+      targetUV: beam.toUV,
+      targetZ: 56,
+      progress: 0.68,
+    }));
+  }, [auditorScanBeams, displayedStage?.qaProbes, isReplaying]);
 
   const depthSortedAll = useMemo(() => {
     interface SortedDepthEntry extends DepthItem {
@@ -1012,7 +1102,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     const ephemeralRigs = displayedStage?.ephemeralProps ?? [];
     for (let i = 0; i < ephemeralRigs.length; i++) {
       const rig = ephemeralRigs[i];
-      const pt = wPt(rig.u, rig.v, 0, center);
+      const pt = wPt(rig.u, rig.v, 4, center);
       const firstApproach = rig.approaches[0];
       const rigFacing: 1 | -1 = firstApproach && firstApproach.uv.u < rig.u ? -1 : 1;
       const rigProps: EphemeralHoloRigSvgProps = {
@@ -1036,6 +1126,375 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         rigId: rig.id,
         seqIdx: combined.length,
         node: <EphemeralHoloRigSvg {...rigProps} />,
+      });
+    }
+
+    for (const ov of displayedStage?.propPresentationOverrides ?? []) {
+      if (!ov.substituteHoloEasel || !ov.anchorUV) continue;
+      const pt = wPt(ov.anchorUV.u, ov.anchorUV.v, 4, center);
+      const [ruRaw, rvRaw] = ov.roomKey.split('_');
+      const parsedRu = Number.parseInt(ruRaw, 10);
+      const parsedRv = Number.parseInt(rvRaw, 10);
+      const rigKey = ov.rigId ?? `wb_holo_${ov.placementKey}`;
+      const isDimmed = isSpotlightActive && !targetRoomSet.has(ov.roomKey);
+      combined.push({
+        key: `holo_easel_${ov.placementKey}`,
+        depth: ov.anchorUV.u + ov.anchorUV.v,
+        layerRank: 1,
+        rigId: rigKey,
+        seqIdx: combined.length,
+        node: (
+          <g
+            className="iso-prop cursor-pointer"
+            data-prop="whiteboard"
+            data-room-key={ov.roomKey}
+            opacity={isDimmed ? STAGE_REPLAY_DIMMED_OPACITY : undefined}
+            onClick={(ev) => {
+              handlePropClickInternal(
+                'whiteboard',
+                ev,
+                Number.isFinite(parsedRu) ? parsedRu : null,
+                Number.isFinite(parsedRv) ? parsedRv : null,
+                'board',
+              );
+            }}
+            onMouseMove={(ev) =>
+              handleHoverTip('Holo Whiteboard Easel · Click to cycle slide & co-present', ev)
+            }
+            onMouseLeave={handleHideTip}
+          >
+            <EphemeralHoloRigSvg
+              x={pt.x}
+              y={pt.y}
+              kind="holo_easel"
+              phase={(ov.rigPhase ?? 'active') as HoloRigPhase}
+              phaseProgress={ov.rigPhaseProgress ?? 0.5}
+              facing={1}
+              scale={1}
+              rigId={rigKey}
+              theme={T.id}
+              T={T}
+              reducedMotion={reducedMotion}
+            />
+          </g>
+        ),
+      });
+    }
+
+    for (const vp of displayedStage?.voiceProjections ?? []) {
+      const vpParticipating =
+        !isSpotlightActive || participantSet.has(vp.speakerId) || participantSet.has(vp.listenerId);
+      const vpOpacity = vpParticipating ? undefined : STAGE_REPLAY_DIMMED_OPACITY;
+      const speakerAg = effectiveAgents[vp.speakerId];
+      const listenerAg = effectiveAgents[vp.listenerId];
+
+      if (vp.speakerBustUV) {
+        const bustPt = wPt(vp.speakerBustUV.u, vp.speakerBustUV.v, 22, center);
+        const listenerDist = listenerAg
+          ? Math.hypot(listenerAg.u - vp.speakerBustUV.u, listenerAg.v - vp.speakerBustUV.v)
+          : Infinity;
+        const arcTarget =
+          listenerAg && listenerDist <= 4.5
+            ? wPt(listenerAg.u, listenerAg.v, (listenerAg.z || 0) + 46, center)
+            : null;
+        combined.push({
+          key: `vp_speaker_${vp.id}`,
+          depth: vp.speakerBustUV.u + vp.speakerBustUV.v,
+          layerRank: 1,
+          rigId: `vp_s_${vp.id}`,
+          seqIdx: combined.length,
+          node: (
+            <g opacity={vpOpacity}>
+              <VoiceProjectionSvg
+                id={`${vp.id}-speaker`}
+                x={bustPt.x}
+                y={bustPt.y}
+                agentId={vp.speakerId}
+                theme={T.id}
+                progress={vp.progress}
+                facing={vp.speakerBustFacing ?? 1}
+                reducedMotion={reducedMotion}
+              />
+              {arcTarget ? (
+                <VoiceDirectionArcSvg
+                  id={`${vp.id}-speaker-arc`}
+                  from={bustPt}
+                  to={arcTarget}
+                  theme={T.id}
+                  progress={vp.progress}
+                  reducedMotion={reducedMotion}
+                />
+              ) : null}
+            </g>
+          ),
+        });
+      }
+
+      if (vp.listenerBustUV) {
+        const bustPt = wPt(vp.listenerBustUV.u, vp.listenerBustUV.v, 22, center);
+        const speakerDist = speakerAg
+          ? Math.hypot(speakerAg.u - vp.listenerBustUV.u, speakerAg.v - vp.listenerBustUV.v)
+          : Infinity;
+        const arcFrom =
+          speakerAg && speakerDist <= 4.5
+            ? wPt(speakerAg.u, speakerAg.v, (speakerAg.z || 0) + 46, center)
+            : null;
+        combined.push({
+          key: `vp_listener_${vp.id}`,
+          depth: vp.listenerBustUV.u + vp.listenerBustUV.v,
+          layerRank: 1,
+          rigId: `vp_l_${vp.id}`,
+          seqIdx: combined.length,
+          node: (
+            <g opacity={vpOpacity}>
+              <VoiceProjectionSvg
+                id={`${vp.id}-listener`}
+                x={bustPt.x}
+                y={bustPt.y}
+                agentId={vp.listenerId}
+                theme={T.id}
+                progress={vp.progress}
+                facing={vp.listenerBustFacing ?? -1}
+                reducedMotion={reducedMotion}
+              />
+              {arcFrom ? (
+                <VoiceDirectionArcSvg
+                  id={`${vp.id}-listener-arc`}
+                  from={arcFrom}
+                  to={bustPt}
+                  theme={T.id}
+                  progress={vp.progress}
+                  reducedMotion={reducedMotion}
+                />
+              ) : null}
+            </g>
+          ),
+        });
+      }
+    }
+
+    for (const probe of effectiveQaProbes) {
+      const orbPt = wPt(probe.orbUV.u, probe.orbUV.v, Math.max(probe.orbZ, 72), center);
+      const targetPt = wPt(probe.targetUV.u, probe.targetUV.v, Math.max(probe.targetZ, 56), center);
+      const qaParticipating =
+        !isSpotlightActive || participantSet.has(probe.auditorId) || participantSet.has(probe.targetId);
+      combined.push({
+        key: `qa_probe_${probe.id}`,
+        depth: probe.orbUV.u + probe.orbUV.v,
+        layerRank: 1,
+        rigId: `qa_${probe.id}`,
+        seqIdx: combined.length,
+        node: (
+          <g opacity={qaParticipating ? undefined : STAGE_REPLAY_DIMMED_OPACITY}>
+            <AeroProbeOrbSvg
+              id={probe.id}
+              x={orbPt.x}
+              y={orbPt.y}
+              targetX={targetPt.x}
+              targetY={targetPt.y}
+              theme={T.id}
+              progress={probe.progress}
+              verdict={probe.verdict}
+              compact={viewportMode === 'mobile'}
+              reducedMotion={reducedMotion}
+            />
+          </g>
+        ),
+      });
+    }
+
+    const activeTransfers = displayedStage?.smartTransfers ?? [];
+    if (activeTransfers.length > 0) {
+      for (const tr of activeTransfers) {
+        const trParticipating =
+          !isSpotlightActive ||
+          participantSet.has(tr.actorId) ||
+          (tr.targetAgentId ? participantSet.has(tr.targetAgentId) : false);
+        const trOpacity = trParticipating ? undefined : STAGE_REPLAY_DIMMED_OPACITY;
+        if (tr.kind === 'portal') {
+          const fromPt = wPt(tr.fromUV.u, tr.fromUV.v, 16, center);
+          const destUV = tr.pairToUV ?? tr.toUV;
+          combined.push({
+            key: `xfer_portal_from_${tr.id}`,
+            depth: tr.fromUV.u + tr.fromUV.v,
+            layerRank: 1,
+            rigId: `xfer_${tr.id}_from`,
+            seqIdx: combined.length,
+            node: (
+              <g data-relay-label={tr.label} opacity={trOpacity}>
+                <SmartTransferSvg
+                  id={`${tr.id}-from`}
+                  kind="portal"
+                  phase={tr.phase}
+                  x={fromPt.x}
+                  y={fromPt.y}
+                  theme={T.id}
+                  progress={tr.progress}
+                  outputNumber={tr.outputNumber}
+                  reducedMotion={reducedMotion}
+                />
+              </g>
+            ),
+          });
+          if (Math.hypot(destUV.u - tr.fromUV.u, destUV.v - tr.fromUV.v) > 0.2) {
+            const toPt = wPt(destUV.u, destUV.v, 16, center);
+            combined.push({
+              key: `xfer_portal_to_${tr.id}`,
+              depth: destUV.u + destUV.v,
+              layerRank: 1,
+              rigId: `xfer_${tr.id}_to`,
+              seqIdx: combined.length,
+              node: (
+                <g data-relay-label={tr.label} opacity={trOpacity}>
+                  <SmartTransferSvg
+                    id={`${tr.id}-to`}
+                    kind="portal"
+                    phase={tr.phase === 'depart' ? 'arrive' : tr.phase}
+                    x={toPt.x}
+                    y={toPt.y}
+                    theme={T.id}
+                    progress={tr.progress}
+                    outputNumber={tr.outputNumber}
+                    reducedMotion={reducedMotion}
+                  />
+                </g>
+              ),
+            });
+          }
+        } else {
+          const dronePt = wPt(tr.u, tr.v, tr.z, center);
+          combined.push({
+            key: `xfer_drone_${tr.id}`,
+            depth: tr.u + tr.v,
+            layerRank: 1,
+            rigId: `xfer_${tr.id}`,
+            seqIdx: combined.length,
+            node: (
+              <g data-relay-label={tr.label} opacity={trOpacity}>
+                <SmartTransferSvg
+                  id={tr.id}
+                  kind="drone"
+                  phase={tr.phase}
+                  x={dronePt.x}
+                  y={dronePt.y}
+                  headingDeg={tr.headingDeg}
+                  theme={T.id}
+                  progress={tr.progress}
+                  outputNumber={tr.outputNumber}
+                  reducedMotion={reducedMotion}
+                />
+              </g>
+            ),
+          });
+        }
+      }
+    } else if (effectiveRelay && effectiveRelay.waypoints.length >= 2) {
+      const fromUV = effectiveRelay.waypoints[0];
+      const toUV = effectiveRelay.waypoints[effectiveRelay.waypoints.length - 1];
+      if (effectiveRelay.kind === 'output') {
+        const pose = computeDroneFlightPose(fromUV, toUV, effectiveRelay.progress);
+        const dronePt = wPt(pose.u, pose.v, pose.z, center);
+        combined.push({
+          key: `relay_drone_${effectiveRelay.id}`,
+          depth: pose.u + pose.v,
+          layerRank: 1,
+          rigId: `relay_${effectiveRelay.id}`,
+          seqIdx: combined.length,
+          node: (
+            <g data-relay-label={effectiveRelay.label}>
+              <SmartTransferSvg
+                id={effectiveRelay.id}
+                kind="drone"
+                phase={pose.phase}
+                x={dronePt.x}
+                y={dronePt.y}
+                headingDeg={pose.headingDeg}
+                theme={T.id}
+                progress={effectiveRelay.progress}
+                reducedMotion={reducedMotion}
+              />
+            </g>
+          ),
+        });
+      } else {
+        const fromPt = wPt(fromUV.u, fromUV.v, 16, center);
+        const portalPhase =
+          effectiveRelay.progress < 0.35
+            ? 'depart'
+            : effectiveRelay.progress < 0.72
+              ? 'transit'
+              : 'arrive';
+        combined.push({
+          key: `relay_portal_from_${effectiveRelay.id}`,
+          depth: fromUV.u + fromUV.v,
+          layerRank: 1,
+          rigId: `relay_${effectiveRelay.id}_from`,
+          seqIdx: combined.length,
+          node: (
+            <g data-relay-label={effectiveRelay.label}>
+              <SmartTransferSvg
+                id={`${effectiveRelay.id}-from`}
+                kind="portal"
+                phase={portalPhase}
+                x={fromPt.x}
+                y={fromPt.y}
+                theme={T.id}
+                progress={effectiveRelay.progress}
+                reducedMotion={reducedMotion}
+              />
+            </g>
+          ),
+        });
+        if (Math.hypot(toUV.u - fromUV.u, toUV.v - fromUV.v) > 0.2) {
+          const toPt = wPt(toUV.u, toUV.v, 16, center);
+          combined.push({
+            key: `relay_portal_to_${effectiveRelay.id}`,
+            depth: toUV.u + toUV.v,
+            layerRank: 1,
+            rigId: `relay_${effectiveRelay.id}_to`,
+            seqIdx: combined.length,
+            node: (
+              <g data-relay-label={effectiveRelay.label}>
+                <SmartTransferSvg
+                  id={`${effectiveRelay.id}-to`}
+                  kind="portal"
+                  phase={portalPhase === 'depart' ? 'arrive' : portalPhase}
+                  x={toPt.x}
+                  y={toPt.y}
+                  theme={T.id}
+                  progress={effectiveRelay.progress}
+                  reducedMotion={reducedMotion}
+                />
+              </g>
+            ),
+          });
+        }
+      }
+    }
+
+    for (const cel of displayedStage?.celebrations ?? []) {
+      const effectiveKind = cel.useThemeFallback
+        ? resolveCelebrationForOutputKind(undefined, T.id).kind
+        : cel.kind;
+      const celebrationZ = effectiveKind === 'harmonic_wave' ? 54 : 82;
+      const anchorPt = wPt(cel.anchorUV.u, cel.anchorUV.v, celebrationZ, center);
+      combined.push({
+        key: `cel_${cel.id}`,
+        depth: cel.anchorUV.u + cel.anchorUV.v,
+        layerRank: 1,
+        rigId: `cel_${cel.id}`,
+        seqIdx: combined.length,
+        node: (
+          <CelebrationEffectsSvg
+            id={cel.id}
+            kind={effectiveKind}
+            x={anchorPt.x}
+            y={anchorPt.y}
+            theme={T.id}
+            progress={cel.progress}
+            reducedMotion={reducedMotion}
+          />
+        ),
       });
     }
 
@@ -1093,12 +1552,19 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     center,
     displayedStage?.agentPresentation,
     displayedStage?.carriedByAgent,
+    displayedStage?.celebrations,
     displayedStage?.ephemeralProps,
+    displayedStage?.propPresentationOverrides,
+    displayedStage?.smartTransfers,
+    displayedStage?.voiceProjections,
     effectiveActiveAgentIds,
     effectiveAgents,
     effectiveLoadouts,
+    effectiveQaProbes,
+    effectiveRelay,
     handleHideTip,
     handleHoverTip,
+    handlePropClickInternal,
     handleSelectAgentInternal,
     isReplaying,
     isSpotlightActive,
@@ -1107,17 +1573,14 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     reducedMotion,
     selectedAgentId,
     showAllLabels,
+    targetRoomSet,
+    viewportMode,
     wallAndFurnitureQueue,
   ]);
 
   const snapCandidates = useMemo(
     () => (effectiveSpliceMode ? computeSnapCandidates(effectiveRooms) : []),
     [effectiveRooms, effectiveSpliceMode],
-  );
-
-  const stationGroups = useMemo(
-    () => collectStationGroups(effectiveRooms),
-    [effectiveRooms],
   );
 
   const executionFields = useMemo(
@@ -1130,56 +1593,6 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       ),
     [effectiveActiveAgentIds, effectiveAgents, effectiveLoadouts, effectiveRooms],
   );
-
-  const activeAuditRigs = useMemo(
-    () => (displayedStage?.ephemeralProps ?? []).filter((rig) => rig.kind === 'audit_spec_grid'),
-    [displayedStage?.ephemeralProps],
-  );
-
-  const auditorScanBeams = useMemo(() => {
-    if (isReplaying) return [];
-    const beams = deriveAuditorScanBeams(
-      effectiveRooms,
-      stationGroups,
-      effectiveActiveAgentIds,
-      effectiveAgents,
-      effectiveLoadouts,
-    );
-    if (activeAuditRigs.length === 0) return beams;
-    return beams.filter(
-      (beam) =>
-        !activeAuditRigs.some(
-          (rig) =>
-            rig.participantAgentIds.includes(beam.auditorId) ||
-            rig.participantAgentIds.includes(beam.targetId),
-        ),
-    );
-  }, [
-    activeAuditRigs,
-    effectiveActiveAgentIds,
-    effectiveAgents,
-    effectiveLoadouts,
-    effectiveRooms,
-    isReplaying,
-    stationGroups,
-  ]);
-
-  const relayTrailPoints = useMemo(
-    () =>
-      effectiveRelay
-        ? effectiveRelay.waypoints.map((wp) => wPt(wp.u, wp.v, 1.5, center))
-        : [],
-    [center, effectiveRelay],
-  );
-
-  const relayTokenPoint = useMemo(() => {
-    if (!effectiveRelay) return null;
-    const uv = interpolateRelayPoint(
-      effectiveRelay.waypoints,
-      effectiveRelay.progress,
-    );
-    return wPt(uv.u, uv.v, 28, center);
-  }, [center, effectiveRelay]);
 
   const foregroundStageBadges = useMemo(() => {
     const badges: React.ReactNode[] = [];
@@ -1803,17 +2216,6 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             })}
           </g>
 
-          {/* Cross-Room Dossier Relay Floor Trail (z = 1.5) */}
-          <g id="dossierRelayFloorLayer">
-            {effectiveRelay ? (
-              <DossierRelayFloorTrail
-                relay={effectiveRelay}
-                points={relayTrailPoints}
-                T={T}
-              />
-            ) : null}
-          </g>
-
           {/* Walk Target Ripple */}
           <g id="walkTargetLayer">
             {!isReplaying && walkRipple ? (
@@ -1905,61 +2307,6 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             {depthSortedAll.map((item) => (
               <React.Fragment key={item.key}>{item.node}</React.Fragment>
             ))}
-          </g>
-
-          {/* Over-the-Shoulder Auditor QA Scan Beams & Stamps */}
-          <g id="auditorScanLayer">
-            {auditorScanBeams.map((beam) => (
-              <AuditorScanOverlay
-                key={beam.groupKey}
-                beam={beam}
-                fromScreen={wPt(beam.fromUV.u, beam.fromUV.v, 30, center)}
-                toScreen={wPt(beam.toUV.u, beam.toUV.v, 36, center)}
-                T={T}
-              />
-            ))}
-          </g>
-
-          {/* Choreography Diagnostic Audit Probes */}
-          <g id="choreoAuditProbeLayer">
-            {(displayedStage?.auditProbes ?? [])
-              .filter(
-                (probe) =>
-                  !activeAuditRigs.some(
-                    (rig) =>
-                      rig.participantAgentIds.includes(probe.auditorId) ||
-                      rig.participantAgentIds.includes(probe.targetId),
-                  ),
-              )
-              .map((probe) => {
-                const fromPt = wPt(probe.fromUV.u, probe.fromUV.v, 36, center);
-                const toPt = wPt(probe.toUV.u, probe.toUV.v, 22, center);
-                return (
-                  <DiagnosticAuditProbe
-                    key={`probe_${probe.auditorId}_${probe.targetId}`}
-                    theme={T.id}
-                    T={T}
-                    verdict={probe.verdict}
-                    x={fromPt.x}
-                    y={fromPt.y}
-                    targetDx={toPt.x - fromPt.x}
-                    targetDy={toPt.y - fromPt.y}
-                    reducedMotion={reducedMotion}
-                  />
-                );
-              })}
-          </g>
-
-          {/* Floating Cross-Room Dossier Relay Token Badge (z = 28) */}
-          <g id="dossierRelayTokenLayer">
-            {effectiveRelay && relayTokenPoint ? (
-              <DossierRelayTokenBadge
-                relay={effectiveRelay}
-                x={relayTokenPoint.x}
-                y={relayTokenPoint.y}
-                T={T}
-              />
-            ) : null}
           </g>
 
           {/* Foreground Stage Readout Badges (LIVE RAG & FUZZ RIG) */}
@@ -2171,6 +2518,38 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             onRequestRevisions={(feedback) => onRequestGateRevisions?.(feedback)}
           />
         ) : null}
+        <StageConversationOverlay
+          callouts={displayedStage?.conversationCallouts ?? []}
+          qaProbes={effectiveQaProbes}
+          agents={effectiveAgents}
+          center={center}
+          theme={T.id}
+          viewportMode={viewportMode}
+          replaySpeed={replaySession?.speed}
+          isReplaying={isReplaying}
+          suppressedAgentId={
+            !isReplaying && !hasBackgroundGate && pendingApprovalGate
+              ? pendingApprovalGate.agentId
+              : null
+          }
+          gateBox={
+            !isReplaying && !hasBackgroundGate && pendingApprovalGate && gateAgent
+              ? activeGateBox
+              : null
+          }
+          hasActiveGate={Boolean(!isReplaying && !hasBackgroundGate && pendingApprovalGate)}
+          camGroupRef={camGroupRef}
+          svgRef={svgRef}
+          viewportRef={viewportRef}
+          camX={effectiveCamX}
+          camY={effectiveCamY}
+          camZoom={effectiveCamZoom}
+          inspectorOpen={inspectorOpen}
+          squadDrawerOpen={squadDrawerOpen}
+          spliceMode={effectiveSpliceMode}
+          sheetDetent={sheetDetent}
+          reducedMotion={reducedMotion}
+        />
       </div>
 
       {/* Stage Memory Lens (Non-blocking inner vignette during historical replay) */}

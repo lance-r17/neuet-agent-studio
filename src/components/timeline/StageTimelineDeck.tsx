@@ -132,6 +132,52 @@ const ROLE_TRACK_TOKENS: Record<RoleId, { readonly color: string; readonly tint:
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
+/**
+ * Synchronizes `--nle-scroll-top` on `.timeline-deck__nle-body` with its clamped `scrollTop`.
+ */
+export function syncNleBodyScrollTop(bodyEl: HTMLElement | null): number {
+  if (!bodyEl) return 0;
+  const maxScroll = Math.max(0, bodyEl.scrollHeight - bodyEl.clientHeight);
+  if (maxScroll <= 0) {
+    if (bodyEl.scrollTop !== 0) {
+      bodyEl.scrollTop = 0;
+    }
+    bodyEl.style.setProperty('--nle-scroll-top', '0px');
+    return 0;
+  }
+  const clampedTop = Math.max(0, Math.min(maxScroll, bodyEl.scrollTop));
+  bodyEl.style.setProperty('--nle-scroll-top', `${clampedTop}px`);
+  return clampedTop;
+}
+
+/**
+ * Attaches persistent passive native `scroll` and multi-target `ResizeObserver` listeners
+ * (outer scroll container plus inner rail/grid content) so `--nle-scroll-top` stays synced.
+ */
+export function bindNleScrollSync(bodyEl: HTMLElement, onSync: () => void): () => void {
+  onSync();
+  bodyEl.addEventListener('scroll', onSync, { passive: true });
+  let ro: ResizeObserver | null = null;
+  if (typeof ResizeObserver === 'function') {
+    ro = new ResizeObserver(() => {
+      onSync();
+    });
+    ro.observe(bodyEl);
+    const railEl = bodyEl.querySelector('.timeline-deck__rail-col');
+    if (railEl) {
+      ro.observe(railEl);
+    }
+    const gridEl = bodyEl.querySelector('.timeline-deck__track-grid');
+    if (gridEl) {
+      ro.observe(gridEl);
+    }
+  }
+  return () => {
+    bodyEl.removeEventListener('scroll', onSync);
+    ro?.disconnect();
+  };
+}
+
 function computeLeafIntervalUnionMs(
   blocks: ReadonlyArray<DagTrackBlock>,
   fallbackSimStartMs: number,
@@ -568,6 +614,12 @@ export function StageTimelineDeck({
   const deckRootRef = useRef<HTMLDivElement | null>(null);
   const nlePaneRef = useRef<HTMLDivElement | null>(null);
   const nleBodyRef = useRef<HTMLDivElement | null>(null);
+  const nleObserverBindingRef = useRef<{
+    bodyEl: HTMLDivElement;
+    railEl: Element | null;
+    gridEl: Element | null;
+    cleanup: () => void;
+  } | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const programmaticScrollRef = useRef(false);
   const lastScrollLeftRef = useRef<number>(0);
@@ -1028,18 +1080,7 @@ export function StageTimelineDeck({
   }, [positionFoldHud]);
 
   const syncNleScrollTop = useCallback(() => {
-    const bodyEl = nleBodyRef.current;
-    if (!bodyEl) return;
-    const maxScroll = Math.max(0, bodyEl.scrollHeight - bodyEl.clientHeight);
-    if (maxScroll <= 0) {
-      if (bodyEl.scrollTop !== 0) {
-        bodyEl.scrollTop = 0;
-      }
-      bodyEl.style.setProperty('--nle-scroll-top', '0px');
-      return;
-    }
-    const clampedTop = Math.max(0, Math.min(maxScroll, bodyEl.scrollTop));
-    bodyEl.style.setProperty('--nle-scroll-top', `${clampedTop}px`);
+    syncNleBodyScrollTop(nleBodyRef.current);
   }, []);
 
   const handleNleBodyScroll = useCallback(() => {
@@ -1077,26 +1118,35 @@ export function StageTimelineDeck({
   useIsomorphicLayoutEffect(() => {
     syncNleScrollTop();
     const bodyEl = nleBodyRef.current;
-    if (!bodyEl || typeof ResizeObserver !== 'function') return undefined;
-    const ro = new ResizeObserver(() => {
-      syncNleScrollTop();
-      if (activeFoldIdRef.current) {
-        scheduleFoldHudReposition();
-      }
-    });
-    ro.observe(bodyEl);
-    return () => ro.disconnect();
-  }, [
-    activeDag?.timelineId,
-    axisZoom,
-    layoutMode,
-    logsFolded,
-    scheduleFoldHudReposition,
-    scrollerViewportW,
-    syncNleScrollTop,
-    trackData.totalHeightPx,
-    upperHeightPx,
-  ]);
+    const railEl = bodyEl?.querySelector('.timeline-deck__rail-col') ?? null;
+    const gridEl = bodyEl?.querySelector('.timeline-deck__track-grid') ?? null;
+    const cur = nleObserverBindingRef.current;
+    if (cur && cur.bodyEl === bodyEl && cur.railEl === railEl && cur.gridEl === gridEl) {
+      return;
+    }
+    cur?.cleanup();
+    nleObserverBindingRef.current = null;
+    if (bodyEl) {
+      nleObserverBindingRef.current = {
+        bodyEl,
+        railEl,
+        gridEl,
+        cleanup: bindNleScrollSync(bodyEl, () => {
+          syncNleScrollTop();
+          if (activeFoldIdRef.current) {
+            scheduleFoldHudReposition();
+          }
+        }),
+      };
+    }
+  });
+
+  useIsomorphicLayoutEffect(() => {
+    return () => {
+      nleObserverBindingRef.current?.cleanup();
+      nleObserverBindingRef.current = null;
+    };
+  }, [syncNleScrollTop, scheduleFoldHudReposition]);
 
   useIsomorphicLayoutEffect(() => {
     if (activeFoldBridge) {

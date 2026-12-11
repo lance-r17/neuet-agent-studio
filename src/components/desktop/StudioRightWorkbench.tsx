@@ -63,9 +63,11 @@ export interface StudioRightWorkbenchProps {
 }
 
 const SPEED_CYCLE: Record<ReplaySpeed, ReplaySpeed> = {
+  0.5: 1,
+  1: 2,
   2: 3,
   3: 4,
-  4: 2,
+  4: 0.5,
 };
 
 export function StudioRightWorkbench({
@@ -193,7 +195,7 @@ export function StudioRightWorkbench({
   const timecodeLabel = hasRealEpoch
     ? formatWallClockHhMmSs(playheadMs)
     : formatElapsedClock(simElapsedMs);
-  const currentSpeed: ReplaySpeed = replaySession?.speed ?? 3;
+  const currentSpeed: ReplaySpeed = replaySession?.speed ?? 1;
   const isComplete = Boolean(replaySession && replaySession.progress >= 1 && replaySession.paused);
 
   const cardStyle: CSSProperties | undefined =

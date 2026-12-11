@@ -138,12 +138,14 @@ describe('Dual-Plane Spatial Choreography, Parallel Journal & Outputs Provenance
       store.actions.startThreadReplay('missing_entry');
       store.actions.startOutputSealingReplay('output_8');
       store.actions.seekReplay(Number.NaN);
+      store.actions.setReplaySpeed(0 as ReplaySpeed);
       store.actions.setReplaySpeed(5 as ReplaySpeed);
+      store.actions.setReplaySpeed(Number.NaN as ReplaySpeed);
       store.actions.viewOutputRunInThread('output_8');
       store.actions.focusLiveThreadEntry('missing_entry');
       expect(store.getState()).toBe(beforeNoop);
 
-      // Start thread replay at 3x default while Mobile sheet was open
+      // Start thread replay at 1x default while Mobile sheet was open
       store.actions.selectMobileTab('agent');
       store.actions.setMobileAgentSubTab('thread');
       store.actions.setSheetDetent('half');
@@ -151,7 +153,7 @@ describe('Dual-Plane Spatial Choreography, Parallel Journal & Outputs Provenance
 
       store.actions.startThreadReplay(firstEntry.id);
       const entered = store.getState();
-      expect(entered.replaySession?.speed).toBe(3);
+      expect(entered.replaySession?.speed).toBe(1);
       expect(entered.replaySession?.paused).toBe(false);
       expect(entered.timelineOpen).toBe(true);
       expect(entered.timelineView).toBe('timeline');

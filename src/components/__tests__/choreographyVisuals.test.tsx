@@ -17,13 +17,12 @@ import {
   ThreadCardReplayHairline,
   type ThreadCardReplayHairlineProps,
 } from '../panels/WorkflowChoreographyViews';
+import { AeroProbeOrbSvg } from '../stage/AeroProbeOrbSvg';
 import {
   CarriedDossierFolio,
   type CarriedDossierFolioProps,
   CarriedOutputCase,
   type CarriedOutputCaseProps,
-  DiagnosticAuditProbe,
-  type DiagnosticAuditProbeProps,
   ReplayFootstepChevrons,
   type ReplayFootstepChevronsProps,
   type ReplayFootstepPoint,
@@ -332,31 +331,28 @@ describe('Issue #31 Phase 1 Spatial Choreography & Replay Visual Kit', () => {
       expect(outputHtml).toMatch(/id="output-case-grad-[a-zA-Z0-9_-]+"/);
 
       for (const verdict of ['PASS', 'REVISE'] as const) {
-        const probeProps: DiagnosticAuditProbeProps = {
-          theme,
-          T,
-          verdict,
-          x: 120,
-          y: 80,
-          targetDx: 44,
-          targetDy: -18,
-          reducedMotion: verdict === 'REVISE',
-        };
         const probeHtml = renderToStaticMarkup(
           <svg>
-            <DiagnosticAuditProbe {...probeProps} />
+            <AeroProbeOrbSvg
+              id={`probe-${theme}-${verdict}`}
+              x={120}
+              y={80}
+              targetX={164}
+              targetY={62}
+              theme={theme}
+              progress={0.75}
+              verdict={verdict}
+              reducedMotion={verdict === 'REVISE'}
+            />
           </svg>,
         );
         assertCleanRenderedHtml(probeHtml);
-        expect(probeHtml).toContain('data-testid="glyph-audit-probe"');
+        expect(probeHtml).toContain('data-testid="aero-probe-orb"');
         expect(probeHtml).toContain(`data-verdict="${verdict}"`);
         expect(probeHtml).toContain(verdict === 'PASS' ? 'QA PASS' : 'QA REVISE');
-        expect(probeHtml).toMatch(/id="audit-cone-grad-[a-zA-Z0-9_-]+"/);
-        if (verdict === 'REVISE') {
-          expect(probeHtml).not.toContain('anim-dash');
-        } else {
-          expect(probeHtml).toContain('anim-dash');
-        }
+        expect(probeHtml).toContain(
+          verdict === 'PASS' ? 'aero-probe-verdict-pass' : 'aero-probe-verdict-revise',
+        );
       }
 
       const chevronsProps: ReplayFootstepChevronsProps = {

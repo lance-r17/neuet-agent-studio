@@ -37,6 +37,7 @@ interface PausedGateContext {
   revisionCount: number;
   outputNumber: number;
   degradedOutboxFallback: boolean;
+  outboxDestinationLabel?: string;
   pr?: number;
   fieldReportPath?: string;
   deferredPostGateSteps: ScheduledStep[];
@@ -1318,8 +1319,45 @@ export class MockScenarioAdapter implements AgentRuntimeAdapter {
       }
     }
 
-    this.queue = [...built.steps];
-    this.pendingGateTemplate = built.gateContext;
+    this.queue = request.outboxDestinationLabel
+      ? built.steps.map((step) =>
+          step.event.event === 'output.archived'
+            ? {
+                ...step,
+                event: {
+                  ...step.event,
+                  destinationLabel: request.outboxDestinationLabel!,
+                  summary: step.event.outputNumber
+                    ? `Sealed verified Output #${step.event.outputNumber} at ${request.outboxDestinationLabel!}.`
+                    : `Sealed verified Output at ${request.outboxDestinationLabel!}.`,
+                },
+              }
+            : step,
+        )
+      : [...built.steps];
+    this.pendingGateTemplate = built.gateContext
+      ? {
+          ...built.gateContext,
+          ...(request.outboxDestinationLabel
+            ? { outboxDestinationLabel: request.outboxDestinationLabel }
+            : {}),
+          ...(request.outboxDestinationLabel && built.gateContext.deferredPostGateSteps.length > 0
+            ? {
+                deferredPostGateSteps: built.gateContext.deferredPostGateSteps.map((step) =>
+                  step.event.event === 'output.archived'
+                    ? {
+                        ...step,
+                        event: {
+                          ...step.event,
+                          destinationLabel: request.outboxDestinationLabel!,
+                        },
+                      }
+                    : step,
+                ),
+              }
+            : {}),
+        }
+      : null;
     this.completeOnDrainRunId = built.completeOnDrainRunId ?? null;
 
     // Emit immediate t=0 steps synchronously so run.started appears immediately
@@ -1437,7 +1475,8 @@ export class MockScenarioAdapter implements AgentRuntimeAdapter {
         return;
       }
 
-      const destLabel = resolveDestinationLabel(gate.degradedOutboxFallback);
+      const destLabel =
+        gate.outboxDestinationLabel ?? resolveDestinationLabel(gate.degradedOutboxFallback);
       this.queue = [
         {
           delayMs: DEFAULT_STEP_MS,

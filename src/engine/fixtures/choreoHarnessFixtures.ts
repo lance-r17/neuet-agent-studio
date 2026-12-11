@@ -1,4 +1,4 @@
-import { createDefaultLoadout } from '../catalog';
+import { AGENT_ROSTER, createDefaultLoadout, PRESET_LAYOUTS } from '../catalog';
 import {
   buildStageWorldSnapshot,
   compileChoreography,
@@ -23,7 +23,11 @@ export type ChoreoHarnessScenarioId =
   | 'choreo-easel'
   | 'choreo-diff'
   | 'choreo-audit'
-  | 'choreo-outbox';
+  | 'choreo-outbox'
+  | 'choreo-comms'
+  | 'choreo-qa-verdicts'
+  | 'choreo-transfer'
+  | 'choreo-celebrate';
 
 export interface ChoreoHarnessBundle {
   runId: ChoreoHarnessScenarioId;
@@ -495,6 +499,586 @@ export function buildChoreoHarnessBundle(
       agents: previewStage.agents,
       propState,
       entries: [entryRevise, entryPinboard, entryPass],
+      previewSnapshot: previewStage,
+    };
+  }
+
+  if (scenario === 'choreo-comms') {
+    const rooms = PRESET_LAYOUTS.lshape.map((r) => ({ ...r }));
+    const activeAgentIds: AgentId[] = ['ara', 'miro', 'remi'];
+    const agents = assignAgentsToRooms(rooms, activeAgentIds, {}, false, { current: 1 });
+    pinAgentToSlotMut(
+      agents,
+      'ara',
+      findSlotInGroups(rooms, (s) => s.key.endsWith('_cmd_desk')),
+    );
+    pinAgentToSlotMut(
+      agents,
+      'miro',
+      findSlotInGroups(rooms, (s) => s.key.endsWith('_holo_ne')),
+    );
+    pinAgentToSlotMut(
+      agents,
+      'remi',
+      findSlotInGroups(rooms, (s) => s.key.endsWith('_holo_sw')),
+    );
+    const snapshotBefore = buildStageWorldSnapshot({
+      rooms,
+      activeAgentIds,
+      agentLoadouts: loadouts,
+      agents,
+      propState,
+      archivedOutputCount: 2,
+      activeDossierRelay: null,
+      camera: { camX: 0, camY: 18, camZoom: 0.92 },
+    });
+
+    const evAssign: RuntimeEvent = {
+      eventId: 'choreo_comms_ev1',
+      ts: '2026-12-05T09:42:02Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-05T09:42:00Z',
+      endedAt: '2026-12-05T09:42:03Z',
+      durationMs: 3000,
+      runId: 'choreo-comms',
+      event: 'task.assigned',
+      from: 'ara',
+      to: 'miro',
+      agentId: 'miro',
+      role: 'strategist',
+      station: 'holo_table',
+      title: 'Align Pitch Spec With Funnel Metrics',
+      summary: 'Miro, align the Sprint Spec with Pitch Funnel metrics across Holo-Comms.',
+      dialogue: {
+        lines: [
+          {
+            speakerId: 'ara',
+            listenerId: 'miro',
+            text: 'Miro, align Sprint Spec with Pitch Funnel metrics.',
+            mood: 'focus',
+            channel: 'holo_comms',
+            offsetRatio: 0.05,
+            durationRatio: 0.65,
+          },
+          {
+            speakerId: 'miro',
+            listenerId: 'ara',
+            text: 'Syncing funnel metrics on Pitch Holo-Table now.',
+            mood: 'approved',
+            channel: 'holo_comms',
+            offsetRatio: 0.28,
+            durationRatio: 0.58,
+          },
+        ],
+      },
+    };
+    const assignActs = compileChoreography(evAssign, snapshotBefore);
+    const afterAssign = evaluateChoreographyAtProgress(snapshotBefore, assignActs, 1, {
+      isReplay: false,
+    }).workingStage;
+
+    const evCoRoom: RuntimeEvent = {
+      eventId: 'choreo_comms_ev2',
+      ts: '2026-12-05T09:42:06Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-05T09:42:03Z',
+      endedAt: '2026-12-05T09:42:06Z',
+      durationMs: 3000,
+      runId: 'choreo-comms',
+      event: 'dossier.relayed',
+      from: 'remi',
+      to: 'miro',
+      agentId: 'remi',
+      role: 'strategist',
+      station: 'holo_table',
+      delivered: true,
+      outputKind: 'spec_dossier',
+      title: 'Co-Room Strategy Handover',
+      summary: 'Remi shares verified spec telemetry with Miro.',
+      dialogue: {
+        lines: [
+          {
+            speakerId: 'remi',
+            listenerId: 'miro',
+            text: 'Passing verified funnel telemetry face-to-face.',
+            mood: 'focus',
+            channel: 'co_room',
+            offsetRatio: 0.15,
+            durationRatio: 0.65,
+          },
+        ],
+      },
+    };
+    const coRoomActs = compileChoreography(evCoRoom, afterAssign);
+
+    const entryAssign: ThreadEntry = {
+      id: 'choreo_comms_entry_1',
+      threadId: 'choreo-comms',
+      squadId: 'mkt',
+      ts: evAssign.ts,
+      runId: 'choreo-comms',
+      eventId: evAssign.eventId,
+      lifecycle: 'completed',
+      startedAt: evAssign.startedAt ?? evAssign.ts,
+      endedAt: evAssign.endedAt,
+      durationMs: 3000,
+      ingestSeq: 1,
+      eventType: 'task.assigned',
+      title: evAssign.title ?? 'Align Pitch Spec',
+      summary: evAssign.summary ?? '',
+      fromAgentId: 'ara',
+      toAgentId: 'miro',
+      explicitAgentIds: ['ara', 'miro'],
+      role: 'strategist',
+      snapshotBefore,
+      actScript: assignActs,
+    };
+    const entryCoRoom: ThreadEntry = {
+      id: 'choreo_comms_entry_2',
+      threadId: 'choreo-comms',
+      squadId: 'mkt',
+      ts: evCoRoom.ts,
+      runId: 'choreo-comms',
+      eventId: evCoRoom.eventId,
+      lifecycle: 'completed',
+      startedAt: evCoRoom.startedAt ?? evCoRoom.ts,
+      endedAt: evCoRoom.endedAt,
+      durationMs: 3000,
+      ingestSeq: 2,
+      eventType: 'dossier.relayed',
+      outputKind: 'spec_dossier',
+      title: evCoRoom.title ?? 'Co-Room Strategy Handover',
+      summary: evCoRoom.summary ?? '',
+      fromAgentId: 'remi',
+      toAgentId: 'miro',
+      explicitAgentIds: ['remi', 'miro'],
+      role: 'strategist',
+      delivered: true,
+      snapshotBefore: afterAssign,
+      actScript: coRoomActs,
+    };
+
+    const previewStage = evaluateChoreographyAtProgress(snapshotBefore, assignActs, 0.35, {
+      isReplay: false,
+    }).workingStage;
+
+    return {
+      runId: 'choreo-comms',
+      title: 'Choreo Co-Room & Holo-Comms',
+      squadId: 'mkt',
+      rooms,
+      activeAgentIds,
+      agentLoadouts: loadouts,
+      agents: previewStage.agents,
+      propState,
+      entries: [entryAssign, entryCoRoom],
+      previewSnapshot: previewStage,
+    };
+  }
+
+  if (scenario === 'choreo-qa-verdicts') {
+    const rooms = PRESET_LAYOUTS.mega.map((r) => ({ ...r }));
+    const activeAgentIds: AgentId[] = ['ara', 'miro', 'remi', 'kai', 'zoe', 'leo'];
+    const agents = assignAgentsToRooms(rooms, activeAgentIds, {}, false, { current: 1 });
+    const snapshotBefore = buildStageWorldSnapshot({
+      rooms,
+      activeAgentIds,
+      agentLoadouts: loadouts,
+      agents,
+      propState,
+      archivedOutputCount: 4,
+      activeDossierRelay: null,
+      camera: { camX: 0, camY: 18, camZoom: 0.88 },
+    });
+
+    const evRevise: RuntimeEvent = {
+      eventId: 'choreo_qa_revise',
+      ts: '2026-12-05T09:42:02Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-05T09:42:00Z',
+      endedAt: '2026-12-05T09:42:03Z',
+      durationMs: 3000,
+      runId: 'choreo-qa-verdicts',
+      event: 'qa.completed',
+      from: 'leo',
+      to: 'ara',
+      agentId: 'leo',
+      targetAgentId: 'kai',
+      role: 'auditor',
+      station: 'qa_review',
+      verdict: 'REVISE',
+      title: 'QA REVISE: Contrast Guardrail',
+      summary: 'Leo flagged REVISE notes with Kai via Aero-Probe verification.',
+    };
+    const reviseActs = compileChoreography(evRevise, snapshotBefore);
+    const afterRevise = evaluateChoreographyAtProgress(snapshotBefore, reviseActs, 1, {
+      isReplay: false,
+    }).workingStage;
+
+    const evPass: RuntimeEvent = {
+      eventId: 'choreo_qa_pass',
+      ts: '2026-12-05T09:42:06Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-05T09:42:03Z',
+      endedAt: '2026-12-05T09:42:06Z',
+      durationMs: 3000,
+      runId: 'choreo-qa-verdicts',
+      event: 'qa.completed',
+      from: 'leo',
+      to: 'ara',
+      agentId: 'leo',
+      targetAgentId: 'kai',
+      role: 'auditor',
+      station: 'qa_review',
+      verdict: 'PASS',
+      title: 'QA PASS: Verified Checks',
+      summary: 'Leo stamped QA PASS at Kai workstation with unified Aero-Probe.',
+    };
+    const passActs = compileChoreography(evPass, afterRevise);
+    const afterPass = evaluateChoreographyAtProgress(afterRevise, passActs, 1, {
+      isReplay: false,
+    }).workingStage;
+
+    const evNoTarget: RuntimeEvent = {
+      eventId: 'choreo_qa_notarget',
+      ts: '2026-12-05T09:42:09Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-05T09:42:06Z',
+      endedAt: '2026-12-05T09:42:09Z',
+      durationMs: 3000,
+      runId: 'choreo-qa-verdicts',
+      event: 'qa.completed',
+      from: 'leo',
+      to: 'ara',
+      agentId: 'leo',
+      role: 'auditor',
+      station: 'qa_review',
+      verdict: 'PASS',
+      title: 'QA Notice Without Target',
+      summary: 'Neutral QA notice with no explicit active targetAgentId.',
+    };
+    const noTargetActs = compileChoreography(evNoTarget, afterPass);
+
+    const previewStage = evaluateChoreographyAtProgress(afterRevise, passActs, 0.65, {
+      isReplay: false,
+    }).workingStage;
+
+    return {
+      runId: 'choreo-qa-verdicts',
+      title: 'Choreo Unified QA Verdicts',
+      squadId: 'factory',
+      rooms,
+      activeAgentIds,
+      agentLoadouts: loadouts,
+      agents: previewStage.agents,
+      propState,
+      entries: [
+        {
+          id: 'choreo_qa_v_entry_1',
+          threadId: 'choreo-qa-verdicts',
+          squadId: 'factory',
+          ts: evRevise.ts,
+          runId: 'choreo-qa-verdicts',
+          eventId: evRevise.eventId,
+          lifecycle: 'completed',
+          startedAt: evRevise.startedAt ?? evRevise.ts,
+          endedAt: evRevise.endedAt,
+          durationMs: 3000,
+          ingestSeq: 1,
+          eventType: 'qa.completed',
+          verdict: 'REVISE',
+          title: evRevise.title ?? 'QA REVISE',
+          summary: evRevise.summary ?? '',
+          fromAgentId: 'leo',
+          toAgentId: 'kai',
+          explicitAgentIds: ['leo', 'kai'],
+          role: 'auditor',
+          snapshotBefore,
+          actScript: reviseActs,
+        },
+        {
+          id: 'choreo_qa_v_entry_2',
+          threadId: 'choreo-qa-verdicts',
+          squadId: 'factory',
+          ts: evPass.ts,
+          runId: 'choreo-qa-verdicts',
+          eventId: evPass.eventId,
+          lifecycle: 'completed',
+          startedAt: evPass.startedAt ?? evPass.ts,
+          endedAt: evPass.endedAt,
+          durationMs: 3000,
+          ingestSeq: 2,
+          eventType: 'qa.completed',
+          verdict: 'PASS',
+          title: evPass.title ?? 'QA PASS',
+          summary: evPass.summary ?? '',
+          fromAgentId: 'leo',
+          toAgentId: 'kai',
+          explicitAgentIds: ['leo', 'kai'],
+          role: 'auditor',
+          snapshotBefore: afterRevise,
+          actScript: passActs,
+        },
+        {
+          id: 'choreo_qa_v_entry_3',
+          threadId: 'choreo-qa-verdicts',
+          squadId: 'factory',
+          ts: evNoTarget.ts,
+          runId: 'choreo-qa-verdicts',
+          eventId: evNoTarget.eventId,
+          lifecycle: 'completed',
+          startedAt: evNoTarget.startedAt ?? evNoTarget.ts,
+          endedAt: evNoTarget.endedAt,
+          durationMs: 3000,
+          ingestSeq: 3,
+          eventType: 'qa.completed',
+          verdict: 'PASS',
+          title: evNoTarget.title ?? 'QA Notice',
+          summary: evNoTarget.summary ?? '',
+          fromAgentId: 'leo',
+          toAgentId: 'ara',
+          explicitAgentIds: ['leo'],
+          role: 'auditor',
+          snapshotBefore: afterPass,
+          actScript: noTargetActs,
+        },
+      ],
+      previewSnapshot: previewStage,
+    };
+  }
+
+  if (scenario === 'choreo-transfer') {
+    const rooms = PRESET_LAYOUTS.mega.map((r) => ({ ...r }));
+    const activeAgentIds: AgentId[] = ['ara', 'remi', 'kai'];
+    const agents = assignAgentsToRooms(rooms, activeAgentIds, {}, false, { current: 1 });
+    const snapshotBefore = buildStageWorldSnapshot({
+      rooms,
+      activeAgentIds,
+      agentLoadouts: loadouts,
+      agents,
+      propState,
+      archivedOutputCount: 4,
+      activeDossierRelay: null,
+      camera: { camX: 0, camY: 18, camZoom: 0.88 },
+    });
+
+    const evPortal: RuntimeEvent = {
+      eventId: 'choreo_transfer_portal',
+      ts: '2026-12-05T09:42:02Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-05T09:42:00Z',
+      endedAt: '2026-12-05T09:42:03Z',
+      durationMs: 3000,
+      runId: 'choreo-transfer',
+      event: 'dossier.relayed',
+      from: 'remi',
+      to: 'ara',
+      agentId: 'remi',
+      role: 'strategist',
+      outputKind: 'spec_dossier',
+      delivered: true,
+      title: 'Slipstream Portal Dossier',
+      summary: 'Remi triggers paired Quantum Slipstream Portal transfer to Ara.',
+      dialogue: {
+        lines: [
+          {
+            speakerId: 'remi',
+            listenerId: 'ara',
+            text: 'Opening Slipstream Portal with Spec Dossier.',
+            mood: 'focus',
+            channel: 'holo_comms',
+            offsetRatio: 0.12,
+            durationRatio: 0.66,
+          },
+        ],
+      },
+    };
+    const portalActs = compileChoreography(evPortal, snapshotBefore);
+    const afterPortal = evaluateChoreographyAtProgress(snapshotBefore, portalActs, 1, {
+      isReplay: false,
+    }).workingStage;
+
+    const evDrone: RuntimeEvent = {
+      eventId: 'choreo_transfer_drone',
+      ts: '2026-12-05T09:42:06Z',
+      lifecycle: 'completed',
+      startedAt: '2026-12-05T09:42:03Z',
+      endedAt: '2026-12-05T09:42:06Z',
+      durationMs: 3000,
+      runId: 'choreo-transfer',
+      event: 'output.archived',
+      from: 'kai',
+      to: 'archive',
+      agentId: 'kai',
+      role: 'builder',
+      outputKind: 'code_pr',
+      outputNumber: 5,
+      outputTitle: 'PR #5 Output Capsule',
+      title: 'Quad-Drone Courier Flight',
+      summary: 'Kai dispatches verified Code PR via Quad-Drone Courier to Outbox.',
+    };
+    const droneActs = compileChoreography(evDrone, afterPortal);
+    const previewStage = evaluateChoreographyAtProgress(afterPortal, droneActs, 0.68, {
+      isReplay: false,
+    }).workingStage;
+
+    return {
+      runId: 'choreo-transfer',
+      title: 'Choreo Portal & Quad-Drone Transfer',
+      squadId: 'factory',
+      rooms,
+      activeAgentIds,
+      agentLoadouts: loadouts,
+      agents: previewStage.agents,
+      propState,
+      entries: [
+        {
+          id: 'choreo_xfer_entry_1',
+          threadId: 'choreo-transfer',
+          squadId: 'factory',
+          ts: evPortal.ts,
+          runId: 'choreo-transfer',
+          eventId: evPortal.eventId,
+          lifecycle: 'completed',
+          startedAt: evPortal.startedAt ?? evPortal.ts,
+          endedAt: evPortal.endedAt,
+          durationMs: 3000,
+          ingestSeq: 1,
+          eventType: 'dossier.relayed',
+          outputKind: 'spec_dossier',
+          title: evPortal.title ?? 'Slipstream Portal Dossier',
+          summary: evPortal.summary ?? '',
+          fromAgentId: 'remi',
+          toAgentId: 'ara',
+          explicitAgentIds: ['remi', 'ara'],
+          role: 'strategist',
+          delivered: true,
+          snapshotBefore,
+          actScript: portalActs,
+        },
+        {
+          id: 'choreo_xfer_entry_2',
+          threadId: 'choreo-transfer',
+          squadId: 'factory',
+          ts: evDrone.ts,
+          runId: 'choreo-transfer',
+          eventId: evDrone.eventId,
+          lifecycle: 'completed',
+          startedAt: evDrone.startedAt ?? evDrone.ts,
+          endedAt: evDrone.endedAt,
+          durationMs: 3000,
+          ingestSeq: 2,
+          eventType: 'output.archived',
+          outputKind: 'code_pr',
+          title: evDrone.title ?? 'Quad-Drone Courier Flight',
+          summary: evDrone.summary ?? '',
+          fromAgentId: 'kai',
+          explicitAgentIds: ['kai'],
+          role: 'builder',
+          delivered: true,
+          snapshotBefore: afterPortal,
+          actScript: droneActs,
+        },
+      ],
+      previewSnapshot: previewStage,
+    };
+  }
+
+  if (scenario === 'choreo-celebrate') {
+    const rooms = PRESET_LAYOUTS.mega.map((r) => ({ ...r }));
+    const activeAgentIds: AgentId[] = ['ara', 'miro', 'remi', 'kai', 'zoe', 'leo'];
+    const agents = assignAgentsToRooms(rooms, activeAgentIds, {}, false, { current: 1 });
+    let curSnapshot = buildStageWorldSnapshot({
+      rooms,
+      activeAgentIds,
+      agentLoadouts: loadouts,
+      agents,
+      propState,
+      archivedOutputCount: 4,
+      activeDossierRelay: null,
+      camera: { camX: 0, camY: 18, camZoom: 0.88 },
+    });
+
+    const kindSpecs: Array<{
+      id: string;
+      author: AgentId;
+      role: 'creator' | 'strategist' | 'builder' | 'auditor';
+      kind: 'design_kit' | 'spec_dossier' | 'code_pr' | 'audit_verdict';
+      num: number;
+      title: string;
+    }> = [
+      { id: 'design', author: 'zoe', role: 'creator', kind: 'design_kit', num: 5, title: 'Design Kit Sealed' },
+      { id: 'spec', author: 'miro', role: 'strategist', kind: 'spec_dossier', num: 6, title: 'Spec Dossier Sealed' },
+      { id: 'code', author: 'kai', role: 'builder', kind: 'code_pr', num: 7, title: 'Code PR Sealed' },
+      { id: 'audit', author: 'leo', role: 'auditor', kind: 'audit_verdict', num: 8, title: 'Audit Verdict Sealed' },
+    ];
+    const entries: ThreadEntry[] = [];
+    let previewStage = curSnapshot;
+
+    kindSpecs.forEach((spec, idx) => {
+      const ev: RuntimeEvent = {
+        eventId: `choreo_celeb_${spec.id}`,
+        ts: `2026-12-05T09:42:0${idx + 3}Z`,
+        lifecycle: 'completed',
+        startedAt: `2026-12-05T09:42:0${idx}Z`,
+        endedAt: `2026-12-05T09:42:0${idx + 3}Z`,
+        durationMs: 3000,
+        runId: 'choreo-celebrate',
+        event: 'output.archived',
+        from: spec.author,
+        to: 'archive',
+        agentId: spec.author,
+        role: spec.role,
+        outputKind: spec.kind,
+        outputNumber: spec.num,
+        outputTitle: spec.title,
+        title: spec.title,
+        summary: `${AGENT_ROSTER[spec.author].name} celebrates ${spec.title} across the Squad.`,
+      };
+      const actScript = compileChoreography(ev, curSnapshot);
+      if (spec.kind === 'code_pr') {
+        previewStage = evaluateChoreographyAtProgress(curSnapshot, actScript, 0.9, {
+          isReplay: true,
+        }).workingStage;
+      }
+      entries.push({
+        id: `choreo_celeb_entry_${idx + 1}`,
+        threadId: 'choreo-celebrate',
+        squadId: 'factory',
+        ts: ev.ts,
+        runId: 'choreo-celebrate',
+        eventId: ev.eventId,
+        lifecycle: 'completed',
+        startedAt: ev.startedAt ?? ev.ts,
+        endedAt: ev.endedAt,
+        durationMs: 3000,
+        ingestSeq: idx + 1,
+        eventType: 'output.archived',
+        outputKind: spec.kind,
+        title: spec.title,
+        summary: ev.summary ?? '',
+        fromAgentId: spec.author,
+        explicitAgentIds: [spec.author],
+        role: spec.role,
+        delivered: true,
+        snapshotBefore: curSnapshot,
+        actScript,
+      });
+      curSnapshot = evaluateChoreographyAtProgress(curSnapshot, actScript, 1, {
+        isReplay: false,
+      }).workingStage;
+    });
+
+    return {
+      runId: 'choreo-celebrate',
+      title: 'Choreo Squad Celebrations',
+      squadId: 'factory',
+      rooms,
+      activeAgentIds,
+      agentLoadouts: loadouts,
+      agents: previewStage.agents,
+      propState,
+      entries,
       previewSnapshot: previewStage,
     };
   }

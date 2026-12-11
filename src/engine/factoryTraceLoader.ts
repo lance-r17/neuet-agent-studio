@@ -74,6 +74,7 @@ interface RawTraceLine {
   approvalPrompts?: number;
   verdict?: string;
   auditEngine?: string;
+  targetAgentId?: string;
   gate?: string;
   decision?: string;
   pr?: number;
@@ -85,12 +86,20 @@ interface RawTraceLine {
   summary?: string;
 }
 
+export interface QuarantinedQaNotice {
+  ts: string;
+  lineIndex: number;
+  rawVerdict?: string;
+  summary: string;
+}
+
 export interface LoadedFactoryTrace {
   issueNumber: number;
   fileName: string;
   title: string;
   recordedEventCount: number;
   events: RuntimeEvent[];
+  quarantinedQaNotices?: readonly QuarantinedQaNotice[];
 }
 
 const ISSUE_TITLES: Readonly<Record<number, string>> = {
@@ -427,6 +436,7 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
 
   const parsedLines: RawTraceLine[] = nonEmptyLines.map((line) => JSON.parse(line) as RawTraceLine);
   const firstTs = parsedLines[0]?.ts ?? '2026-12-02T09:42:00Z';
+  const quarantinedQaNotices: QuarantinedQaNotice[] = [];
   const startsWithRecordedRunStarted = parsedLines[0]?.event === 'run.started';
 
   const events: RuntimeEvent[] = startsWithRecordedRunStarted
@@ -607,7 +617,30 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
       }
 
       case 'qa.completed': {
-        const verdict: AuditVerdict = raw.verdict === 'REVISE' ? 'REVISE' : 'PASS';
+        if (raw.verdict !== 'PASS' && raw.verdict !== 'REVISE') {
+          quarantinedQaNotices.push({
+            ts,
+            lineIndex: idx + 1,
+            ...(typeof raw.verdict === 'string' && raw.verdict.trim().length > 0
+              ? { rawVerdict: sanitizeTraceText(raw.verdict).trim() }
+              : {}),
+            summary:
+              cleanedSummary ||
+              'Recorded QA audit outcome missing a valid PASS or REVISE verdict.',
+          });
+          break;
+        }
+        const verdict: AuditVerdict = raw.verdict;
+        const auditorId = (
+          normFrom.actor && VALID_AGENT_SET.has(normFrom.actor) ? normFrom.actor : 'leo'
+        ) as AgentId;
+        const rawTargetNorm = normalizeActor(raw.targetAgentId);
+        const explicitTarget =
+          rawTargetNorm.actor &&
+          VALID_AGENT_SET.has(rawTargetNorm.actor) &&
+          rawTargetNorm.actor !== auditorId
+            ? (rawTargetNorm.actor as AgentId)
+            : undefined;
         const auditEngine = raw.auditEngine
           ? sanitizeTraceText(raw.auditEngine)
           : isFallbackAuditor
@@ -621,10 +654,8 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
           event: 'qa.completed',
           from: normFrom.actor ?? 'leo',
           to: normTo.actor ?? 'ara',
-          agentId: (normFrom.actor && VALID_AGENT_SET.has(normFrom.actor)
-            ? normFrom.actor
-            : 'leo') as AgentId,
-          targetAgentId: 'kai',
+          agentId: auditorId,
+          ...(explicitTarget ? { targetAgentId: explicitTarget } : {}),
           role: role ?? 'auditor',
           station: 'qa_review',
           verdict,
@@ -738,7 +769,15 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
     title: sprintTitle,
     recordedEventCount: parsedLines.length,
     events,
+    ...(quarantinedQaNotices.length > 0 ? { quarantinedQaNotices } : {}),
   };
+}
+
+export function parseFactoryTraceContent(
+  fileName: string,
+  rawContent: string,
+): LoadedFactoryTrace | null {
+  return parseSingleTraceFile(fileName, rawContent);
 }
 
 const LOADED_TRACES_BY_ISSUE: ReadonlyMap<number, LoadedFactoryTrace> = (() => {

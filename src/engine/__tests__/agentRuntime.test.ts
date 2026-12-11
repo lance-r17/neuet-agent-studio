@@ -590,12 +590,12 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
       }
 
       expect(store.getState().activeDossierRelay).toBeNull();
-      expect(store.getState().agents.miro.bubble).toBe('bulb');
+      expect(store.getState().agents.miro.bubble).toBeNull();
       expect(store.getState().agents.miro.status).toBe('RECEIVED DOSSIER');
       expect(store.getState().threadEntries[0].delivered).toBe(true);
       expect(store.getState().floatingFx.some((fx) => fx.text === 'DOSSIER RECEIVED')).toBe(true);
 
-      // Seal standalone Output on compact 3-room lshape (no Arcade & Supply) -> Command Desk fallback
+      // Seal standalone Output on compact 3-room lshape -> Pitch Roundtable Compact Monument
       store.actions.triggerDossierRelay({
         fromAgentId: 'miro',
         kind: 'output',
@@ -607,6 +607,24 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
       expect(store.getState().archivedOutputCount).toBe(9);
       expect(store.getState().archivedOutputs[0]).toMatchObject({
         number: 9,
+        authorId: 'miro',
+        destinationLabel: 'Output Outbox (Pitch Roundtable Compact)',
+        degradedFallback: true,
+      });
+
+      // Removing Pitch leaves [cmd, lounge] -> Command Desk fallback
+      store.actions.removeRoomAt(1, 0);
+      store.actions.triggerDossierRelay({
+        fromAgentId: 'miro',
+        kind: 'output',
+      });
+      for (let i = 0; i < 12; i++) {
+        store.stepSimulation(0.2);
+      }
+
+      expect(store.getState().archivedOutputCount).toBe(10);
+      expect(store.getState().archivedOutputs[0]).toMatchObject({
+        number: 10,
         authorId: 'miro',
         destinationLabel: 'Command Desk (Compact Floorplan Fallback)',
         degradedFallback: true,

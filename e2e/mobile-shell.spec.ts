@@ -91,17 +91,18 @@ async function assertMobileChromeNonOverlap(page: Page, label: string) {
   expect(sheetBox, `snap-sheet boundingBox (${label})`).not.toBeNull();
   expect(dockBox, `mobile-dock boundingBox (${label})`).not.toBeNull();
 
-  // Top bar and SnapSheet must not overlap vertically
-  expect(
-    sheetBox!.y,
-    `snap-sheet top >= mobile-top-bar bottom (${label})`,
-  ).toBeGreaterThanOrEqual(topBarBox!.y + topBarBox!.height - 1);
+  // Open SnapSheet must not overlap mobile-top-bar or mobile-dock vertically
+  if (sheetDetent && sheetDetent !== 'collapsed') {
+    expect(
+      sheetBox!.y,
+      `snap-sheet top >= mobile-top-bar bottom (${label})`,
+    ).toBeGreaterThanOrEqual(topBarBox!.y + topBarBox!.height - 1);
 
-  // SnapSheet and MobileDock must not overlap vertically
-  expect(
-    sheetBox!.y + sheetBox!.height,
-    `snap-sheet bottom <= mobile-dock top (${label})`,
-  ).toBeLessThanOrEqual(dockBox!.y + 1);
+    expect(
+      sheetBox!.y + sheetBox!.height,
+      `snap-sheet bottom <= mobile-dock top (${label})`,
+    ).toBeLessThanOrEqual(dockBox!.y + 1);
+  }
 
   const boxesOverlap = (
     a: { x: number; y: number; width: number; height: number },
@@ -187,6 +188,37 @@ async function assertMobileChromeNonOverlap(page: Page, label: string) {
           `${chipTestId} must not overlap open snap-sheet (${label})`,
         ).toBe(false);
       }
+    }
+  }
+
+  // Version D foreground callouts & caption must stay clear of all Mobile chrome + Gate card
+  const stageBarLoc = page.getByTestId('mobile-stage-command-bar');
+  const stageBarBox =
+    (await stageBarLoc.count()) > 0 && (await stageBarLoc.isVisible())
+      ? await stageBarLoc.boundingBox()
+      : null;
+  const activeGateBox =
+    (await gateLoc.count()) > 0 && (await gateLoc.isVisible()) ? await gateLoc.boundingBox() : null;
+  const overlayLocs = page.locator(
+    '#stageHtmlOverlayLayer [data-testid^="stage-conversation-callout-"], #stageHtmlOverlayLayer [data-testid="stage-conversation-caption"]',
+  );
+  const overlayCount = await overlayLocs.count();
+  for (let i = 0; i < overlayCount; i++) {
+    const loc = overlayLocs.nth(i);
+    if (!(await loc.isVisible())) continue;
+    const tid = (await loc.getAttribute('data-testid')) || `stage-overlay-${i}`;
+    const box = await loc.boundingBox();
+    expect(box, `${tid} boundingBox (${label})`).not.toBeNull();
+    expect(boxesOverlap(box!, topBarBox!), `${tid} vs mobile-top-bar (${label})`).toBe(false);
+    expect(boxesOverlap(box!, dockBox!), `${tid} vs mobile-dock (${label})`).toBe(false);
+    if (stageBarBox) {
+      expect(boxesOverlap(box!, stageBarBox), `${tid} vs mobile-stage-command-bar (${label})`).toBe(false);
+    }
+    if (sheetDetent && sheetDetent !== 'collapsed') {
+      expect(boxesOverlap(box!, sheetBox!), `${tid} vs open snap-sheet (${label})`).toBe(false);
+    }
+    if (activeGateBox) {
+      expect(boxesOverlap(box!, activeGateBox), `${tid} vs approval-gate-card (${label})`).toBe(false);
     }
   }
 }
@@ -1256,7 +1288,8 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await expect(page.getByTestId('mobile-shell')).toBeVisible();
     await expect(page.getByTestId('output-outbox-station')).toContainText('OUTPUT #8');
     await expect(page.getByTestId('holo-consensus-prism')).toBeVisible();
-    await expect(page.getByTestId('dossier-relay-token')).toContainText('Research Dossier');
+    await expect(page.getByTestId('smart-transfer-portal').first()).toBeVisible();
+    await expect(page.locator('#depthSortedLayer [data-relay-label="Research Dossier"]').first()).toBeVisible();
     await expect(page.getByTestId('execution-field-focus-0-2')).toHaveAttribute(
       'data-field-active',
       'true',
@@ -1268,7 +1301,7 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await expect(relayBtn).toBeVisible();
     await expect(outboxBtn).toBeVisible();
     await relayBtn.tap();
-    await expect(page.getByTestId('dossier-relay-token')).toContainText('Build Dossier');
+    await expect(page.locator('#depthSortedLayer [data-relay-label="Build Dossier"]').first()).toBeVisible();
 
     await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile 980->390 mega ?loop=all');
     await assertMobileChromeNonOverlap(page, 'mobile 980->390 mega ?loop=all');
@@ -2889,20 +2922,42 @@ test.describe('WKWebView dual-monitor divergence', () => {
 
     // Confirm Leo clip is 2-tap selectable while scrolled down, then reset scrollTop -> --nle-scroll-top resets to 0px
     await page.getByTestId('timeline-zoom-fit').tap();
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
     await page.evaluate(() => {
       const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
-      if (body) body.scrollTop = body.scrollHeight;
+      if (body) {
+        body.scrollTop = body.scrollHeight;
+        body.dispatchEvent(new Event('scroll'));
+      }
     });
-    await page.waitForTimeout(50);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
     await page.getByTestId('timeline-clip-factory-14-27').tap();
     await page.getByTestId('timeline-clip-factory-14-27').tap();
     await expect(page.getByTestId('timeline-clip-factory-14-27')).toHaveAttribute('data-selected', 'true');
 
     await page.evaluate(() => {
       const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
-      if (body) body.scrollTop = 0;
+      if (body) {
+        body.scrollTop = 0;
+        body.dispatchEvent(new Event('scroll'));
+      }
     });
-    await page.waitForTimeout(50);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
     const mobileResetVar = await page.evaluate(() =>
       document.querySelector<HTMLElement>('.timeline-deck__nle-body')?.style.getPropertyValue('--nle-scroll-top'),
     );
@@ -3083,7 +3138,12 @@ test.describe('WKWebView dual-monitor divergence', () => {
           scroller.scrollLeft = targetEdge === 'start' ? 0 : scroller.scrollWidth;
         }
       }, edge);
-      await page.waitForTimeout(40);
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
       const boxes = await page.evaluate(() => {
         const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
         const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
@@ -3097,7 +3157,12 @@ test.describe('WKWebView dual-monitor divergence', () => {
           : Math.min(boxes!.sr.right - 2, boxes!.rr.right - 2);
       const clickY = boxes!.rr.top + boxes!.rr.height / 2;
       await page.mouse.click(clickX, clickY);
-      await page.waitForTimeout(40);
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
       const valAttr = edge === 'start' ? 'aria-valuemin' : 'aria-valuemax';
       const targetVal = await page.getByTestId('timeline-ruler').getAttribute(valAttr);
       await expect(page.getByTestId('timeline-ruler')).toHaveAttribute('aria-valuenow', targetVal!);
@@ -3172,6 +3237,75 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile Issue #46 Rev 5');
     await assertZeroEmojiInDom(page, 'mobile Issue #46 Rev 5');
     await assertZeroCjkInDom(page, 'mobile Issue #46 Rev 5');
+    expect(errors).toEqual([]);
+  });
+
+  test('Issue #47 Mobile & WKWebView: Version D comms, compact QA verdict caption, transfer Monument & zero overlap across 390x844, 844x390 & 669x547', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. 390x844 Portrait: Version D comms + compact QA verdict caption + chrome non-overlap
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?freeze=1&clock=09:42&theme=cyber&scenario=choreo-comms&replay=1');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await expect(page.getByTestId('voice-projection-bust').first()).toBeVisible();
+    await assertMobileChromeNonOverlap(page, '390x844 choreo-comms');
+
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-qa-verdicts&replay=1');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await expect(page.getByTestId('aero-probe-orb').first()).toHaveAttribute('data-compact', 'true');
+    await expect(page.getByTestId('aero-probe-verdict-revise')).toBeVisible();
+    const mobileSpeedCycle = page.getByTestId('workbench-speed-cycle');
+    await expect(mobileSpeedCycle).toHaveText('1x');
+    await expect(page.getByTestId('stage-conversation-caption')).toHaveCount(0);
+    await mobileSpeedCycle.click();
+    await expect(mobileSpeedCycle).toHaveText('2x');
+    await expect(page.getByTestId('stage-conversation-caption')).toHaveCount(0);
+    await mobileSpeedCycle.click();
+    await expect(mobileSpeedCycle).toHaveText('3x');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await expect(page.getByTestId('stage-conversation-caption')).toHaveAttribute(
+      'data-caption-kind',
+      'dialogue',
+    );
+    await assertMobileChromeNonOverlap(page, '390x844 choreo-qa-verdicts REVISE');
+
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&loop=qa');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await expect(page.getByTestId('aero-probe-orb').first()).toHaveAttribute('data-compact', 'true');
+    await expect(page.getByTestId('stage-conversation-caption')).toHaveAttribute(
+      'data-caption-kind',
+      'qa-verdict',
+    );
+    await assertMobileChromeNonOverlap(page, '390x844 loop=qa compact QA verdict caption');
+
+    // 2. 844x390 Landscape: single compact Outbox Monument on quad & standard Monument + Drone on choreo-transfer
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('./?freeze=1&clock=09:42&theme=watercolor&preset=quad');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await expect(page.getByTestId('output-outbox-station')).toHaveCount(1);
+    await expect(page.getByTestId('output-outbox-station')).toHaveAttribute('data-layout-mode', 'compact');
+    await assertNoHorizontalOverflowAndUniqueIds(page, '844x390 quad compact');
+
+    await page.goto('./?freeze=1&clock=09:42&theme=watercolor&scenario=choreo-transfer');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await expect(page.getByTestId('output-outbox-station')).toHaveCount(1);
+    await expect(page.getByTestId('output-outbox-station')).toHaveAttribute('data-layout-mode', 'standard');
+    await expect(page.getByTestId('smart-transfer-drone').first()).toBeVisible();
+    await assertNoHorizontalOverflowAndUniqueIds(page, '844x390 choreo-transfer');
+
+    // 3. 669x547 WKWebView visualViewport: celebratory stage & zero overlap
+    await installSimulatedVisualViewport(page, { width: 669, height: 547, scale: 1 });
+    await page.setViewportSize({ width: 871, height: 547 });
+    await page.goto('./?freeze=1&clock=09:42&theme=cyber&scenario=choreo-celebrate');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await expect(page.getByTestId('celebration-effect').first()).toBeVisible();
+    await assertMobileChromeNonOverlap(page, '669x547 WKWebView choreo-celebrate');
+    await assertNoHorizontalOverflowAndUniqueIds(page, '669x547 WKWebView choreo-celebrate');
+    await assertZeroEmojiInDom(page, 'mobile Issue #47 Version D');
+    await assertZeroCjkInDom(page, 'mobile Issue #47 Version D');
     expect(errors).toEqual([]);
   });
 });

@@ -417,7 +417,8 @@ describe('Zero-Emoji Gate: Non-Test Source Tree, Catalogs, Blueprints & Store Pa
           expect(ZERO_EMOJI_RE.test(loopsHtml)).toBe(false);
           expect(loopsHtml).toContain('data-testid="output-outbox-station"');
           expect(loopsHtml).toContain('data-testid="holo-consensus-prism"');
-          expect(loopsHtml).toContain('data-testid="dossier-relay-token"');
+          expect(loopsHtml).toContain('data-testid="smart-transfer"');
+          expect(loopsHtml).toContain('data-testid="smart-transfer-portal"');
           assertZeroLeakedTokensInVisibleText(loopsHtml, `desktop-loops-all-${theme}`);
         } finally {
           loopsStore.dispose();

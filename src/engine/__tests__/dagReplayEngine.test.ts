@@ -385,6 +385,56 @@ describe('C2 / C3 / C4: Multi-Track DAG Replay Engine & Piecewise Elastic Time W
     }
   });
 
+  it('calibrates human-comprehension active segment durations on factory-14 without altering axis geometry or idle-fold timing', () => {
+    const seed14 = NAS_FACTORY_THREAD_SEEDS.find((s) => s.threadId === 'factory-14')!;
+    expect(seed14).toBeDefined();
+    const thread14 = compileRecordedFactoryThread(seed14);
+    const dag = thread14.dag!;
+    const tm = dag.timeMap;
+
+    // 1. Every positive non-container, non-milestone block has >= 4800ms at 1x and >= 2400ms at 2x
+    const positiveBlocks = dag.blocks.filter((b) => {
+      if (b.isContainer || b.isMilestone) return false;
+      return Date.parse(b.endedAt) > Date.parse(b.startedAt);
+    });
+    expect(positiveBlocks.length).toBeGreaterThan(0);
+
+    for (const block of positiveBlocks) {
+      const startMs = Date.parse(block.startedAt);
+      const endMs = Date.parse(block.endedAt);
+      const play3xMs = mapSimMsToPlaybackMs(tm, endMs) - mapSimMsToPlaybackMs(tm, startMs);
+      const wall1xMs = play3xMs * 3;
+      const wall2xMs = play3xMs * 1.5;
+      expect(wall1xMs, `${block.blockId} 1x wall duration`).toBeGreaterThanOrEqual(4800);
+      expect(wall2xMs, `${block.blockId} 2x wall duration`).toBeGreaterThanOrEqual(2400);
+    }
+
+    // 2. Axis geometry & idle_fold / short_idle rules remain untouched
+    expect(IDLE_FOLD_PLAYBACK_3X_MS).toBe(350);
+    let expectedTotalAxisPx = 0;
+    let activeFoldGroupId: string | undefined;
+    for (const seg of tm.segments) {
+      const simDur = seg.simEndMs - seg.simStartMs;
+      const segAxisPx = seg.axisEndPx - seg.axisStartPx;
+      expectedTotalAxisPx += segAxisPx;
+      if (seg.kind === 'active') {
+        expect(segAxisPx).toBeCloseTo(Math.max(tm.minSpanPx, 16 * Math.log1p(simDur / 1000)), 8);
+      } else if (seg.kind === 'short_idle') {
+        const expectedPx = Math.max(1, (16 * Math.log1p(simDur / 1000)) / 2);
+        expect(segAxisPx).toBeCloseTo(expectedPx, 8);
+        expect(seg.playbackEndMs - seg.playbackStartMs).toBe(Math.max(1, Math.round(12 * expectedPx)));
+      } else {
+        activeFoldGroupId = seg.foldGroupId;
+        expect(activeFoldGroupId).toBeDefined();
+      }
+      // Strict segment boundary & midpoint invertibility
+      const midSimMs = (seg.simStartMs + seg.simEndMs) / 2;
+      const midPbMs = mapSimMsToPlaybackMs(tm, midSimMs);
+      expect(mapPlaybackMsToSimMs(tm, midPbMs)).toBeCloseTo(midSimMs, 2);
+    }
+    expect(tm.totalAxisPx).toBeCloseTo(expectedTotalAxisPx, 8);
+  });
+
   it('produces identical workingStage and focusCamera across checkpoints disabled / stride 1 / stride 16 and random scrub patterns', () => {
     const initialSnapshot = makeMegaSnapshot();
     const t0 = Date.UTC(2026, 11, 5, 9, 0, 0);

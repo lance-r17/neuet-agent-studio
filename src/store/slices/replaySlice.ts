@@ -53,6 +53,8 @@ export interface ReplaySliceDeps {
   ensureAnimationLoop: () => void;
 }
 
+const DEFAULT_REPLAY_SPEED: ReplaySpeed = 1;
+
 interface EnterGlideState {
   active: boolean;
   elapsedMs: number;
@@ -348,7 +350,7 @@ export function createReplaySlice({
       plan.timeMap.simEndMs,
       Math.max(plan.timeMap.simStartMs, opts.playheadSimMs),
     );
-    const speed: ReplaySpeed = opts.speed ?? state.replaySession?.speed ?? 3;
+    const speed: ReplaySpeed = opts.speed ?? state.replaySession?.speed ?? DEFAULT_REPLAY_SPEED;
     const mode: ReplayMode = opts.mode ?? state.replaySession?.mode ?? 'flow';
     const isPaused = opts.paused ?? false;
 
@@ -517,7 +519,7 @@ export function createReplaySlice({
     sourceSnapshot = filteredSnapshot;
     sourceActs = opts.acts;
     base3xDurationMs = normalizeReplayDurationAt3x(opts.sourceDurationMs);
-    const speed: ReplaySpeed = opts.speed ?? state.replaySession?.speed ?? 3;
+    const speed: ReplaySpeed = opts.speed ?? state.replaySession?.speed ?? DEFAULT_REPLAY_SPEED;
     const mode: ReplayMode = opts.mode ?? state.replaySession?.mode ?? 'flow';
     const wallDur = computeReplayWallDurationMs(base3xDurationMs, speed);
     const initProgress = clampUnitProgress(opts.initialProgress ?? 0);
@@ -1145,7 +1147,7 @@ export function createReplaySlice({
     },
 
     setReplaySpeed(speed: ReplaySpeed) {
-      if (speed !== 2 && speed !== 3 && speed !== 4) {
+      if (speed !== 0.5 && speed !== 1 && speed !== 2 && speed !== 3 && speed !== 4) {
         return;
       }
       const state = stateAccess.getState();

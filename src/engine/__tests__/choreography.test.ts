@@ -129,6 +129,8 @@ describe('Pure Choreography Compiler & Evaluator (C2)', () => {
     }
     expect(samples[samples.length - 1]).toBeGreaterThan(samples[0]);
 
+    expect(computeReplayWallDurationMs(3000, 0.5)).toBe(18000);
+    expect(computeReplayWallDurationMs(3000, 1)).toBe(9000);
     expect(computeReplayWallDurationMs(3000, 2)).toBe(4500);
     expect(computeReplayWallDurationMs(3000, 3)).toBe(3000);
     expect(computeReplayWallDurationMs(3000, 4)).toBe(2250);

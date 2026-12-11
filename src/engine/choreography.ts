@@ -9,6 +9,7 @@ import {
   PRESET_LAYOUTS,
 } from './catalog';
 import { assignAgentsToRooms, collectStationGroups, coordinateGroupArrivalMut } from './coordination';
+import { sanitizeTraceText } from './factoryTraceLoader';
 import type { RecordedFactoryThreadSeed } from './fixtures/nasFactoryThreads';
 import { getRoomsCenterUV, hasRoom, ROOM_S, wPt } from './isometric';
 import {
@@ -21,7 +22,12 @@ import {
 } from './pathfinding';
 import { computePortraitCamera } from './portraitFraming';
 import { ROLES_SPEC } from './roles';
-import { interpolateRelayPoint, resolveStationByCapability } from './spatialLoops';
+import {
+  computeDroneFlightPose,
+  interpolateRelayPoint,
+  resolveCanonicalOutboxPlacement,
+  resolveStationByCapability,
+} from './spatialLoops';
 import type {
   AgentCarriedAttachment,
   AgentChoreographyPresentation,
@@ -36,6 +42,7 @@ import type {
   BlockLogEntry,
   BlockLogKind,
   BlockLogSummary,
+  BubbleKind,
   CameraPose,
   ChoreographyAct,
   ChoreographyTargetStationRef,
@@ -43,6 +50,7 @@ import type {
   ContextCarrierPhase,
   DagCausalEdge,
   DagTrackBlock,
+  DialogueExchange,
   DossierRelayState,
   EphemeralHoloRigKind,
   EphemeralStageProp,
@@ -62,9 +70,19 @@ import type {
   RuntimeEvent,
   SceneIntent,
   StageAuditProbeOverlay,
+  StageCelebrationAgentBeat,
+  StageCelebrationCue,
+  StageCelebrationKind,
+  StageCelebrationPose,
+  StageConversationCallout,
+  StageConversationMode,
+  StageConversationMood,
   StageFootstepTrail,
   StagePostureRingState,
+  StageQaProbe,
+  StageSmartTransfer,
   StageSpotlightState,
+  StageVoiceProjection,
   StageWorldSnapshot,
   StationCapability,
   StationGroup,
@@ -175,6 +193,45 @@ function cloneEphemeralProp(rig: EphemeralStageProp): EphemeralStageProp {
   };
 }
 
+function cloneVoiceProjection(vp: StageVoiceProjection): StageVoiceProjection {
+  return {
+    ...vp,
+    ...(vp.speakerBustUV ? { speakerBustUV: { ...vp.speakerBustUV } } : {}),
+    ...(vp.listenerBustUV ? { listenerBustUV: { ...vp.listenerBustUV } } : {}),
+    fromUV: { ...vp.fromUV },
+    toUV: { ...vp.toUV },
+  };
+}
+
+function cloneQaProbe(probe: StageQaProbe): StageQaProbe {
+  return {
+    ...probe,
+    orbUV: { ...probe.orbUV },
+    targetUV: { ...probe.targetUV },
+  };
+}
+
+function cloneSmartTransfer(xfer: StageSmartTransfer): StageSmartTransfer {
+  return {
+    ...xfer,
+    fromUV: { ...xfer.fromUV },
+    toUV: { ...xfer.toUV },
+    ...(xfer.pairToUV ? { pairToUV: { ...xfer.pairToUV } } : {}),
+  };
+}
+
+function cloneCelebrationCue(cue: StageCelebrationCue): StageCelebrationCue {
+  return {
+    ...cue,
+    anchorUV: { ...cue.anchorUV },
+    castAgentIds: [...cue.castAgentIds],
+    agentBeats: cue.agentBeats.map((b) => ({
+      ...b,
+      uv: { ...b.uv },
+    })),
+  };
+}
+
 export function getObstacleRectsFromEphemeralProps(
   props?: readonly EphemeralStageProp[] | null,
 ): WorldObstacleRect[] {
@@ -233,9 +290,18 @@ function cloneStageWorldSnapshot(
       : null,
     ephemeralProps: (snapshot.ephemeralProps ?? []).map(cloneEphemeralProp),
     propPresentationOverrides: snapshot.propPresentationOverrides
-      ? snapshot.propPresentationOverrides.map((o) => ({ ...o }))
+      ? snapshot.propPresentationOverrides.map((o) => ({
+          ...o,
+          ...(o.anchorUV ? { anchorUV: { ...o.anchorUV } } : {}),
+        }))
       : [],
     agentPresentation: presentationCopy,
+    voiceProjections: (snapshot.voiceProjections ?? []).map(cloneVoiceProjection),
+    conversationCallouts: (snapshot.conversationCallouts ?? []).map((c) => ({ ...c })),
+    qaProbes: (snapshot.qaProbes ?? []).map(cloneQaProbe),
+    smartTransfers: (snapshot.smartTransfers ?? []).map(cloneSmartTransfer),
+    celebrations: (snapshot.celebrations ?? []).map(cloneCelebrationCue),
+    outboxArrivalProgress: snapshot.outboxArrivalProgress ?? null,
     camera: { ...snapshot.camera },
   };
 }
@@ -256,6 +322,12 @@ export function buildStageWorldSnapshot(input: {
   ephemeralProps?: readonly EphemeralStageProp[];
   propPresentationOverrides?: readonly PropPresentationOverride[];
   agentPresentation?: Partial<Record<AgentId, AgentChoreographyPresentation>>;
+  voiceProjections?: readonly StageVoiceProjection[];
+  conversationCallouts?: readonly StageConversationCallout[];
+  qaProbes?: readonly StageQaProbe[];
+  smartTransfers?: readonly StageSmartTransfer[];
+  celebrations?: readonly StageCelebrationCue[];
+  outboxArrivalProgress?: number | null;
   camera: CameraPose;
 }): StageWorldSnapshot {
   return cloneStageWorldSnapshot({
@@ -273,9 +345,20 @@ export function buildStageWorldSnapshot(input: {
     spotlight: input.spotlight ?? null,
     ephemeralProps: input.ephemeralProps ? input.ephemeralProps.map(cloneEphemeralProp) : [],
     propPresentationOverrides: input.propPresentationOverrides
-      ? input.propPresentationOverrides.map((o) => ({ ...o }))
+      ? input.propPresentationOverrides.map((o) => ({
+          ...o,
+          ...(o.anchorUV ? { anchorUV: { ...o.anchorUV } } : {}),
+        }))
       : [],
     agentPresentation: input.agentPresentation ? { ...input.agentPresentation } : {},
+    voiceProjections: input.voiceProjections ? input.voiceProjections.map(cloneVoiceProjection) : [],
+    conversationCallouts: input.conversationCallouts
+      ? input.conversationCallouts.map((c) => ({ ...c }))
+      : [],
+    qaProbes: input.qaProbes ? input.qaProbes.map(cloneQaProbe) : [],
+    smartTransfers: input.smartTransfers ? input.smartTransfers.map(cloneSmartTransfer) : [],
+    celebrations: input.celebrations ? input.celebrations.map(cloneCelebrationCue) : [],
+    outboxArrivalProgress: input.outboxArrivalProgress ?? null,
     camera: input.camera,
   });
 }
@@ -1398,6 +1481,7 @@ function findEphemeralRigPlan(opts: {
   rigId: string;
   verdict?: AuditVerdict;
   obstacles: readonly WorldObstacleRect[];
+  visualBounds?: readonly WorldObstacleRect[];
 }): EphemeralRigResolution | null {
   const {
     rooms,
@@ -1410,7 +1494,9 @@ function findEphemeralRigPlan(opts: {
     rigId,
     verdict,
     obstacles,
+    visualBounds,
   } = opts;
+  const placementBounds = visualBounds ?? obstacles;
 
   const actorAg = agents[actorId];
   const partnerAg = partnerId && partnerId !== actorId ? agents[partnerId] : undefined;
@@ -1493,7 +1579,7 @@ function findEphemeralRigPlan(opts: {
             minV: +(v - 0.4).toFixed(2),
             maxV: +(v + 0.4).toFixed(2),
           };
-          if (!isRigCenterFree(rooms, room, u, v, footprint, obstacles, reservedPoints)) {
+          if (!isRigCenterFree(rooms, room, u, v, footprint, placementBounds, reservedPoints)) {
             continue;
           }
           const sqMid = (u - midU) ** 2 + (v - midV) ** 2;
@@ -1517,7 +1603,7 @@ function findEphemeralRigPlan(opts: {
     const cappedCenters = freeCenters.slice(0, 64);
 
     for (const cand of cappedCenters) {
-      const obstaclesWithRig = [...obstacles, cand.footprint];
+      // Legless Mag-Lev rigs add 0 A* walk obstacles; keep approach slots visually outside the projector disc
       const validApproaches: WorldUV[] = [];
 
       for (const off of approachOffsets) {
@@ -1529,7 +1615,7 @@ function findEphemeralRigPlan(opts: {
           av < cand.footprint.minV - 1e-6 ||
           av > cand.footprint.maxV + 1e-6;
         if (!outsideBounds) continue;
-        if (!isPointWalkable(rooms, au, av, obstaclesWithRig)) continue;
+        if (!isPointWalkable(rooms, au, av, obstacles)) continue;
         if (thirdPartyPositions.some((tp) => Math.hypot(tp.u - au, tp.v - av) < 0.25)) {
           continue;
         }
@@ -1549,10 +1635,10 @@ function findEphemeralRigPlan(opts: {
 
       for (let idx = 0; idx < validApproaches.length; idx++) {
         const ap = validApproaches[idx];
-        const aRoute = buildWalkWaypoints(rooms, actorOrigin, ap, obstaclesWithRig);
+        const aRoute = buildWalkWaypoints(rooms, actorOrigin, ap, obstacles);
         if (
           !aRoute.degradedInPlace &&
-          !doesPathIntersectObstacles(aRoute.waypoints, actorOrigin, obstaclesWithRig)
+          !doesPathIntersectObstacles(aRoute.waypoints, actorOrigin, obstacles)
         ) {
           actorReachable.push({
             uv: ap,
@@ -1562,10 +1648,10 @@ function findEphemeralRigPlan(opts: {
           });
         }
         if (needsPair && partnerOrigin) {
-          const pRoute = buildWalkWaypoints(rooms, partnerOrigin, ap, obstaclesWithRig);
+          const pRoute = buildWalkWaypoints(rooms, partnerOrigin, ap, obstacles);
           if (
             !pRoute.degradedInPlace &&
-            !doesPathIntersectObstacles(pRoute.waypoints, partnerOrigin, obstaclesWithRig)
+            !doesPathIntersectObstacles(pRoute.waypoints, partnerOrigin, obstacles)
           ) {
             partnerReachable.push({
               uv: ap,
@@ -1676,12 +1762,23 @@ function buildTargetedPropOverride(
       : field === 'holo_table'
         ? propState.holoProjectorMode
         : propState.cmdScreenSlide;
+  const anchorUV: WorldUV | undefined =
+    field === 'whiteboard'
+      ? { u: +(cand.ru * ROOM_S + 1.75).toFixed(2), v: +(cand.rv * ROOM_S + 0.92).toFixed(2) }
+      : undefined;
   return {
     roomKey: cand.roomKey,
     placementKey: cand.placementKey,
     propKey: field,
     minInteractFraction,
     nextSlide: (baseVal + 1) % 3,
+    ...(field === 'whiteboard'
+      ? {
+          substituteHoloEasel: true,
+          rigId: `wb_holo_${cand.placementKey}`,
+          anchorUV,
+        }
+      : {}),
   };
 }
 
@@ -1724,6 +1821,168 @@ function resolveDeskScreenUV(
   }
 }
 
+const TABLETOP_BUST_OFFSETS: Readonly<Record<string, WorldUV>> = {
+  command_desk: { u: 1.55, v: 0.72 },
+  standard_desk: { u: 0.95, v: 0.25 },
+  round_table: { u: 0, v: 0 },
+};
+
+function resolveTabletopBustAnchor(
+  agent: AgentRuntimeState | undefined,
+  rooms: readonly RoomModuleInstance[],
+  groups: readonly StationGroup[],
+): WorldUV | undefined {
+  if (!agent) return undefined;
+  const agRu = Math.floor(agent.u / ROOM_S);
+  const agRv = Math.floor(agent.v / ROOM_S);
+  const room = rooms.find((r) => r.ru === agRu && r.rv === agRv);
+  if (!room) return undefined;
+  const bp = ROOM_BLUEPRINTS[room.kind];
+  if (!bp) return undefined;
+  const u0 = room.ru * ROOM_S;
+  const v0 = room.rv * ROOM_S;
+
+  const group = agent.groupKey ? groups.find((g) => g.groupKey === agent.groupKey) : undefined;
+  if (group) {
+    if (group.subKey === 'cmd') {
+      const cmdPl = bp.placements.find((p) => p.kind === 'command_desk');
+      if (cmdPl) {
+        return {
+          u: +(u0 + cmdPl.lu + TABLETOP_BUST_OFFSETS.command_desk.u).toFixed(2),
+          v: +(v0 + cmdPl.lv + TABLETOP_BUST_OFFSETS.command_desk.v).toFixed(2),
+        };
+      }
+    }
+    if (group.subKey === 'col1' || group.subKey === 'col2' || group.subKey === 'exec') {
+      const deskPl = bp.placements.find(
+        (p) => p.kind === 'standard_desk' && p.subKey === group.subKey,
+      );
+      if (deskPl) {
+        return {
+          u: +(u0 + deskPl.lu + TABLETOP_BUST_OFFSETS.standard_desk.u).toFixed(2),
+          v: +(v0 + deskPl.lv + TABLETOP_BUST_OFFSETS.standard_desk.v).toFixed(2),
+        };
+      }
+    }
+    if (group.subKey === 'holo') {
+      const holoPl = bp.placements.find((p) => p.kind === 'round_table');
+      if (holoPl) {
+        return { u: +(u0 + holoPl.lu).toFixed(2), v: +(v0 + holoPl.lv).toFixed(2) };
+      }
+    }
+  }
+
+  const anyTablePl = bp.placements.find(
+    (p) => p.kind === 'command_desk' || p.kind === 'standard_desk' || p.kind === 'round_table',
+  );
+  if (anyTablePl) {
+    if (anyTablePl.kind === 'command_desk') {
+      return {
+        u: +(u0 + anyTablePl.lu + TABLETOP_BUST_OFFSETS.command_desk.u).toFixed(2),
+        v: +(v0 + anyTablePl.lv + TABLETOP_BUST_OFFSETS.command_desk.v).toFixed(2),
+      };
+    }
+    if (anyTablePl.kind === 'standard_desk') {
+      return {
+        u: +(u0 + anyTablePl.lu + TABLETOP_BUST_OFFSETS.standard_desk.u).toFixed(2),
+        v: +(v0 + anyTablePl.lv + TABLETOP_BUST_OFFSETS.standard_desk.v).toFixed(2),
+      };
+    }
+    return { u: +(u0 + anyTablePl.lu).toFixed(2), v: +(v0 + anyTablePl.lv).toFixed(2) };
+  }
+  return undefined;
+}
+
+export function sanitizeCalloutCopy(raw: string | undefined, fallback: string): string {
+  const cleaned = sanitizeTraceText(raw ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const base = cleaned.length > 0 ? cleaned : sanitizeTraceText(fallback);
+  if (base.length <= 96) return base;
+  return `${base.slice(0, 93).trimEnd()}...`;
+}
+
+export function resolveCelebrationForOutputKind(
+  outputKind?: OutputKind,
+  theme?: StageWorldSnapshot['agents'][AgentId] extends never ? never : 'daylight' | 'cyber' | 'watercolor',
+): {
+  kind: StageCelebrationKind;
+  pose: StageCelebrationPose;
+  useThemeFallback: boolean;
+} {
+  if (outputKind === 'design_kit') {
+    return { kind: 'confetti', pose: 'clap', useThemeFallback: false };
+  }
+  if (outputKind === 'spec_dossier') {
+    return { kind: 'lounge_toast', pose: 'cheer', useThemeFallback: false };
+  }
+  if (outputKind === 'code_pr') {
+    return { kind: 'drone_crown', pose: 'cheer', useThemeFallback: false };
+  }
+  if (outputKind === 'audit_verdict') {
+    return { kind: 'harmonic_wave', pose: 'wave', useThemeFallback: false };
+  }
+  if (theme === 'cyber') {
+    return { kind: 'drone_crown', pose: 'cheer', useThemeFallback: true };
+  }
+  if (theme === 'watercolor') {
+    return { kind: 'lounge_toast', pose: 'cheer', useThemeFallback: true };
+  }
+  return { kind: 'confetti', pose: 'clap', useThemeFallback: true };
+}
+
+function bustScreenFacing(fromUV: WorldUV, toUV: WorldUV): 1 | -1 {
+  const f = facingFromDelta(toUV.u - fromUV.u, toUV.v - fromUV.v);
+  return f === 'SW' || f === 'NW' ? -1 : 1;
+}
+
+function buildCommunicationChannelForPair(opts: {
+  cueId: string;
+  speakerId: AgentId;
+  listenerId: AgentId;
+  speakerAg: AgentRuntimeState | undefined;
+  listenerAg: AgentRuntimeState | undefined;
+  rooms: readonly RoomModuleInstance[];
+  groups: readonly StationGroup[];
+}): {
+  mode: StageConversationMode;
+  voiceProjection: Omit<StageVoiceProjection, 'id' | 'progress'> | null;
+} {
+  const { cueId, speakerId, listenerId, speakerAg, listenerAg, rooms, groups } = opts;
+  const speakerUV = getAgentCurrentUV(speakerAg, rooms);
+  const listenerUV = getAgentCurrentUV(listenerAg, rooms);
+  if (getRoomKeyFromUV(speakerUV) === getRoomKeyFromUV(listenerUV)) {
+    return { mode: 'co_room', voiceProjection: null };
+  }
+  const speakerBustUV = resolveTabletopBustAnchor(listenerAg, rooms, groups);
+  const listenerBustUV = resolveTabletopBustAnchor(speakerAg, rooms, groups);
+  return {
+    mode: 'holo_comms',
+    voiceProjection:
+      speakerBustUV || listenerBustUV
+        ? {
+            cueId,
+            speakerId,
+            listenerId,
+            ...(speakerBustUV
+              ? {
+                  speakerBustUV,
+                  speakerBustFacing: bustScreenFacing(speakerBustUV, listenerUV),
+                }
+              : {}),
+            ...(listenerBustUV
+              ? {
+                  listenerBustUV,
+                  listenerBustFacing: bustScreenFacing(listenerBustUV, speakerUV),
+                }
+              : {}),
+            fromUV: speakerUV,
+            toUV: listenerUV,
+          }
+        : null,
+  };
+}
+
 export interface ComposeSceneBeatsOptions {
   extraObstacles?: readonly WorldObstacleRect[];
 }
@@ -1743,9 +2002,12 @@ export function composeSceneBeats(
   const agents = cloneAgentsMap(snapshotBefore.agents);
   const activeIds = [...snapshotBefore.activeAgentIds];
   const loadouts = cloneLoadoutsMap(snapshotBefore.agentLoadouts);
-  const activeObstacles =
-    options.extraObstacles ??
-    getObstacleRectsFromEphemeralProps(snapshotBefore.ephemeralProps);
+  const walkObstacles: WorldObstacleRect[] = [...(options.extraObstacles ?? [])];
+  const visualRigBounds: WorldObstacleRect[] = [
+    ...getObstacleRectsFromEphemeralProps(snapshotBefore.ephemeralProps),
+    ...walkObstacles,
+  ];
+  const activeObstacles = walkObstacles;
 
   const fromId = isAgentId(event.from) ? event.from : undefined;
   const toId = isAgentId(event.to) ? event.to : undefined;
@@ -1818,11 +2080,18 @@ export function composeSceneBeats(
           endChairSlot: !degradedInPlace ? cmdSlot?.chairSlot ?? null : actorAg?.chairSlot ?? null,
           endStatus: 'DISPATCHING',
           endActivity: event.title ?? 'Decomposing workflow across Squad',
-          endBubble: 'bulb',
+          endBubble: null,
           propPresentationOverride:
             !degradedInPlace
               ? buildPhysicalCmdOverride(rooms, cmdRes.group, snapshotBefore.propState)
               : null,
+          conversationMode: 'co_room',
+          communicationText: sanitizeCalloutCopy(
+            event.summary ?? event.title,
+            'Decomposing workflow across Squad',
+          ),
+          communicationMood: 'focus',
+          dialogue: event.dialogue,
           sceneIntent: intentRes.intent,
           useSilhouettePresentation: true,
           degradedInPlace,
@@ -1864,7 +2133,7 @@ export function composeSceneBeats(
         isFuzz: intentRes.isFuzz,
         requiredProp: intentRes.requiredProp,
         requirePartnerSlot: false,
-        obstacles: activeObstacles,
+        obstacles: walkObstacles,
       });
 
       const rigKind = !physCand ? rigKindForIntent(intentRes.intent) : null;
@@ -1878,7 +2147,8 @@ export function composeSceneBeats(
               actorId: assigneeId,
               rigKind,
               rigId: `rig_${rigBaseId}`,
-              obstacles: activeObstacles,
+              obstacles: walkObstacles,
+              visualBounds: visualRigBounds,
             })
           : null;
 
@@ -1894,7 +2164,7 @@ export function composeSceneBeats(
       let endGroupKey: string | null = assigneeAg?.groupKey ?? null;
       let endChairSlot: string | null = assigneeAg?.chairSlot ?? null;
       let endActivity = event.title ?? 'Executing assigned workflow task';
-      let endBubble = assigneeAg?.bubble ?? null;
+      let endBubble: BubbleKind = null;
 
       if (physCand && targetSlot) {
         stationRef = stationRefFromGroup(
@@ -1921,7 +2191,7 @@ export function composeSceneBeats(
         endGroupKey = targetSlot.groupKey || null;
         endChairSlot = targetSlot.chairSlot;
         endActivity = event.title ?? targetSlot.activity;
-        endBubble = targetSlot.bubble;
+        endBubble = null;
       } else if (rigRes) {
         const approach = rigRes.actorApproach;
         stationRef = {
@@ -1952,6 +2222,32 @@ export function composeSceneBeats(
       if (dispatcherId && dispatcherId !== assigneeId && agents[dispatcherId]) {
         const dispAg = agents[dispatcherId];
         const dispUV = getAgentCurrentUV(dispAg, rooms);
+        const comm = buildCommunicationChannelForPair({
+          cueId: `cue_assign_${rigBaseId}`,
+          speakerId: dispatcherId,
+          listenerId: assigneeId,
+          speakerAg: dispAg,
+          listenerAg: assigneeAg,
+          rooms,
+          groups,
+        });
+        const dispPose: AgentPose =
+          comm.mode === 'co_room'
+            ? dispAg.pose === 'sit_desk'
+              ? 'stand_tablet'
+              : 'point_back'
+            : dispAg.pose === 'walk'
+              ? 'stand_tablet'
+              : dispAg.pose;
+        const dispFacing: Facing =
+          comm.mode === 'co_room'
+            ? facingFromDelta(startUV.u - dispUV.u, startUV.v - dispUV.v)
+            : comm.voiceProjection?.listenerBustUV
+              ? facingFromDelta(
+                  comm.voiceProjection.listenerBustUV.u - dispUV.u,
+                  comm.voiceProjection.listenerBustUV.v - dispUV.v,
+                )
+              : dispAg.facing;
         acts.push({
           id: `act_task_brief_${dispatcherId}_${assigneeId}`,
           kind: 'command_briefing',
@@ -1967,10 +2263,13 @@ export function composeSceneBeats(
           ),
           waypoints: [],
           offsetMs: 0,
-          durationMs: 650,
+          durationMs:
+            comm.mode === 'holo_comms' || (event.dialogue?.lines.length ?? 0) > 0
+              ? 1500
+              : 650,
           startPose: dispAg.pose,
-          endPose: 'point_back',
-          endFacing: facingFromDelta(endUV.u - dispUV.u, endUV.v - dispUV.v),
+          endPose: dispPose,
+          endFacing: dispFacing,
           endUV: dispUV,
           endWalkOriginUV: dispUV,
           endStationKey: dispAg.stationKey,
@@ -1979,6 +2278,22 @@ export function composeSceneBeats(
           endStatus: 'DISPATCHING',
           endActivity: `Assigning task to ${AGENT_ROSTER[assigneeId]?.name ?? assigneeId}`,
           endBubble: null,
+          restoreActorPose: dispAg.pose,
+          restoreActorFacing: dispAg.facing,
+          ...(assigneeAg
+            ? {
+                restoreTargetPose: assigneeAg.pose,
+                restoreTargetFacing: assigneeAg.facing,
+              }
+            : {}),
+          conversationMode: comm.mode,
+          communicationText: sanitizeCalloutCopy(
+            event.summary ?? event.title,
+            `Assigned task to ${AGENT_ROSTER[assigneeId]?.name ?? assigneeId}`,
+          ),
+          communicationMood: 'focus',
+          dialogue: event.dialogue,
+          voiceProjection: comm.mode === 'holo_comms' ? comm.voiceProjection : null,
           sceneIntent: intentRes.intent,
           useSilhouettePresentation: true,
         });
@@ -2096,8 +2411,15 @@ export function composeSceneBeats(
             endChairSlot: senderAg?.chairSlot ?? null,
             endStatus: senderAg?.status ?? 'READY',
             endActivity: event.title ?? 'Dossier handoff',
-            endBubble: senderAg?.bubble ?? null,
+            endBubble: null,
             carriedProp,
+            conversationMode: 'co_room',
+            communicationText: sanitizeCalloutCopy(
+              event.summary ?? event.title,
+              'Dossier handoff complete',
+            ),
+            communicationMood: 'focus',
+            dialogue: event.dialogue,
             useSilhouettePresentation: true,
             degradedInPlace: true,
           },
@@ -2111,6 +2433,86 @@ export function composeSceneBeats(
         loadouts[senderId],
         loadouts[recipientId],
       );
+
+      const comm = buildCommunicationChannelForPair({
+        cueId: `cue_relay_${rigBaseId}`,
+        speakerId: senderId,
+        listenerId: recipientId,
+        speakerAg: senderAg,
+        listenerAg: recipientAg,
+        rooms,
+        groups,
+      });
+      const relayCopy = sanitizeCalloutCopy(
+        event.summary ?? event.title,
+        `Relaying ${event.title ?? 'Dossier'} to ${recipientProfile.name}`,
+      );
+      const explicitRemoteHolo =
+        comm.mode === 'holo_comms' &&
+        Boolean(event.dialogue?.lines.some((line) => line.channel === 'holo_comms'));
+      const recipientCurrentUV = getAgentCurrentUV(recipientAg, rooms);
+
+      if (explicitRemoteHolo) {
+        return [
+          {
+            id: `act_relay_holo_${senderId}_${recipientId}`,
+            kind: 'dossier_handoff',
+            eventType: 'dossier.relayed',
+            actorId: senderId,
+            targetAgentId: recipientId,
+            participants: [senderId, recipientId],
+            station: stationRefFromGroup(
+              groups.find((g) => g.groupKey === senderAg.groupKey) ?? null,
+              null,
+              senderStartUV,
+              rooms,
+            ),
+            waypoints: [],
+            returnWaypoints: [],
+            offsetMs: 0,
+            durationMs: 3000,
+            startPose: senderAg.pose === 'walk' ? 'stand_tablet' : senderAg.pose,
+            endPose: senderAg.pose === 'walk' ? 'stand_tablet' : senderAg.pose,
+            endFacing: senderAg.facing,
+            endUV: senderStartUV,
+            endWalkOriginUV: senderStartUV,
+            endStationKey: senderAg.stationKey,
+            endGroupKey: senderAg.groupKey,
+            endChairSlot: senderAg.chairSlot,
+            endStatus: senderAg.status,
+            endActivity: senderAg.activity,
+            endBubble: null,
+            carriedProp,
+            targetFacingOverride: comm.voiceProjection?.speakerBustUV
+              ? facingFromDelta(
+                  comm.voiceProjection.speakerBustUV.u - recipientCurrentUV.u,
+                  comm.voiceProjection.speakerBustUV.v - recipientCurrentUV.v,
+                )
+              : recipientAg.facing,
+            restoreTargetPose: recipientAg.pose,
+            restoreTargetFacing: recipientAg.facing,
+            targetStatusOverride: 'RECEIVED DOSSIER',
+            targetActivityOverride: `Received ${event.title ?? 'Dossier'} from ${senderProfile.name}`,
+            targetBubbleOverride: null,
+            conversationMode: 'holo_comms',
+            voiceProjection: comm.voiceProjection,
+            communicationText: relayCopy,
+            communicationMood: 'focus',
+            dialogue: event.dialogue,
+            smartTransfer: {
+              id: `xfer_${rigBaseId}`,
+              kind: 'portal',
+              fromUV: senderStartUV,
+              toUV: recipientCurrentUV,
+              outputKind: carriedProp.carrierKind,
+              label: event.title ?? 'Dossier',
+              instant: true,
+            },
+            sceneIntent: intentRes.intent,
+            useSilhouettePresentation: true,
+          },
+        ];
+      }
 
       const physCand = findBestPhysicalCandidate({
         rooms,
@@ -2126,7 +2528,7 @@ export function composeSceneBeats(
         requiredProp: intentRes.requiredProp,
         requirePartnerSlot: false,
         preferPartnerSeatedHere: true,
-        obstacles: activeObstacles,
+        obstacles: walkObstacles,
       });
 
       const rigKind = !physCand ? rigKindForIntent(intentRes.intent) : null;
@@ -2145,7 +2547,8 @@ export function composeSceneBeats(
                 'verdict' in event && (event.verdict === 'PASS' || event.verdict === 'REVISE')
                   ? event.verdict
                   : undefined,
-              obstacles: activeObstacles,
+              obstacles: walkObstacles,
+              visualBounds: visualRigBounds,
             })
           : null;
 
@@ -2153,7 +2556,7 @@ export function composeSceneBeats(
       const origStillAvailable =
         origSlot !== null &&
         hasRoom(rooms, origSlot.ru, origSlot.rv) &&
-        isPointWalkable(rooms, origSlot.walkU, origSlot.walkV, activeObstacles) &&
+        isPointWalkable(rooms, origSlot.walkU, origSlot.walkV, walkObstacles) &&
         !activeIds.some(
           (oid) => oid !== senderId && agents[oid]?.stationKey === origSlot.key,
         );
@@ -2167,7 +2570,7 @@ export function composeSceneBeats(
       let returnChairSlot = senderAg.chairSlot;
       let returnStatus = senderAg.status;
       let returnActivity = senderAg.activity;
-      let returnBubble = senderAg.bubble;
+      const returnBubble: BubbleKind = null;
 
       if (origStillAvailable && origSlot) {
         returnUV = { u: origSlot.u, v: origSlot.v };
@@ -2195,7 +2598,7 @@ export function composeSceneBeats(
         const safeSlot = safeGrp
           ? resolveStationTargetSlot(rooms, activeIds, tempAgents, senderId, safeGrp, loadouts)
           : null;
-        if (safeSlot && isPointWalkable(rooms, safeSlot.walkU, safeSlot.walkV, activeObstacles)) {
+        if (safeSlot && isPointWalkable(rooms, safeSlot.walkU, safeSlot.walkV, walkObstacles)) {
           returnUV = { u: safeSlot.u, v: safeSlot.v };
           returnWalkUV = { u: safeSlot.walkU, v: safeSlot.walkV };
           returnPose = safeSlot.pose;
@@ -2205,10 +2608,9 @@ export function composeSceneBeats(
           returnChairSlot = safeSlot.chairSlot;
           returnStatus = safeSlot.status;
           returnActivity = safeSlot.activity;
-          returnBubble = safeSlot.bubble;
         } else {
           const near =
-            findNearestWalkableUV(rooms, senderStartUV.u, senderStartUV.v, activeObstacles) ??
+            findNearestWalkableUV(rooms, senderStartUV.u, senderStartUV.v, walkObstacles) ??
             senderStartUV;
           returnUV = near;
           returnWalkUV = near;
@@ -2229,7 +2631,7 @@ export function composeSceneBeats(
         const handoffPoint = degradedInPlace ? senderStartUV : senderTarget;
         const { waypoints: returnWaypoints } = degradedInPlace
           ? { waypoints: [] }
-          : buildWalkWaypoints(rooms, handoffPoint, returnWalkUV, activeObstacles);
+          : buildWalkWaypoints(rooms, handoffPoint, returnWalkUV, walkObstacles);
 
         const stationRef = stationRefFromGroup(
           physCand.group,
@@ -2240,6 +2642,9 @@ export function composeSceneBeats(
         stationRef.slotKey = physCand.actorSlot.key;
 
         const partnerUV = { u: partnerTarget.u, v: partnerTarget.v };
+        const effectiveMode: StageConversationMode = degradedInPlace ? comm.mode : 'co_room';
+        const effectiveVoice =
+          degradedInPlace && comm.mode === 'holo_comms' ? comm.voiceProjection : null;
         const acts: ChoreographyAct[] = [
           {
             id: `act_relay_${senderId}_${recipientId}`,
@@ -2270,13 +2675,36 @@ export function composeSceneBeats(
               snapshotBefore.propState,
               0.35,
             ),
-            targetFacingOverride: facingFromDelta(
-              handoffPoint.u - partnerUV.u,
-              handoffPoint.v - partnerUV.v,
-            ),
+            targetFacingOverride:
+              effectiveMode === 'holo_comms' && effectiveVoice?.speakerBustUV
+                ? facingFromDelta(
+                    effectiveVoice.speakerBustUV.u - recipientCurrentUV.u,
+                    effectiveVoice.speakerBustUV.v - recipientCurrentUV.v,
+                  )
+                : facingFromDelta(handoffPoint.u - partnerUV.u, handoffPoint.v - partnerUV.v),
+            targetPoseOverride:
+              recipientAg.pose === 'sit_desk' && effectiveMode === 'co_room'
+                ? 'stand_tablet'
+                : recipientAg.pose,
+            restoreTargetPose: recipientAg.pose,
+            restoreTargetFacing: recipientAg.facing,
             targetStatusOverride: 'RECEIVED DOSSIER',
             targetActivityOverride: `Received ${event.title ?? 'Dossier'} from ${AGENT_ROSTER[senderId]?.name ?? senderId}`,
-            targetBubbleOverride: 'bulb',
+            targetBubbleOverride: null,
+            conversationMode: effectiveMode,
+            voiceProjection: effectiveVoice,
+            communicationText: relayCopy,
+            communicationMood: 'focus',
+            dialogue: event.dialogue,
+            smartTransfer: {
+              id: `xfer_${rigBaseId}`,
+              kind: 'portal',
+              fromUV: handoffPoint,
+              toUV: effectiveMode === 'holo_comms' ? recipientCurrentUV : partnerUV,
+              outputKind: carriedProp.carrierKind,
+              label: event.title ?? 'Dossier',
+              instant: degradedInPlace && effectiveMode === 'holo_comms',
+            },
             sceneIntent: intentRes.intent,
             useSilhouettePresentation: true,
             degradedInPlace,
@@ -2306,7 +2734,7 @@ export function composeSceneBeats(
             endChairSlot: partnerTarget.chairSlot,
             endStatus: partnerTarget.status,
             endActivity: partnerTarget.activity,
-            endBubble: 'dots',
+            endBubble: null,
             sceneIntent: intentRes.intent,
             useSilhouettePresentation: true,
           });
@@ -2317,12 +2745,11 @@ export function composeSceneBeats(
       if (rigRes) {
         const senderApproach = rigRes.actorApproach;
         const recipientApproach = rigRes.partnerApproach ?? senderApproach;
-        const obstaclesWithRig = [...activeObstacles, rigRes.plan.footprint];
         const returnCheck = buildWalkWaypoints(
           rooms,
           senderApproach,
           returnWalkUV,
-          obstaclesWithRig,
+          walkObstacles,
         );
         const returnWaypoints = returnCheck.degradedInPlace ? [] : returnCheck.waypoints;
         const rigStationRef: ChoreographyTargetStationRef = {
@@ -2364,9 +2791,24 @@ export function composeSceneBeats(
               rigRes.plan.u - recipientApproach.u,
               rigRes.plan.v - recipientApproach.v,
             ),
+            targetPoseOverride: recipientAg.pose === 'sit_desk' ? 'stand_tablet' : recipientAg.pose,
+            restoreTargetPose: recipientAg.pose,
+            restoreTargetFacing: recipientAg.facing,
             targetStatusOverride: 'RECEIVED DOSSIER',
             targetActivityOverride: `Received ${event.title ?? 'Dossier'} from ${senderProfile.name}`,
-            targetBubbleOverride: 'bulb',
+            targetBubbleOverride: null,
+            conversationMode: 'co_room',
+            communicationText: relayCopy,
+            communicationMood: 'focus',
+            dialogue: event.dialogue,
+            smartTransfer: {
+              id: `xfer_${rigBaseId}`,
+              kind: 'portal',
+              fromUV: senderApproach,
+              toUV: recipientApproach,
+              outputKind: carriedProp.carrierKind,
+              label: event.title ?? 'Dossier',
+            },
             sceneIntent: intentRes.intent,
             ephemeralRigPlan: rigRes.plan,
             useSilhouettePresentation: true,
@@ -2397,7 +2839,7 @@ export function composeSceneBeats(
             endChairSlot: null,
             endStatus: 'COLLABORATING',
             endActivity: `Collaborating with ${senderProfile.name} at Holo-Rig`,
-            endBubble: 'dots',
+            endBubble: null,
             sceneIntent: intentRes.intent,
             useSilhouettePresentation: true,
           });
@@ -2414,15 +2856,19 @@ export function composeSceneBeats(
       );
       const partnerSafe =
         !rigKind &&
-        isPointWalkable(rooms, partnerTarget.walkUV.u, partnerTarget.walkUV.v, activeObstacles);
+        comm.mode === 'co_room' &&
+        isPointWalkable(rooms, partnerTarget.walkUV.u, partnerTarget.walkUV.v, walkObstacles);
       const { waypoints: fallbackOut, degradedInPlace } = partnerSafe
-        ? buildWalkWaypoints(rooms, senderStartUV, partnerTarget.walkUV, activeObstacles)
+        ? buildWalkWaypoints(rooms, senderStartUV, partnerTarget.walkUV, walkObstacles)
         : { waypoints: [], degradedInPlace: true };
       const handoffPoint = degradedInPlace ? senderStartUV : partnerTarget.walkUV;
       const { waypoints: fallbackReturn } = degradedInPlace
         ? { waypoints: [] }
-        : buildWalkWaypoints(rooms, handoffPoint, returnWalkUV, activeObstacles);
+        : buildWalkWaypoints(rooms, handoffPoint, returnWalkUV, walkObstacles);
       const recipientUV = getAgentCurrentUV(recipientAg, rooms);
+      const fallbackMode: StageConversationMode = degradedInPlace ? comm.mode : 'co_room';
+      const fallbackVoice =
+        fallbackMode === 'holo_comms' ? comm.voiceProjection : null;
 
       return [
         {
@@ -2447,15 +2893,38 @@ export function composeSceneBeats(
           endChairSlot: degradedInPlace ? senderAg.chairSlot : returnChairSlot,
           endStatus: degradedInPlace ? senderAg.status : returnStatus,
           endActivity: degradedInPlace ? senderAg.activity : returnActivity,
-          endBubble: degradedInPlace ? senderAg.bubble : returnBubble,
+          endBubble: null,
           carriedProp,
-          targetFacingOverride: facingFromDelta(
-            handoffPoint.u - recipientUV.u,
-            handoffPoint.v - recipientUV.v,
-          ),
+          targetFacingOverride:
+            fallbackMode === 'holo_comms' && fallbackVoice?.speakerBustUV
+              ? facingFromDelta(
+                  fallbackVoice.speakerBustUV.u - recipientUV.u,
+                  fallbackVoice.speakerBustUV.v - recipientUV.v,
+                )
+              : facingFromDelta(handoffPoint.u - recipientUV.u, handoffPoint.v - recipientUV.v),
+          targetPoseOverride:
+            recipientAg.pose === 'sit_desk' && fallbackMode === 'co_room'
+              ? 'stand_tablet'
+              : recipientAg.pose,
+          restoreTargetPose: recipientAg.pose,
+          restoreTargetFacing: recipientAg.facing,
           targetStatusOverride: 'RECEIVED DOSSIER',
           targetActivityOverride: `Received ${event.title ?? 'Dossier'} from ${senderProfile.name}`,
-          targetBubbleOverride: 'bulb',
+          targetBubbleOverride: null,
+          conversationMode: fallbackMode,
+          voiceProjection: fallbackVoice,
+          communicationText: relayCopy,
+          communicationMood: 'focus',
+          dialogue: event.dialogue,
+          smartTransfer: {
+            id: `xfer_${rigBaseId}`,
+            kind: 'portal',
+            fromUV: handoffPoint,
+            toUV: recipientUV,
+            outputKind: carriedProp.carrierKind,
+            label: event.title ?? 'Dossier',
+            instant: fallbackMode === 'holo_comms',
+          },
           sceneIntent: intentRes.intent,
           useSilhouettePresentation: true,
           degradedInPlace,
@@ -2560,7 +3029,7 @@ export function composeSceneBeats(
           endChairSlot: targetSlot?.chairSlot ?? null,
           endStatus: 'TOOL ACTIVE',
           endActivity: event.title ?? targetSlot?.activity ?? 'Executing MCP Module operation',
-          endBubble: targetSlot?.bubble ?? null,
+          endBubble: null,
           propPatch,
           useSilhouettePresentation: true,
           degradedInPlace,
@@ -2587,7 +3056,7 @@ export function composeSceneBeats(
         isFuzz: intentRes.isFuzz,
         requiredProp: intentRes.requiredProp,
         requirePartnerSlot: false,
-        obstacles: activeObstacles,
+        obstacles: walkObstacles,
       });
 
       const rigKind = !physCand ? rigKindForIntent(intentRes.intent) : null;
@@ -2601,7 +3070,8 @@ export function composeSceneBeats(
               actorId,
               rigKind,
               rigId: `rig_${rigBaseId}`,
-              obstacles: activeObstacles,
+              obstacles: walkObstacles,
+              visualBounds: visualRigBounds,
             })
           : null;
 
@@ -2616,7 +3086,7 @@ export function composeSceneBeats(
       let endGroupKey: string | null = actorAg?.groupKey ?? null;
       let endChairSlot: string | null = actorAg?.chairSlot ?? null;
       let endActivity = event.title ?? 'Executing MCP Module operation';
-      let endBubble = actorAg?.bubble ?? null;
+      let endBubble: BubbleKind = null;
       let propPatch: Partial<PropInteractionState> | undefined;
 
       if (physCand) {
@@ -2645,7 +3115,7 @@ export function composeSceneBeats(
         endGroupKey = targetSlot.groupKey || null;
         endChairSlot = targetSlot.chairSlot;
         endActivity = event.title ?? targetSlot.activity;
-        endBubble = targetSlot.bubble;
+        endBubble = null;
         if (physCand.propKind === 'arcade') {
           propPatch = { arcadeScreen: 2 };
         }
@@ -2739,20 +3209,167 @@ export function composeSceneBeats(
 
     case 'qa.completed': {
       const auditorId = explicitAgentId ?? fromId ?? (agents.leo ? 'leo' : fallbackActor);
+      const rawTargetCandidate =
+        partnerProfile?.id ?? (isAgentId(event.targetAgentId) ? event.targetAgentId : undefined);
       const targetAgentId =
-        partnerProfile?.id ??
-        (isAgentId(event.targetAgentId)
-          ? event.targetAgentId
-          : toId && toId !== auditorId
-            ? toId
-            : toId);
+        rawTargetCandidate &&
+        rawTargetCandidate !== auditorId &&
+        activeIds.includes(rawTargetCandidate) &&
+        Boolean(agents[rawTargetCandidate])
+          ? rawTargetCandidate
+          : undefined;
       const auditorAg = agents[auditorId];
+      const targetAg = targetAgentId ? agents[targetAgentId] : undefined;
       const startUV = getAgentCurrentUV(auditorAg, rooms);
-      const verdict: AuditVerdict = event.verdict === 'REVISE' ? 'REVISE' : 'PASS';
-      const participants: AgentId[] =
-        targetAgentId && targetAgentId !== auditorId
-          ? [auditorId, targetAgentId]
-          : [auditorId];
+      const rawVerdict = (event as { verdict?: unknown }).verdict;
+      const verdict: AuditVerdict | undefined =
+        rawVerdict === 'PASS' || rawVerdict === 'REVISE' ? rawVerdict : undefined;
+      const qaStatusLabel =
+        verdict === 'REVISE' ? 'QA REVISE' : verdict === 'PASS' ? 'QA PASS' : 'QA SCAN';
+      const qaCopy = sanitizeCalloutCopy(
+        event.summary ?? event.title,
+        verdict === 'REVISE'
+          ? 'QA REVISE: flagged notes for revision'
+          : verdict === 'PASS'
+            ? 'QA PASS: checks verified'
+            : 'QA SCAN: inspecting deliverable',
+      );
+      const qaMood: StageConversationMood =
+        verdict === 'REVISE' ? 'revise' : verdict === 'PASS' ? 'approved' : 'focus';
+
+      if (!targetAgentId || !targetAg) {
+        return [
+          {
+            id: `act_qa_notice_${auditorId}`,
+            kind: 'qa_over_shoulder',
+            eventType: 'qa.completed',
+            actorId: auditorId,
+            participants: [auditorId],
+            station: stationRefFromGroup(
+              groups.find((g) => g.groupKey === auditorAg?.groupKey) ?? null,
+              'qa_review',
+              startUV,
+              rooms,
+            ),
+            waypoints: [],
+            offsetMs: 0,
+            durationMs: 3000,
+            startPose: auditorAg?.pose ?? 'stand_tablet',
+            endPose: auditorAg?.pose === 'walk' ? 'stand_tablet' : auditorAg?.pose ?? 'stand_tablet',
+            endFacing: auditorAg?.facing ?? 'SE',
+            endUV: startUV,
+            endWalkOriginUV: startUV,
+            endStationKey: auditorAg?.stationKey ?? null,
+            endGroupKey: auditorAg?.groupKey ?? null,
+            endChairSlot: auditorAg?.chairSlot ?? null,
+            endStatus: qaStatusLabel,
+            endActivity:
+              verdict === 'REVISE'
+                ? 'Recorded QA REVISE notice without active target match'
+                : verdict === 'PASS'
+                  ? 'Recorded QA PASS notice without active target match'
+                  : 'Recorded QA scan notice without active target match',
+            endBubble: null,
+            ...(verdict ? { verdict } : {}),
+            qaProbePlan: null,
+            ephemeralRigPlan: null,
+            conversationMode: 'co_room',
+            communicationText: qaCopy,
+            communicationMood: qaMood,
+            dialogue: event.dialogue,
+            sceneIntent: 'audit',
+            useSilhouettePresentation: true,
+            degradedInPlace: true,
+          },
+        ];
+      }
+
+      const participants: AgentId[] = [auditorId, targetAgentId];
+      const targetStartUV = getAgentCurrentUV(targetAg, rooms);
+      const initialComm = buildCommunicationChannelForPair({
+        cueId: `cue_qa_${rigBaseId}`,
+        speakerId: auditorId,
+        listenerId: targetAgentId,
+        speakerAg: auditorAg,
+        listenerAg: targetAg,
+        rooms,
+        groups,
+      });
+      const explicitRemoteQa =
+        initialComm.mode === 'holo_comms' &&
+        Boolean(event.dialogue?.lines.some((line) => line.channel === 'holo_comms'));
+
+      if (explicitRemoteQa) {
+        return [
+          {
+            id: `act_qa_holo_${auditorId}_${targetAgentId}`,
+            kind: 'qa_over_shoulder',
+            eventType: 'qa.completed',
+            actorId: auditorId,
+            targetAgentId,
+            participants,
+            station: stationRefFromGroup(
+              groups.find((g) => g.groupKey === auditorAg?.groupKey) ?? null,
+              'qa_review',
+              startUV,
+              rooms,
+            ),
+            waypoints: [],
+            offsetMs: 0,
+            durationMs: 3000,
+            startPose: 'stand_tablet',
+            endPose: 'stand_tablet',
+            endFacing: initialComm.voiceProjection?.listenerBustUV
+              ? facingFromDelta(
+                  initialComm.voiceProjection.listenerBustUV.u - startUV.u,
+                  initialComm.voiceProjection.listenerBustUV.v - startUV.v,
+                )
+              : auditorAg?.facing ?? 'SE',
+            endUV: startUV,
+            endWalkOriginUV: startUV,
+            endStationKey: auditorAg?.stationKey ?? null,
+            endGroupKey: auditorAg?.groupKey ?? null,
+            endChairSlot: auditorAg?.chairSlot ?? null,
+            endStatus: qaStatusLabel,
+            endActivity:
+              verdict === 'REVISE'
+                ? 'Flagged revision notes over remote Holo-Comms scan'
+                : verdict === 'PASS'
+                  ? 'Stamped QA PASS over remote Holo-Comms verification'
+                  : 'Scanning deliverable over remote Holo-Comms',
+            endBubble: null,
+            ...(verdict ? { verdict } : {}),
+            restoreActorPose: auditorAg?.pose,
+            restoreActorFacing: auditorAg?.facing,
+            restoreTargetPose: targetAg.pose,
+            restoreTargetFacing: targetAg.facing,
+            targetFacingOverride: initialComm.voiceProjection?.speakerBustUV
+              ? facingFromDelta(
+                  initialComm.voiceProjection.speakerBustUV.u - targetStartUV.u,
+                  initialComm.voiceProjection.speakerBustUV.v - targetStartUV.v,
+                )
+              : targetAg.facing,
+            conversationMode: 'holo_comms',
+            voiceProjection: initialComm.voiceProjection,
+            communicationText: qaCopy,
+            communicationMood: qaMood,
+            dialogue: event.dialogue,
+            qaProbePlan: {
+              id: `qa_${rigBaseId}`,
+              runId: event.runId,
+              eventId: event.eventId,
+              auditorId,
+              targetId: targetAgentId,
+              ...(verdict ? { verdict } : {}),
+              auditorUV: startUV,
+              targetUV: targetStartUV,
+              remote: true,
+            },
+            sceneIntent: 'audit',
+            useSilhouettePresentation: true,
+          },
+        ];
+      }
 
       const physCand = findBestPhysicalCandidate({
         rooms,
@@ -2762,13 +3379,13 @@ export function composeSceneBeats(
         actorId: auditorId,
         partnerId: targetAgentId,
         actorProfile: AGENT_ROSTER[auditorId],
-        partnerProfile: targetAgentId ? AGENT_ROSTER[targetAgentId] : undefined,
+        partnerProfile: AGENT_ROSTER[targetAgentId],
         intent: 'audit',
         isFuzz: false,
         requiredProp: event.requiredProp ?? null,
         requirePartnerSlot: true,
         preferPartnerSeatedHere: true,
-        obstacles: activeObstacles,
+        obstacles: walkObstacles,
       });
 
       const rigRes = !physCand
@@ -2782,7 +3399,8 @@ export function composeSceneBeats(
             rigKind: 'audit_spec_grid',
             rigId: `rig_${rigBaseId}`,
             verdict,
-            obstacles: activeObstacles,
+            obstacles: walkObstacles,
+            visualBounds: visualRigBounds,
           })
         : null;
 
@@ -2802,10 +3420,13 @@ export function composeSceneBeats(
         const walkGoal = { u: partnerSlot.walkU, v: partnerSlot.walkV };
         const endUV = { u: partnerSlot.u, v: partnerSlot.v };
         const targetDeskSlot = physCand.partnerSlot;
+        const resolvedTargetUV = targetDeskSlot
+          ? { u: targetDeskSlot.u, v: targetDeskSlot.v }
+          : targetStartUV;
 
         const acts: ChoreographyAct[] = [
           {
-            id: `act_qa_${auditorId}_${targetAgentId ?? 'station'}`,
+            id: `act_qa_${auditorId}_${targetAgentId}`,
             kind: 'qa_over_shoulder',
             eventType: 'qa.completed',
             actorId: auditorId,
@@ -2817,21 +3438,48 @@ export function composeSceneBeats(
             durationMs: 3000,
             startPose: 'walk',
             endPose: 'stand_tablet',
-            endFacing:
-              partnerSlot.facing ??
-              facingFromDelta(stationRef.uv.u - endUV.u, stationRef.uv.v - endUV.v),
+            endFacing: facingFromDelta(
+              resolvedTargetUV.u - endUV.u,
+              resolvedTargetUV.v - endUV.v,
+            ),
             endUV,
             endWalkOriginUV: walkGoal,
             endStationKey: partnerSlot.key,
             endGroupKey: physCand.group?.groupKey ?? auditorAg?.groupKey ?? null,
             endChairSlot: null,
-            endStatus: verdict === 'REVISE' ? 'QA REVISE' : 'QA PASS',
+            endStatus: qaStatusLabel,
             endActivity:
               verdict === 'REVISE'
                 ? 'Flagged revision notes during over-the-shoulder scan'
-                : 'Stamped QA PASS after over-the-shoulder verification',
+                : verdict === 'PASS'
+                  ? 'Stamped QA PASS after over-the-shoulder verification'
+                  : 'Scanning deliverable over-the-shoulder',
             endBubble: null,
-            verdict,
+            ...(verdict ? { verdict } : {}),
+            restoreActorPose: auditorAg?.pose,
+            restoreActorFacing: auditorAg?.facing,
+            restoreTargetPose: targetAg.pose,
+            restoreTargetFacing: targetAg.facing,
+            targetFacingOverride: facingFromDelta(
+              endUV.u - resolvedTargetUV.u,
+              endUV.v - resolvedTargetUV.v,
+            ),
+            targetPoseOverride: targetAg.pose === 'sit_desk' ? 'stand_tablet' : targetAg.pose,
+            conversationMode: 'co_room',
+            communicationText: qaCopy,
+            communicationMood: qaMood,
+            dialogue: event.dialogue,
+            qaProbePlan: {
+              id: `qa_${rigBaseId}`,
+              runId: event.runId,
+              eventId: event.eventId,
+              auditorId,
+              targetId: targetAgentId,
+              ...(verdict ? { verdict } : {}),
+              auditorUV: endUV,
+              targetUV: resolvedTargetUV,
+              remote: false,
+            },
             propPresentationOverride: buildTargetedPropOverride(
               physCand,
               snapshotBefore.propState,
@@ -2843,8 +3491,6 @@ export function composeSceneBeats(
           },
         ];
         if (
-          targetAgentId &&
-          targetAgentId !== auditorId &&
           targetDeskSlot &&
           physCand.partnerWaypoints.length > 0
         ) {
@@ -2860,8 +3506,11 @@ export function composeSceneBeats(
             durationMs: 1100,
             startPose: 'walk',
             endPose: targetDeskSlot.pose,
-            endFacing: targetDeskSlot.facing,
-            endUV: { u: targetDeskSlot.u, v: targetDeskSlot.v },
+            endFacing: facingFromDelta(
+              endUV.u - resolvedTargetUV.u,
+              endUV.v - resolvedTargetUV.v,
+            ),
+            endUV: resolvedTargetUV,
             endWalkOriginUV: { u: targetDeskSlot.walkU, v: targetDeskSlot.walkV },
             endStationKey: targetDeskSlot.key,
             endGroupKey: targetDeskSlot.groupKey || null,
@@ -2889,7 +3538,7 @@ export function composeSceneBeats(
         };
         const acts: ChoreographyAct[] = [
           {
-            id: `act_qa_rig_${auditorId}_${targetAgentId ?? 'station'}`,
+            id: `act_qa_rig_${auditorId}_${targetAgentId}`,
             kind: 'qa_over_shoulder',
             eventType: 'qa.completed',
             actorId: auditorId,
@@ -2907,20 +3556,39 @@ export function composeSceneBeats(
             endStationKey: null,
             endGroupKey: null,
             endChairSlot: null,
-            endStatus: verdict === 'REVISE' ? 'QA REVISE' : 'QA PASS',
+            endStatus: qaStatusLabel,
             endActivity:
               verdict === 'REVISE'
                 ? 'Flagged revision notes at Audit Spec Grid'
-                : 'Stamped QA PASS at Audit Spec Grid',
+                : verdict === 'PASS'
+                  ? 'Stamped QA PASS at Audit Spec Grid'
+                  : 'Scanning deliverable at Audit Spec Grid',
             endBubble: null,
-            verdict,
+            ...(verdict ? { verdict } : {}),
+            qaProbePlan: rigRes.partnerApproach
+              ? {
+                  id: `qa_${rigBaseId}`,
+                  runId: event.runId,
+                  eventId: event.eventId,
+                  auditorId,
+                  targetId: targetAgentId,
+                  ...(verdict ? { verdict } : {}),
+                  auditorUV: approach,
+                  targetUV: rigRes.partnerApproach,
+                  remote: false,
+                }
+              : null,
+            conversationMode: 'co_room',
+            communicationText: qaCopy,
+            communicationMood: qaMood,
+            dialogue: event.dialogue,
             ephemeralRigPlan: rigRes.plan,
             sceneIntent: 'audit',
             useSilhouettePresentation: true,
             resolvedViaFallbackRig: true,
           },
         ];
-        if (targetAgentId && targetAgentId !== auditorId && rigRes.partnerApproach) {
+        if (rigRes.partnerApproach) {
           acts.push({
             id: `act_qa_rig_partner_${targetAgentId}`,
             kind: 'approach_walk',
@@ -2953,9 +3621,10 @@ export function composeSceneBeats(
       }
 
       const fallbackStation = stationRefFromGroup(null, 'qa_review', startUV, rooms);
+      const isRemoteFallback = initialComm.mode === 'holo_comms';
       return [
         {
-          id: `act_qa_${auditorId}_${targetAgentId ?? 'station'}`,
+          id: `act_qa_${auditorId}_${targetAgentId}`,
           kind: 'qa_over_shoulder',
           eventType: 'qa.completed',
           actorId: auditorId,
@@ -2967,19 +3636,54 @@ export function composeSceneBeats(
           durationMs: 3000,
           startPose: 'stand_tablet',
           endPose: 'stand_tablet',
-          endFacing: auditorAg?.facing ?? 'SE',
+          endFacing:
+            isRemoteFallback && initialComm.voiceProjection?.listenerBustUV
+              ? facingFromDelta(
+                  initialComm.voiceProjection.listenerBustUV.u - startUV.u,
+                  initialComm.voiceProjection.listenerBustUV.v - startUV.v,
+                )
+              : facingFromDelta(targetStartUV.u - startUV.u, targetStartUV.v - startUV.v),
           endUV: startUV,
           endWalkOriginUV: startUV,
           endStationKey: auditorAg?.stationKey ?? null,
           endGroupKey: auditorAg?.groupKey ?? null,
           endChairSlot: auditorAg?.chairSlot ?? null,
-          endStatus: verdict === 'REVISE' ? 'QA REVISE' : 'QA PASS',
+          endStatus: qaStatusLabel,
           endActivity:
             verdict === 'REVISE'
               ? 'Flagged revision notes during QA verification'
-              : 'Stamped QA PASS after verification',
+              : verdict === 'PASS'
+                ? 'Stamped QA PASS after verification'
+                : 'Scanning deliverable during QA verification',
           endBubble: null,
-          verdict,
+          ...(verdict ? { verdict } : {}),
+          restoreActorPose: auditorAg?.pose,
+          restoreActorFacing: auditorAg?.facing,
+          restoreTargetPose: targetAg.pose,
+          restoreTargetFacing: targetAg.facing,
+          targetFacingOverride:
+            isRemoteFallback && initialComm.voiceProjection?.speakerBustUV
+              ? facingFromDelta(
+                  initialComm.voiceProjection.speakerBustUV.u - targetStartUV.u,
+                  initialComm.voiceProjection.speakerBustUV.v - targetStartUV.v,
+                )
+              : facingFromDelta(startUV.u - targetStartUV.u, startUV.v - targetStartUV.v),
+          conversationMode: initialComm.mode,
+          voiceProjection: isRemoteFallback ? initialComm.voiceProjection : null,
+          communicationText: qaCopy,
+          communicationMood: qaMood,
+          dialogue: event.dialogue,
+          qaProbePlan: {
+            id: `qa_${rigBaseId}`,
+            runId: event.runId,
+            eventId: event.eventId,
+            auditorId,
+            targetId: targetAgentId,
+            ...(verdict ? { verdict } : {}),
+            auditorUV: startUV,
+            targetUV: targetStartUV,
+            remote: isRemoteFallback,
+          },
           sceneIntent: 'audit',
           useSilhouettePresentation: true,
           degradedInPlace: true,
@@ -3142,7 +3846,7 @@ export function composeSceneBeats(
           endActivity: event.feedback
             ? `Applying revision notes: ${event.feedback}`
             : 'Returning to Station for revisions',
-          endBubble: 'dots',
+          endBubble: null,
           carriedProp: null,
           useSilhouettePresentation: true,
           degradedInPlace,
@@ -3154,27 +3858,47 @@ export function composeSceneBeats(
       const authorId = explicitAgentId ?? fromId ?? fallbackActor;
       const authorAg = agents[authorId];
       const startUV = getAgentCurrentUV(authorAg, rooms);
+      const canonicalOutbox = resolveCanonicalOutboxPlacement(rooms, groups);
       const outRes = resolveStationByCapability('outbox', rooms, groups, agents);
-      const outSlot = outRes.group
-        ? outRes.group.archetype === 'seat_with_partners'
-          ? outRes.group.primarySeat
-          : outRes.group.archetype === 'sofa2'
-            ? outRes.group.cushions[0]
-            : outRes.group.soloSlot
-        : null;
-      const walkTarget = outSlot ? { u: outSlot.walkU, v: outSlot.walkV } : startUV;
-      const outWalkSafe = outSlot
-        ? isPointWalkable(rooms, walkTarget.u, walkTarget.v, activeObstacles)
+      const outGroup = canonicalOutbox?.group ?? outRes.group;
+      const outSlot =
+        !canonicalOutbox?.compactAtRoundtable && outGroup
+          ? outGroup.archetype === 'seat_with_partners'
+            ? outGroup.primarySeat
+            : outGroup.archetype === 'sofa2'
+              ? outGroup.cushions[0]
+              : outGroup.soloSlot
+          : null;
+      const walkTarget = canonicalOutbox
+        ? canonicalOutbox.approachUV
+        : outSlot
+          ? { u: outSlot.walkU, v: outSlot.walkV }
+          : startUV;
+      const outWalkSafe = canonicalOutbox
+        ? isPointWalkable(rooms, walkTarget.u, walkTarget.v, walkObstacles)
         : false;
       const { waypoints, degradedInPlace } = outWalkSafe
-        ? buildWalkWaypoints(rooms, startUV, walkTarget, activeObstacles)
+        ? buildWalkWaypoints(rooms, startUV, walkTarget, walkObstacles)
         : { waypoints: [], degradedInPlace: true };
-      const endUV = !degradedInPlace && outSlot ? { u: outSlot.u, v: outSlot.v } : startUV;
-      const stationRef = stationRefFromGroup(outRes.group, 'outbox', endUV, rooms);
-      if (outSlot) {
-        stationRef.slotKey = outSlot.key;
-      }
+      const endUV = !degradedInPlace && canonicalOutbox
+        ? outSlot
+          ? { u: outSlot.u, v: outSlot.v }
+          : { ...canonicalOutbox.approachUV }
+        : startUV;
+      const monumentUV = canonicalOutbox ? { ...canonicalOutbox.monumentUV } : endUV;
+      const stationRef: ChoreographyTargetStationRef = canonicalOutbox
+        ? {
+            groupKey: canonicalOutbox.group.groupKey,
+            slotKey: outSlot?.key ?? null,
+            roomKey: canonicalOutbox.roomKey,
+            subKey: canonicalOutbox.group.subKey,
+            capability: 'outbox',
+            label: canonicalOutbox.destinationLabel,
+            uv: monumentUV,
+          }
+        : stationRefFromGroup(outRes.group, 'outbox', endUV, rooms);
       const outputNum = event.outputNumber;
+      const resolvedKind = event.outputKind ?? event.priorOutputKind;
       const carriedProp: AgentCarriedAttachment =
         event.outputKind || event.priorOutputKind
           ? resolveCarrierAttachment(
@@ -3187,6 +3911,7 @@ export function composeSceneBeats(
               undefined,
             )
           : { kind: 'output_case', outputNumber: outputNum };
+      const celebCfg = resolveCelebrationForOutputKind(resolvedKind);
 
       return [
         {
@@ -3201,11 +3926,11 @@ export function composeSceneBeats(
           durationMs: 3000,
           startPose: 'walk',
           endPose: 'stand_tablet',
-          endFacing: outSlot?.facing ?? 'SE',
+          endFacing: outSlot?.facing ?? facingFromDelta(monumentUV.u - endUV.u, monumentUV.v - endUV.v),
           endUV,
           endWalkOriginUV: degradedInPlace ? startUV : walkTarget,
           endStationKey: outSlot?.key ?? authorAg?.stationKey ?? null,
-          endGroupKey: outRes.group?.groupKey ?? authorAg?.groupKey ?? null,
+          endGroupKey: canonicalOutbox?.group.groupKey ?? outRes.group?.groupKey ?? authorAg?.groupKey ?? null,
           endChairSlot: null,
           endStatus: 'SEALED OUTPUT',
           endActivity: outputNum
@@ -3218,6 +3943,30 @@ export function composeSceneBeats(
           propPatch: {
             boxesUnpacked: false,
             execApprovedSeal: true,
+          },
+          conversationMode: 'co_room',
+          communicationText: outputNum
+            ? `Sealed OUTPUT #${outputNum}`
+            : 'Sealed verified Output',
+          communicationMood: 'approved',
+          smartTransfer: canonicalOutbox
+            ? {
+                id: `drone_${rigBaseId}`,
+                kind: 'drone',
+                fromUV: degradedInPlace ? startUV : endUV,
+                toUV: monumentUV,
+                outputNumber: outputNum,
+                outputKind: resolvedKind,
+                label: event.outputTitle ?? (outputNum ? `OUTPUT #${outputNum}` : 'Output'),
+              }
+            : null,
+          celebrationPlan: {
+            archiveIdentityKey: `${event.runId ?? 'run'}:${event.eventId ?? outputNum ?? rigBaseId}`,
+            kind: celebCfg.kind,
+            pose: celebCfg.pose,
+            ...(resolvedKind ? { outputKind: resolvedKind } : {}),
+            ...(celebCfg.useThemeFallback ? { useThemeFallback: true } : {}),
+            anchorUV: monumentUV,
           },
           useSilhouettePresentation: true,
           degradedInPlace,
@@ -3257,7 +4006,7 @@ export function compileChoreography(
       explicitAgentId ??
       fromId ??
       (snapshotBefore.agents.leo ? 'leo' : snapshotBefore.activeAgentIds[0] ?? 'ara');
-    partnerId = targetAgentField ?? (toId && toId !== actorId ? toId : undefined);
+    partnerId = targetAgentField && targetAgentField !== actorId ? targetAgentField : undefined;
   } else {
     actorId =
       fromId ??
@@ -3365,18 +4114,106 @@ function isAgentAwaitingGate(ag: AgentRuntimeState | undefined): boolean {
 function appendTargetedOverride(
   existing: readonly PropPresentationOverride[] | undefined,
   ov: NonNullable<ChoreographyAct['propPresentationOverride']>,
+  overallProgress: number,
 ): PropPresentationOverride[] {
+  const rigPhase = ov.substituteHoloEasel ? evaluateEphemeralRigPhase(overallProgress) : null;
   const nextEntry: PropPresentationOverride = {
     roomKey: ov.roomKey,
     placementKey: ov.placementKey,
     ...(ov.propKey === 'whiteboard' ? { whiteboardSlide: ov.nextSlide } : {}),
     ...(ov.propKey === 'holo_table' ? { holoProjectorMode: ov.nextSlide } : {}),
     ...(ov.propKey === 'cmd_desk' ? { cmdScreenSlide: ov.nextSlide } : {}),
+    ...(ov.substituteHoloEasel
+      ? {
+          substituteHoloEasel: true,
+          rigId: ov.rigId,
+          anchorUV: ov.anchorUV ? { ...ov.anchorUV } : undefined,
+          rigPhase: rigPhase?.phase ?? 'active',
+          rigPhaseProgress: rigPhase?.phaseProgress ?? clampUnitProgress(overallProgress),
+        }
+      : {}),
   };
   const filtered = (existing ?? []).filter(
     (entry) => !(entry.roomKey === ov.roomKey && entry.placementKey === ov.placementKey),
   );
   return [...filtered, nextEntry];
+}
+
+function emitConversationCueSlice(
+  working: StageWorldSnapshot,
+  act: ChoreographyAct,
+  clampedT: number,
+  defaultStart: number,
+  defaultEnd: number,
+): void {
+  if (clampedT >= 0.99) return;
+  const tailRatio = Math.min(0.24, 600 / Math.max(1, act.durationMs));
+  const actorAg = working.agents[act.actorId];
+
+  if (act.voiceProjection && clampedT >= 0.04) {
+    (working.voiceProjections ??= []).push({
+      id: `vp_${act.id}`,
+      cueId: act.voiceProjection.cueId,
+      speakerId: act.voiceProjection.speakerId,
+      listenerId: act.voiceProjection.listenerId,
+      ...(act.voiceProjection.speakerBustUV
+        ? { speakerBustUV: { ...act.voiceProjection.speakerBustUV } }
+        : {}),
+      ...(act.voiceProjection.listenerBustUV
+        ? { listenerBustUV: { ...act.voiceProjection.listenerBustUV } }
+        : {}),
+      fromUV: { ...act.voiceProjection.fromUV },
+      toUV: { ...act.voiceProjection.toUV },
+      progress: clampUnitProgress((clampedT - 0.04) / 0.94),
+      ...(act.voiceProjection.speakerBustFacing
+        ? { speakerBustFacing: act.voiceProjection.speakerBustFacing }
+        : {}),
+      ...(act.voiceProjection.listenerBustFacing
+        ? { listenerBustFacing: act.voiceProjection.listenerBustFacing }
+        : {}),
+    });
+  }
+
+  if (act.dialogue && act.dialogue.lines.length > 0) {
+    act.dialogue.lines.forEach((line, idx) => {
+      const lineStart = Math.max(0.02, Math.min(0.94, line.offsetRatio));
+      const lineEnd = Math.min(0.99, lineStart + Math.max(0.08, line.durationRatio) + tailRatio);
+      if (clampedT < lineStart || clampedT >= lineEnd) return;
+      const speakerAg = working.agents[line.speakerId];
+      if (!speakerAg || isAgentAwaitingGate(speakerAg)) return;
+      (working.conversationCallouts ??= []).push({
+        id: `${act.id}_line_${idx}`,
+        cueId: act.voiceProjection?.cueId ?? act.id,
+        speakerId: line.speakerId,
+        ...(line.listenerId ?? act.targetAgentId
+          ? { listenerId: line.listenerId ?? act.targetAgentId }
+          : {}),
+        mode: line.channel ?? act.conversationMode ?? 'co_room',
+        mood: line.mood,
+        text: sanitizeCalloutCopy(line.text, 'Coordinating workflow step'),
+        progress: clampUnitProgress((clampedT - lineStart) / Math.max(0.05, lineEnd - lineStart)),
+      });
+    });
+    return;
+  }
+
+  if (act.communicationText && actorAg && !isAgentAwaitingGate(actorAg)) {
+    const endBound = Math.min(0.99, defaultEnd + tailRatio);
+    if (clampedT >= defaultStart && clampedT < endBound) {
+      (working.conversationCallouts ??= []).push({
+        id: `${act.id}_cue`,
+        cueId: act.voiceProjection?.cueId ?? act.id,
+        speakerId: act.actorId,
+        ...(act.targetAgentId ? { listenerId: act.targetAgentId } : {}),
+        mode: act.conversationMode ?? 'co_room',
+        mood: act.communicationMood ?? 'focus',
+        text: act.communicationText,
+        progress: clampUnitProgress(
+          (clampedT - defaultStart) / Math.max(0.05, endBound - defaultStart),
+        ),
+      });
+    }
+  }
 }
 
 function applySilhouetteIfActive(
@@ -3399,6 +4236,7 @@ function applyActSliceToWorking(
   isCurrentAct: boolean,
   isReplay: boolean,
   center: ReturnType<typeof getRoomsCenterUV>,
+  overallProgress: number = localT,
 ): void {
   const actorAg = ensureAgentPresentInWorking(working, act.actorId);
   const clampedT = clampUnitProgress(localT);
@@ -3439,7 +4277,19 @@ function applyActSliceToWorking(
       actorAg.chairSlot = act.endChairSlot ?? null;
       if (act.endStatus) actorAg.status = act.endStatus;
       if (act.endActivity) actorAg.activity = act.endActivity;
-      if (act.endBubble !== undefined) actorAg.bubble = act.endBubble;
+      actorAg.bubble = null;
+      if (
+        (isComplete || clampedT >= 0.92) &&
+        act.restoreActorPose &&
+        !isAgentAwaitingGate(actorAg)
+      ) {
+        actorAg.pose = act.restoreActorPose;
+        if (act.restoreActorFacing) actorAg.facing = act.restoreActorFacing;
+      }
+    }
+
+    if (isCurrentAct && clampedT < 0.99) {
+      emitConversationCueSlice(working, act, clampedT, 0.05, 0.95);
     }
 
     // Active Squad orients toward Command Pod during run.started
@@ -3462,6 +4312,7 @@ function applyActSliceToWorking(
         working.propPresentationOverrides = appendTargetedOverride(
           working.propPresentationOverrides,
           act.propPresentationOverride,
+          overallProgress,
         );
       }
       if (clampedT >= 0.35 && act.propPatch) {
@@ -3507,6 +4358,7 @@ function applyActSliceToWorking(
       actorAg.targetStation = null;
       if (act.endStatus) actorAg.status = act.endStatus;
       if (act.endActivity) actorAg.activity = act.endActivity;
+      actorAg.bubble = null;
     }
     return;
   }
@@ -3525,7 +4377,7 @@ function applyActSliceToWorking(
     actorAg.targetStation = null;
     if (act.endStatus) actorAg.status = act.endStatus;
     if (act.endActivity) actorAg.activity = act.endActivity;
-    if (act.endBubble !== undefined) actorAg.bubble = act.endBubble;
+    actorAg.bubble = null;
     if (act.propPatch && clampedT >= 0.35) {
       working.propState = { ...working.propState, ...act.propPatch };
     }
@@ -3538,7 +4390,11 @@ function applyActSliceToWorking(
       working.propPresentationOverrides = appendTargetedOverride(
         working.propPresentationOverrides,
         act.propPresentationOverride,
+        overallProgress,
       );
+    }
+    if (isCurrentAct && clampedT < 0.99) {
+      emitConversationCueSlice(working, act, clampedT, 0.05, 0.95);
     }
     return;
   }
@@ -3547,9 +4403,23 @@ function applyActSliceToWorking(
     const recipientAg = act.targetAgentId
       ? ensureAgentPresentInWorking(working, act.targetAgentId)
       : undefined;
+    const isInstantPortal = Boolean(act.smartTransfer?.instant);
+    const transitStart = isInstantPortal ? 0.25 : 0.58;
+    const transitEnd = isInstantPortal ? 0.80 : 0.78;
+    const midpointT = (transitStart + transitEnd) / 2;
 
-    if (clampedT < 0.58) {
-      const walkT = clampedT / 0.58;
+    if (isCurrentAct && clampedT < 0.99) {
+      emitConversationCueSlice(
+        working,
+        act,
+        clampedT,
+        isInstantPortal ? 0.06 : 0.48,
+        0.78,
+      );
+    }
+
+    if (clampedT < transitStart) {
+      const walkT = clampedT / transitStart;
       if (act.waypoints.length >= 2) {
         const pt = interpolateRelayPoint(act.waypoints, walkT);
         const nextPt = interpolateRelayPoint(act.waypoints, Math.min(1, walkT + 0.05));
@@ -3568,7 +4438,7 @@ function applyActSliceToWorking(
           if (trail) working.footstepTrails.push(trail);
         }
       } else {
-        actorAg.pose = 'stand_tablet';
+        actorAg.pose = isInstantPortal ? actorAg.pose : 'stand_tablet';
         actorAg.status = 'RELAYING DOSSIER';
       }
       if (act.ephemeralRigPlan && recipientAg && recipientAg.path.length === 0) {
@@ -3586,7 +4456,7 @@ function applyActSliceToWorking(
       return;
     }
 
-    if (clampedT < 0.78) {
+    if (clampedT < transitEnd) {
       const handoffUV =
         act.waypoints.length > 0
           ? act.waypoints[act.waypoints.length - 1]
@@ -3597,31 +4467,68 @@ function applyActSliceToWorking(
       actorAg.walkOriginV = handoffUV.v;
       actorAg.pose = 'stand_tablet';
       actorAg.path = [];
-      actorAg.chairSlot = null;
+      if (!isInstantPortal) {
+        actorAg.chairSlot = null;
+      }
       if (recipientAg) {
         actorAg.facing = act.ephemeralRigPlan
           ? facingFromDelta(act.ephemeralRigPlan.u - handoffUV.u, act.ephemeralRigPlan.v - handoffUV.v)
-          : facingFromDelta(recipientAg.u - handoffUV.u, recipientAg.v - handoffUV.v);
+          : isInstantPortal && act.voiceProjection?.listenerBustUV
+            ? facingFromDelta(
+                act.voiceProjection.listenerBustUV.u - handoffUV.u,
+                act.voiceProjection.listenerBustUV.v - handoffUV.v,
+              )
+            : facingFromDelta(recipientAg.u - handoffUV.u, recipientAg.v - handoffUV.v);
         if (!isAgentAwaitingGate(recipientAg)) {
+          if (act.targetPoseOverride) recipientAg.pose = act.targetPoseOverride;
           if (act.targetFacingOverride) recipientAg.facing = act.targetFacingOverride;
           if (act.targetStatusOverride) recipientAg.status = act.targetStatusOverride;
           if (act.targetActivityOverride) recipientAg.activity = act.targetActivityOverride;
-          if (act.targetBubbleOverride !== undefined) recipientAg.bubble = act.targetBubbleOverride;
+          recipientAg.bubble = null;
           if (isCurrentAct && act.useSilhouettePresentation && act.targetAgentId) {
-            applySilhouetteIfActive(working, act.targetAgentId, (clampedT - 0.58) / 0.2);
+            applySilhouetteIfActive(
+              working,
+              act.targetAgentId,
+              (clampedT - transitStart) / Math.max(0.05, transitEnd - transitStart),
+            );
           }
         } else {
           recipientAg.bubble = null;
         }
       }
       actorAg.status = 'HANDOFF';
+      actorAg.bubble = null;
       if (act.carriedProp) {
         working.carriedByAgent[act.actorId] = {
           ...act.carriedProp,
           ...(act.carriedProp.carrierKind ? { carrierPhase: 'handoff' } : {}),
+          inTransit: true,
         };
       }
-      const handoffT = (clampedT - 0.58) / 0.2;
+      if (act.smartTransfer && isCurrentAct) {
+        const portalProgress = clampUnitProgress(
+          (clampedT - transitStart) / Math.max(0.05, transitEnd - transitStart),
+        );
+        const phase = clampedT < midpointT ? 'depart' : 'arrive';
+        const anchor = phase === 'depart' ? act.smartTransfer.fromUV : act.smartTransfer.toUV;
+        (working.smartTransfers ??= []).push({
+          id: act.smartTransfer.id,
+          kind: 'portal',
+          phase,
+          actorId: act.actorId,
+          ...(act.targetAgentId ? { targetAgentId: act.targetAgentId } : {}),
+          fromUV: { ...act.smartTransfer.fromUV },
+          toUV: { ...act.smartTransfer.toUV },
+          pairToUV: { ...act.smartTransfer.toUV },
+          u: anchor.u,
+          v: anchor.v,
+          z: 18,
+          progress: portalProgress,
+          ...(act.smartTransfer.outputKind ? { outputKind: act.smartTransfer.outputKind } : {}),
+          ...(act.smartTransfer.label ? { label: act.smartTransfer.label } : {}),
+        });
+      }
+      const handoffT = (clampedT - transitStart) / Math.max(0.05, transitEnd - transitStart);
       if (
         isCurrentAct &&
         act.propPresentationOverride &&
@@ -3630,6 +4537,7 @@ function applyActSliceToWorking(
         working.propPresentationOverrides = appendTargetedOverride(
           working.propPresentationOverrides,
           act.propPresentationOverride,
+          overallProgress,
         );
       }
       return;
@@ -3640,14 +4548,18 @@ function applyActSliceToWorking(
       if (!isAgentAwaitingGate(recipientAg)) {
         if (act.targetStatusOverride) recipientAg.status = act.targetStatusOverride;
         if (act.targetActivityOverride) recipientAg.activity = act.targetActivityOverride;
-        if (act.targetBubbleOverride !== undefined) recipientAg.bubble = act.targetBubbleOverride;
+        recipientAg.bubble = null;
+        if (isComplete || clampedT >= 0.98) {
+          if (act.restoreTargetPose) recipientAg.pose = act.restoreTargetPose;
+          if (act.restoreTargetFacing) recipientAg.facing = act.restoreTargetFacing;
+        }
       } else {
         recipientAg.bubble = null;
       }
     }
     delete working.carriedByAgent[act.actorId];
 
-    const retT = (clampedT - 0.78) / 0.22;
+    const retT = (clampedT - transitEnd) / Math.max(0.05, 1 - transitEnd);
     if (act.returnWaypoints && act.returnWaypoints.length >= 2 && retT < 1) {
       const pt = interpolateRelayPoint(act.returnWaypoints, retT);
       const nextPt = interpolateRelayPoint(act.returnWaypoints, Math.min(1, retT + 0.06));
@@ -3682,12 +4594,19 @@ function applyActSliceToWorking(
       actorAg.targetStation = null;
       if (act.endStatus) actorAg.status = act.endStatus;
       if (act.endActivity) actorAg.activity = act.endActivity;
-      if (act.endBubble !== undefined) actorAg.bubble = act.endBubble;
+      actorAg.bubble = null;
     }
     return;
   }
 
   if (act.kind === 'qa_over_shoulder') {
+    const scanStart = act.waypoints.length >= 2 ? 0.38 : 0.05;
+    const partnerAg = act.targetAgentId ? working.agents[act.targetAgentId] : undefined;
+
+    if (isCurrentAct && clampedT < 0.99) {
+      emitConversationCueSlice(working, act, clampedT, scanStart, 0.97);
+    }
+
     if (act.waypoints.length >= 2 && clampedT < 0.38) {
       const walkT = clampedT / 0.38;
       const pt = interpolateRelayPoint(act.waypoints, walkT);
@@ -3722,28 +4641,81 @@ function applyActSliceToWorking(
       actorAg.activity = act.endActivity ?? 'Completed QA verification';
       actorAg.bubble = null;
 
-      if (act.ephemeralRigPlan?.kind !== 'audit_spec_grid') {
-        working.auditProbes.push({
-          auditorId: act.actorId,
-          targetId: act.targetAgentId ?? act.actorId,
-          verdict: act.verdict ?? 'PASS',
-          fromUV: { u: actorAg.u, v: actorAg.v },
-          toUV: { ...act.station.uv },
+      if (partnerAg && !isAgentAwaitingGate(partnerAg)) {
+        if (clampedT >= 0.98 || isComplete) {
+          if (act.restoreTargetPose) partnerAg.pose = act.restoreTargetPose;
+          if (act.restoreTargetFacing) partnerAg.facing = act.restoreTargetFacing;
+        } else if (clampedT >= scanStart) {
+          if (act.targetPoseOverride) partnerAg.pose = act.targetPoseOverride;
+          if (act.targetFacingOverride) partnerAg.facing = act.targetFacingOverride;
+        }
+      }
+
+      if ((clampedT >= 0.98 || isComplete) && !isAgentAwaitingGate(actorAg)) {
+        if (act.restoreActorPose) actorAg.pose = act.restoreActorPose;
+        if (act.restoreActorFacing) actorAg.facing = act.restoreActorFacing;
+      }
+
+      if (
+        act.qaProbePlan &&
+        partnerAg &&
+        clampedT >= scanStart &&
+        clampedT < 0.99
+      ) {
+        const probeT = clampUnitProgress((clampedT - scanStart) / (0.99 - scanStart));
+        const angle = probeT * Math.PI * 1.5;
+        const midU = act.qaProbePlan.remote
+          ? act.qaProbePlan.auditorUV.u + 0.32
+          : act.qaProbePlan.auditorUV.u * 0.45 + act.qaProbePlan.targetUV.u * 0.55;
+        const midV = act.qaProbePlan.remote
+          ? act.qaProbePlan.auditorUV.v + 0.16
+          : act.qaProbePlan.auditorUV.v * 0.45 + act.qaProbePlan.targetUV.v * 0.55;
+        (working.qaProbes ??= []).push({
+          id: act.qaProbePlan.id,
+          ...(act.qaProbePlan.runId ? { runId: act.qaProbePlan.runId } : {}),
+          ...(act.qaProbePlan.eventId ? { eventId: act.qaProbePlan.eventId } : {}),
+          auditorId: act.qaProbePlan.auditorId,
+          targetId: act.qaProbePlan.targetId,
+          ...(act.qaProbePlan.verdict ? { verdict: act.qaProbePlan.verdict } : {}),
+          orbUV: {
+            u: +(midU + Math.cos(angle) * 0.24).toFixed(3),
+            v: +(midV + Math.sin(angle) * 0.24).toFixed(3),
+          },
+          orbZ: 72,
+          targetUV: { ...act.qaProbePlan.targetUV },
+          targetZ: 56,
+          progress: probeT,
+          ...(act.qaProbePlan.remote ? { remote: true } : {}),
         });
+        if (act.ephemeralRigPlan?.kind !== 'audit_spec_grid') {
+          working.auditProbes.push({
+            auditorId: act.actorId,
+            targetId: act.qaProbePlan.targetId,
+            verdict: act.verdict ?? 'PASS',
+            fromUV: { u: actorAg.u, v: actorAg.v },
+            toUV: { ...act.qaProbePlan.targetUV },
+          });
+        }
       }
       if (
         isCurrentAct &&
         act.propPresentationOverride &&
         clampedT < 1 &&
-        (clampedT - 0.38) / 0.62 >= act.propPresentationOverride.minInteractFraction
+        (clampedT - scanStart) / Math.max(0.05, 1 - scanStart) >=
+          act.propPresentationOverride.minInteractFraction
       ) {
         working.propPresentationOverrides = appendTargetedOverride(
           working.propPresentationOverrides,
           act.propPresentationOverride,
+          overallProgress,
         );
       }
       if (isCurrentAct && act.useSilhouettePresentation && act.targetAgentId && clampedT < 0.999) {
-        applySilhouetteIfActive(working, act.targetAgentId, (clampedT - 0.38) / 0.62);
+        applySilhouetteIfActive(
+          working,
+          act.targetAgentId,
+          (clampedT - scanStart) / Math.max(0.05, 1 - scanStart),
+        );
       }
     }
     return;
@@ -3825,7 +4797,7 @@ function applyActSliceToWorking(
       actorAg.targetStation = null;
       if (act.endStatus) actorAg.status = act.endStatus;
       if (act.endActivity) actorAg.activity = act.endActivity;
-      if (act.endBubble !== undefined) actorAg.bubble = act.endBubble;
+      actorAg.bubble = null;
     }
 
     if (act.carriedProp) {
@@ -3846,29 +4818,36 @@ function applyActSliceToWorking(
   }
 
   if (act.kind === 'outbox_seal') {
-    if (act.waypoints.length >= 2 && clampedT < 0.78) {
-      const walkT = clampedT / 0.78;
-      const pt = interpolateRelayPoint(act.waypoints, walkT);
-      const nextPt = interpolateRelayPoint(act.waypoints, Math.min(1, walkT + 0.05));
-      actorAg.u = pt.u;
-      actorAg.v = pt.v;
-      actorAg.walkOriginU = pt.u;
-      actorAg.walkOriginV = pt.v;
-      actorAg.pose = 'walk';
-      actorAg.facing = facingFromDelta(nextPt.u - pt.u, nextPt.v - pt.v);
-      actorAg.walkPhase = walkT * 14;
-      actorAg.chairSlot = null;
-      actorAg.path = [act.endUV];
-      actorAg.status = 'CARRYING OUTPUT';
+    const walkCutoff = act.waypoints.length >= 2 ? 0.50 : 0.08;
+
+    if (clampedT < walkCutoff) {
+      if (act.waypoints.length >= 2) {
+        const walkT = clampedT / walkCutoff;
+        const pt = interpolateRelayPoint(act.waypoints, walkT);
+        const nextPt = interpolateRelayPoint(act.waypoints, Math.min(1, walkT + 0.05));
+        actorAg.u = pt.u;
+        actorAg.v = pt.v;
+        actorAg.walkOriginU = pt.u;
+        actorAg.walkOriginV = pt.v;
+        actorAg.pose = 'walk';
+        actorAg.facing = facingFromDelta(nextPt.u - pt.u, nextPt.v - pt.v);
+        actorAg.walkPhase = walkT * 14;
+        actorAg.chairSlot = null;
+        actorAg.path = [act.endUV];
+        actorAg.status = 'CARRYING OUTPUT';
+        if (isReplay) {
+          const trail = buildFootstepsAlongWaypoints(act.actorId, act.waypoints, walkT, center);
+          if (trail) working.footstepTrails.push(trail);
+        }
+      } else {
+        actorAg.pose = 'stand_tablet';
+        actorAg.status = 'CARRYING OUTPUT';
+      }
       if (act.carriedProp) {
         working.carriedByAgent[act.actorId] = {
           ...act.carriedProp,
           ...(act.carriedProp.carrierKind ? { carrierPhase: 'carry' } : {}),
         };
-      }
-      if (isReplay) {
-        const trail = buildFootstepsAlongWaypoints(act.actorId, act.waypoints, walkT, center);
-        if (trail) working.footstepTrails.push(trail);
       }
       return;
     }
@@ -3884,25 +4863,53 @@ function applyActSliceToWorking(
     actorAg.chairSlot = null;
     actorAg.path = [];
     actorAg.targetStation = null;
-    actorAg.status = act.endStatus ?? 'SEALED OUTPUT';
-    actorAg.activity = act.endActivity ?? 'Sealed verified Output at Outbox';
     actorAg.bubble = null;
 
-    if (clampedT < 0.9 && act.carriedProp) {
-      working.carriedByAgent[act.actorId] = {
-        ...act.carriedProp,
-        ...(act.carriedProp.carrierKind ? { carrierPhase: 'seal' } : {}),
-      };
-    } else {
-      delete working.carriedByAgent[act.actorId];
+    if (clampedT < 0.85) {
+      actorAg.status = 'DISPATCHING DRONE';
+      actorAg.activity = act.endActivity ?? 'Quad-Drone flying Output to Outbox';
+      if (act.carriedProp) {
+        working.carriedByAgent[act.actorId] = {
+          ...act.carriedProp,
+          ...(act.carriedProp.carrierKind ? { carrierPhase: 'seal' } : {}),
+          inTransit: true,
+        };
+      }
+      if (act.smartTransfer && isCurrentAct) {
+        const droneT = clampUnitProgress((clampedT - walkCutoff) / (0.85 - walkCutoff));
+        const pose = computeDroneFlightPose(act.smartTransfer.fromUV, act.smartTransfer.toUV, droneT);
+        (working.smartTransfers ??= []).push({
+          id: act.smartTransfer.id,
+          kind: 'drone',
+          phase: pose.phase,
+          actorId: act.actorId,
+          fromUV: { ...act.smartTransfer.fromUV },
+          toUV: { ...act.smartTransfer.toUV },
+          u: pose.u,
+          v: pose.v,
+          z: pose.z,
+          headingDeg: pose.headingDeg,
+          progress: droneT,
+          ...(typeof act.smartTransfer.outputNumber === 'number'
+            ? { outputNumber: act.smartTransfer.outputNumber }
+            : {}),
+          ...(act.smartTransfer.outputKind ? { outputKind: act.smartTransfer.outputKind } : {}),
+          ...(act.smartTransfer.label ? { label: act.smartTransfer.label } : {}),
+        });
+      }
+      return;
     }
 
-    if (act.propPatch && clampedT >= 0.78) {
+    // Arrival & commit (>= 0.85)
+    actorAg.status = act.endStatus ?? 'SEALED OUTPUT';
+    actorAg.activity = act.endActivity ?? 'Sealed verified Output at Outbox';
+    delete working.carriedByAgent[act.actorId];
+
+    if (act.propPatch) {
       working.propState = { ...working.propState, ...act.propPatch };
     }
     if (
       typeof act.outputNumber === 'number' &&
-      clampedT >= 0.78 &&
       working.archivedOutputCount < act.outputNumber
     ) {
       working.archivedOutputCount = act.outputNumber;
@@ -3914,6 +4921,48 @@ function applyActSliceToWorking(
         u: act.station.uv.u,
         v: act.station.uv.v,
       });
+    }
+
+    if (isCurrentAct && clampedT < 0.99) {
+      const arrivalProgress = clampUnitProgress((clampedT - 0.85) / 0.14);
+      working.outboxArrivalProgress = arrivalProgress;
+      emitConversationCueSlice(working, act, clampedT, 0.85, 0.98);
+      if (act.celebrationPlan) {
+        const castAgentIds = [...working.activeAgentIds];
+        const durationMs = 1400;
+        const agentBeats: StageCelebrationAgentBeat[] = castAgentIds.map((aid, idx) => {
+          const ag = working.agents[aid];
+          const overlayOnly = Boolean(
+            ag && (isAgentAwaitingGate(ag) || ag.path.length > 0 || ag.status === 'WALKING'),
+          );
+          if (ag && !overlayOnly) {
+            ag.pose = act.celebrationPlan!.pose;
+          }
+          const staggerOffsetRatio = Math.min(0.65, (idx * 80) / durationMs);
+          return {
+            agentId: aid,
+            uv: ag ? { u: ag.u, v: ag.v } : { ...act.celebrationPlan!.anchorUV },
+            pose: act.celebrationPlan!.pose,
+            progress: clampUnitProgress(
+              (arrivalProgress - staggerOffsetRatio) / Math.max(0.1, 1 - staggerOffsetRatio),
+            ),
+            overlayOnly,
+          };
+        });
+        (working.celebrations ??= []).push({
+          id: `celeb_${act.id}`,
+          archiveIdentityKey: act.celebrationPlan.archiveIdentityKey,
+          kind: act.celebrationPlan.kind,
+          pose: act.celebrationPlan.pose,
+          ...(act.celebrationPlan.outputKind ? { outputKind: act.celebrationPlan.outputKind } : {}),
+          ...(act.celebrationPlan.useThemeFallback ? { useThemeFallback: true } : {}),
+          anchorUV: { ...act.celebrationPlan.anchorUV },
+          castAgentIds,
+          agentBeats,
+          progress: arrivalProgress,
+          durationMs,
+        });
+      }
     }
   }
 }
@@ -4054,6 +5103,12 @@ export function evaluateChoreographyAtProgress(
   working.ephemeralProps = [];
   working.propPresentationOverrides = [];
   working.agentPresentation = {};
+  working.voiceProjections = [];
+  working.conversationCallouts = [];
+  working.qaProbes = [];
+  working.smartTransfers = [];
+  working.celebrations = [];
+  working.outboxArrivalProgress = null;
 
   const totalDurationMs = acts.reduce(
     (maxEnd, act) => Math.max(maxEnd, act.offsetMs + Math.max(1, act.durationMs)),
@@ -4080,7 +5135,18 @@ export function evaluateChoreographyAtProgress(
         ? act === orderedActs[orderedActs.length - 1]?.act
         : timeMs >= act.offsetMs && timeMs <= act.offsetMs + dur;
 
-    applyActSliceToWorking(working, act, localT, isCurrentAct, opts.isReplay, center);
+    applyActSliceToWorking(working, act, localT, isCurrentAct, opts.isReplay, center, progress);
+    if (
+      !isCurrentAct &&
+      act.kind === 'command_briefing' &&
+      act.eventType === 'task.assigned' &&
+      timeMs > act.offsetMs + dur &&
+      timeMs <= act.offsetMs + dur + 600 &&
+      progress < 0.99
+    ) {
+      const tailFrac = 0.72 + ((timeMs - (act.offsetMs + dur)) / 600) * 0.25;
+      emitConversationCueSlice(working, act, Math.min(0.98, tailFrac), 0.05, 0.95);
+    }
   }
 
   const rigPhaseInfo = evaluateEphemeralRigPhase(progress);
@@ -4134,6 +5200,9 @@ export function evaluateChoreographyAtProgress(
       if (act.targetAgentId) {
         const targetNow = working.agents[act.targetAgentId];
         if (targetNow) targetRoomKeys.add(getRoomKeyFromUV(targetNow));
+      }
+      for (const pid of (working.celebrations ?? []).flatMap((c) => c.castAgentIds)) {
+        participantIds.add(pid);
       }
     }
 
@@ -4342,14 +5411,12 @@ export function resolveOutputProvenanceFocus(
   const exactOutbox = output.outboxGroupKey
     ? groups.find((g) => g.groupKey === output.outboxGroupKey) ?? null
     : null;
-  const fallbackOutboxRes = exactOutbox
-    ? null
-    : resolveStationByCapability('outbox', rooms, groups);
-  const outboxGroup =
-    exactOutbox ??
-    (fallbackOutboxRes && !fallbackOutboxRes.degraded ? fallbackOutboxRes.group : null);
+  const canonicalOutbox = exactOutbox ? null : resolveCanonicalOutboxPlacement(rooms, groups);
+  const outboxGroup = exactOutbox ?? canonicalOutbox?.group ?? null;
 
-  if (outboxGroup) {
+  if (!exactOutbox && canonicalOutbox) {
+    targetPoints.push({ ...canonicalOutbox.monumentUV });
+  } else if (outboxGroup) {
     targetPoints.push({ u: outboxGroup.centerU, v: outboxGroup.centerV });
   }
 
@@ -4510,7 +5577,7 @@ export function projectCastFilteredSnapshot(
         facing: existing?.facing ?? preferredSlot.facing,
         status: existing?.status ?? preferredSlot.status,
         activity: existing?.activity ?? preferredSlot.activity,
-        bubble: existing?.bubble ?? preferredSlot.bubble ?? null,
+        bubble: null,
         stationKey: preferredSlot.key,
         groupKey: preferredSlot.groupKey,
         chairSlot: preferredSlot.chairSlot,
@@ -4550,7 +5617,7 @@ export function projectCastFilteredSnapshot(
       facing: existing?.facing ?? 'SE',
       status: existing?.status ?? 'Ready',
       activity: existing?.activity ?? 'Ready at station',
-      bubble: existing?.bubble ?? null,
+      bubble: null,
       stationKey: existing?.stationKey ?? null,
       groupKey: existing?.groupKey ?? null,
       chairSlot: existing?.chairSlot ?? null,
@@ -4577,9 +5644,34 @@ export function projectCastFilteredSnapshot(
       .map(cloneEphemeralProp)
       .filter((rig) => rig.participantAgentIds.some((id) => castSet.has(id))),
     propPresentationOverrides: snapshot.propPresentationOverrides
-      ? snapshot.propPresentationOverrides.map((o) => ({ ...o }))
+      ? snapshot.propPresentationOverrides.map((o) => ({
+          ...o,
+          ...(o.anchorUV ? { anchorUV: { ...o.anchorUV } } : {}),
+        }))
       : [],
     agentPresentation: filteredPresentation,
+    voiceProjections: (snapshot.voiceProjections ?? [])
+      .filter((vp) => castSet.has(vp.speakerId) || castSet.has(vp.listenerId))
+      .map(cloneVoiceProjection),
+    conversationCallouts: (snapshot.conversationCallouts ?? [])
+      .filter((c) => castSet.has(c.speakerId))
+      .map((c) => ({ ...c })),
+    qaProbes: (snapshot.qaProbes ?? [])
+      .filter((p) => castSet.has(p.auditorId) && castSet.has(p.targetId))
+      .map(cloneQaProbe),
+    smartTransfers: (snapshot.smartTransfers ?? [])
+      .filter((x) => castSet.has(x.actorId))
+      .map(cloneSmartTransfer),
+    celebrations: (snapshot.celebrations ?? [])
+      .map((c) => ({
+        ...cloneCelebrationCue(c),
+        castAgentIds: c.castAgentIds.filter((id) => castSet.has(id)),
+        agentBeats: c.agentBeats
+          .filter((b) => castSet.has(b.agentId))
+          .map((b) => ({ ...b, uv: { ...b.uv } })),
+      }))
+      .filter((c) => c.castAgentIds.length > 0),
+    outboxArrivalProgress: snapshot.outboxArrivalProgress ?? null,
     spotlight: snapshot.spotlight
       ? {
           ...snapshot.spotlight,
@@ -4645,6 +5737,7 @@ function buildRuntimeEventFromBlockDescriptor(
     durationMs: number;
     headline: string;
     detail: string;
+    dialogue?: DialogueExchange;
   },
   priorOutputKind?: OutputKind,
 ): RuntimeEvent {
@@ -4667,6 +5760,7 @@ function buildRuntimeEventFromBlockDescriptor(
     summary: turn.detail,
     ...(turn.outputKind ? { outputKind: turn.outputKind } : {}),
     ...(priorOutputKind ? { priorOutputKind } : {}),
+    ...(turn.dialogue ? { dialogue: turn.dialogue } : {}),
   };
 
   switch (turn.eventType) {
@@ -4697,14 +5791,22 @@ function buildRuntimeEventFromBlockDescriptor(
         event: 'tool.invoked',
         tool: turn.phase,
       };
-    case 'qa.completed':
+    case 'qa.completed': {
+      if (turn.verdict === 'PASS' || turn.verdict === 'REVISE') {
+        return {
+          ...base,
+          event: 'qa.completed',
+          to: turn.toAgentId ?? turn.targetAgentId ?? 'ara',
+          ...(turn.targetAgentId ? { targetAgentId: turn.targetAgentId } : {}),
+          verdict: turn.verdict,
+        };
+      }
       return {
         ...base,
-        event: 'qa.completed',
-        to: turn.toAgentId ?? turn.targetAgentId ?? 'ara',
-        targetAgentId: turn.targetAgentId ?? turn.toAgentId ?? 'ara',
-        verdict: turn.verdict ?? 'PASS',
+        event: 'tool.invoked',
+        tool: 'qa_scan',
       };
+    }
     case 'hitl.requested':
       return {
         ...base,
@@ -5257,6 +6359,13 @@ export function buildPiecewiseTimeMap(
       compareAscii(a.block.blockId, b.block.blockId),
   );
 
+  const blockDurById = new Map<string, number>();
+  for (const item of positiveBlocks) {
+    blockDurById.set(item.block.blockId, Math.max(1, item.endMs - item.startMs));
+  }
+  const targetBlock3xMs = (bDurMs: number): number =>
+    Math.min(4400, Math.max(1600, Math.round(1500 + 340 * Math.log1p(bDurMs / 1000))));
+
   const rawIntervals: Array<{
     index: number;
     simStartMs: number;
@@ -5293,7 +6402,27 @@ export function buildPiecewiseTimeMap(
       const dur = current.simEndMs - current.simStartMs;
       const basePx = 16 * Math.log1p(dur / 1000);
       const width = Math.max(minSpanPx, basePx);
-      const playbackMs = Math.max(1, Math.round(12 * width));
+      const segDurMs = Math.max(1, dur);
+      const activeBlockDurs: number[] = [];
+      for (const bid of current.activeBlockIds) {
+        const bDur = blockDurById.get(bid);
+        if (bDur !== undefined && bDur > 0) {
+          activeBlockDurs.push(bDur);
+        }
+      }
+      const playbackMs =
+        activeBlockDurs.length > 0
+          ? Math.max(
+              60,
+              Math.round(
+                Math.max(
+                  ...activeBlockDurs.map(
+                    (bDurMs) => targetBlock3xMs(bDurMs) * (segDurMs / bDurMs),
+                  ),
+                ),
+              ),
+            )
+          : Math.max(60, targetBlock3xMs(segDurMs));
       segments.push({
         index: current.index,
         simStartMs: current.simStartMs,
@@ -5534,6 +6663,12 @@ function clearTransientSnapshotLayersMut(snapshot: StageWorldSnapshot): void {
   snapshot.ephemeralProps = [];
   snapshot.propPresentationOverrides = [];
   snapshot.agentPresentation = {};
+  snapshot.voiceProjections = [];
+  snapshot.conversationCallouts = [];
+  snapshot.qaProbes = [];
+  snapshot.smartTransfers = [];
+  snapshot.celebrations = [];
+  snapshot.outboxArrivalProgress = null;
   snapshot.spotlight = null;
 }
 
@@ -5679,10 +6814,11 @@ function applyBlockSettlementToStageMut(
     const targetWorking = working.agents[tid];
     const targetEvaluated = settledEval.agents[tid];
     if (targetWorking && targetEvaluated && !isAgentAwaitingGate(targetWorking)) {
+      targetWorking.pose = targetEvaluated.pose;
       targetWorking.facing = targetEvaluated.facing;
       targetWorking.status = targetEvaluated.status;
       targetWorking.activity = targetEvaluated.activity;
-      targetWorking.bubble = targetEvaluated.bubble;
+      targetWorking.bubble = null;
     }
   }
 
@@ -6155,10 +7291,11 @@ export function evaluateDagAtPlayhead(
       const targetWorking = working.agents[tid];
       const targetEval = evalWorking.agents[tid];
       if (targetWorking && targetEval && !isAgentAwaitingGate(targetWorking)) {
+        targetWorking.pose = targetEval.pose;
         targetWorking.facing = targetEval.facing;
         targetWorking.status = targetEval.status;
         targetWorking.activity = targetEval.activity;
-        targetWorking.bubble = targetEval.bubble;
+        targetWorking.bubble = null;
       }
     }
 
@@ -6178,8 +7315,76 @@ export function evaluateDagAtPlayhead(
           ...(working.propPresentationOverrides ?? []).filter(
             (e) => !(e.roomKey === ov.roomKey && e.placementKey === ov.placementKey),
           ),
-          { ...ov },
+          {
+            ...ov,
+            ...(ov.anchorUV ? { anchorUV: { ...ov.anchorUV } } : {}),
+          },
         ];
+      }
+      for (const vp of evalWorking.voiceProjections ?? []) {
+        const list = (working.voiceProjections ??= []);
+        if (!list.some((existing) => existing.id === vp.id)) {
+          list.push(cloneVoiceProjection(vp));
+        }
+      }
+      for (const callout of evalWorking.conversationCallouts ?? []) {
+        const speakerAg = working.agents[callout.speakerId];
+        if (!speakerAg || isAgentAwaitingGate(speakerAg)) continue;
+        const list = (working.conversationCallouts ??= []);
+        if (!list.some((existing) => existing.id === callout.id)) {
+          list.push({ ...callout });
+        }
+      }
+      for (const probe of evalWorking.qaProbes ?? []) {
+        if (!working.agents[probe.targetId]) continue;
+        const list = (working.qaProbes ??= []);
+        if (!list.some((existing) => existing.id === probe.id)) {
+          list.push(cloneQaProbe(probe));
+        }
+      }
+      for (const xfer of evalWorking.smartTransfers ?? []) {
+        const list = (working.smartTransfers ??= []);
+        if (!list.some((existing) => existing.id === xfer.id)) {
+          list.push(cloneSmartTransfer(xfer));
+        }
+      }
+      for (const celeb of evalWorking.celebrations ?? []) {
+        const celebList = (working.celebrations ??= []);
+        if (celebList.some((existing) => existing.id === celeb.id)) continue;
+        const displayedCast = [...working.activeAgentIds];
+        const nextBeats: StageCelebrationAgentBeat[] = displayedCast.map((aid, idx) => {
+          const ag = working.agents[aid];
+          const overlayOnly = Boolean(
+            ag && (isAgentAwaitingGate(ag) || ag.path.length > 0 || ag.status === 'WALKING'),
+          );
+          if (ag && !overlayOnly) {
+            ag.pose = celeb.pose;
+          }
+          spotlightParticipants.add(aid);
+          const staggerOffsetRatio = Math.min(0.65, (idx * 80) / celeb.durationMs);
+          return {
+            agentId: aid,
+            uv: ag ? { u: ag.u, v: ag.v } : { ...celeb.anchorUV },
+            pose: celeb.pose,
+            progress: clampUnitProgress(
+              (celeb.progress - staggerOffsetRatio) / Math.max(0.1, 1 - staggerOffsetRatio),
+            ),
+            overlayOnly,
+          };
+        });
+        celebList.push({
+          ...cloneCelebrationCue(celeb),
+          castAgentIds: displayedCast,
+          agentBeats: nextBeats,
+        });
+      }
+      if (
+        typeof evalWorking.outboxArrivalProgress === 'number' &&
+        (working.outboxArrivalProgress === null ||
+          working.outboxArrivalProgress === undefined ||
+          evalWorking.outboxArrivalProgress > working.outboxArrivalProgress)
+      ) {
+        working.outboxArrivalProgress = evalWorking.outboxArrivalProgress;
       }
       const propKeys = Object.keys(cp.startSnapshot.propState) as Array<keyof PropInteractionState>;
       for (const key of propKeys) {
@@ -6374,6 +7579,7 @@ export function compileThreadDagReplayPlan(
         durationMs: block.durationMs,
         headline: block.headline,
         detail: block.summary,
+        dialogue: block.dialogue,
       },
       lastOutputKind,
     );
@@ -6527,6 +7733,7 @@ export function compileRecordedFactoryThread(
             durationMs: block.durationMs,
             headline: block.headline,
             detail: block.summary,
+            dialogue: block.dialogue,
           },
           lastOutputKind,
         ),
@@ -6620,7 +7827,9 @@ export function compileRecordedFactoryThread(
           role: turn.role,
           qaVerified: true,
           archivedAt: turn.endedAt,
-          destinationLabel: provenance.outboxRoomKey ? 'Command Outbox' : 'Outbox Archive',
+          destinationLabel:
+            resolveCanonicalOutboxPlacement(lockedRooms)?.destinationLabel ??
+            (provenance.outboxRoomKey ? 'Command Outbox' : 'Outbox Archive'),
           pr: seed.prNumber,
           sourceRunId: seed.threadId,
           sourceThreadEntryId: turn.turnId,
@@ -6752,7 +7961,9 @@ export function compileRecordedFactoryThread(
         role: turn.role,
         qaVerified: true,
         archivedAt: turn.endedAt,
-        destinationLabel: provenance.outboxRoomKey ? 'Command Outbox' : 'Outbox Archive',
+        destinationLabel:
+          resolveCanonicalOutboxPlacement(lockedRooms)?.destinationLabel ??
+          (provenance.outboxRoomKey ? 'Command Outbox' : 'Outbox Archive'),
         pr: seed.prNumber,
         sourceRunId: seed.threadId,
         sourceThreadEntryId: turn.turnId,

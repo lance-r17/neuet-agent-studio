@@ -1,5 +1,5 @@
 import type { ChangeEvent, ReactElement } from 'react';
-import type { ReplayMode, ThemeId } from '../../engine/types';
+import type { ReplayMode, ReplaySpeed, ThemeId } from '../../engine/types';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
 import '../choreography.css';
 
@@ -18,7 +18,7 @@ export interface StageReplayPillProps {
   mode?: ReplayMode;
   turnIndex?: number;
   totalTurns?: number;
-  speed: 2 | 3 | 4;
+  speed: ReplaySpeed;
   progress: number;
   paused: boolean;
   sourceElapsedMs?: number | null;
@@ -28,7 +28,7 @@ export interface StageReplayPillProps {
   reducedMotion?: boolean;
   compact?: boolean;
   onSeek: (progress: number) => void;
-  onSpeedChange: (speed: 2 | 3 | 4) => void;
+  onSpeedChange: (speed: ReplaySpeed) => void;
   onModeChange?: (mode: ReplayMode) => void;
   onPrevTurn?: () => void;
   onNextTurn?: () => void;
@@ -52,7 +52,7 @@ export interface StageMemoryLensProps {
   active?: boolean;
 }
 
-const REPLAY_SPEED_OPTIONS: readonly (2 | 3 | 4)[] = [2, 3, 4];
+const REPLAY_SPEED_OPTIONS: readonly ReplaySpeed[] = [0.5, 1, 2, 3, 4];
 const REPLAY_MODE_OPTIONS: ReadonlyArray<{ id: ReplayMode; label: string }> = [
   { id: 'flow', label: 'Flow ->' },
   { id: 'single', label: '1-Card' },

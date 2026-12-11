@@ -50,7 +50,7 @@ export interface BottomStudioDeckProps {
   threadPanelSlot?: ReactNode;
 }
 
-const SPEED_OPTIONS: readonly ReplaySpeed[] = [2, 3, 4];
+const SPEED_OPTIONS: readonly ReplaySpeed[] = [0.5, 1, 2, 3, 4];
 
 export function BottomStudioDeck({
   theme,
@@ -119,7 +119,7 @@ export function BottomStudioDeck({
     hasRealEpoch && activeDag
       ? `${formatWallClockHhMmSs(playheadMs)} / ${formatWallClockHhMmSs(activeDag.timeMap.simEndMs)}`
       : `${formatElapsedClock(simElapsedMs)} / ${formatElapsedClock(simTotalMs)}`;
-  const currentSpeed: ReplaySpeed = replaySession?.speed ?? 3;
+  const currentSpeed: ReplaySpeed = replaySession?.speed ?? 1;
   const isComplete = Boolean(replaySession && replaySession.progress >= 1 && replaySession.paused);
 
   const deckStyle: CSSProperties = {
