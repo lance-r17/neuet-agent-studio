@@ -1064,7 +1064,22 @@ describe('Audit Round 1 Blocking Phase B Fixes (Regressions)', () => {
       store.actions.submitCommandPrompt();
       const runId = store.getState().activeLiveThreadId!;
 
-      // 1. Positive neutral verdict (undefined) on valid duo
+      // Compile-time regression guard: qa.completed strictly requires verdict: AuditVerdict
+      // @ts-expect-error qa.completed requires verdict
+      const invalidMissingVerdictQa: Extract<RuntimeEvent, { event: 'qa.completed' }> = {
+        ts: '2026-12-05T09:42:02Z',
+        eventId: 'qa_compile_guard',
+        lifecycle: 'completed',
+        runId,
+        event: 'qa.completed',
+        from: 'leo',
+        to: 'kai',
+        agentId: 'leo',
+        targetAgentId: 'kai',
+      };
+      expect(invalidMissingVerdictQa.event).toBe('qa.completed');
+
+      // 1. Positive defensive neutral runtime verdict when an untyped external payload omits verdict
       emit({
         ts: '2026-12-05T09:42:02Z',
         eventId: 'qa_neutral_valid',
@@ -1081,7 +1096,7 @@ describe('Audit Round 1 Blocking Phase B Fixes (Regressions)', () => {
         role: 'auditor',
         station: 'qa_review',
         title: 'Neutral QA Scan On Grid',
-      });
+      } as unknown as RuntimeEvent);
 
       stepFrames(store, 38, 1 / 60);
       const midNeutral = store.getState();

@@ -3221,8 +3221,9 @@ export function composeSceneBeats(
       const auditorAg = agents[auditorId];
       const targetAg = targetAgentId ? agents[targetAgentId] : undefined;
       const startUV = getAgentCurrentUV(auditorAg, rooms);
+      const rawVerdict = (event as { verdict?: unknown }).verdict;
       const verdict: AuditVerdict | undefined =
-        event.verdict === 'PASS' || event.verdict === 'REVISE' ? event.verdict : undefined;
+        rawVerdict === 'PASS' || rawVerdict === 'REVISE' ? rawVerdict : undefined;
       const qaStatusLabel =
         verdict === 'REVISE' ? 'QA REVISE' : verdict === 'PASS' ? 'QA PASS' : 'QA SCAN';
       const qaCopy = sanitizeCalloutCopy(
@@ -5790,14 +5791,22 @@ function buildRuntimeEventFromBlockDescriptor(
         event: 'tool.invoked',
         tool: turn.phase,
       };
-    case 'qa.completed':
+    case 'qa.completed': {
+      if (turn.verdict === 'PASS' || turn.verdict === 'REVISE') {
+        return {
+          ...base,
+          event: 'qa.completed',
+          to: turn.toAgentId ?? turn.targetAgentId ?? 'ara',
+          ...(turn.targetAgentId ? { targetAgentId: turn.targetAgentId } : {}),
+          verdict: turn.verdict,
+        };
+      }
       return {
         ...base,
-        event: 'qa.completed',
-        to: turn.toAgentId ?? turn.targetAgentId ?? 'ara',
-        ...(turn.targetAgentId ? { targetAgentId: turn.targetAgentId } : {}),
-        ...(turn.verdict ? { verdict: turn.verdict } : {}),
+        event: 'tool.invoked',
+        tool: 'qa_scan',
       };
+    }
     case 'hitl.requested':
       return {
         ...base,

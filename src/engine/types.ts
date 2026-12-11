@@ -1070,7 +1070,7 @@ export type RuntimeEvent =
     })
   | (RuntimeEventBase & {
       event: 'qa.completed';
-      verdict?: AuditVerdict;
+      verdict: AuditVerdict;
       auditEngine?: string;
       targetAgentId?: AgentId;
     })
