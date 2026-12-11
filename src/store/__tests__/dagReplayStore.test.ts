@@ -64,29 +64,38 @@ describe('DAG Replay Store Bridge & Live Lifecycle Observations', () => {
       store.actions.startThreadReplay(thread.entries[12].id);
       const initialSimMs = store.getState().replaySession!.playheadSimMs!;
       expect(initialSimMs).toBe(b13StartMs);
+      expect(store.getState().replaySession?.speed).toBe(1);
 
-      // Speed change preserves exact playheadSimMs
-      store.actions.setReplaySpeed(4);
-      expect(store.getState().replaySession?.speed).toBe(4);
-      expect(store.getState().replaySession?.playheadSimMs).toBe(initialSimMs);
+      // Invalid speeds are strict no-ops
+      store.actions.setReplaySpeed(0 as never);
+      store.actions.setReplaySpeed(5 as never);
+      store.actions.setReplaySpeed(Number.NaN as never);
+      expect(store.getState().replaySession?.speed).toBe(1);
 
-      store.actions.setReplaySpeed(2);
-      expect(store.getState().replaySession?.speed).toBe(2);
-      expect(store.getState().replaySession?.playheadSimMs).toBe(initialSimMs);
+      // Speed changes across all 5 tiers preserve exact playheadSimMs
+      for (const nextSpeed of [0.5, 1, 2, 3, 4] as const) {
+        store.actions.setReplaySpeed(nextSpeed);
+        expect(store.getState().replaySession?.speed).toBe(nextSpeed);
+        expect(store.getState().replaySession?.playheadSimMs).toBe(initialSimMs);
+      }
 
-      // Compare 3x vs 2x advancement in 1-Card ('single') mode
+      // Compare strictly monotonic advancement across 0.5x < 1x < 2x < 3x < 4x in 1-Card ('single') mode
       store.actions.setReplayMode('single');
-      store.actions.setReplaySpeed(2);
-      store.stepSimulation(0.2);
-      const advAt2x = store.getState().replaySession!.playheadSimMs! - initialSimMs;
-
-      store.actions.restartReplay();
-      store.actions.setReplaySpeed(3);
-      store.stepSimulation(0.2);
-      const advAt3x = store.getState().replaySession!.playheadSimMs! - initialSimMs;
-      expect(advAt3x).toBeGreaterThan(advAt2x);
+      const advancements: number[] = [];
+      for (const sp of [0.5, 1, 2, 3, 4] as const) {
+        store.actions.restartReplay();
+        store.actions.setReplaySpeed(sp);
+        store.stepSimulation(0.2);
+        const adv = store.getState().replaySession!.playheadSimMs! - initialSimMs;
+        advancements.push(adv);
+      }
+      expect(advancements[0]).toBeGreaterThan(0);
+      for (let idx = 1; idx < advancements.length; idx++) {
+        expect(advancements[idx]).toBeGreaterThan(advancements[idx - 1]);
+      }
 
       // Loop wraps within selected block bounds without pausing
+      store.actions.setReplaySpeed(3);
       store.actions.setReplayMode('loop');
       for (let i = 0; i < 40; i++) {
         store.stepSimulation(0.2);
@@ -105,7 +114,7 @@ describe('DAG Replay Store Bridge & Live Lifecycle Observations', () => {
       store.actions.setReplayMode('flow');
       store.actions.toggleReplayPlayback();
       store.actions.toggleReplayPlayback();
-      for (let i = 0; i < 200; i++) {
+      for (let i = 0; i < 500; i++) {
         if (store.getState().replaySession?.paused) break;
         store.stepSimulation(1.0);
       }

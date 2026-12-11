@@ -6359,6 +6359,13 @@ export function buildPiecewiseTimeMap(
       compareAscii(a.block.blockId, b.block.blockId),
   );
 
+  const blockDurById = new Map<string, number>();
+  for (const item of positiveBlocks) {
+    blockDurById.set(item.block.blockId, Math.max(1, item.endMs - item.startMs));
+  }
+  const targetBlock3xMs = (bDurMs: number): number =>
+    Math.min(4400, Math.max(1600, Math.round(1500 + 340 * Math.log1p(bDurMs / 1000))));
+
   const rawIntervals: Array<{
     index: number;
     simStartMs: number;
@@ -6395,7 +6402,27 @@ export function buildPiecewiseTimeMap(
       const dur = current.simEndMs - current.simStartMs;
       const basePx = 16 * Math.log1p(dur / 1000);
       const width = Math.max(minSpanPx, basePx);
-      const playbackMs = Math.max(1, Math.round(12 * width));
+      const segDurMs = Math.max(1, dur);
+      const activeBlockDurs: number[] = [];
+      for (const bid of current.activeBlockIds) {
+        const bDur = blockDurById.get(bid);
+        if (bDur !== undefined && bDur > 0) {
+          activeBlockDurs.push(bDur);
+        }
+      }
+      const playbackMs =
+        activeBlockDurs.length > 0
+          ? Math.max(
+              60,
+              Math.round(
+                Math.max(
+                  ...activeBlockDurs.map(
+                    (bDurMs) => targetBlock3xMs(bDurMs) * (segDurMs / bDurMs),
+                  ),
+                ),
+              ),
+            )
+          : Math.max(60, targetBlock3xMs(segDurMs));
       segments.push({
         index: current.index,
         simStartMs: current.simStartMs,

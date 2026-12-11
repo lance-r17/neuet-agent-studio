@@ -3225,6 +3225,15 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
     await expect(page.getByTestId('aero-probe-orb').first()).toHaveAttribute('data-compact', 'true');
     await expect(page.getByTestId('aero-probe-verdict-revise')).toBeVisible();
+    const mobileSpeedCycle = page.getByTestId('workbench-speed-cycle');
+    await expect(mobileSpeedCycle).toHaveText('1x');
+    await expect(page.getByTestId('stage-conversation-caption')).toHaveCount(0);
+    await mobileSpeedCycle.click();
+    await expect(mobileSpeedCycle).toHaveText('2x');
+    await expect(page.getByTestId('stage-conversation-caption')).toHaveCount(0);
+    await mobileSpeedCycle.click();
+    await expect(mobileSpeedCycle).toHaveText('3x');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
     await expect(page.getByTestId('stage-conversation-caption')).toHaveAttribute(
       'data-caption-kind',
       'dialogue',

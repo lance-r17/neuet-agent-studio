@@ -707,7 +707,11 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
       expect(bottomDeckHtml).toContain('role="separator"');
       expect(bottomDeckHtml).toContain('aria-orientation="vertical"');
       expect(bottomDeckHtml).toContain('aria-orientation="horizontal"');
+      expect(bottomDeckHtml).toContain('data-testid="stage-replay-speed-0.5"');
+      expect(bottomDeckHtml).toContain('data-testid="stage-replay-speed-1"');
+      expect(bottomDeckHtml).toContain('data-testid="stage-replay-speed-2"');
       expect(bottomDeckHtml).toContain('data-testid="stage-replay-speed-3"');
+      expect(bottomDeckHtml).toContain('data-testid="stage-replay-speed-4"');
       expect(bottomDeckHtml).toContain('data-testid="workbench-timecode"');
       expect(bottomDeckHtml).toContain('data-testid="stage-replay-return-live"');
       expect(bottomDeckHtml).toContain('data-testid="dock-switch-bottom"');

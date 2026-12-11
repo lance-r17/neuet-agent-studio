@@ -491,7 +491,7 @@ export type HarnessReplayParam = number | 'output';
 
 type EventLifecycle = 'started' | 'completed';
 
-export type ReplaySpeed = 2 | 3 | 4;
+export type ReplaySpeed = 0.5 | 1 | 2 | 3 | 4;
 
 export interface CameraPose {
   camX: number;

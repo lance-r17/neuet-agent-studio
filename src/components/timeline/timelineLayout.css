@@ -229,6 +229,42 @@
 }
 
 @container desktop-shell (max-width: 1279px) {
+  .bottom-studio-deck .workbench-header {
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .bottom-studio-deck .workbench-header__left {
+    gap: 6px;
+  }
+
+  .bottom-studio-deck .workbench-header__right {
+    gap: 4px;
+  }
+
+  .bottom-studio-deck .workbench-transport {
+    gap: 3px;
+  }
+
+  .bottom-studio-deck .workbench-speeds {
+    gap: 1.5px;
+  }
+
+  .bottom-studio-deck .workbench-btn {
+    padding: 0 6.5px;
+    font-size: 10px;
+  }
+
+  .bottom-studio-deck .workbench-btn--compact {
+    padding: 0 4.5px;
+    font-size: 9.5px;
+  }
+
+  .bottom-studio-deck .workbench-timecode {
+    padding: 1px 5px;
+    font-size: 9px;
+  }
+
   .studio-right-workbench__card {
     width: var(--right-workbench-custom-width, clamp(376px, 37cqw, 404px));
   }

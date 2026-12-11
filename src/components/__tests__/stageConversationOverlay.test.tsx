@@ -147,25 +147,27 @@ describe('StageConversationOverlay & One-Way Hard Rule 11 Placement', () => {
       },
     ];
 
-    const html2x = renderToStaticMarkup(
-      <StageConversationOverlay
-        callouts={callouts}
-        agents={agents}
-        center={center}
-        theme="cyber"
-        viewportMode="desktop"
-        replaySpeed={2}
-        isReplaying
-        camGroupRef={camGroupRef}
-        viewportRef={viewportRef}
-        camX={0}
-        camY={0}
-        camZoom={0.9}
-      />,
-    );
-    expect(html2x).toContain('data-testid="stage-conversation-callout-call_zoe"');
-    expect(html2x).toContain('data-testid="stage-conversation-callout-call_kai"');
-    expect(html2x).not.toContain('data-testid="stage-conversation-caption"');
+    for (const sp of [0.5, 1, 2] as const) {
+      const htmlCallout = renderToStaticMarkup(
+        <StageConversationOverlay
+          callouts={callouts}
+          agents={agents}
+          center={center}
+          theme="cyber"
+          viewportMode="desktop"
+          replaySpeed={sp}
+          isReplaying
+          camGroupRef={camGroupRef}
+          viewportRef={viewportRef}
+          camX={0}
+          camY={0}
+          camZoom={0.9}
+        />,
+      );
+      expect(htmlCallout).toContain('data-testid="stage-conversation-callout-call_zoe"');
+      expect(htmlCallout).toContain('data-testid="stage-conversation-callout-call_kai"');
+      expect(htmlCallout).not.toContain('data-testid="stage-conversation-caption"');
+    }
 
     // Offstage speaker omission (shift e far right off 1440px stage)
     (camGroupRef as { current: unknown }).current = {
@@ -211,25 +213,27 @@ describe('StageConversationOverlay & One-Way Hard Rule 11 Placement', () => {
     expect(suppressedHtml).not.toContain('stage-conversation-callout-call_zoe');
 
     // Replay 3x/4x consolidates callouts into ONE compact HUD Caption
-    const html3x = renderToStaticMarkup(
-      <StageConversationOverlay
-        callouts={callouts}
-        agents={agents}
-        center={center}
-        theme="watercolor"
-        viewportMode="desktop"
-        replaySpeed={3}
-        isReplaying
-        camGroupRef={camGroupRef}
-        viewportRef={viewportRef}
-        camX={0}
-        camY={0}
-        camZoom={0.9}
-      />,
-    );
-    expect(html3x).toContain('data-testid="stage-conversation-caption"');
-    expect(html3x).toContain('Kai -&gt; Zoe: Confirmed receipt (+1)');
-    expect(html3x).not.toContain('stage-conversation-callout-');
+    for (const fastSpeed of [3, 4] as const) {
+      const htmlFast = renderToStaticMarkup(
+        <StageConversationOverlay
+          callouts={callouts}
+          agents={agents}
+          center={center}
+          theme="watercolor"
+          viewportMode="desktop"
+          replaySpeed={fastSpeed}
+          isReplaying
+          camGroupRef={camGroupRef}
+          viewportRef={viewportRef}
+          camX={0}
+          camY={0}
+          camZoom={0.9}
+        />,
+      );
+      expect(htmlFast).toContain('data-testid="stage-conversation-caption"');
+      expect(htmlFast).toContain('Kai -&gt; Zoe: Confirmed receipt (+1)');
+      expect(htmlFast).not.toContain('stage-conversation-callout-');
+    }
 
     // Mobile narrow QA verdict caption without active dialogue or Gate
     (viewportRef as { current: unknown }).current = {

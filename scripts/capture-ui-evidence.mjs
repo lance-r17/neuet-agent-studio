@@ -344,7 +344,7 @@ function computePngDiff(beforePath, afterPath, diffPath) {
   return +((diffPixels / (width * height)) * 100).toFixed(2);
 }
 
-async function captureShot(browser, baseUrl, queryString, viewport, outputPath) {
+async function captureShot(browser, baseUrl, queryString, viewport, outputPath, sceneName = '') {
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
     isMobile: viewport.isMobile,
@@ -382,6 +382,24 @@ async function captureShot(browser, baseUrl, queryString, viewport, outputPath) 
           await page.waitForTimeout(120);
         }
       }
+    }
+    if (sceneName === 'v47-comms-3x') {
+      const desktopSpeed3 = page.getByTestId('stage-replay-speed-3').first();
+      const mobileSpeedCycle = page.getByTestId('workbench-speed-cycle').first();
+      if ((await desktopSpeed3.count()) > 0 && (await desktopSpeed3.isVisible())) {
+        if ((await desktopSpeed3.getAttribute('aria-pressed')) !== 'true') {
+          await desktopSpeed3.click();
+          await page.waitForTimeout(120);
+        }
+      } else if ((await mobileSpeedCycle.count()) > 0 && (await mobileSpeedCycle.isVisible())) {
+        for (let step = 0; step < 6; step++) {
+          const txt = ((await mobileSpeedCycle.textContent()) || '').trim();
+          if (txt === '3x') break;
+          await mobileSpeedCycle.click();
+          await page.waitForTimeout(80);
+        }
+      }
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     }
     await page.evaluate(async () => {
       if (document.fonts && document.fonts.ready) {
@@ -692,6 +710,7 @@ async function main() {
           fullQuery,
           vp,
           beforeAbs,
+          sceneName,
         );
       }
 
@@ -701,6 +720,7 @@ async function main() {
         fullQuery,
         vp,
         afterAbs,
+        sceneName,
       );
       if (!hasAfter) {
         throw new Error(`Failed to capture candidate shot ${sceneName} (${vp.id})`);

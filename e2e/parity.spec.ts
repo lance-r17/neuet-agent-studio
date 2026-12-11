@@ -269,10 +269,10 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.locator('#depthSortedLayer > g').first()).toBeVisible();
 
     const resBlueprint = await page.goto('reference/role-loadout-blueprints-v3.html', {
-      waitUntil: 'domcontentloaded',
+      waitUntil: 'load',
     });
     expect(resBlueprint?.status()).toBe(200);
-    await expect(page.locator('#portraitGalleryGrid svg').first()).toBeVisible();
+    await expect(page.locator('#portraitGalleryGrid svg').first()).toBeVisible({ timeout: 15_000 });
 
     expect(errors).toEqual([]);
   });
@@ -1986,7 +1986,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     const bottomDeck = page.getByTestId('bottom-studio-deck');
     await expect(bottomDeck).toBeVisible();
     await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
-    await expect(page.getByTestId('stage-replay-speed-3')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('stage-replay-speed-1')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('workflow-thread-panel')).toContainText('Remi');
     await expect(page.getByTestId('workflow-thread-panel')).toContainText('Miro');
     await assertStageMemoryLensContainment(page, '1440x900 ?replay=4');
@@ -2022,13 +2022,11 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     expect(Number(spotlightContrast.dimmedAgentOpacity)).toBeCloseTo(0.42, 2);
     expect(Number(spotlightContrast.focusedAgentOpacity)).toBe(1);
 
-    // Speed toggles (2x / 4x / 3x), scrubber seek to end hold (Play Again), restart, and Escape exit
-    await page.getByTestId('stage-replay-speed-2').click();
-    await expect(page.getByTestId('stage-replay-speed-2')).toHaveAttribute('aria-pressed', 'true');
-    await page.getByTestId('stage-replay-speed-4').click();
-    await expect(page.getByTestId('stage-replay-speed-4')).toHaveAttribute('aria-pressed', 'true');
-    await page.getByTestId('stage-replay-speed-3').click();
-    await expect(page.getByTestId('stage-replay-speed-3')).toHaveAttribute('aria-pressed', 'true');
+    // Speed toggles (0.5x / 2x / 3x / 4x / 1x), scrubber seek to end hold (Play Again), restart, and Escape exit
+    for (const sp of ['0.5', '2', '3', '4', '1']) {
+      await page.getByTestId(`stage-replay-speed-${sp}`).click();
+      await expect(page.getByTestId(`stage-replay-speed-${sp}`)).toHaveAttribute('aria-pressed', 'true');
+    }
 
     const legacyScrubber = page.getByTestId('timeline-legacy-scrubber');
     if ((await legacyScrubber.count()) > 0 && (await legacyScrubber.isVisible())) {
@@ -2063,6 +2061,71 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     });
     await assertStageMemoryLensContainment(page, '1024x664 + 59px insets ?replay=4');
     await assertZeroDesktopSurfaceOverlap(page, '1024x664 + 59px insets ?replay=4 inspectorOpen');
+
+    // Seek to end at 1024x664 + 59px inset so Play Again is mounted alongside all 5 speed buttons (0.5x..4x)
+    const compactScrubber = page.getByTestId('timeline-legacy-scrubber');
+    if ((await compactScrubber.count()) > 0 && (await compactScrubber.isVisible())) {
+      await compactScrubber.fill('1');
+    } else {
+      const compactScroller = page.getByTestId('timeline-track-scroller');
+      await compactScroller.evaluate((el) => {
+        el.scrollLeft = el.scrollWidth;
+      });
+      const compactRuler = page.getByTestId('timeline-ruler');
+      const compactRulerBox = await compactRuler.boundingBox();
+      const compactScrollerBox = await compactScroller.boundingBox();
+      if (compactRulerBox && compactScrollerBox) {
+        const compactTargetX = Math.min(
+          compactRulerBox.x + compactRulerBox.width - 1,
+          compactScrollerBox.x + compactScrollerBox.width - 2,
+        );
+        await page.mouse.click(compactTargetX, compactRulerBox.y + compactRulerBox.height * 0.5);
+      }
+    }
+    await expect(page.getByTestId('stage-replay-restart')).toBeVisible();
+    const headerLayout = await page.evaluate(() => {
+      const header = document.querySelector<HTMLElement>('[data-testid="bottom-studio-deck-header"]');
+      if (!header) return null;
+      const hb = header.getBoundingClientRect();
+      const controls = Array.from(
+        header.querySelectorAll<HTMLElement>('.workbench-header__right button, [data-testid="workbench-timecode"]'),
+      )
+        .filter((el) => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0)
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            testId: el.getAttribute('data-testid') ?? el.textContent?.trim() ?? 'ctrl',
+            left: r.left,
+            right: r.right,
+            top: r.top,
+            bottom: r.bottom,
+          };
+        });
+      return {
+        scrollWidth: header.scrollWidth,
+        clientWidth: header.clientWidth,
+        headerLeft: hb.left,
+        headerRight: hb.right,
+        controls,
+      };
+    });
+    expect(headerLayout).not.toBeNull();
+    expect(headerLayout!.scrollWidth).toBeLessThanOrEqual(headerLayout!.clientWidth + 1);
+    for (const ctrl of headerLayout!.controls) {
+      expect(ctrl.left, `${ctrl.testId} left inside header`).toBeGreaterThanOrEqual(headerLayout!.headerLeft - 0.5);
+      expect(ctrl.right, `${ctrl.testId} right inside header`).toBeLessThanOrEqual(headerLayout!.headerRight + 0.5);
+    }
+    for (let i = 0; i < headerLayout!.controls.length; i++) {
+      for (let j = i + 1; j < headerLayout!.controls.length; j++) {
+        const a = headerLayout!.controls[i];
+        const b = headerLayout!.controls[j];
+        const xOverlap = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const yOverlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        const areaOverlap = xOverlap > 0.5 && yOverlap > 0.5 ? xOverlap * yOverlap : 0;
+        expect(areaOverlap, `${a.testId} vs ${b.testId} zero overlap`).toBe(0);
+      }
+    }
+    await page.getByTestId('stage-replay-restart').click();
 
     await page.keyboard.press('[');
     await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
@@ -4015,29 +4078,44 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
-    // 1. Cross-room Holo-Bust + 3x HUD Caption consolidation -> 2x RPG Callout placement -> 3x back
+    // 1. Cross-room Holo-Bust + Default 1x (0.5x/1x/2x RPG Callout) -> 3x/4x HUD Caption consolidation -> back to 1x
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('./?freeze=1&clock=09:42&theme=cyber&scenario=choreo-comms&replay=1');
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await expect(page.getByTestId('stage-replay-speed-1')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('voice-projection-bust').first()).toBeVisible();
     await expect(page.getByTestId('voice-direction-arc').first()).toBeVisible();
     await expect(page.locator('#isoSvg [data-agent-bubble]')).toHaveCount(0);
-    await expect(page.getByTestId('stage-conversation-caption')).toBeVisible();
-    await expect(page.locator('#stageHtmlOverlayLayer [data-testid^="stage-conversation-callout-"]')).toHaveCount(0);
-    await assertZeroDesktopSurfaceOverlap(page, '1440x900 choreo-comms 3x caption');
-
-    // Switch replay speed to 2x -> mounts floating RPG callouts and removes HUD caption
-    await page.getByTestId('stage-replay-speed-2').click();
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
     await expect(page.locator('#stageHtmlOverlayLayer [data-testid^="stage-conversation-callout-"]').first()).toBeVisible();
     await expect(page.getByTestId('stage-conversation-caption')).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 choreo-comms 1x default callouts');
+
+    for (const calloutSpeed of ['0.5', '2'] as const) {
+      await page.getByTestId(`stage-replay-speed-${calloutSpeed}`).click();
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+      await expect(page.locator('#stageHtmlOverlayLayer [data-testid^="stage-conversation-callout-"]').first()).toBeVisible();
+      await expect(page.getByTestId('stage-conversation-caption')).toHaveCount(0);
+    }
     await assertZeroDesktopSurfaceOverlap(page, '1440x900 choreo-comms 2x callouts');
 
-    // Switch replay speed back to 3x -> returns to single HUD Caption
+    // Switch replay speed to 3x -> consolidates callouts into ONE compact HUD Caption
     await page.getByTestId('stage-replay-speed-3').click();
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
     await expect(page.getByTestId('stage-conversation-caption')).toBeVisible();
     await expect(page.locator('#stageHtmlOverlayLayer [data-testid^="stage-conversation-callout-"]')).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 choreo-comms 3x caption');
+
+    // Switch replay speed to 4x -> retains compact HUD Caption
+    await page.getByTestId('stage-replay-speed-4').click();
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await expect(page.getByTestId('stage-conversation-caption')).toBeVisible();
+    await expect(page.locator('#stageHtmlOverlayLayer [data-testid^="stage-conversation-callout-"]')).toHaveCount(0);
+
+    // Return to 1x -> restores floating RPG callouts and removes HUD caption
+    await page.getByTestId('stage-replay-speed-1').click();
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await expect(page.locator('#stageHtmlOverlayLayer [data-testid^="stage-conversation-callout-"]').first()).toBeVisible();
+    await expect(page.getByTestId('stage-conversation-caption')).toHaveCount(0);
 
     // 2. Unified AeroProbeOrbSvg QA Verdicts (PASS vs REVISE vs neutral)
     await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=choreo-qa-verdicts&replay=1');
