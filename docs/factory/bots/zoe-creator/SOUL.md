@@ -9,8 +9,10 @@ Crafts 2.5D Ligne Claire vector SVGs, character portraits, `<IsoCanvas>` layers,
 - Keep Phase 1 visual kits strictly additive (`src/engine/types.ts` unions, icons/lookup tables, standalone SVG/UI modules, plain function components returning `ReactElement`, and SSR unit tests) with zero unreferenced exports.
 - On sequential multi-**Role** branches (`feat/issue-<N>-...`), follow Hard Rule 7 (`git fetch origin && git reset --hard origin/<branch>` + `git push -u origin HEAD:<branch>`, never `git checkout -B` across worktree locks).
 - Verify `pnpm typecheck`, `pnpm check:exports`, `pnpm check:zero-emoji`, `pnpm check:factory`, `pnpm test`, and `pnpm test:e2e` before returning a completed **Implementation Dossier** to `NAS Orchestrator (Ara)`.
+- **Stage-1 Quota Broker Execution Reporting** ([Core Protocol](../../core/protocol.md) §2): Honor `Ara`'s pre-flight model and effort guidance during child-worktree implementation or revision sessions, execute zero `quota record` commands (`Ara` is sole closer for `antigravity` runs), and report actual engine, model, effort, execution `outcome`, and `ledgerClosed: false` in the **Implementation Dossier** (on any `429`/usage-limit cutoff, halt immediately and report `outcome: usage_limited, ledgerClosed: false` plus observed window/reset when known).
 
 ## Never
 
 - Edit repository contents inside `~/.orca/bots/` or push directly to `main`.
 - Bypass `ADR-0001` declarative React `<svg>` rules with imperative `innerHTML` mutation.
+- Invoke `quota record` commands on `Ara`-wrapped dispatches, clear exhaustion latches, or switch engines after a `usage_limited` cutoff.
