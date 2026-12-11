@@ -1,4 +1,9 @@
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
+import {
+  REAL_EPOCH_FLOOR_MS,
+  formatElapsedClock,
+  formatWallClockHhMmSs,
+} from '../../engine/timelineFormatting';
 import type {
   ReplayMode,
   ReplaySessionState,
@@ -47,14 +52,6 @@ export interface BottomStudioDeckProps {
 
 const SPEED_OPTIONS: readonly ReplaySpeed[] = [2, 3, 4];
 
-function formatDurationClock(ms: number | null | undefined): string {
-  const safeMs = typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? ms : 0;
-  const totalSec = Math.floor(safeMs / 1000);
-  const mins = Math.floor(totalSec / 60);
-  const secs = totalSec % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
 export function BottomStudioDeck({
   theme,
   thread,
@@ -100,10 +97,17 @@ export function BottomStudioDeck({
     invertDelta: true,
     label: 'Resize bottom timeline workbench height',
     onChange: onHeightChange,
-    onToggleFoldOrReset: () => onHeightChange(224),
+    onToggleFoldOrReset: () => onHeightChange(288),
   });
 
   const activeDag = thread?.dag ?? null;
+  const hasRealEpoch = Boolean(activeDag && activeDag.timeMap.simStartMs >= REAL_EPOCH_FLOOR_MS);
+  const playheadMs =
+    activeDag &&
+    typeof replaySession?.playheadSimMs === 'number' &&
+    Number.isFinite(replaySession.playheadSimMs)
+      ? replaySession.playheadSimMs
+      : (activeDag ? activeDag.timeMap.simStartMs : 0);
   const simElapsedMs =
     activeDag && replaySession?.playheadSimMs !== undefined
       ? Math.max(0, replaySession.playheadSimMs - activeDag.timeMap.simStartMs)
@@ -111,6 +115,10 @@ export function BottomStudioDeck({
   const simTotalMs = activeDag
     ? activeDag.timeMap.totalSimMs
     : (replaySession?.sourceDurationMs ?? 0);
+  const timecodeLabel =
+    hasRealEpoch && activeDag
+      ? `${formatWallClockHhMmSs(playheadMs)} / ${formatWallClockHhMmSs(activeDag.timeMap.simEndMs)}`
+      : `${formatElapsedClock(simElapsedMs)} / ${formatElapsedClock(simTotalMs)}`;
   const currentSpeed: ReplaySpeed = replaySession?.speed ?? 3;
   const isComplete = Boolean(replaySession && replaySession.progress >= 1 && replaySession.paused);
 
@@ -214,7 +222,7 @@ export function BottomStudioDeck({
               </div>
 
               <span data-testid="workbench-timecode" className="workbench-timecode">
-                {`${formatDurationClock(simElapsedMs)} / ${formatDurationClock(simTotalMs)}`}
+                {timecodeLabel}
               </span>
 
               <button

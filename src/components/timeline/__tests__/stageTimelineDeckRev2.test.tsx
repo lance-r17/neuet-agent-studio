@@ -194,8 +194,9 @@ vi.mock('react', async () => {
 });
 
 import React, { Children, isValidElement } from 'react';
+import { buildStudioThreadDag } from '../../../engine/choreography.ts';
 import { createWorkspaceStore } from '../../../store/createWorkspaceStore.ts';
-import type { ReplaySessionState, StudioThread } from '../../../engine/types.ts';
+import type { DagTrackBlock, ReplaySessionState, StudioThread } from '../../../engine/types.ts';
 import {
   StageTimelineDeck,
   type StageTimelineDeckProps,
@@ -885,7 +886,194 @@ describe('StageTimelineDeck Phase B Rev 2 UI & Hook Semantics', () => {
     }
   });
 
-  it('guards StageTimelineDeck and timelineLayout.css against unapproved hardcoded rail literals & viewport leaks', () => {
+  it('upgrades factory-14 ruler ticks to second-precision HH:MM:SS at 4x zoom while Fit and 2x render HH:MM', () => {
+    const { thread, replaySession } = getFactory14Fixture();
+    const harness = mountHarness(() =>
+      React.createElement(StageTimelineDeck, {
+        theme: 'daylight',
+        thread,
+        replaySession,
+        railPreset: 'desktop_bottom',
+        interactionMode: 'desktop',
+        layoutMode: 'horizontal_split',
+        splitRatioPct: 62,
+        upperHeightPx: 276,
+        maxUpperHeightPx: 420,
+        onSelectDagBlock: () => {},
+        onSetPlayheadSimMs: () => {},
+        onSeekLegacyReplay: () => {},
+        onSetReplayMode: () => {},
+        onOpenMobileFullLogs: () => {},
+      }),
+    );
+
+    const readTickTexts = () =>
+      harness
+        .findAll((n) => n.props.className === 'timeline-deck__ruler-tick')
+        .map((n) => harness.textContent(n));
+
+    try {
+      // Fit (1x): HH:MM ticks
+      const fitTicks = readTickTexts();
+      expect(fitTicks[0]).toBe('06:56');
+      expect(fitTicks.at(-1)).toBe('13:07');
+      expect(fitTicks.every((t) => /^\d{2}:\d{2}$/.test(t))).toBe(true);
+
+      // 2x: HH:MM ticks
+      harness.act(() => {
+        (harness.findByTestId('timeline-zoom-2x').props.onClick as () => void)();
+      });
+      const zoom2Ticks = readTickTexts();
+      expect(zoom2Ticks[0]).toBe('06:56');
+      expect(zoom2Ticks.at(-1)).toBe('13:07');
+      expect(zoom2Ticks.every((t) => /^\d{2}:\d{2}$/.test(t))).toBe(true);
+
+      // 4x: second-precision HH:MM:SS ticks
+      harness.act(() => {
+        (harness.findByTestId('timeline-zoom-4x').props.onClick as () => void)();
+      });
+      const zoom4Ticks = readTickTexts();
+      expect(zoom4Ticks[0]).toBe('06:56:45');
+      expect(zoom4Ticks.at(-1)).toBe('13:07:06');
+      expect(zoom4Ticks.every((t) => /^\d{2}:\d{2}:\d{2}$/.test(t))).toBe(true);
+    } finally {
+      harness.unmount();
+    }
+  });
+
+  it('computes leaf interval-union Active duration (overlapped/contained/adjacent/disjoint/hidden sub-lanes, filter-invariant, Ara 5h 06m)', () => {
+    const { thread, replaySession } = getFactory14Fixture();
+
+    // Part A: frozen factory-14 Ara 19 leaves merge to Active 5h 06m & stay invariant across all log filters
+    const factoryHarness = mountHarness(() =>
+      React.createElement(StageTimelineDeck, {
+        theme: 'daylight',
+        thread,
+        replaySession,
+        railPreset: 'desktop_bottom',
+        interactionMode: 'desktop',
+        layoutMode: 'horizontal_split',
+        onSelectDagBlock: () => {},
+        onSetPlayheadSimMs: () => {},
+      }),
+    );
+
+    try {
+      expect(factoryHarness.textContent(factoryHarness.findByTestId('block-log-duration'))).toBe(
+        'Active 5h 06m',
+      );
+      for (const filterId of ['comms', 'edits', 'tests', 'verdict', 'all'] as const) {
+        factoryHarness.act(() => {
+          (factoryHarness.findByTestId(`block-log-filter-${filterId}`).props.onClick as () => void)();
+        });
+        expect(factoryHarness.textContent(factoryHarness.findByTestId('block-log-duration'))).toBe(
+          'Active 5h 06m',
+        );
+      }
+    } finally {
+      factoryHarness.unmount();
+    }
+
+    // Part B: synthetic interval-union stress test:
+    //   container parent: [0m .. 100m] (must be excluded)
+    //   leaf 1 (lane 0):  [0m .. 30m]
+    //   leaf 2 (lane 1):  [15m .. 45m] (overlaps leaf 1, hidden when collapsed -> union [0m..45m] = 45m)
+    //   leaf 3 (lane 1):  [20m .. 25m] (strictly contained inside [0m..45m] -> adds 0m)
+    //   leaf 4 (lane 0):  [45m .. 60m] (adjacent curStart === prevEnd -> merges cleanly to [0m..60m] = 60m)
+    //   idle gap:         [60m .. 90m] (excluded)
+    //   leaf 5 (lane 0):  [90m .. 105m] (disjoint -> +15m => total union 75m = 1h 15m, NOT raw 95m / 100m)
+    const t0 = Date.parse('2026-12-01T10:00:00.000Z');
+    const minMs = (m: number) => m * 60_000;
+    const mkBlock = (
+      blockId: string,
+      startMin: number,
+      endMin: number,
+      opts?: { isContainer?: boolean; parentId?: string; laneIndex?: number },
+    ): DagTrackBlock => ({
+      blockId,
+      threadId: 'union-stress',
+      runId: 'union-stress',
+      isContainer: opts?.isContainer,
+      parentContainerBlockId: opts?.parentId,
+      trackAgentId: 'ara',
+      laneIndex: opts?.laneIndex ?? 0,
+      role: 'orchestrator',
+      phase: 'build',
+      eventType: 'task.assigned',
+      station: 'Bridge',
+      startedAt: new Date(t0 + minMs(startMin)).toISOString(),
+      endedAt: new Date(t0 + minMs(endMin)).toISOString(),
+      durationMs: minMs(endMin - startMin),
+      headline: blockId,
+      summary: blockId,
+      logs: [
+        {
+          seq: 1,
+          tsMs: t0 + minMs(startMin) + 1_000,
+          offsetMs: 1_000,
+          kind: startMin === 0 ? 'comms' : 'verdict',
+          actorId: 'ara',
+          summary: `Log for ${blockId}`,
+        },
+      ],
+    });
+
+    const unionBlocks: DagTrackBlock[] = [
+      mkBlock('u_container', 0, 100, { isContainer: true }),
+      mkBlock('u_leaf_1', 0, 30, { parentId: 'u_container', laneIndex: 0 }),
+      mkBlock('u_leaf_2_sub', 15, 45, { laneIndex: 1 }),
+      mkBlock('u_leaf_3_contained', 20, 25, { laneIndex: 1 }),
+      mkBlock('u_leaf_4_adj', 45, 60, { laneIndex: 0 }),
+      mkBlock('u_leaf_5_disjoint', 90, 105, { laneIndex: 0 }),
+    ];
+    const unionDag = buildStudioThreadDag({
+      timelineId: 'tl_union_stress',
+      revision: 1,
+      blocks: unionBlocks,
+      causalEdges: [],
+    });
+    const unionThread: StudioThread = {
+      ...thread,
+      threadId: 'union-stress',
+      participantAgentIds: ['ara'],
+      dag: unionDag,
+    };
+
+    const unionHarness = mountHarness(() =>
+      React.createElement(StageTimelineDeck, {
+        theme: 'cyber',
+        thread: unionThread,
+        replaySession: null,
+        railPreset: 'desktop_bottom',
+        interactionMode: 'desktop',
+        layoutMode: 'horizontal_split',
+        onSelectDagBlock: () => {},
+        onSetPlayheadSimMs: () => {},
+      }),
+    );
+
+    try {
+      expect(unionHarness.textContent(unionHarness.findByTestId('block-log-duration'))).toBe(
+        'Active 1h 15m',
+      );
+      unionHarness.act(() => {
+        (unionHarness.findByTestId('block-log-filter-verdict').props.onClick as () => void)();
+      });
+      expect(unionHarness.textContent(unionHarness.findByTestId('block-log-duration'))).toBe(
+        'Active 1h 15m',
+      );
+      unionHarness.act(() => {
+        (unionHarness.findByTestId('block-log-filter-comms').props.onClick as () => void)();
+      });
+      expect(unionHarness.textContent(unionHarness.findByTestId('block-log-duration'))).toBe(
+        'Active 1h 15m',
+      );
+    } finally {
+      unionHarness.unmount();
+    }
+  });
+
+  it('guards StageTimelineDeck and timelineLayout.css against unapproved hardcoded rail literals, scroll/sticky invariants & viewport leaks', () => {
     const css = fs.readFileSync(
       path.resolve(__dirname, '../timelineLayout.css'),
       'utf8',
@@ -897,6 +1085,12 @@ describe('StageTimelineDeck Phase B Rev 2 UI & Hook Semantics', () => {
     expect(css).toContain('.timeline-deck__track-grid');
     expect(css).toMatch(/\.timeline-deck__toolbar\s*\{[^}]*flex-wrap:\s*wrap/s);
     expect(css).toMatch(/data-layout-mode="mobile_full"[\s\S]*timeline-deck__toolbar/);
+    expect(css).toMatch(/\.timeline-deck__nle-body\s*\{[^}]*align-items:\s*flex-start/s);
+    expect(css).toMatch(/\.timeline-deck__rail-corner\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*z-index:\s*14/s);
+    expect(css).toMatch(/\.timeline-deck__ruler\s*\{[^}]*z-index:\s*12;[^}]*transform:\s*translateY\(var\(--nle-scroll-top,\s*0px\)\)/s);
+    expect(css).toMatch(/\.timeline-deck__playhead\s*\{[^}]*top:\s*26px;[^}]*bottom:\s*0;[^}]*z-index:\s*11/s);
+    expect(css).toMatch(/\.timeline-deck__playhead-cap\s*\{[^}]*z-index:\s*13/s);
+    expect(css).toMatch(/\.timeline-deck__scroller--mobile\s*\{[^}]*touch-action:\s*pan-x\s+pan-y/s);
     expect(css).not.toMatch(/position\s*:\s*fixed/i);
   });
 });

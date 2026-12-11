@@ -116,9 +116,9 @@ const DesktopShell: React.FC<{
   const highlightedThreadEntryId = useWorkspaceSelector((s) => s.highlightedThreadEntryId);
   const actions = useWorkspaceActions();
 
-  const [bottomDeckHeightPx, setBottomDeckHeightPx] = useState(224);
+  const [bottomDeckHeightPx, setBottomDeckHeightPx] = useState(288);
   const [bottomSplitPct, setBottomSplitPct] = useState(62);
-  const [rightUpperHeightPx, setRightUpperHeightPx] = useState(248);
+  const [rightUpperHeightPx, setRightUpperHeightPx] = useState(276);
   const [rightCustomWidthPx, setRightCustomWidthPx] = useState<number | null>(null);
   const [logsFolded, setLogsFolded] = useState(false);
   const [threadViewOpen, setThreadViewOpen] = useState(

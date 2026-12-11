@@ -10,6 +10,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { AGENT_ROSTER } from '../../engine/catalog';
 import { mapAxisPxToSimMs, mapSimMsToAxisPx } from '../../engine/choreography';
 import { ROLES_SPEC } from '../../engine/roles';
+import {
+  REAL_EPOCH_FLOOR_MS,
+  formatDurationSummary,
+  formatElapsedClock,
+  formatUtcDateBadge,
+  formatWallClockHhMm,
+  formatWallClockHhMmSs,
+} from '../../engine/timelineFormatting';
 import type {
   AgentId,
   BlockLogEntry,
@@ -124,26 +132,53 @@ const ROLE_TRACK_TOKENS: Record<RoleId, { readonly color: string; readonly tint:
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
-function formatTimecodeMmSs(ms: number): string {
-  const safeMs = Number.isFinite(ms) && ms > 0 ? ms : 0;
-  const totalSeconds = Math.floor(safeMs / 1000);
-  const mins = Math.floor(totalSeconds / 60);
-  const secs = totalSeconds % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
-function formatDurationSummary(durationMs: number): string {
-  const safeMs = Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 0;
-  if (safeMs < 1000) {
-    return `${Math.round(safeMs)}ms`;
+function computeLeafIntervalUnionMs(
+  blocks: ReadonlyArray<DagTrackBlock>,
+  fallbackSimStartMs: number,
+): number {
+  const intervals: Array<[number, number]> = [];
+  for (const block of blocks) {
+    if (block.isContainer) continue;
+    const rawStart = Date.parse(block.startedAt);
+    const rawEnd = Date.parse(block.endedAt);
+    let startMs = Number.isFinite(rawStart) ? rawStart : NaN;
+    let endMs = Number.isFinite(rawEnd) ? rawEnd : NaN;
+    if (!Number.isFinite(startMs) && Number.isFinite(endMs) && Number.isFinite(block.durationMs)) {
+      startMs = endMs - Math.max(0, block.durationMs);
+    } else if (Number.isFinite(startMs) && (!Number.isFinite(endMs) || endMs < startMs)) {
+      endMs = Number.isFinite(block.durationMs) ? startMs + Math.max(0, block.durationMs) : NaN;
+    } else if (
+      !Number.isFinite(startMs) &&
+      !Number.isFinite(endMs) &&
+      Number.isFinite(block.durationMs) &&
+      block.durationMs > 0
+    ) {
+      startMs = fallbackSimStartMs;
+      endMs = fallbackSimStartMs + block.durationMs;
+    }
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) {
+      intervals.push([startMs, endMs]);
+    }
   }
-  if (safeMs < 60_000) {
-    return `${(safeMs / 1000).toFixed(1)}s`;
+  if (intervals.length === 0) return 0;
+  intervals.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let mergedActiveMs = 0;
+  let curStart = intervals[0][0];
+  let curEnd = intervals[0][1];
+  for (let i = 1; i < intervals.length; i += 1) {
+    const [nextStart, nextEnd] = intervals[i];
+    if (nextStart <= curEnd) {
+      if (nextEnd > curEnd) {
+        curEnd = nextEnd;
+      }
+    } else {
+      mergedActiveMs += curEnd - curStart;
+      curStart = nextStart;
+      curEnd = nextEnd;
+    }
   }
-  const totalSec = Math.floor(safeMs / 1000);
-  const mins = Math.floor(totalSec / 60);
-  const remSec = totalSec % 60;
-  return `${mins}m ${String(remSec).padStart(2, '0')}s`;
+  mergedActiveMs += curEnd - curStart;
+  return mergedActiveMs;
 }
 
 function resolveBlockEndMs(block: DagTrackBlock, fallbackSimEndMs: number): number {
@@ -194,7 +229,7 @@ export function StageTimelineDeck({
   onOpenMobileFullLogs,
   splitRatioPct = 62,
   onSplitRatioChange,
-  upperHeightPx = 248,
+  upperHeightPx = 276,
   onUpperHeightChange,
   maxUpperHeightPx = 420,
 }: StageTimelineDeckProps): ReactElement {
@@ -288,12 +323,17 @@ export function StageTimelineDeck({
 
   const deckRootRef = useRef<HTMLDivElement | null>(null);
   const nlePaneRef = useRef<HTMLDivElement | null>(null);
+  const nleBodyRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const programmaticScrollRef = useRef(false);
+  const lastScrollLeftRef = useRef<number>(0);
   const rulerScrubbingRef = useRef(false);
   const pendingScrollLeftRef = useRef<number | null>(null);
   const dragSplitPctRef = useRef<number | null>(null);
   const scrollbarReserveRef = useRef<number>(0);
+  const activeFoldIdRef = useRef<string | null>(null);
+  const activeFoldPreferRulerRef = useRef<boolean>(false);
+  const foldHudRafRef = useRef<number | null>(null);
   const prevStoreSelectedBlockIdRef = useRef<string | null>(storeSelectedBlockId);
   const prevReplayActiveRef = useRef<boolean>(Boolean(activeSessionSameThread));
 
@@ -332,6 +372,12 @@ export function StageTimelineDeck({
     setLastHudFoldId(null);
     setAutoFollowPlayhead(true);
     setActiveLogFilter('all');
+    activeFoldPreferRulerRef.current = false;
+    lastScrollLeftRef.current = 0;
+    if (nleBodyRef.current) {
+      nleBodyRef.current.scrollTop = 0;
+      nleBodyRef.current.style.setProperty('--nle-scroll-top', '0px');
+    }
     prevStoreSelectedBlockIdRef.current = storeSelectedBlockId;
     prevReplayActiveRef.current = Boolean(activeSessionSameThread);
   }, [threadKey, timelineIdKey]);
@@ -507,6 +553,7 @@ export function StageTimelineDeck({
     if (pendingScrollLeftRef.current !== null && scrollerRef.current) {
       programmaticScrollRef.current = true;
       scrollerRef.current.scrollLeft = pendingScrollLeftRef.current;
+      lastScrollLeftRef.current = scrollerRef.current.scrollLeft;
       pendingScrollLeftRef.current = null;
       requestAnimationFrame(() => {
         programmaticScrollRef.current = false;
@@ -524,16 +571,12 @@ export function StageTimelineDeck({
     if (playheadX < viewLeft + 24 || playheadX > viewRight - 36) {
       programmaticScrollRef.current = true;
       el.scrollLeft = Math.max(0, Math.round(playheadX - el.clientWidth * 0.45));
+      lastScrollLeftRef.current = el.scrollLeft;
       requestAnimationFrame(() => {
         programmaticScrollRef.current = false;
       });
     }
   }, [autoFollowPlayhead, playheadX, timeMap]);
-
-  const handleScrollerScroll = useCallback(() => {
-    if (programmaticScrollRef.current) return;
-    setAutoFollowPlayhead(false);
-  }, []);
 
   const handleRecenter = useCallback(() => {
     setAutoFollowPlayhead(true);
@@ -541,6 +584,7 @@ export function StageTimelineDeck({
     if (!el) return;
     programmaticScrollRef.current = true;
     el.scrollLeft = Math.max(0, Math.round(playheadX - el.clientWidth * 0.45));
+    lastScrollLeftRef.current = el.scrollLeft;
     requestAnimationFrame(() => {
       programmaticScrollRef.current = false;
     });
@@ -581,7 +625,32 @@ export function StageTimelineDeck({
 
   const idleFoldBridges = useMemo(() => {
     if (!timeMap) return [];
-    const seen = new Set<string>();
+    const grouped = new Map<
+      string,
+      {
+        foldGroupId: string;
+        minAxisStartPx: number;
+        minSimStartMs: number;
+        maxSimEndMs: number;
+      }
+    >();
+    for (const seg of timeMap.segments) {
+      if (seg.kind !== 'idle_fold' || !seg.foldGroupId) continue;
+      const existing = grouped.get(seg.foldGroupId);
+      if (!existing) {
+        grouped.set(seg.foldGroupId, {
+          foldGroupId: seg.foldGroupId,
+          minAxisStartPx: seg.axisStartPx,
+          minSimStartMs: seg.simStartMs,
+          maxSimEndMs: seg.simEndMs,
+        });
+      } else {
+        existing.minAxisStartPx = Math.min(existing.minAxisStartPx, seg.axisStartPx);
+        existing.minSimStartMs = Math.min(existing.minSimStartMs, seg.simStartMs);
+        existing.maxSimEndMs = Math.max(existing.maxSimEndMs, seg.simEndMs);
+      }
+    }
+    const isRealEpoch = timeMap.simStartMs >= REAL_EPOCH_FLOOR_MS;
     const bridges: Array<{
       foldGroupId: string;
       leftPx: number;
@@ -589,16 +658,17 @@ export function StageTimelineDeck({
       timeRangeLabel: string;
       summaryLabel: string;
     }> = [];
-    for (const seg of timeMap.segments) {
-      if (seg.kind !== 'idle_fold' || !seg.foldGroupId || seen.has(seg.foldGroupId)) continue;
-      seen.add(seg.foldGroupId);
-      const startOffsetMs = Math.max(0, seg.simStartMs - timeMap.simStartMs);
-      const endOffsetMs = Math.max(startOffsetMs, seg.simEndMs - timeMap.simStartMs);
+    for (const group of grouped.values()) {
+      const startOffsetMs = Math.max(0, group.minSimStartMs - timeMap.simStartMs);
+      const endOffsetMs = Math.max(startOffsetMs, group.maxSimEndMs - timeMap.simStartMs);
+      const timeRangeLabel = isRealEpoch
+        ? `${formatWallClockHhMmSs(group.minSimStartMs)} - ${formatWallClockHhMmSs(group.maxSimEndMs)}`
+        : `${formatElapsedClock(startOffsetMs)} - ${formatElapsedClock(endOffsetMs)}`;
       bridges.push({
-        foldGroupId: seg.foldGroupId,
-        leftPx: Math.round(seg.axisStartPx * axisScale),
-        durationMs: Math.max(0, seg.simEndMs - seg.simStartMs),
-        timeRangeLabel: `${formatTimecodeMmSs(startOffsetMs)} - ${formatTimecodeMmSs(endOffsetMs)}`,
+        foldGroupId: group.foldGroupId,
+        leftPx: Math.round(group.minAxisStartPx * axisScale),
+        durationMs: Math.max(0, group.maxSimEndMs - group.minSimStartMs),
+        timeRangeLabel,
         summaryLabel: 'Compressed to 24px (0.35s at 3x)',
       });
     }
@@ -606,6 +676,7 @@ export function StageTimelineDeck({
   }, [axisScale, timeMap]);
 
   const activeFoldId = pinnedFoldId ?? hoveredFoldId ?? focusedFoldId;
+  activeFoldIdRef.current = activeFoldId;
   const activeFoldBridge = useMemo(
     () => (activeFoldId ? idleFoldBridges.find((b) => b.foldGroupId === activeFoldId) ?? null : null),
     [activeFoldId, idleFoldBridges],
@@ -619,68 +690,182 @@ export function StageTimelineDeck({
     [activeFoldBridge, idleFoldBridges, lastHudFoldId],
   );
 
-  const positionFoldHud = useCallback((foldGroupId: string, pointerClientY?: number) => {
-    const deckEl = deckRootRef.current;
-    if (!deckEl) return;
-    const hudEl = deckEl.querySelector<HTMLElement>('[data-testid="timeline-idle-fold-hud"]');
-    if (!hudEl) return;
+  const positionFoldHud = useCallback(
+    (foldGroupId: string, pointerClientY?: number, preferRuler?: boolean) => {
+      const deckEl = deckRootRef.current;
+      if (!deckEl) return;
+      const hudEl = deckEl.querySelector<HTMLElement>('[data-testid="timeline-idle-fold-hud"]');
+      if (!hudEl) return;
 
-    const deckRect = deckEl.getBoundingClientRect();
-    const rootEl = (deckEl.closest('#root') as HTMLElement | null) ?? document.documentElement;
-    const rootRect = rootEl.getBoundingClientRect();
-    const seamEl = deckEl.querySelector<HTMLElement>(
-      `.timeline-deck__lanes [data-fold-group-id="${foldGroupId}"]`,
-    );
-    const fallbackFoldEl =
-      seamEl ?? deckEl.querySelector<HTMLElement>(`[data-fold-group-id="${foldGroupId}"]`);
-    const foldRect = fallbackFoldEl?.getBoundingClientRect();
+      const deckRect = deckEl.getBoundingClientRect();
+      const rootEl = (deckEl.closest('#root') as HTMLElement | null) ?? document.documentElement;
+      const rootRect = rootEl.getBoundingClientRect();
+      const nleBodyRect = nleBodyRef.current?.getBoundingClientRect() ?? deckRect;
+      const rulerEl = deckEl.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
+      const rulerRect = rulerEl?.getBoundingClientRect() ?? null;
+      const rulerFoldEl = deckEl.querySelector<HTMLElement>(
+        `[data-testid="timeline-idle-fold-ruler-${foldGroupId}"]`,
+      );
+      const seamEl = deckEl.querySelector<HTMLElement>(
+        `.timeline-deck__lanes [data-fold-group-id="${foldGroupId}"]`,
+      );
+      const rulerFoldRect = rulerFoldEl?.getBoundingClientRect() ?? null;
+      const seamRect = seamEl?.getBoundingClientRect() ?? null;
 
-    const hudW = hudEl.offsetWidth || 228;
-    const hudH = hudEl.offsetHeight || 52;
-    const margin = 8;
-    const minLeft = Math.max(rootRect.left + margin, deckRect.left + margin);
-    const maxLeft = Math.max(
-      minLeft,
-      Math.min(rootRect.right - hudW - margin, deckRect.right - hudW - margin),
-    );
-    const minTop = Math.max(rootRect.top + margin, deckRect.top + margin);
-    const maxTop = Math.max(
-      minTop,
-      Math.min(rootRect.bottom - hudH - margin, deckRect.bottom - hudH - margin),
-    );
+      const stickyHeaderBottom = rulerRect ? rulerRect.bottom : nleBodyRect.top + 26;
+      const visibleLaneTop = Math.max(nleBodyRect.top, stickyHeaderBottom);
+      const visibleLaneBottom = Math.min(deckRect.bottom, nleBodyRect.bottom);
+      const visSeamTop = seamRect ? Math.max(seamRect.top, visibleLaneTop) : 0;
+      const visSeamBottom = seamRect ? Math.min(seamRect.bottom, visibleLaneBottom) : 0;
+      const hasVisibleSeam = Boolean(seamRect && visSeamBottom - visSeamTop >= 4);
 
-    const anchorCenterX = foldRect
-      ? foldRect.left + foldRect.width / 2
-      : deckRect.left + deckRect.width / 2;
-    const desiredLeft = anchorCenterX - hudW / 2;
-    const clampedViewLeft = Math.max(minLeft, Math.min(maxLeft, desiredLeft));
+      const useRulerAnchor = Boolean((preferRuler || !hasVisibleSeam) && rulerFoldRect);
+      const anchorRect = useRulerAnchor
+        ? rulerFoldRect
+        : hasVisibleSeam
+          ? seamRect
+          : (rulerFoldRect ?? seamRect);
 
-    let desiredTop = typeof pointerClientY === 'number'
-      ? pointerClientY - hudH - 14
-      : (foldRect ? foldRect.top + 8 : deckRect.top + 60);
-    if (desiredTop < deckRect.top + 32) {
-      const belowRulerTop = deckRect.top + 60;
-      if (belowRulerTop <= maxTop) {
-        desiredTop = belowRulerTop;
+      const hudW = hudEl.offsetWidth || 228;
+      const hudH = hudEl.offsetHeight || 52;
+      const margin = 8;
+      const minLeft = Math.max(rootRect.left + margin, deckRect.left + margin);
+      const maxLeft = Math.max(
+        minLeft,
+        Math.min(rootRect.right - hudW - margin, deckRect.right - hudW - margin),
+      );
+      const minTop = Math.max(rootRect.top + margin, deckRect.top + margin);
+      const maxTop = Math.max(
+        minTop,
+        Math.min(rootRect.bottom - hudH - margin, deckRect.bottom - hudH - margin),
+      );
+
+      const anchorCenterX = anchorRect
+        ? anchorRect.left + anchorRect.width / 2
+        : deckRect.left + deckRect.width / 2;
+      const desiredLeft = anchorCenterX - hudW / 2;
+      const clampedViewLeft = Math.max(minLeft, Math.min(maxLeft, desiredLeft));
+
+      let desiredTop: number;
+      if (typeof pointerClientY === 'number' && !useRulerAnchor) {
+        desiredTop = pointerClientY - hudH - 14;
+      } else if (useRulerAnchor && rulerFoldRect) {
+        desiredTop = rulerFoldRect.bottom + 6;
+      } else {
+        desiredTop = hasVisibleSeam ? visSeamTop + 8 : stickyHeaderBottom + 6;
       }
-    }
-    const clampedViewTop = Math.max(minTop, Math.min(maxTop, desiredTop));
 
-    hudEl.style.left = `${Math.round(clampedViewLeft - deckRect.left)}px`;
-    hudEl.style.top = `${Math.round(clampedViewTop - deckRect.top)}px`;
+      if (desiredTop < stickyHeaderBottom + 4 && stickyHeaderBottom + 4 <= maxTop) {
+        desiredTop = stickyHeaderBottom + 4;
+      }
+      const clampedViewTop = Math.max(minTop, Math.min(maxTop, desiredTop));
+
+      hudEl.style.left = `${Math.round(clampedViewLeft - deckRect.left)}px`;
+      hudEl.style.top = `${Math.round(clampedViewTop - deckRect.top)}px`;
+    },
+    [],
+  );
+
+  const scheduleFoldHudReposition = useCallback(() => {
+    const fid = activeFoldIdRef.current;
+    if (!fid) return;
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      positionFoldHud(fid, undefined, activeFoldPreferRulerRef.current);
+      return;
+    }
+    if (foldHudRafRef.current !== null) return;
+    foldHudRafRef.current = window.requestAnimationFrame(() => {
+      foldHudRafRef.current = null;
+      const curFid = activeFoldIdRef.current;
+      if (curFid) {
+        positionFoldHud(curFid, undefined, activeFoldPreferRulerRef.current);
+      }
+    });
+  }, [positionFoldHud]);
+
+  const syncNleScrollTop = useCallback(() => {
+    const bodyEl = nleBodyRef.current;
+    if (!bodyEl) return;
+    const maxScroll = Math.max(0, bodyEl.scrollHeight - bodyEl.clientHeight);
+    if (maxScroll <= 0) {
+      if (bodyEl.scrollTop !== 0) {
+        bodyEl.scrollTop = 0;
+      }
+      bodyEl.style.setProperty('--nle-scroll-top', '0px');
+      return;
+    }
+    const clampedTop = Math.max(0, Math.min(maxScroll, bodyEl.scrollTop));
+    bodyEl.style.setProperty('--nle-scroll-top', `${clampedTop}px`);
+  }, []);
+
+  const handleNleBodyScroll = useCallback(() => {
+    syncNleScrollTop();
+    if (activeFoldIdRef.current) {
+      scheduleFoldHudReposition();
+    }
+  }, [scheduleFoldHudReposition, syncNleScrollTop]);
+
+  const handleScrollerScroll = useCallback(() => {
+    const el = scrollerRef.current;
+    const curLeft = el?.scrollLeft ?? 0;
+    if (programmaticScrollRef.current) {
+      lastScrollLeftRef.current = curLeft;
+      return;
+    }
+    if (Math.abs(curLeft - lastScrollLeftRef.current) > 0.5) {
+      lastScrollLeftRef.current = curLeft;
+      setAutoFollowPlayhead(false);
+    }
+    if (activeFoldIdRef.current) {
+      scheduleFoldHudReposition();
+    }
+  }, [scheduleFoldHudReposition]);
+
+  useEffect(() => {
+    return () => {
+      if (foldHudRafRef.current !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame?.(foldHudRafRef.current);
+        foldHudRafRef.current = null;
+      }
+    };
   }, []);
 
   useIsomorphicLayoutEffect(() => {
+    syncNleScrollTop();
+    const bodyEl = nleBodyRef.current;
+    if (!bodyEl || typeof ResizeObserver !== 'function') return undefined;
+    const ro = new ResizeObserver(() => {
+      syncNleScrollTop();
+      if (activeFoldIdRef.current) {
+        scheduleFoldHudReposition();
+      }
+    });
+    ro.observe(bodyEl);
+    return () => ro.disconnect();
+  }, [
+    activeDag?.timelineId,
+    axisZoom,
+    layoutMode,
+    logsFolded,
+    scheduleFoldHudReposition,
+    scrollerViewportW,
+    syncNleScrollTop,
+    trackData.totalHeightPx,
+    upperHeightPx,
+  ]);
+
+  useIsomorphicLayoutEffect(() => {
     if (activeFoldBridge) {
-      positionFoldHud(activeFoldBridge.foldGroupId);
+      positionFoldHud(activeFoldBridge.foldGroupId, undefined, activeFoldPreferRulerRef.current);
     }
-  }, [activeFoldBridge, positionFoldHud, scrollerViewportW, axisZoom, layoutMode]);
+  }, [activeFoldBridge, positionFoldHud, scrollerViewportW, axisZoom, layoutMode, trackData.totalHeightPx]);
 
   useEffect(() => {
     if (!pinnedFoldId || typeof document === 'undefined') return undefined;
     const handleDocPointerDown = (ev: globalThis.PointerEvent) => {
       const target = ev.target as HTMLElement | null;
       if (target?.closest('.timeline-idle-fold')) return;
+      activeFoldPreferRulerRef.current = false;
       setPinnedFoldId(null);
       setHoveredFoldId(null);
       setFocusedFoldId(null);
@@ -690,13 +875,24 @@ export function StageTimelineDeck({
   }, [pinnedFoldId]);
 
   const handleFoldRevealChange = useCallback(
-    (foldGroupId: string, revealed: boolean, source: 'hover' | 'focus' | 'tap' = 'hover') => {
+    (
+      foldGroupId: string,
+      revealed: boolean,
+      source: 'hover' | 'focus' | 'tap' = 'hover',
+      preferRuler = false,
+    ) => {
       if (source === 'hover') {
         if (revealed) {
+          activeFoldPreferRulerRef.current = preferRuler;
           setHoveredFoldId(foldGroupId);
           setLastHudFoldId(foldGroupId);
         } else {
-          setHoveredFoldId((prev) => (prev === foldGroupId ? null : prev));
+          setHoveredFoldId((prev) => {
+            if (prev === foldGroupId && !pinnedFoldId && !focusedFoldId) {
+              activeFoldPreferRulerRef.current = false;
+            }
+            return prev === foldGroupId ? null : prev;
+          });
         }
         return;
       }
@@ -705,23 +901,31 @@ export function StageTimelineDeck({
           return;
         }
         if (revealed) {
+          activeFoldPreferRulerRef.current = preferRuler;
           setFocusedFoldId(foldGroupId);
           setLastHudFoldId(foldGroupId);
         } else {
-          setFocusedFoldId((prev) => (prev === foldGroupId ? null : prev));
+          setFocusedFoldId((prev) => {
+            if (prev === foldGroupId && !pinnedFoldId && !hoveredFoldId) {
+              activeFoldPreferRulerRef.current = false;
+            }
+            return prev === foldGroupId ? null : prev;
+          });
         }
         return;
       }
       setHoveredFoldId(null);
       setFocusedFoldId(null);
       if (pinnedFoldId === foldGroupId) {
+        activeFoldPreferRulerRef.current = false;
         setPinnedFoldId(null);
       } else {
+        activeFoldPreferRulerRef.current = preferRuler;
         setPinnedFoldId(foldGroupId);
         setLastHudFoldId(foldGroupId);
       }
     },
-    [interactionMode, pinnedFoldId],
+    [focusedFoldId, hoveredFoldId, interactionMode, pinnedFoldId],
   );
 
   const handleSelectTrackRole = useCallback((agentId: AgentId) => {
@@ -903,13 +1107,16 @@ export function StageTimelineDeck({
       startTimeLabel: string;
     }> = [];
     const entries: RoleEntryWithChapter[] = [];
-    let totalDurationMs = 0;
+    const mergedActiveMs = computeLeafIntervalUnionMs(rawAgentBlocks, simStartMs);
 
     sortedBlocks.forEach((block, idx) => {
       const chapterIndex = idx + 1;
       const startMs = resolveBlockStartMs(block, simStartMs);
-      const startTimeLabel = formatTimecodeMmSs(Math.max(0, startMs - simStartMs));
-      totalDurationMs += Math.max(0, block.durationMs);
+      const startClock =
+        startMs >= REAL_EPOCH_FLOOR_MS
+          ? formatWallClockHhMmSs(startMs)
+          : formatElapsedClock(Math.max(0, startMs - simStartMs));
+      const startTimeLabel = `${startClock} (${formatDurationSummary(block.durationMs)})`;
       chapters.push({
         blockId: block.blockId,
         chapterIndex,
@@ -954,7 +1161,7 @@ export function StageTimelineDeck({
         roleColor: roleTokens.color,
         clipCount: sortedBlocks.length,
         logCount: entries.length,
-        totalDurationLabel: formatDurationSummary(totalDurationMs),
+        totalDurationLabel: `Active ${formatDurationSummary(mergedActiveMs)}`,
       },
       chapters,
       entries,
@@ -1077,11 +1284,13 @@ export function StageTimelineDeck({
       if (foldEl) {
         const fid = foldEl.getAttribute('data-fold-group-id');
         if (fid) {
+          const isRulerFold = foldEl.getAttribute('data-fold-variant') === 'ruler';
+          activeFoldPreferRulerRef.current = isRulerFold;
           if (hoveredFoldId !== fid) {
             setHoveredFoldId(fid);
             setLastHudFoldId(fid);
           }
-          positionFoldHud(fid, ev.clientY);
+          positionFoldHud(fid, ev.clientY, isRulerFold);
           return;
         }
       }
@@ -1127,40 +1336,104 @@ export function StageTimelineDeck({
     }
 
     const totalSimMs = Math.max(0, timeMap.simEndMs - timeMap.simStartMs);
+    const hasRealEpoch = timeMap.simStartMs >= REAL_EPOCH_FLOOR_MS;
+    const useSecondPrecision = totalSimMs < 600_000 || axisZoom === 4;
+    const contentHeightPx = 26 + trackData.totalHeightPx;
+    const playheadPct = canvasWidthPx > 0 ? (playheadX / canvasWidthPx) * 100 : 0;
+    const dateBadge = hasRealEpoch ? formatUtcDateBadge(timeMap.simStartMs, timeMap.simEndMs) : '';
+    const dateRangeParts = dateBadge.includes(' - ') ? dateBadge.split(' - ') : null;
+    const stackDateRange = railPreset === 'mobile_sticky' && Boolean(dateRangeParts);
+    const dateBadgeEl = dateBadge ? (
+      <span
+        data-testid="timeline-date-badge"
+        title={dateBadge}
+        className={
+          stackDateRange
+            ? 'timeline-deck__date-badge timeline-deck__date-badge--stacked'
+            : 'timeline-deck__date-badge'
+        }
+      >
+        {stackDateRange && dateRangeParts ? (
+          <>
+            <span>{dateRangeParts[0]}</span>
+            <span className="timeline-deck__date-sep">{' - '}</span>
+            <span>{dateRangeParts[1]}</span>
+          </>
+        ) : (
+          dateBadge
+        )}
+      </span>
+    ) : null;
+
+    const nleBodyClass =
+      interactionMode === 'mobile_two_tap'
+        ? 'timeline-deck__nle-body timeline-deck__nle-body--mobile'
+        : 'timeline-deck__nle-body';
     const mobileScrollerClass =
       interactionMode === 'mobile_two_tap'
         ? 'timeline-deck__scroller timeline-deck__scroller--mobile'
         : 'timeline-deck__scroller';
 
-    const tickRatios = canvasWidthPx >= 720
-      ? [0.04, 0.2, 0.36, 0.52, 0.68, 0.84, 0.96]
-      : [0.05, 0.35, 0.65, 0.94];
+    const tickRatios =
+      canvasWidthPx >= 720
+        ? [0, 0.2, 0.36, 0.52, 0.68, 0.84, 1]
+        : canvasWidthPx >= 340
+          ? [0, 0.35, 0.65, 1]
+          : [0, 0.5, 1];
     const rulerTicks = tickRatios.map((ratio, idx) => {
       const targetPx = ratio * canvasWidthPx;
-      const tickOffsetMs =
+      const rawTickSimMs =
         idx === 0
-          ? 0
+          ? timeMap.simStartMs
           : idx === tickRatios.length - 1
-            ? totalSimMs
-            : Math.max(0, fromScaledX(targetPx) - timeMap.simStartMs);
+            ? timeMap.simEndMs
+            : fromScaledX(targetPx);
+      const tickSimMs = Math.max(timeMap.simStartMs, Math.min(timeMap.simEndMs, rawTickSimMs));
+      const tickOffsetMs = Math.max(0, tickSimMs - timeMap.simStartMs);
+      const label = hasRealEpoch
+        ? useSecondPrecision
+          ? formatWallClockHhMmSs(tickSimMs)
+          : formatWallClockHhMm(tickSimMs)
+        : formatElapsedClock(tickOffsetMs);
+      const edge: 'start' | 'end' | undefined =
+        idx === 0 ? 'start' : idx === tickRatios.length - 1 ? 'end' : undefined;
       return {
         key: `tick-${idx}`,
         leftPct: (ratio * 100).toFixed(2),
-        label: formatTimecodeMmSs(tickOffsetMs),
+        edge,
+        label,
       };
     });
 
     return (
-      <div className="timeline-deck__nle-body">
+      <div
+        ref={nleBodyRef}
+        onScroll={handleNleBodyScroll}
+        className={nleBodyClass}
+      >
         <div className="timeline-deck__rail-col">
           <div
+            data-rail-preset={railPreset}
             className="timeline-deck__rail-corner"
             style={{ width: `${railMetrics.railWidthPx}px` }}
           >
-            <span>{railPreset === 'mobile_sticky' ? 'Cast' : 'Cast · Role'}</span>
-            {railPreset !== 'mobile_sticky' ? (
-              <span className="timeline-deck__rail-count">{trackData.rows.length}</span>
-            ) : null}
+            {dateBadgeEl ? (
+              railPreset === 'desktop_bottom' ? (
+                <>
+                  <span>Cast</span>
+                  {dateBadgeEl}
+                </>
+              ) : (
+                dateBadgeEl
+              )
+            ) : (
+              <>
+                <span>{railPreset === 'mobile_sticky' ? 'Cast' : 'Cast · Role'}</span>
+                {railPreset !== 'mobile_sticky' ? (
+                  <span className="timeline-deck__rail-count">{trackData.rows.length}</span>
+                ) : null}
+              </>
+            )}
           </div>
           <TimelineTrackRail
             theme={theme}
@@ -1182,16 +1455,20 @@ export function StageTimelineDeck({
             }
           }}
           className={mobileScrollerClass}
+          style={{ minHeight: `${contentHeightPx}px` }}
         >
           <div
             className="timeline-deck__canvas"
-            style={{ width: `${canvasWidthPx}px` }}
+            style={{ width: `${canvasWidthPx}px`, height: `${contentHeightPx}px` }}
             onPointerMove={handleCanvasPointerMove}
             onPointerLeave={() => {
               setHoveredFoldId(null);
             }}
           >
-            <div className="timeline-deck__track-grid">
+            <div
+              className="timeline-deck__track-grid"
+              style={{ height: `${contentHeightPx}px` }}
+            >
             <div
               data-testid="timeline-ruler"
               role="slider"
@@ -1237,8 +1514,9 @@ export function StageTimelineDeck({
               {rulerTicks.map((tick) => (
                 <span
                   key={tick.key}
+                  data-tick-edge={tick.edge}
                   className="timeline-deck__ruler-tick"
-                  style={{ left: `${tick.leftPct}%` }}
+                  style={tick.edge ? undefined : { left: `${tick.leftPct}%` }}
                 >
                   {tick.label}
                 </span>
@@ -1255,9 +1533,17 @@ export function StageTimelineDeck({
                   revealed={activeFoldId === bridge.foldGroupId}
                   timeRangeLabel={bridge.timeRangeLabel}
                   summaryLabel={bridge.summaryLabel}
-                  onRevealChange={handleFoldRevealChange}
+                  onRevealChange={(fid, revealed, source) =>
+                    handleFoldRevealChange(fid, revealed, source, true)
+                  }
                 />
               ))}
+              <span
+                data-testid="timeline-playhead-cap"
+                aria-hidden="true"
+                className="timeline-deck__playhead-cap"
+                style={{ left: `${playheadPct.toFixed(4)}%` }}
+              />
             </div>
 
             <div
@@ -1282,7 +1568,9 @@ export function StageTimelineDeck({
                   revealed={activeFoldId === bridge.foldGroupId}
                   timeRangeLabel={bridge.timeRangeLabel}
                   summaryLabel={bridge.summaryLabel}
-                  onRevealChange={handleFoldRevealChange}
+                  onRevealChange={(fid, revealed, source) =>
+                    handleFoldRevealChange(fid, revealed, source, false)
+                  }
                 />
               ))}
 
@@ -1478,13 +1766,8 @@ export function StageTimelineDeck({
               data-playhead-sim-ms={String(Math.round(playheadSimMs))}
               aria-hidden="true"
               className="timeline-deck__playhead"
-              style={{ left: `${playheadX}px` }}
-            >
-              <span
-                data-testid="timeline-playhead-cap"
-                className="timeline-deck__playhead-cap"
-              />
-            </div>
+              style={{ left: `${playheadPct.toFixed(4)}%` }}
+            />
             </div>
           </div>
         </div>

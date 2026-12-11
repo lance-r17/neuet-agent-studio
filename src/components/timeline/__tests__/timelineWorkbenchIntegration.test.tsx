@@ -9,6 +9,10 @@ import {
   evaluateDagAtPlayhead,
 } from '../../../engine/choreography';
 import {
+  formatElapsedClock,
+  formatWallClockHhMmSs,
+} from '../../../engine/timelineFormatting';
+import {
   computePortraitCamera,
   computeUsableStageRect,
   type UsableStageRect,
@@ -553,7 +557,7 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
               interactionMode={mode.startsWith('mobile') ? 'mobile_two_tap' : 'desktop'}
               layoutMode={mode}
               splitRatioPct={62}
-              upperHeightPx={248}
+              upperHeightPx={276}
               maxUpperHeightPx={420}
               onSelectDagBlock={() => {}}
               onSetPlayheadSimMs={() => {}}
@@ -601,7 +605,16 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
             expect(html).toContain('data-testid="block-log-filter-tests"');
             expect(html).toContain('data-testid="block-log-filter-verdict"');
             expect(html).not.toContain('opaque_cursor_page_2');
-            expect(html).toContain('+62:00.4');
+            // Visible .block-log-panel__offset renders UTC HH:MM:SS (10:02:01) while title retains +62:00.4 offset
+            const offsetSpans = Array.from(
+              html.matchAll(
+                /<span\b[^>]*class="[^"]*block-log-panel__offset[^"]*"[^>]*>([^<]*)<\/span>/g,
+              ),
+            );
+            const lateSpan = offsetSpans.find((m) => m[1] === '10:02:01');
+            expect(lateSpan).toBeDefined();
+            expect(lateSpan![0]).toContain('title="2026-12-01 10:02:01 UTC (+62:00.4 in clip)"');
+            expect(offsetSpans.some((m) => m[1].includes('+62:00.4'))).toBe(false);
             // Ascending (tsMs, seq) verification: seq 1 precedes seq 2 at identical timestamp
             const posA = html.indexOf('Coordinated phase handoff across Squad.');
             const posB = html.indexOf('Updated stage deck layout rules.');
@@ -662,7 +675,7 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
           theme="daylight"
           thread={richThread}
           replaySession={replayStub}
-          heightPx={224}
+          heightPx={288}
           maxHeightPx={320}
           splitRatioPct={62}
           logsFolded={false}
@@ -705,7 +718,7 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
           theme="daylight"
           thread={richThread}
           replaySession={null}
-          heightPx={224}
+          heightPx={288}
           maxHeightPx={320}
           splitRatioPct={62}
           logsFolded={false}
@@ -746,7 +759,7 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
           compact
           customWidthPx={null}
           maxCustomWidthPx={440}
-          upperHeightPx={248}
+          upperHeightPx={276}
           maxUpperHeightPx={420}
           logsFolded={false}
           threadViewOpen={false}
@@ -801,7 +814,7 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
           compact
           customWidthPx={null}
           maxCustomWidthPx={440}
-          upperHeightPx={248}
+          upperHeightPx={276}
           maxUpperHeightPx={420}
           logsFolded={false}
           threadViewOpen={false}
@@ -848,6 +861,550 @@ describe('StageTimelineDeck, BottomStudioDeck & StudioRightWorkbench Shared Inte
     } finally {
       store.dispose();
       (globalThis as { fetch?: unknown }).fetch = origFetch;
+    }
+  });
+
+  it('enforces 38px collapsed row height, 59m59s/60m00s rollover, factory-14 UTC clocks, midnight spans, synthetic non-epoch omission & multi-segment fold grouping', () => {
+    // 1. Exact 38px rail metrics & rendered rail/lane height agreement across all 3 rail presets
+    expect(TIMELINE_RAIL_PRESET_METRICS.desktop_bottom.minRowHeightPx).toBe(38);
+    expect(TIMELINE_RAIL_PRESET_METRICS.desktop_right.minRowHeightPx).toBe(38);
+    expect(TIMELINE_RAIL_PRESET_METRICS.mobile_sticky.minRowHeightPx).toBe(38);
+
+    // 2. 59m59s / 60m00s rollover boundary
+    expect(formatElapsedClock(3_599_000)).toBe('59:59');
+    expect(formatElapsedClock(3_600_000)).toBe('1:00:00');
+    expect(formatElapsedClock(22_221_000)).toBe('6:10:21');
+
+    // 3. Real factory-14 UTC clocks & ?clock independence across themes & docks
+    const storeClockA = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?thread=factory-14&replay=1&freeze=1&clock=09:42'),
+    });
+    const storeClockB = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?thread=factory-14&replay=1&freeze=1&clock=23:11'),
+    });
+    try {
+      for (const store of [storeClockA, storeClockB]) {
+        const state = store.getState();
+        const factoryThread = state.threadsById['factory-14']!;
+        const replaySession = state.replaySession!;
+
+        for (const [preset, mode] of [
+          ['desktop_bottom', 'horizontal_split'],
+          ['desktop_right', 'vertical_split'],
+          ['mobile_sticky', 'mobile_half'],
+        ] as const) {
+          const deckHtml = renderToStaticMarkup(
+            <StageTimelineDeck
+              theme="daylight"
+              thread={factoryThread}
+              replaySession={replaySession}
+              railPreset={preset}
+              interactionMode={preset === 'mobile_sticky' ? 'mobile_two_tap' : 'desktop'}
+              layoutMode={mode}
+              onSelectDagBlock={() => {}}
+              onSetPlayheadSimMs={() => {}}
+            />,
+          );
+          expect(deckHtml).toContain('data-testid="timeline-date-badge"');
+          expect(deckHtml).toContain('Dec 01');
+          expect(deckHtml).toContain('06:56');
+          expect(deckHtml).toContain('13:07');
+          expect(deckHtml).toContain('min-height:38px');
+          expect(deckHtml).toContain('height:38px');
+          expect(deckHtml).not.toMatch(/\b(74:15|238:33|370:21|380m)\b/);
+
+          if (preset === 'desktop_bottom') {
+            expect(deckHtml).toContain('<span>Cast</span>');
+          } else {
+            expect(deckHtml).not.toContain('<span>Cast</span>');
+          }
+
+          if (mode !== 'mobile_half') {
+            expect(deckHtml).toContain('Active 5h 06m');
+            expect(deckHtml).toMatch(/class="block-log-panel__chapter-time"[^>]*>\d{2}:\d{2}:\d{2} \(/);
+          }
+        }
+
+        const bottomHtml = renderToStaticMarkup(
+          <BottomStudioDeck
+            theme="daylight"
+            thread={factoryThread}
+            replaySession={replaySession}
+            heightPx={288}
+            maxHeightPx={320}
+            splitRatioPct={62}
+            logsFolded={false}
+            threadViewOpen={false}
+            onHeightChange={() => {}}
+            onSplitRatioChange={() => {}}
+            onToggleLogsFolded={() => {}}
+            onToggleThreadView={() => {}}
+            onDockSideChange={() => {}}
+            onCloseTimeline={() => {}}
+            onSelectDagBlock={() => {}}
+            onSetPlayheadSimMs={() => {}}
+            onSeekLegacyReplay={() => {}}
+            onSetReplayMode={() => {}}
+            onSetReplaySpeed={() => {}}
+            onPrevTurn={() => {}}
+            onNextTurn={() => {}}
+            onTogglePlayback={() => {}}
+            onRestartReplay={() => {}}
+            onReturnToLive={() => {}}
+          />,
+        );
+        const expectedPlayheadClock = formatWallClockHhMmSs(replaySession.playheadSimMs!);
+        expect(bottomHtml).toContain('data-testid="workbench-timecode"');
+        expect(bottomHtml).toContain(`${expectedPlayheadClock} / 13:07:06`);
+
+        const bottomAtStartHtml = renderToStaticMarkup(
+          <BottomStudioDeck
+            theme="daylight"
+            thread={factoryThread}
+            replaySession={{
+              ...replaySession,
+              playheadSimMs: factoryThread.dag!.timeMap.simStartMs,
+            }}
+            heightPx={288}
+            maxHeightPx={320}
+            splitRatioPct={62}
+            logsFolded={false}
+            threadViewOpen={false}
+            onHeightChange={() => {}}
+            onSplitRatioChange={() => {}}
+            onToggleLogsFolded={() => {}}
+            onToggleThreadView={() => {}}
+            onDockSideChange={() => {}}
+            onCloseTimeline={() => {}}
+            onSelectDagBlock={() => {}}
+            onSetPlayheadSimMs={() => {}}
+            onSeekLegacyReplay={() => {}}
+            onSetReplayMode={() => {}}
+            onSetReplaySpeed={() => {}}
+            onPrevTurn={() => {}}
+            onNextTurn={() => {}}
+            onTogglePlayback={() => {}}
+            onRestartReplay={() => {}}
+            onReturnToLive={() => {}}
+          />,
+        );
+        expect(bottomAtStartHtml).toContain('06:56:45 / 13:07:06');
+
+        const rightHtml = renderToStaticMarkup(
+          <StudioRightWorkbench
+            theme="cyber"
+            open
+            activeView="timeline"
+            thread={factoryThread}
+            replaySession={replaySession}
+            activeAgentCount={5}
+            maxAgentCount={10}
+            pendingGateCount={0}
+            outputCount={0}
+            compact={false}
+            customWidthPx={null}
+            maxCustomWidthPx={480}
+            upperHeightPx={276}
+            maxUpperHeightPx={420}
+            logsFolded={false}
+            threadViewOpen={false}
+            onOpenChange={() => {}}
+            onSelectView={() => {}}
+            onDockSideChange={() => {}}
+            onCloseTimeline={() => {}}
+            onCustomWidthChange={() => {}}
+            onUpperHeightChange={() => {}}
+            onToggleLogsFolded={() => {}}
+            onToggleThreadView={() => {}}
+            onSelectDagBlock={() => {}}
+            onSetPlayheadSimMs={() => {}}
+            onSeekLegacyReplay={() => {}}
+            onSetReplayMode={() => {}}
+            onSetReplaySpeed={() => {}}
+            onPrevTurn={() => {}}
+            onNextTurn={() => {}}
+            onTogglePlayback={() => {}}
+            onRestartReplay={() => {}}
+            onReturnToLive={() => {}}
+            inspectorSlot={<div />}
+            outputsSlot={<div />}
+            rosterSlot={<div />}
+          />,
+        );
+        expect(rightHtml).toContain(`>${expectedPlayheadClock}<`);
+      }
+
+      // 4. <10m epoch trace second-precision ruler & midnight UTC range across all 3 rail presets
+      const baseThread = storeClockA.getState().threadsById['factory-14']!;
+      const shortRichThread = createSyntheticRichDagThread(baseThread);
+      const shortHtml = renderToStaticMarkup(
+        <StageTimelineDeck
+          theme="daylight"
+          thread={shortRichThread}
+          replaySession={null}
+          railPreset="desktop_bottom"
+          interactionMode="desktop"
+          layoutMode="horizontal_split"
+          onSelectDagBlock={() => {}}
+          onSetPlayheadSimMs={() => {}}
+        />,
+      );
+      expect(shortHtml).toContain('09:00:01');
+      expect(shortHtml).toContain('09:02:46');
+
+      const midnightStartMs = Date.parse('2026-12-01T23:50:00.000Z');
+      const midnightEndMs = Date.parse('2026-12-02T00:15:00.000Z');
+      const midnightBlocks: DagTrackBlock[] = [
+        {
+          blockId: 'mid_1',
+          threadId: 'midnight-thread',
+          runId: 'midnight-thread',
+          trackAgentId: 'ara',
+          laneIndex: 0,
+          role: 'orchestrator',
+          phase: 'plan',
+          eventType: 'task.assigned',
+          station: 'Bridge',
+          startedAt: new Date(midnightStartMs).toISOString(),
+          endedAt: new Date(midnightStartMs + 120_000).toISOString(),
+          durationMs: 120_000,
+          headline: 'Start before UTC midnight',
+          summary: 'Midnight crossing block 1.',
+          logs: [],
+        },
+        {
+          blockId: 'mid_2',
+          threadId: 'midnight-thread',
+          runId: 'midnight-thread',
+          trackAgentId: 'kai',
+          laneIndex: 0,
+          role: 'builder',
+          phase: 'build',
+          eventType: 'tool.invoked',
+          station: 'Bench',
+          startedAt: new Date(midnightEndMs - 120_000).toISOString(),
+          endedAt: new Date(midnightEndMs).toISOString(),
+          durationMs: 120_000,
+          headline: 'Finish after UTC midnight',
+          summary: 'Midnight crossing block 2.',
+          logs: [],
+        },
+      ];
+      const midnightDag = buildStudioThreadDag({
+        timelineId: 'tl_midnight',
+        revision: 1,
+        blocks: midnightBlocks,
+        causalEdges: [],
+      });
+      const midnightThread: StudioThread = {
+        ...baseThread,
+        threadId: 'midnight-thread',
+        participantAgentIds: ['ara', 'kai'],
+        dag: midnightDag,
+      };
+      for (const [preset, mode] of [
+        ['desktop_bottom', 'horizontal_split'],
+        ['desktop_right', 'vertical_split'],
+        ['mobile_sticky', 'mobile_half'],
+      ] as const) {
+        const midHtml = renderToStaticMarkup(
+          <StageTimelineDeck
+            theme="daylight"
+            thread={midnightThread}
+            replaySession={null}
+            railPreset={preset}
+            interactionMode={preset === 'mobile_sticky' ? 'mobile_two_tap' : 'desktop'}
+            layoutMode={mode}
+            onSelectDagBlock={() => {}}
+            onSetPlayheadSimMs={() => {}}
+          />,
+        );
+        expect(midHtml).toContain('data-testid="timeline-date-badge"');
+        expect(midHtml).toContain('title="Dec 01 - Dec 02"');
+        if (preset === 'mobile_sticky') {
+          expect(midHtml).toContain('timeline-deck__date-badge--stacked');
+          expect(midHtml).toContain('<span>Dec 01</span><span class="timeline-deck__date-sep"> - </span><span>Dec 02</span>');
+        } else {
+          expect(midHtml).toContain('>Dec 01 - Dec 02<');
+        }
+      }
+
+      // 5. Synthetic non-epoch run omits timeline-date-badge and applies H:MM:SS rollover (>= 60m)
+      const longSpanMs = 22_221_000; // 6h 10m 21s (370:21 without hour rollover)
+      const syntheticLongDag: StudioThread['dag'] = {
+        timelineId: 'tl_synth_non_epoch',
+        revision: 1,
+        blocks: [
+          {
+            blockId: 'syn_1',
+            threadId: 'synth-long',
+            runId: 'synth-long',
+            trackAgentId: 'ara',
+            laneIndex: 0,
+            role: 'orchestrator',
+            phase: 'plan',
+            eventType: 'task.assigned',
+            station: 'Bridge',
+            startedAt: new Date(10_000).toISOString(),
+            endedAt: new Date(4_465_000).toISOString(), // 74m 15s (never 74:15)
+            durationMs: 4_455_000,
+            headline: 'Long synthetic non-epoch block',
+            summary: 'Verifies hour rollover without epoch.',
+            logs: [],
+          },
+          {
+            blockId: 'syn_2',
+            threadId: 'synth-long',
+            runId: 'synth-long',
+            trackAgentId: 'kai',
+            laneIndex: 0,
+            role: 'builder',
+            phase: 'build',
+            eventType: 'tool.invoked',
+            station: 'Bench',
+            startedAt: new Date(longSpanMs - 60_000).toISOString(),
+            endedAt: new Date(longSpanMs + 10_000).toISOString(),
+            durationMs: 70_000,
+            headline: 'Tail synthetic non-epoch block',
+            summary: 'Ends at 6h 10m 21s.',
+            logs: [],
+          },
+        ],
+        causalEdges: [],
+        timeMap: {
+          simStartMs: 10_000,
+          simEndMs: 10_000 + longSpanMs,
+          totalSimMs: longSpanMs,
+          totalAxisPx: 800,
+          totalPlaybackMsAt3x: 4000,
+          minSpanPx: 12,
+          boundariesSimMs: [],
+          markerSimMs: [],
+          segments: [
+            {
+              index: 0,
+              simStartMs: 10_000,
+              simEndMs: 4_465_000,
+              axisStartPx: 0,
+              axisEndPx: 300,
+              playbackStartMs: 0,
+              playbackEndMs: 1500,
+              kind: 'active',
+              activeBlockIds: ['syn_1'],
+            },
+            // Multi-segment idle_fold sharing foldGroupId='fold_multi' across 04:00:00 total gap
+            {
+              index: 1,
+              simStartMs: 4_465_000,
+              simEndMs: 10_000_000,
+              axisStartPx: 300,
+              axisEndPx: 312,
+              playbackStartMs: 1500,
+              playbackEndMs: 1675,
+              kind: 'idle_fold',
+              activeBlockIds: [],
+              foldGroupId: 'fold_multi',
+            },
+            {
+              index: 2,
+              simStartMs: 10_000_000,
+              simEndMs: 10_000 + longSpanMs - 60_000,
+              axisStartPx: 312,
+              axisEndPx: 324,
+              playbackStartMs: 1675,
+              playbackEndMs: 1850,
+              kind: 'idle_fold',
+              activeBlockIds: [],
+              foldGroupId: 'fold_multi',
+            },
+            {
+              index: 3,
+              simStartMs: 10_000 + longSpanMs - 60_000,
+              simEndMs: 10_000 + longSpanMs,
+              axisStartPx: 324,
+              axisEndPx: 800,
+              playbackStartMs: 1850,
+              playbackEndMs: 4000,
+              kind: 'active',
+              activeBlockIds: ['syn_2'],
+            },
+          ],
+        },
+      };
+      const synthThread: StudioThread = {
+        ...baseThread,
+        threadId: 'synth-long',
+        participantAgentIds: ['ara', 'kai'],
+        dag: syntheticLongDag,
+      };
+      const synthReplay: ReplaySessionState = {
+        ...storeClockA.getState().replaySession!,
+        timelineId: 'tl_synth_non_epoch',
+        threadId: 'synth-long',
+        playheadSimMs: 4_465_000,
+        sourceElapsedMs: 4_455_000,
+        sourceDurationMs: longSpanMs,
+      };
+      const synthHtml = renderToStaticMarkup(
+        <BottomStudioDeck
+          theme="daylight"
+          thread={synthThread}
+          replaySession={synthReplay}
+          heightPx={288}
+          maxHeightPx={320}
+          splitRatioPct={62}
+          logsFolded={false}
+          threadViewOpen={false}
+          onHeightChange={() => {}}
+          onSplitRatioChange={() => {}}
+          onToggleLogsFolded={() => {}}
+          onToggleThreadView={() => {}}
+          onDockSideChange={() => {}}
+          onCloseTimeline={() => {}}
+          onSelectDagBlock={() => {}}
+          onSetPlayheadSimMs={() => {}}
+          onSeekLegacyReplay={() => {}}
+          onSetReplayMode={() => {}}
+          onSetReplaySpeed={() => {}}
+          onPrevTurn={() => {}}
+          onNextTurn={() => {}}
+          onTogglePlayback={() => {}}
+          onRestartReplay={() => {}}
+          onReturnToLive={() => {}}
+        />,
+      );
+      expect(synthHtml).not.toContain('data-testid="timeline-date-badge"');
+      expect(synthHtml).toContain('1:14:15 / 6:10:21');
+      expect(synthHtml).toContain('Active 1h 14m');
+      expect(synthHtml).not.toMatch(/\b(74:15|238:33|370:21|380m)\b/);
+
+      // 6. Multi-segment foldGroupId min/max UTC range aggregation across epoch gap
+      const foldStart = Date.parse('2026-12-01T08:00:00.000Z');
+      const foldMid = Date.parse('2026-12-01T09:15:00.000Z');
+      const foldEnd = Date.parse('2026-12-01T10:30:00.000Z');
+      const multiFoldThread: StudioThread = {
+        ...baseThread,
+        threadId: 'multi-fold-utc',
+        participantAgentIds: ['ara'],
+        dag: {
+          timelineId: 'tl_multi_fold_utc',
+          revision: 1,
+          blocks: [
+            {
+              blockId: 'mf_1',
+              threadId: 'multi-fold-utc',
+              runId: 'multi-fold-utc',
+              trackAgentId: 'ara',
+              laneIndex: 0,
+              role: 'orchestrator',
+              phase: 'plan',
+              eventType: 'task.assigned',
+              station: 'Bridge',
+              startedAt: new Date(foldStart - 30_000).toISOString(),
+              endedAt: new Date(foldStart).toISOString(),
+              durationMs: 30_000,
+              headline: 'Before split fold',
+              summary: 'Pre-fold clip.',
+              logs: [],
+            },
+            {
+              blockId: 'mf_2',
+              threadId: 'multi-fold-utc',
+              runId: 'multi-fold-utc',
+              trackAgentId: 'ara',
+              laneIndex: 0,
+              role: 'orchestrator',
+              phase: 'review',
+              eventType: 'qa.completed',
+              station: 'Bridge',
+              startedAt: new Date(foldEnd).toISOString(),
+              endedAt: new Date(foldEnd + 30_000).toISOString(),
+              durationMs: 30_000,
+              headline: 'After split fold',
+              summary: 'Post-fold clip.',
+              logs: [],
+            },
+          ],
+          causalEdges: [],
+          timeMap: {
+            simStartMs: foldStart - 30_000,
+            simEndMs: foldEnd + 30_000,
+            totalSimMs: foldEnd - foldStart + 60_000,
+            totalAxisPx: 600,
+            totalPlaybackMsAt3x: 2000,
+            minSpanPx: 12,
+            boundariesSimMs: [],
+            markerSimMs: [],
+            segments: [
+              {
+                index: 0,
+                simStartMs: foldStart - 30_000,
+                simEndMs: foldStart,
+                axisStartPx: 0,
+                axisEndPx: 280,
+                playbackStartMs: 0,
+                playbackEndMs: 800,
+                kind: 'active',
+                activeBlockIds: ['mf_1'],
+              },
+              {
+                index: 1,
+                simStartMs: foldStart,
+                simEndMs: foldMid,
+                axisStartPx: 280,
+                axisEndPx: 292,
+                playbackStartMs: 800,
+                playbackEndMs: 975,
+                kind: 'idle_fold',
+                activeBlockIds: [],
+                foldGroupId: 'fold_span_utc',
+              },
+              {
+                index: 2,
+                simStartMs: foldMid,
+                simEndMs: foldEnd,
+                axisStartPx: 292,
+                axisEndPx: 304,
+                playbackStartMs: 975,
+                playbackEndMs: 1150,
+                kind: 'idle_fold',
+                activeBlockIds: [],
+                foldGroupId: 'fold_span_utc',
+              },
+              {
+                index: 3,
+                simStartMs: foldEnd,
+                simEndMs: foldEnd + 30_000,
+                axisStartPx: 304,
+                axisEndPx: 600,
+                playbackStartMs: 1150,
+                playbackEndMs: 2000,
+                kind: 'active',
+                activeBlockIds: ['mf_2'],
+              },
+            ],
+          },
+        },
+      };
+      const multiFoldHtml = renderToStaticMarkup(
+        <StageTimelineDeck
+          theme="daylight"
+          thread={multiFoldThread}
+          replaySession={null}
+          railPreset="desktop_bottom"
+          interactionMode="desktop"
+          layoutMode="horizontal_split"
+          onSelectDagBlock={() => {}}
+          onSetPlayheadSimMs={() => {}}
+        />,
+      );
+      expect(multiFoldHtml).toContain('08:00:00 - 10:30:00');
+      expect(multiFoldHtml).toContain('+2h 30m');
+    } finally {
+      storeClockA.dispose();
+      storeClockB.dispose();
     }
   });
 });

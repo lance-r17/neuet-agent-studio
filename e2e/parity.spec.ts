@@ -3426,4 +3426,334 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 Rev 3');
     expect(errors).toEqual([]);
   });
+
+  test('Stage 2 Phase B Rev 4: 288px zero-scroll 5-track fit, synchronized sticky scroll, scroll-aware Stealth Idle Fold HUD, real UTC clocks & leaf interval-union logs', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    const assertSynchronizedScrolledView = async (label: string) => {
+      const report = await page.evaluate(() => {
+        const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+        const corner = document.querySelector<HTMLElement>('.timeline-deck__rail-corner');
+        const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
+        const cap = document.querySelector<HTMLElement>('[data-testid="timeline-playhead-cap"]');
+        const badge = document.querySelector<HTMLElement>('[data-testid="timeline-date-badge"]');
+        const firstTick = ruler?.querySelector<HTMLElement>('.timeline-deck__ruler-tick[data-tick-edge="start"]');
+        const lastTick = ruler?.querySelector<HTMLElement>('.timeline-deck__ruler-tick[data-tick-edge="end"]');
+        const rulerFolds = Array.from(
+          ruler?.querySelectorAll<HTMLElement>('[data-fold-variant="ruler"]') ?? [],
+        );
+        const kaiRail = document.querySelector<HTMLElement>('[data-testid="timeline-rail-row-kai"]');
+        const kaiLane = document.querySelector<HTMLElement>('[data-testid="timeline-lane-kai"]');
+        const leoRail = document.querySelector<HTMLElement>('[data-testid="timeline-rail-row-leo"]');
+        const leoLane = document.querySelector<HTMLElement>('[data-testid="timeline-lane-leo"]');
+        const playhead = document.querySelector<HTMLElement>('[data-testid="timeline-playhead"]');
+        if (!body || !corner || !ruler || !cap || !kaiRail || !kaiLane || !leoRail || !leoLane || !playhead) {
+          return { missing: true as const };
+        }
+        const br = body.getBoundingClientRect();
+        const cr = corner.getBoundingClientRect();
+        const rr = ruler.getBoundingClientRect();
+        const capR = cap.getBoundingClientRect();
+        const krR = kaiRail.getBoundingClientRect();
+        const klR = kaiLane.getBoundingClientRect();
+        const lrR = leoRail.getBoundingClientRect();
+        const llR = leoLane.getBoundingClientRect();
+        const phR = playhead.getBoundingClientRect();
+        const nleVarRaw = body.style.getPropertyValue('--nle-scroll-top');
+        const nleVarPx = nleVarRaw ? Number.parseFloat(nleVarRaw) : 0;
+
+        const intersects = (a: DOMRect, b: DOMRect) =>
+          Math.min(a.right, b.right) > Math.max(a.left, b.left) + 0.5 &&
+          Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + 0.5;
+
+        const badgeR = badge?.getBoundingClientRect() ?? null;
+        const badgeIntersectsTickOrFold = Boolean(
+          badgeR &&
+            ((firstTick && intersects(badgeR, firstTick.getBoundingClientRect())) ||
+              rulerFolds.some((f) => intersects(badgeR, f.getBoundingClientRect()))),
+        );
+
+        return {
+          missing: false as const,
+          scrollTop: body.scrollTop,
+          nleVarPx,
+          cornerTopDiff: Math.abs(cr.top - br.top),
+          rulerTopDiff: Math.abs(rr.top - br.top),
+          capInsideRulerY: capR.top >= rr.top - 1 && capR.bottom <= rr.bottom + 1,
+          kaiTopDiff: Math.abs(krR.top - klR.top),
+          kaiBottomDiff: Math.abs(krR.bottom - klR.bottom),
+          leoTopDiff: Math.abs(lrR.top - llR.top),
+          leoBottomDiff: Math.abs(lrR.bottom - llR.bottom),
+          leoLaneWidth: llR.width,
+          playheadBottomDiff: Math.abs(phR.bottom - llR.bottom),
+          badgeText: badge?.textContent ?? '',
+          badgePointerEvents: badge ? getComputedStyle(badge).pointerEvents : '',
+          badgeOverflow: badge ? badge.scrollWidth - badge.clientWidth : 0,
+          badgeIntersectsTickOrFold,
+          firstTickInside: firstTick
+            ? firstTick.getBoundingClientRect().left >= rr.left - 1 &&
+              firstTick.getBoundingClientRect().right <= rr.right + 1
+            : false,
+          lastTickInside: lastTick
+            ? lastTick.getBoundingClientRect().left >= rr.left - 1 &&
+              lastTick.getBoundingClientRect().right <= rr.right + 1
+            : false,
+        };
+      });
+
+      expect(report.missing, `${label} required scroll elements present`).toBe(false);
+      if (report.missing) return;
+      expect(Math.abs(report.nleVarPx - report.scrollTop), `${label} --nle-scroll-top synced`).toBeLessThanOrEqual(1.5);
+      expect(report.cornerTopDiff, `${label} sticky rail corner at top`).toBeLessThanOrEqual(1.5);
+      expect(report.rulerTopDiff, `${label} translated sticky ruler at top`).toBeLessThanOrEqual(1.5);
+      expect(report.capInsideRulerY, `${label} playhead cap pinned inside ruler`).toBe(true);
+      expect(report.kaiTopDiff, `${label} Kai rail/lane top align`).toBeLessThanOrEqual(1);
+      expect(report.kaiBottomDiff, `${label} Kai rail/lane bottom align`).toBeLessThanOrEqual(1);
+      expect(report.leoTopDiff, `${label} Leo rail/lane top align`).toBeLessThanOrEqual(1);
+      expect(report.leoBottomDiff, `${label} Leo rail/lane bottom align`).toBeLessThanOrEqual(1);
+      expect(report.leoLaneWidth, `${label} Leo lane width unclipped`).toBeGreaterThan(100);
+      expect(report.playheadBottomDiff, `${label} playhead 0px overshoot`).toBeLessThanOrEqual(1.5);
+      expect(report.badgeText, `${label} Dec 01 badge`).toBe('Dec 01');
+      expect(report.badgePointerEvents, `${label} badge pointer-events none`).toBe('none');
+      expect(report.badgeOverflow, `${label} badge zero overflow`).toBeLessThanOrEqual(1);
+      expect(report.badgeIntersectsTickOrFold, `${label} badge never intersects tick0 or fold`).toBe(false);
+      expect(report.firstTickInside, `${label} first tick inside ruler`).toBe(true);
+      expect(report.lastTickInside, `${label} last tick inside ruler`).toBe(true);
+    };
+
+    // 1. Default 288px zero-scroll 5-track fit & reset at 1440x900 and 1024x664 + 276px Right default
+    for (const [vw, vh, label] of [
+      [1440, 900, '1440x900'],
+      [1024, 664, '1024x664'],
+    ] as const) {
+      await page.setViewportSize({ width: vw, height: vh });
+      await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=bottom');
+      await expect(page.getByTestId('bottom-studio-deck')).toBeVisible();
+
+      const launchMetrics = await page.evaluate(() => {
+        const deck = document.querySelector<HTMLElement>('[data-testid="bottom-studio-deck"]');
+        const insp = document.querySelector<HTMLElement>('[data-testid="desktop-inspector-dock"]');
+        const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+        if (!deck || !insp || !body) return null;
+        const deckR = deck.getBoundingClientRect();
+        const inspR = insp.getBoundingClientRect();
+        const bodyR = body.getBoundingClientRect();
+        const tracks = ['ara', 'miro', 'zoe', 'kai', 'leo'].map((id) => {
+          const rail = document.querySelector<HTMLElement>(`[data-testid="timeline-rail-row-${id}"]`);
+          const lane = document.querySelector<HTMLElement>(`[data-testid="timeline-lane-${id}"]`);
+          const nameEl = rail?.querySelector<HTMLElement>('.timeline-rail__name');
+          const roleEl = rail?.querySelector<HTMLElement>('.timeline-rail__role');
+          const rr = rail?.getBoundingClientRect();
+          const lr = lane?.getBoundingClientRect();
+          return {
+            id,
+            railH: rr?.height ?? 0,
+            laneH: lr?.height ?? 0,
+            visibleInBody: Boolean(
+              lr && lr.top >= bodyR.top + 24 && lr.bottom <= bodyR.bottom + 1.5,
+            ),
+            nameOverflow: nameEl ? nameEl.scrollWidth - nameEl.clientWidth : 99,
+            roleOverflow: roleEl ? roleEl.scrollWidth - roleEl.clientWidth : 99,
+          };
+        });
+        return {
+          deckH: deckR.height,
+          inspClearance: deckR.y - (inspR.y + inspR.height),
+          bodyClientH: body.clientHeight,
+          bodyScrollH: body.scrollHeight,
+          bodyScrollTop: body.scrollTop,
+          tracks,
+        };
+      });
+
+      expect(launchMetrics, `${label} launch metrics`).not.toBeNull();
+      expect(Math.abs(launchMetrics!.deckH - 288), `${label} default 288px`).toBeLessThanOrEqual(1);
+      expect(launchMetrics!.inspClearance, `${label} >=12px inspector clearance`).toBeGreaterThanOrEqual(12);
+      expect(launchMetrics!.bodyClientH, `${label} >=216px nle-body height`).toBeGreaterThanOrEqual(216);
+      expect(launchMetrics!.bodyScrollH, `${label} zero vertical scroll`).toBeLessThanOrEqual(
+        launchMetrics!.bodyClientH + 1,
+      );
+      expect(launchMetrics!.bodyScrollTop).toBe(0);
+      for (const tr of launchMetrics!.tracks) {
+        expect(Math.abs(tr.railH - 38), `${label} ${tr.id} 38px rail`).toBeLessThanOrEqual(1);
+        expect(Math.abs(tr.laneH - 38), `${label} ${tr.id} 38px lane`).toBeLessThanOrEqual(1);
+        expect(tr.visibleInBody, `${label} ${tr.id} visible without scroll`).toBe(true);
+        expect(tr.nameOverflow, `${label} ${tr.id} name untruncated`).toBeLessThanOrEqual(1);
+        expect(tr.roleOverflow, `${label} ${tr.id} role untruncated`).toBeLessThanOrEqual(1);
+      }
+      await assertZeroDesktopSurfaceOverlap(page, `${label} Rev 4 288px default launch`);
+
+      // Shrink via top splitter then double-click to reset to 288px
+      const splitter = page.getByTestId('bottom-deck-height-splitter');
+      const sBox = (await splitter.boundingBox())!;
+      await page.mouse.move(sBox.x + sBox.width / 2, sBox.y + sBox.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(sBox.x + sBox.width / 2, sBox.y + 120, { steps: 4 });
+      await page.mouse.up();
+      const shrunkBox = (await page.getByTestId('bottom-studio-deck').boundingBox())!;
+      expect(shrunkBox.height).toBeLessThanOrEqual(190);
+
+      await page.getByTestId('bottom-deck-height-splitter').dblclick();
+      const resetBox = (await page.getByTestId('bottom-studio-deck').boundingBox())!;
+      expect(Math.abs(resetBox.height - 288), `${label} dblclick reset to 288px`).toBeLessThanOrEqual(1);
+    }
+
+    // Check 276px Right Workbench default upper split height at 1440x900
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=right');
+    await expect(page.getByTestId('studio-right-workbench')).toBeVisible();
+    const rightUpperBox = await page.locator('.studio-right-workbench .timeline-deck__nle-pane').boundingBox();
+    expect(Math.abs(rightUpperBox!.height - 276)).toBeLessThanOrEqual(1);
+
+    // 2. Unclipped synchronized vertical scroll + clickable Leo clip + horizontal auto-follow preserved + scroll-aware Stealth HUD
+    // 2A. Bottom shrunk to 180px
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=bottom');
+    const hSplit = page.getByTestId('bottom-deck-height-splitter');
+    const hsBox = (await hSplit.boundingBox())!;
+    await page.mouse.move(hsBox.x + hsBox.width / 2, hsBox.y + hsBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(hsBox.x + hsBox.width / 2, hsBox.y + 140, { steps: 4 });
+    await page.mouse.up();
+
+    await page.evaluate(() => {
+      const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+      if (body) body.scrollTop = body.scrollHeight;
+    });
+    await page.waitForTimeout(50);
+    await assertSynchronizedScrolledView('1440x900 Bottom 180px scrolled');
+    await expect(page.getByTestId('timeline-recenter-btn')).toHaveCount(0);
+
+    // Lower-row clip (Leo factory-14-27) is reachable via elementFromPoint & clickable when scrolled to bottom
+    const leoClipHit = await page.evaluate(() => {
+      const btn = document.querySelector<HTMLElement>('[data-testid="timeline-clip-factory-14-27"]');
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { sameBtn: hit?.closest('button') === btn };
+    });
+    expect(leoClipHit?.sameBtn).toBe(true);
+    await page.getByTestId('timeline-clip-factory-14-27').click();
+    await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'clip');
+    await page.getByTestId('block-log-back-to-role').click();
+    await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'role');
+
+    // Scroll-aware Stealth Idle Fold HUD at scrollTop > 0 (both seam hover and sticky ruler click)
+    const hud = page.getByTestId('timeline-idle-fold-hud');
+    const visibleFoldTarget = await page.evaluate(() => {
+      const deck = document.querySelector<HTMLElement>('[data-testid="stage-timeline-deck"]');
+      const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+      const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
+      if (!deck || !body || !ruler) return null;
+      const rr = ruler.getBoundingClientRect();
+      const br = body.getBoundingClientRect();
+      const seam = deck.querySelector<HTMLElement>('[data-fold-variant="seam"]');
+      if (!seam) return null;
+      const sr = seam.getBoundingClientRect();
+      const fid = seam.getAttribute('data-fold-group-id') ?? '';
+      const rulerFold = deck.querySelector<HTMLElement>(`[data-testid="timeline-idle-fold-ruler-${fid}"]`);
+      const rfr = rulerFold?.getBoundingClientRect() ?? null;
+      const visTop = Math.max(sr.top, rr.bottom);
+      const visBottom = Math.min(sr.bottom, br.bottom);
+      return {
+        fid,
+        seamX: sr.left + sr.width / 2,
+        seamY: (visTop + visBottom) / 2,
+        rulerX: rfr ? rfr.left + rfr.width / 2 : null,
+        rulerY: rfr ? rfr.top + rfr.height / 2 : null,
+      };
+    });
+    expect(visibleFoldTarget).not.toBeNull();
+    await page.mouse.move(visibleFoldTarget!.seamX, visibleFoldTarget!.seamY);
+    await expect(hud).toHaveAttribute('data-visible', 'true');
+    const hudText = await hud.textContent();
+    expect(hudText).toMatch(/\d{2}:\d{2}:\d{2}\s*-\s*\d{2}:\d{2}:\d{2}/);
+    await assertZeroDesktopSurfaceOverlap(page, '180px scrolled Stealth Idle Fold HUD');
+
+    if (visibleFoldTarget!.rulerX !== null && visibleFoldTarget!.rulerY !== null) {
+      const phBefore = await page.getByTestId('timeline-playhead').getAttribute('data-playhead-sim-ms');
+      await page.mouse.click(visibleFoldTarget!.rulerX, visibleFoldTarget!.rulerY);
+      await expect(page.getByTestId('timeline-playhead')).toHaveAttribute('data-playhead-sim-ms', phBefore!);
+    }
+    await page.mouse.click(12, 12);
+    await expect(hud).toHaveAttribute('data-visible', 'false');
+
+    // Reset vertical scroll back to 0 -> --nle-scroll-top resets cleanly to 0px
+    await page.evaluate(() => {
+      const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+      if (body) body.scrollTop = 0;
+    });
+    await page.waitForTimeout(50);
+    const resetVar = await page.evaluate(() =>
+      document.querySelector<HTMLElement>('.timeline-deck__nle-body')?.style.getPropertyValue('--nle-scroll-top'),
+    );
+    expect(resetVar).toBe('0px');
+
+    // 2B. Expanded Ara x2 sub-lanes at 288px Bottom + 2C. StudioRightWorkbench expanded Ara x2
+    await page.getByTestId('bottom-deck-height-splitter').dblclick();
+    await page.getByTestId('timeline-rail-expand-ara').click();
+    await page.evaluate(() => {
+      const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+      if (body) body.scrollTop = body.scrollHeight;
+    });
+    await page.waitForTimeout(50);
+    await assertSynchronizedScrolledView('1440x900 Bottom x2 expanded scrolled');
+
+    await page.keyboard.press('Shift+D');
+    await expect(page.getByTestId('studio-right-workbench')).toBeVisible();
+    await page.getByTestId('timeline-rail-expand-ara').click();
+    await page.evaluate(() => {
+      const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+      if (body) body.scrollTop = body.scrollHeight;
+    });
+    await page.waitForTimeout(50);
+    await assertSynchronizedScrolledView('1440x900 Right x2 expanded scrolled');
+
+    // 3. Real UTC ruler, transports, Active 5h 06m & per-event HH:MM:SS across daylight, watercolor & cyber + ?clock independence
+    for (const theme of ['daylight', 'watercolor', 'cyber'] as const) {
+      await page.goto(`./?freeze=1&clock=23:11&theme=${theme}&thread=factory-14&replay=1&dock=bottom`);
+      await expect(page.getByTestId('timeline-date-badge')).toHaveText('Dec 01');
+      await expect(page.getByTestId('workbench-timecode')).toHaveText(/^\d{2}:\d{2}:\d{2} \/ 13:07:06$/);
+
+      const fitTicks = await page
+        .locator('.timeline-deck__ruler-tick')
+        .allTextContents();
+      expect(fitTicks[0]).toBe('06:56');
+      expect(fitTicks.at(-1)).toBe('13:07');
+
+      await page.getByTestId('timeline-zoom-4x').click();
+      const zoom4Ticks = await page
+        .locator('.timeline-deck__ruler-tick')
+        .allTextContents();
+      expect(zoom4Ticks[0]).toBe('06:56:45');
+      expect(zoom4Ticks.at(-1)).toBe('13:07:06');
+      await page.getByTestId('timeline-zoom-fit').click();
+
+      // Ara Active 5h 06m & filter invariance
+      await expect(page.getByTestId('block-log-duration')).toHaveText('Active 5h 06m');
+      await page.getByTestId('block-log-filter-verdict').click();
+      await expect(page.getByTestId('block-log-duration')).toHaveText('Active 5h 06m');
+      await page.getByTestId('block-log-filter-all').click();
+
+      const offsets = await page.locator('.block-log-panel__offset').allTextContents();
+      expect(offsets.length).toBeGreaterThan(3);
+      expect(offsets.every((t) => /^\d{2}:\d{2}:\d{2}$/.test(t))).toBe(true);
+      expect(new Set(offsets).size).toBeGreaterThan(3);
+
+      const bodyText = await page.evaluate(() => document.body.innerText);
+      expect(bodyText).not.toMatch(/\b(74:15|238:33|370:21|380m)\b/);
+
+      await page.keyboard.press('Shift+D');
+      await expect(page.getByTestId('studio-right-workbench')).toBeVisible();
+      await expect(page.getByTestId('workbench-timecode')).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+      await expect(page.getByTestId('timeline-date-badge')).toHaveText('Dec 01');
+    }
+
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'Desktop Issue #46 Rev 4');
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #46 Rev 4');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 Rev 4');
+    expect(errors).toEqual([]);
+  });
 });

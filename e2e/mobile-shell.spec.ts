@@ -2653,4 +2653,304 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await assertZeroCjkInDom(page, 'mobile Issue #46 Rev 3');
     expect(errors).toEqual([]);
   });
+
+  test('Stage 2 Phase B Rev 4 Mobile: Bidirectional touch scroll, sticky Dec 01 corner/ruler/cap, 0px playhead overshoot, scroll-aware Idle Fold HUD & UTC logs', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    const cdp = await page.context().newCDPSession(page);
+    const dispatchTouchDrag = async (
+      startX: number,
+      startY: number,
+      endX: number,
+      endY: number,
+      steps = 10,
+    ) => {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: Math.round(startX), y: Math.round(startY), id: 1 }],
+      });
+      for (let i = 1; i <= steps; i += 1) {
+        const t = i / steps;
+        await page.waitForTimeout(16);
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [
+            {
+              x: Math.round(startX + (endX - startX) * t),
+              y: Math.round(startY + (endY - startY) * t),
+              id: 1,
+            },
+          ],
+        });
+      }
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      });
+    };
+
+    const assertMobileScrolledAlignment = async (
+      label: string,
+      opts: { requireVerticalScroll: boolean; requireHorizontalPan: boolean },
+    ) => {
+      const audit = await page.evaluate(() => {
+        const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+        const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
+        const corner = document.querySelector<HTMLElement>('.timeline-deck__rail-corner');
+        const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
+        const cap = document.querySelector<HTMLElement>('[data-testid="timeline-playhead-cap"]');
+        const playhead = document.querySelector<HTMLElement>('[data-testid="timeline-playhead"]');
+        const overlay = document.querySelector<HTMLElement>('[data-testid="timeline-causal-overlay"]');
+        const seams = Array.from(document.querySelectorAll<HTMLElement>('[data-fold-variant="seam"]'));
+        const kaiRail = document.querySelector<HTMLElement>('[data-testid="timeline-rail-row-kai"]');
+        const kaiLane = document.querySelector<HTMLElement>('[data-testid="timeline-lane-kai"]');
+        const leoRail = document.querySelector<HTMLElement>('[data-testid="timeline-rail-row-leo"]');
+        const leoLane = document.querySelector<HTMLElement>('[data-testid="timeline-lane-leo"]');
+        if (
+          !body ||
+          !scroller ||
+          !corner ||
+          !ruler ||
+          !cap ||
+          !playhead ||
+          !overlay ||
+          !kaiRail ||
+          !kaiLane ||
+          !leoRail ||
+          !leoLane
+        ) {
+          return null;
+        }
+        const br = body.getBoundingClientRect();
+        const cr = corner.getBoundingClientRect();
+        const rr = ruler.getBoundingClientRect();
+        const capR = cap.getBoundingClientRect();
+        const phR = playhead.getBoundingClientRect();
+        const ovR = overlay.getBoundingClientRect();
+        const krR = kaiRail.getBoundingClientRect();
+        const klR = kaiLane.getBoundingClientRect();
+        const lrR = leoRail.getBoundingClientRect();
+        const llR = leoLane.getBoundingClientRect();
+        const maxSeamBottom = seams.reduce((m, el) => Math.max(m, el.getBoundingClientRect().bottom), 0);
+        return {
+          scrollTop: body.scrollTop,
+          scrollLeft: scroller.scrollLeft,
+          nleVarPx: Number.parseFloat(body.style.getPropertyValue('--nle-scroll-top') || '0'),
+          cornerTopDiff: Math.abs(cr.top - br.top),
+          rulerTopDiff: Math.abs(rr.top - br.top),
+          capInsideRulerY: capR.top >= rr.top - 1 && capR.bottom <= rr.bottom + 1,
+          kaiTopDiff: Math.abs(krR.top - klR.top),
+          kaiBottomDiff: Math.abs(krR.bottom - klR.bottom),
+          leoTopDiff: Math.abs(lrR.top - llR.top),
+          leoBottomDiff: Math.abs(lrR.bottom - llR.bottom),
+          playheadOvershoot: Math.abs(phR.bottom - llR.bottom),
+          overlayBottom: ovR.bottom,
+          leoBottom: llR.bottom,
+          maxSeamBottom,
+        };
+      });
+
+      expect(audit, `${label} scroll metrics`).not.toBeNull();
+      if (opts.requireVerticalScroll) {
+        expect(audit!.scrollTop, `${label} vertical touch scroll moved nle-body`).toBeGreaterThan(5);
+      }
+      if (opts.requireHorizontalPan) {
+        expect(audit!.scrollLeft, `${label} horizontal touch pan moved scroller`).toBeGreaterThan(5);
+      }
+      expect(Math.abs(audit!.nleVarPx - audit!.scrollTop), `${label} --nle-scroll-top synced`).toBeLessThanOrEqual(2);
+      expect(audit!.cornerTopDiff, `${label} sticky corner top`).toBeLessThanOrEqual(1.5);
+      expect(audit!.rulerTopDiff, `${label} sticky ruler top`).toBeLessThanOrEqual(1.5);
+      expect(audit!.capInsideRulerY, `${label} playhead cap inside ruler`).toBe(true);
+      expect(audit!.kaiTopDiff, `${label} Kai rail/lane top`).toBeLessThanOrEqual(1);
+      expect(audit!.kaiBottomDiff, `${label} Kai rail/lane bottom`).toBeLessThanOrEqual(1);
+      expect(audit!.leoTopDiff, `${label} Leo rail/lane top`).toBeLessThanOrEqual(1);
+      expect(audit!.leoBottomDiff, `${label} Leo rail/lane bottom`).toBeLessThanOrEqual(1);
+      expect(audit!.playheadOvershoot, `${label} 0px playhead overshoot`).toBeLessThanOrEqual(2);
+      expect(audit!.overlayBottom, `${label} overlay <= Leo bottom`).toBeLessThanOrEqual(audit!.leoBottom + 2);
+      expect(audit!.maxSeamBottom, `${label} seams <= Leo bottom`).toBeLessThanOrEqual(audit!.leoBottom + 2);
+    };
+
+    // 1. 390x844 mobile_half: sticky 46px Dec 01 corner, 4x touch pan, 0px overshoot & mobile_full UTC logs
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(page.getByTestId('stage-timeline-deck')).toHaveAttribute('data-layout-mode', 'mobile_half');
+
+    const cornerAudit = await page.evaluate(() => {
+      const corner = document.querySelector<HTMLElement>('.timeline-deck__rail-corner');
+      const badge = document.querySelector<HTMLElement>('[data-testid="timeline-date-badge"]');
+      const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
+      const firstTick = ruler?.querySelector<HTMLElement>('.timeline-deck__ruler-tick[data-tick-edge="start"]');
+      const folds = Array.from(ruler?.querySelectorAll<HTMLElement>('[data-fold-variant="ruler"]') ?? []);
+      const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
+      if (!corner || !badge || !ruler || !scroller) return null;
+      const cr = corner.getBoundingClientRect();
+      const br = badge.getBoundingClientRect();
+      const intersects = (a: DOMRect, b: DOMRect) =>
+        Math.min(a.right, b.right) > Math.max(a.left, b.left) + 0.5 &&
+        Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + 0.5;
+      return {
+        cornerW: cr.width,
+        cornerOverflow: corner.scrollWidth - corner.clientWidth,
+        badgeText: badge.textContent ?? '',
+        badgeOverflow: badge.scrollWidth - badge.clientWidth,
+        badgeIntersects: Boolean(
+          (firstTick && intersects(br, firstTick.getBoundingClientRect())) ||
+            folds.some((f) => intersects(br, f.getBoundingClientRect())),
+        ),
+        scrollerTouchAction: getComputedStyle(scroller).touchAction,
+      };
+    });
+    expect(cornerAudit).not.toBeNull();
+    expect(Math.round(cornerAudit!.cornerW)).toBe(46);
+    expect(cornerAudit!.cornerOverflow).toBeLessThanOrEqual(1);
+    expect(cornerAudit!.badgeText).toBe('Dec 01');
+    expect(cornerAudit!.badgeOverflow).toBeLessThanOrEqual(1);
+    expect(cornerAudit!.badgeIntersects).toBe(false);
+    expect(cornerAudit!.scrollerTouchAction).toContain('pan-x');
+    expect(cornerAudit!.scrollerTouchAction).toContain('pan-y');
+
+    await page.getByTestId('timeline-rail-expand-ara').tap();
+    await page.getByTestId('timeline-zoom-4x').tap();
+    const scBox844 = (await page.getByTestId('timeline-track-scroller').boundingBox())!;
+    const bodyBox844 = (await page.locator('.timeline-deck__nle-body').boundingBox())!;
+    const y844 = Math.min(bodyBox844.y + bodyBox844.height - 20, scBox844.y + 140);
+    await dispatchTouchDrag(scBox844.x + scBox844.width * 0.8, y844, scBox844.x + scBox844.width * 0.2, y844);
+    await page.waitForTimeout(100);
+    await expect(page.locator('#stageViewport')).toHaveAttribute('data-sheet-detent', 'half');
+    await assertMobileScrolledAlignment('390x844 mobile_half 4x pan', {
+      requireVerticalScroll: false,
+      requireHorizontalPan: true,
+    });
+
+    // Mobile UTC logs & Active 5h 06m in mobile_full
+    await page.getByTestId('timeline-rail-select-ara').tap();
+    await page.getByTestId('mobile-timeline-open-logs-btn').tap();
+    await expect(page.getByTestId('stage-timeline-deck')).toHaveAttribute('data-layout-mode', 'mobile_full');
+    await expect(page.getByTestId('block-log-duration')).toHaveText('Active 5h 06m');
+    const mobileOffsets = await page.locator('.block-log-panel__offset').allTextContents();
+    expect(mobileOffsets.length).toBeGreaterThan(3);
+    expect(mobileOffsets.every((t) => /^\d{2}:\d{2}:\d{2}$/.test(t))).toBe(true);
+    const mobileBodyText = await page.evaluate(() => document.body.innerText);
+    expect(mobileBodyText).not.toMatch(/\b(74:15|238:33|370:21|380m)\b/);
+
+    // 2. 390x667 mobile_half (vertical overflow 199 < 250): bidirectional touch scroll, sticky ruler/corner/cap, scroll-aware Idle Fold HUD & 2-tap Leo clip
+    await page.setViewportSize({ width: 390, height: 667 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(page.getByTestId('stage-timeline-deck')).toHaveAttribute('data-layout-mode', 'mobile_half');
+    await page.getByTestId('timeline-rail-expand-ara').tap();
+    await page.getByTestId('timeline-zoom-4x').tap();
+
+    const scBox667 = (await page.getByTestId('timeline-track-scroller').boundingBox())!;
+    const bodyBox667 = (await page.locator('.timeline-deck__nle-body').boundingBox())!;
+    const midX667 = scBox667.x + scBox667.width * 0.6;
+    const bottomY667 = bodyBox667.y + bodyBox667.height - 20;
+    const topY667 = bodyBox667.y + 38;
+
+    await dispatchTouchDrag(scBox667.x + scBox667.width * 0.82, bottomY667, scBox667.x + scBox667.width * 0.2, bottomY667);
+    await dispatchTouchDrag(midX667, bottomY667, midX667, topY667);
+    await page.waitForTimeout(120);
+
+    await expect(page.locator('#stageViewport')).toHaveAttribute('data-sheet-detent', 'half');
+    await assertMobileScrolledAlignment('390x667 mobile_half bidirectional touch', {
+      requireVerticalScroll: true,
+      requireHorizontalPan: true,
+    });
+
+    // Scroll-aware Stealth Idle Fold HUD when scrolled on 390x667 mobile_half
+    const rulerFoldInfo = await page.evaluate(() => {
+      const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
+      const btn = document.querySelector<HTMLElement>('[data-fold-variant="ruler"]');
+      if (!scroller || !btn) return null;
+      const scR = scroller.getBoundingClientRect();
+      const bR = btn.getBoundingClientRect();
+      scroller.scrollLeft = Math.max(0, scroller.scrollLeft + (bR.left - scR.left) - scR.width / 2);
+      return btn.getAttribute('data-fold-group-id');
+    });
+    expect(rulerFoldInfo).toBeTruthy();
+    const phBeforeFoldTap = await page.getByTestId('timeline-playhead').getAttribute('data-playhead-sim-ms');
+    await page.getByTestId(`timeline-idle-fold-ruler-${rulerFoldInfo!}`).tap();
+    const hud = page.getByTestId('timeline-idle-fold-hud');
+    await expect(hud).toHaveAttribute('data-visible', 'true');
+    await expect(page.getByTestId('timeline-playhead')).toHaveAttribute('data-playhead-sim-ms', phBeforeFoldTap!);
+    const hudText = await hud.textContent();
+    expect(hudText).toMatch(/\d{2}:\d{2}:\d{2}\s*-\s*\d{2}:\d{2}:\d{2}/);
+    const hudClamp = await page.evaluate(() => {
+      const root = document.getElementById('root')?.getBoundingClientRect();
+      const h = document.querySelector<HTMLElement>('[data-testid="timeline-idle-fold-hud"]')?.getBoundingClientRect();
+      return { root, h };
+    });
+    expect(hudClamp.h!.left).toBeGreaterThanOrEqual(hudClamp.root!.left - 1);
+    expect(hudClamp.h!.right).toBeLessThanOrEqual(hudClamp.root!.right + 1);
+    expect(hudClamp.h!.top).toBeGreaterThanOrEqual(hudClamp.root!.top - 1);
+    expect(hudClamp.h!.bottom).toBeLessThanOrEqual(hudClamp.root!.bottom + 1);
+
+    // Confirm Leo clip is 2-tap selectable while scrolled down, then reset scrollTop -> --nle-scroll-top resets to 0px
+    await page.getByTestId('timeline-zoom-fit').tap();
+    await page.evaluate(() => {
+      const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+      if (body) body.scrollTop = body.scrollHeight;
+    });
+    await page.waitForTimeout(50);
+    await page.getByTestId('timeline-clip-factory-14-27').tap();
+    await page.getByTestId('timeline-clip-factory-14-27').tap();
+    await expect(page.getByTestId('timeline-clip-factory-14-27')).toHaveAttribute('data-selected', 'true');
+
+    await page.evaluate(() => {
+      const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+      if (body) body.scrollTop = 0;
+    });
+    await page.waitForTimeout(50);
+    const mobileResetVar = await page.evaluate(() =>
+      document.querySelector<HTMLElement>('.timeline-deck__nle-body')?.style.getPropertyValue('--nle-scroll-top'),
+    );
+    expect(mobileResetVar).toBe('0px');
+
+    // 3. Simulated 669x547 offset WKWebView (+24,+12) paced touch drag + scrolled Stealth HUD clamp
+    await installSimulatedVisualViewport(page, {
+      width: 669,
+      height: 547,
+      offsetLeft: 24,
+      offsetTop: 12,
+      scale: 1,
+    });
+    await page.setViewportSize({ width: 871, height: 547 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(page.getByTestId('stage-timeline-deck')).toHaveAttribute('data-layout-mode', 'mobile_half');
+    await page.getByTestId('timeline-rail-expand-ara').tap();
+    const scBoxWk = (await page.getByTestId('timeline-track-scroller').boundingBox())!;
+    const bodyBoxWk = (await page.locator('.timeline-deck__nle-body').boundingBox())!;
+    const wkMidX = scBoxWk.x + scBoxWk.width * 0.5;
+    await dispatchTouchDrag(wkMidX, bodyBoxWk.y + bodyBoxWk.height - 16, wkMidX, bodyBoxWk.y + 34);
+    await page.waitForTimeout(100);
+    const wkScrollTop = await page.evaluate(
+      () => document.querySelector<HTMLElement>('.timeline-deck__nle-body')?.scrollTop ?? 0,
+    );
+    expect(wkScrollTop, '669x547 WKWebView vertical touch scroll moved nle-body').toBeGreaterThan(10);
+
+    const wkFoldId = await page.evaluate(() =>
+      document.querySelector<HTMLElement>('[data-fold-variant="ruler"]')?.getAttribute('data-fold-group-id'),
+    );
+    expect(wkFoldId).toBeTruthy();
+    await page.getByTestId(`timeline-idle-fold-ruler-${wkFoldId!}`).tap();
+    await expect(page.getByTestId('timeline-idle-fold-hud')).toHaveAttribute('data-visible', 'true');
+    const wkBoxes = await page.evaluate(() => {
+      const root = document.getElementById('root')?.getBoundingClientRect();
+      const h = document.querySelector<HTMLElement>('[data-testid="timeline-idle-fold-hud"]')?.getBoundingClientRect();
+      return { root, h };
+    });
+    expect(wkBoxes.h!.left).toBeGreaterThanOrEqual(24 - 1);
+    expect(wkBoxes.h!.right).toBeLessThanOrEqual(24 + 669 + 1);
+    expect(wkBoxes.h!.top).toBeGreaterThanOrEqual(12 - 1);
+    expect(wkBoxes.h!.bottom).toBeLessThanOrEqual(12 + 547 + 1);
+    expect(wkBoxes.h!.left).toBeGreaterThanOrEqual(wkBoxes.root!.left - 1);
+    expect(wkBoxes.h!.right).toBeLessThanOrEqual(wkBoxes.root!.right + 1);
+
+    await assertNoHorizontalOverflowAndUniqueIds(page, 'mobile Issue #46 Rev 4');
+    await assertZeroEmojiInDom(page, 'mobile Issue #46 Rev 4');
+    await assertZeroCjkInDom(page, 'mobile Issue #46 Rev 4');
+    expect(errors).toEqual([]);
+  });
 });

@@ -1,5 +1,10 @@
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
+import {
+  REAL_EPOCH_FLOOR_MS,
+  formatElapsedClock,
+  formatWallClockHhMmSs,
+} from '../../engine/timelineFormatting';
 import type {
   ReplayMode,
   ReplaySessionState,
@@ -62,14 +67,6 @@ const SPEED_CYCLE: Record<ReplaySpeed, ReplaySpeed> = {
   3: 4,
   4: 2,
 };
-
-function formatDurationClock(ms: number | null | undefined): string {
-  const safeMs = typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? ms : 0;
-  const totalSec = Math.floor(safeMs / 1000);
-  const mins = Math.floor(totalSec / 60);
-  const secs = totalSec % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
 
 export function StudioRightWorkbench({
   theme,
@@ -182,10 +179,20 @@ export function StudioRightWorkbench({
   ];
 
   const activeDag = thread?.dag ?? null;
+  const hasRealEpoch = Boolean(activeDag && activeDag.timeMap.simStartMs >= REAL_EPOCH_FLOOR_MS);
+  const playheadMs =
+    activeDag &&
+    typeof replaySession?.playheadSimMs === 'number' &&
+    Number.isFinite(replaySession.playheadSimMs)
+      ? replaySession.playheadSimMs
+      : (activeDag ? activeDag.timeMap.simStartMs : 0);
   const simElapsedMs =
     activeDag && replaySession?.playheadSimMs !== undefined
       ? Math.max(0, replaySession.playheadSimMs - activeDag.timeMap.simStartMs)
       : (replaySession?.sourceElapsedMs ?? 0);
+  const timecodeLabel = hasRealEpoch
+    ? formatWallClockHhMmSs(playheadMs)
+    : formatElapsedClock(simElapsedMs);
   const currentSpeed: ReplaySpeed = replaySession?.speed ?? 3;
   const isComplete = Boolean(replaySession && replaySession.progress >= 1 && replaySession.paused);
 
@@ -317,7 +324,7 @@ export function StudioRightWorkbench({
                   </button>
                   {!compact ? (
                     <span data-testid="workbench-timecode" className="workbench-timecode">
-                      {formatDurationClock(simElapsedMs)}
+                      {timecodeLabel}
                     </span>
                   ) : null}
                   <button
