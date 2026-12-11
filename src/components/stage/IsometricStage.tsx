@@ -43,6 +43,8 @@ export const IsometricStage: React.FC = () => {
   const labelsMode = useWorkspaceSelector((s) => s.labelsMode);
   const displayedStage = useWorkspaceSelector(selectDisplayedStage);
   const replaySession = useWorkspaceSelector((s) => s.replaySession);
+  const timelineOpen = useWorkspaceSelector((s) => s.timelineOpen);
+  const timelineDockSide = useWorkspaceSelector((s) => s.timelineDockSide);
   const freeze = useWorkspaceSelector((s) => s.freeze);
   const actions = useWorkspaceActions();
   const liveTeam = TEAMS.find((t) => t.id === teamId);
@@ -128,6 +130,9 @@ export const IsometricStage: React.FC = () => {
         displayedStage={displayedStage}
         replaySession={replaySession}
         reducedMotion={freeze}
+        hideReplayPill={Boolean(replaySession)}
+        timelineOpen={timelineOpen}
+        timelineDockSide={timelineDockSide}
         onReplaySeek={actions.seekReplay}
         onReplaySpeedChange={actions.setReplaySpeed}
         onReplayModeChange={actions.setReplayMode}

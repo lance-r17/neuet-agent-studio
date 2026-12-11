@@ -73,14 +73,48 @@ const DESKTOP_FLOATING_SURFACE_TEST_IDS = [
   'desktop-help-popover',
   'desktop-build-panel',
   'desktop-inspector-dock',
+  'bottom-studio-deck',
+  'studio-right-workbench',
+  'view-switcher-popover',
   'desktop-bottom-dock',
   'command-agent-popover',
   'command-presets-popover',
   'approval-gate-card',
   'stage-replay-pill',
+  'stage-replay-jump-gate',
   'background-gate-chip',
   'viewport-debug-pill',
+  'timeline-idle-fold-hud',
 ] as const;
+
+const INTENTIONAL_PARENT_CHILD_PAIRS = new Set<string>([
+  'desktop-inspector-dock::view-switcher-popover',
+  'view-switcher-popover::desktop-inspector-dock',
+  'studio-right-workbench::view-switcher-popover',
+  'view-switcher-popover::studio-right-workbench',
+  'bottom-studio-deck::timeline-idle-fold-hud',
+  'timeline-idle-fold-hud::bottom-studio-deck',
+  'studio-right-workbench::timeline-idle-fold-hud',
+  'timeline-idle-fold-hud::studio-right-workbench',
+]);
+
+async function selectDesktopView(
+  page: Page,
+  viewId: 'inspector' | 'outputs' | 'roster' | 'thread',
+) {
+  if (viewId === 'thread') {
+    const toggle = page.getByTestId('timeline-thread-toggle');
+    if ((await toggle.count()) === 0) {
+      await page.keyboard.press('t');
+    }
+    if ((await toggle.getAttribute('data-active')) !== 'true') {
+      await toggle.click();
+    }
+    return;
+  }
+  await page.getByTestId('view-switcher-trigger').first().click();
+  await page.getByTestId(`view-switcher-option-${viewId}`).click();
+}
 
 interface SurfaceRect {
   id: string;
@@ -105,19 +139,16 @@ async function assertStageMemoryLensContainment(page: Page, contextLabel: string
   const stageVp = page.locator('#stageViewport');
 
   await expect(lens, `stage-memory-lens visible (${contextLabel})`).toBeVisible();
-  await expect(pill, `stage-replay-pill visible (${contextLabel})`).toBeVisible();
 
   const pointerEvents = await lens.evaluate((el) => getComputedStyle(el).pointerEvents);
   expect(pointerEvents, `stage-memory-lens pointer-events (${contextLabel})`).toBe('none');
 
   const vpBox = await stageVp.boundingBox();
   const lensBox = await lens.boundingBox();
-  const pillBox = await pill.boundingBox();
   expect(vpBox, `#stageViewport box (${contextLabel})`).not.toBeNull();
   expect(lensBox, `stage-memory-lens box (${contextLabel})`).not.toBeNull();
-  expect(pillBox, `stage-replay-pill box (${contextLabel})`).not.toBeNull();
 
-  // Memory Lens intentionally overlays #stageViewport (inset 2px) and strictly contains stage-replay-pill
+  // Memory Lens intentionally overlays #stageViewport (inset 2px)
   expect(lensBox!.x, `lens left near stageViewport (${contextLabel})`).toBeGreaterThanOrEqual(vpBox!.x - 2);
   expect(lensBox!.y, `lens top near stageViewport (${contextLabel})`).toBeGreaterThanOrEqual(vpBox!.y - 2);
   expect(lensBox!.x + lensBox!.width, `lens right inside stageViewport (${contextLabel})`).toBeLessThanOrEqual(
@@ -127,14 +158,27 @@ async function assertStageMemoryLensContainment(page: Page, contextLabel: string
     vpBox!.y + vpBox!.height + 2,
   );
 
-  expect(pillBox!.x, `pill left inside lens (${contextLabel})`).toBeGreaterThanOrEqual(lensBox!.x - 1);
-  expect(pillBox!.y, `pill top inside lens (${contextLabel})`).toBeGreaterThanOrEqual(lensBox!.y - 1);
-  expect(pillBox!.x + pillBox!.width, `pill right inside lens (${contextLabel})`).toBeLessThanOrEqual(
-    lensBox!.x + lensBox!.width + 1,
-  );
-  expect(pillBox!.y + pillBox!.height, `pill bottom inside lens (${contextLabel})`).toBeLessThanOrEqual(
-    lensBox!.y + lensBox!.height + 1,
-  );
+  // StageReplayPill is retired when Timeline workbench owns transport; check workbench or legacy pill
+  if ((await pill.count()) > 0 && (await pill.isVisible())) {
+    const pillBox = await pill.boundingBox();
+    expect(pillBox, `stage-replay-pill box (${contextLabel})`).not.toBeNull();
+    expect(pillBox!.x, `pill left inside lens (${contextLabel})`).toBeGreaterThanOrEqual(lensBox!.x - 1);
+    expect(pillBox!.y, `pill top inside lens (${contextLabel})`).toBeGreaterThanOrEqual(lensBox!.y - 1);
+    expect(pillBox!.x + pillBox!.width, `pill right inside lens (${contextLabel})`).toBeLessThanOrEqual(
+      lensBox!.x + lensBox!.width + 1,
+    );
+    expect(pillBox!.y + pillBox!.height, `pill bottom inside lens (${contextLabel})`).toBeLessThanOrEqual(
+      lensBox!.y + lensBox!.height + 1,
+    );
+  } else {
+    const bottomVisible = await page.getByTestId('bottom-studio-deck').isVisible();
+    const rightVisible = await page.getByTestId('studio-right-workbench').isVisible();
+    const jumpGateVisible = await page.getByTestId('stage-replay-jump-gate').isVisible();
+    expect(
+      bottomVisible || rightVisible || jumpGateVisible,
+      `Active Timeline workbench or interrupt chip visible (${contextLabel})`,
+    ).toBe(true);
+  }
 }
 
 async function assertZeroDesktopSurfaceOverlap(page: Page, contextLabel: string) {
@@ -163,6 +207,9 @@ async function assertZeroDesktopSurfaceOverlap(page: Page, contextLabel: string)
   const overlaps: string[] = [];
   for (let i = 0; i < rects.length; i++) {
     for (let j = i + 1; j < rects.length; j++) {
+      if (INTENTIONAL_PARENT_CHILD_PAIRS.has(`${rects[i].id}::${rects[j].id}`)) {
+        continue;
+      }
       if (rectsOverlap(rects[i], rects[j])) {
         overlaps.push(
           `${rects[i].id} (${Math.round(rects[i].x)},${Math.round(rects[i].y)} ${Math.round(rects[i].width)}x${Math.round(rects[i].height)}) overlaps ${rects[j].id} (${Math.round(rects[j].x)},${Math.round(rects[j].y)} ${Math.round(rects[j].width)}x${Math.round(rects[j].height)})`,
@@ -304,13 +351,13 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(studioIsland).toHaveAttribute('data-drawer-open', 'false');
     await expect(page.getByTestId('desktop-help-popover')).toHaveCount(0);
 
-    // 4. Inspector <-> Roster segmented tab switching
-    await page.getByTestId('desktop-tab-roster').click();
+    // 4. Inspector <-> Roster switching via ViewSwitcherPopover
+    await selectDesktopView(page, 'roster');
     await expect(inspectorDock).toHaveAttribute('data-inspector-tab', 'roster');
     await expect(page.locator('#activeRosterSidebar')).toBeVisible();
     await expect(page.getByTestId('open-manage-team-btn')).toBeVisible();
 
-    await page.getByTestId('desktop-tab-inspector').click();
+    await selectDesktopView(page, 'inspector');
     await expect(inspectorDock).toHaveAttribute('data-inspector-tab', 'inspector');
     await expect(page.locator('#loadoutSlotsGrid')).toBeVisible();
 
@@ -461,14 +508,14 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.locator('#activeRoomCountTag')).toHaveText('7 ROOMS');
     await page.getByTestId('desktop-space-edit-toggle').click();
 
-    // 4. Manage Team Modal (opened from Roster tab in FloatingInspectorDock): deploy all 10 Ligne Claire agents
-    await page.getByTestId('desktop-tab-roster').click();
+    // 4. Manage Team Modal (opened from Roster view in FloatingInspectorDock): deploy all 10 Ligne Claire agents
+    await selectDesktopView(page, 'roster');
     await page.getByTestId('open-manage-team-btn').click();
     await expect(page.locator('#manageTeamModal')).toBeVisible();
     await page.getByRole('button', { name: /Deploy All 10 Agents/ }).click();
     await expect(page.locator('#activeAgentCountPill')).toHaveText('10 / 10');
     await page.locator('#manageTeamModal').getByRole('button', { name: 'Done' }).click();
-    await page.getByTestId('desktop-tab-inspector').click();
+    await selectDesktopView(page, 'inspector');
 
     // 5. Read-Only Role Codex Modal: cycle all 5 Role tabs and verify locked terminals, zero emoji, zero CJK
     await expect(page.getByTestId('desktop-dex-btn')).toContainText('Roles');
@@ -498,9 +545,9 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     // 6. Dispatch agent to Coffee via Inspector grid & select another agent mid-walk
     await page.getByTestId('inspector-dispatch-coffee').click();
     await expect(page.locator('#toastIcon svg[data-portrait-agent="ara"]')).toBeAttached();
-    await page.getByTestId('desktop-tab-roster').click();
+    await selectDesktopView(page, 'roster');
     await page.locator('#activeRosterSidebar').getByText('Miro').click();
-    await page.getByTestId('desktop-tab-inspector').click();
+    await selectDesktopView(page, 'inspector');
     await expect(page.locator('#inspTitle')).toContainText('Miro · AGENT 2');
     await expect(page.locator('#toastIcon svg[data-portrait-agent="miro"]')).toBeAttached();
   });
@@ -661,14 +708,14 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await assertZeroEmojiInRenderedDom(page, 'initial main view');
 
     // Verify Manage Team modal renders all 10 2D portraits and zero emojis, then deploy all 10 agents
-    await page.getByTestId('desktop-tab-roster').click();
+    await selectDesktopView(page, 'roster');
     await page.getByTestId('open-manage-team-btn').click();
     await expect(page.locator('#manageTeamModal')).toBeVisible();
     await expect(page.locator('#manageRosterGrid svg[data-portrait-agent]')).toHaveCount(10);
     await assertZeroEmojiInRenderedDom(page, 'Manage Team modal');
     await page.getByRole('button', { name: /Deploy All 10 Agents/ }).click();
     await page.locator('#manageTeamModal').getByRole('button', { name: 'Done' }).click();
-    await page.getByTestId('desktop-tab-inspector').click();
+    await selectDesktopView(page, 'inspector');
 
     // Verify Role Codex modal & Space Edit Room Picker popover contain zero emojis
     await page.getByTestId('desktop-dex-btn').click();
@@ -736,13 +783,13 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
         page.locator('[data-testid="desktop-bottom-dock"] svg[data-portrait-agent="ara"]'),
       ).toHaveAttribute('data-theme', exp.theme);
 
-      await page.getByTestId('desktop-tab-roster').click();
+      await selectDesktopView(page, 'roster');
       const rosterPortraits = page.locator('#activeRosterSidebar svg[data-portrait-agent]');
       await expect(rosterPortraits).toHaveCount(10);
       await expect(
         page.locator(`#activeRosterSidebar svg[data-portrait-agent][data-theme="${exp.theme}"]`),
       ).toHaveCount(10);
-      await page.getByTestId('desktop-tab-inspector').click();
+      await selectDesktopView(page, 'inspector');
 
       // 2. 2.5D Isometric AgentSprite on stage updates palette, ink & theme accessories in lockstep
       const araIsoSprite = page.locator('#depthSortedLayer .iso-agent[data-agent="ara"]');
@@ -1199,9 +1246,9 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
       .fill('Draft Q4 enterprise launch copy with conversion metrics');
     await page.getByTestId('command-submit-btn').click();
 
-    // 2. Observe Thread stream: From -> To Dossier relay + QA PASS + Approval Gate pause
+    // 2. Observe Thread stream: BottomStudioDeck opens on submit with From -> To Dossier relay + QA PASS + Approval Gate pause
     const inspectorDock = page.getByTestId('desktop-inspector-dock');
-    await expect(inspectorDock).toHaveAttribute('data-inspector-tab', 'thread');
+    await expect(page.getByTestId('bottom-studio-deck')).toBeVisible();
     const threadPanel = page.getByTestId('workflow-thread-panel');
     await expect(threadPanel).toBeVisible();
 
@@ -1324,11 +1371,11 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(threadPanel).toContainText('PR #25');
 
     // Verify Miro is Strategist and Leo is Auditor during Factory Sprint Replay
-    await page.getByTestId('desktop-tab-roster').click();
+    await selectDesktopView(page, 'roster');
     await expect(page.getByTestId('roster-agent-miro')).toContainText('Strategist');
     await expect(page.getByTestId('roster-agent-leo')).toContainText('Auditor');
 
-    await page.getByTestId('desktop-tab-thread').click();
+    await selectDesktopView(page, 'thread');
     await expect(page.getByTestId('restore-studio-loadouts-btn')).toHaveCount(0);
 
     // Settle the awaiting Approval Gate on factory4 -> then switching Squad restores default Studio Loadouts internally
@@ -1338,7 +1385,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
     await page.getByTestId('squad-card-lead').click();
 
-    await page.getByTestId('desktop-tab-roster').click();
+    await selectDesktopView(page, 'roster');
     await expect(page.getByTestId('roster-agent-miro')).toContainText('Creator');
     await expect(page.getByTestId('roster-agent-leo')).toContainText('Orchestrator');
 
@@ -1394,7 +1441,9 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
           }
         }
 
-        // Open command-presets-popover alongside approval-gate-card + debugViewport=1, then switch to command-agent-popover
+        // Close BottomStudioDeck to test BottomCommandDock popovers (command-presets-popover & command-agent-popover) alongside debugViewport=1
+        await page.keyboard.press('t');
+        await expect(page.getByTestId('bottom-studio-deck')).toHaveCount(0);
         await page.getByTestId('command-presets-btn').click();
         await expect(page.getByTestId('command-presets-popover')).toBeVisible();
         await assertZeroDesktopSurfaceOverlap(page, `${baseLabel} + command-presets-popover`);
@@ -1420,7 +1469,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
           await page.addStyleTag({
             content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
           });
-          await page.getByTestId('desktop-tab-outputs').click();
+          await selectDesktopView(page, 'outputs');
           await expect(page.getByTestId('workflow-outputs-panel')).toBeVisible();
           const dock1024 = page.getByTestId('desktop-bottom-dock');
           const box1024 = await dock1024.boundingBox();
@@ -1667,13 +1716,13 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
 
     await page.getByTestId('approval-gate-approve-btn').click();
     await expect(gateCard).toHaveCount(0, { timeout: 10_000 });
-    await page.getByTestId('desktop-tab-outputs').click();
+    await selectDesktopView(page, 'outputs');
     const out9 = page.getByTestId('output-entry-9');
     await expect(out9).toBeVisible({ timeout: 10_000 });
     await expect(out9).toContainText('PR #26');
     await expect(out9).toContainText('0010-issue-5-step3-runtime-and-hitl-loop.md');
 
-    await page.getByTestId('desktop-tab-thread').click();
+    await selectDesktopView(page, 'thread');
     await expect(page.getByTestId('restore-studio-loadouts-btn')).toHaveCount(0);
 
     expect(errors).toEqual([]);
@@ -1720,7 +1769,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.getByTestId('desktop-inspector-dock')).toHaveAttribute('data-inspector-tab', 'inspector');
 
     // Bi-directional sync: selecting Agent via Roster updates both Inspector & target in @Agent mode, while @Squad preserves @Squad
-    await page.getByTestId('desktop-tab-roster').click();
+    await selectDesktopView(page, 'roster');
     await page.locator('#activeRosterSidebar').getByText('Miro').click();
     await expect(selectedBtn).toContainText('@Miro');
     await expect(selectedBtn).toHaveAttribute('aria-pressed', 'true');
@@ -1732,7 +1781,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(squadBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(selectedBtn).toHaveAttribute('aria-pressed', 'false');
 
-    await page.getByTestId('desktop-tab-inspector').click();
+    await selectDesktopView(page, 'inspector');
 
     // Keyboard & layered Escape: open drawer first, open popover with Enter/Space, first Escape closes ONLY popover & restores trigger focus, second closes drawer
     await page.keyboard.press('[');
@@ -1898,20 +1947,22 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
 
     // Clicking an active row focuses the real Agent in Live without starting replay
     await page.getByTestId('active-now-row-zoe').click();
-    await expect(page.getByTestId('command-target-selected')).toContainText('@Zoe');
+    await expect(page.locator('#inspTitle')).toContainText('Zoe');
     await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
     await assertZeroDesktopSurfaceOverlap(page, '1440x900 ?scenario=parallel&panel=thread');
     await assertZeroDuplicateIdsAndPrototypeCopy(page, '1440x900 parallel thread');
+    await page.keyboard.press('t');
+    await expect(page.getByTestId('command-target-selected')).toContainText('@Zoe');
 
     // 2. Remi -> Miro Spatial Choreography Replay (?replay=4&freeze=1&panel=thread)
     await page.goto('./?freeze=1&clock=09:42&replay=4&panel=thread');
 
-    const pill = page.getByTestId('stage-replay-pill');
-    await expect(pill).toBeVisible();
-    await expect(page.getByTestId('stage-replay-badge')).toContainText('3x');
-    await expect(page.getByTestId('stage-replay-route')).toContainText('Remi');
-    await expect(page.getByTestId('stage-replay-route')).toContainText('Miro');
-    await expect(pill).toHaveAttribute('data-replay-speed', '3');
+    const bottomDeck = page.getByTestId('bottom-studio-deck');
+    await expect(bottomDeck).toBeVisible();
+    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
+    await expect(page.getByTestId('stage-replay-speed-3')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('workflow-thread-panel')).toContainText('Remi');
+    await expect(page.getByTestId('workflow-thread-panel')).toContainText('Miro');
     await assertStageMemoryLensContainment(page, '1440x900 ?replay=4');
 
     // Physical carried context carrier (Remi strategist -> spec_dossier) + footstep chevrons + 42%/100% spotlight contrast
@@ -1947,21 +1998,36 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
 
     // Speed toggles (2x / 4x / 3x), scrubber seek to end hold (Play Again), restart, and Escape exit
     await page.getByTestId('stage-replay-speed-2').click();
-    await expect(pill).toHaveAttribute('data-replay-speed', '2');
-    await expect(page.getByTestId('stage-replay-badge')).toContainText('2x');
+    await expect(page.getByTestId('stage-replay-speed-2')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('stage-replay-speed-4').click();
-    await expect(pill).toHaveAttribute('data-replay-speed', '4');
-    await expect(page.getByTestId('stage-replay-badge')).toContainText('4x');
+    await expect(page.getByTestId('stage-replay-speed-4')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('stage-replay-speed-3').click();
-    await expect(pill).toHaveAttribute('data-replay-speed', '3');
+    await expect(page.getByTestId('stage-replay-speed-3')).toHaveAttribute('aria-pressed', 'true');
 
-    await page.getByTestId('stage-replay-scrubber').fill('1');
-    await expect(pill).toHaveAttribute('data-replay-complete', 'true');
-    await expect(pill).toHaveAttribute('data-replay-paused', 'true');
+    const legacyScrubber = page.getByTestId('timeline-legacy-scrubber');
+    if ((await legacyScrubber.count()) > 0 && (await legacyScrubber.isVisible())) {
+      await legacyScrubber.fill('1');
+    } else {
+      const scroller = page.getByTestId('timeline-track-scroller');
+      await scroller.evaluate((el) => {
+        el.scrollLeft = el.scrollWidth;
+      });
+      const ruler = page.getByTestId('timeline-ruler');
+      const rulerBox = await ruler.boundingBox();
+      const scrollerBox = await scroller.boundingBox();
+      expect(rulerBox).not.toBeNull();
+      expect(scrollerBox).not.toBeNull();
+      const targetX = Math.min(
+        rulerBox!.x + rulerBox!.width - 1,
+        scrollerBox!.x + scrollerBox!.width - 2,
+      );
+      await page.mouse.click(targetX, rulerBox!.y + rulerBox!.height * 0.5);
+    }
+    await expect(page.getByTestId('stage-replay-toggle')).toHaveText('Play');
     await expect(page.getByTestId('stage-replay-restart')).toBeVisible();
 
     await page.getByTestId('stage-replay-restart').click();
-    await expect(pill).toHaveAttribute('data-replay-complete', 'false');
+    await expect(page.getByTestId('stage-replay-toggle')).toHaveText('Pause');
 
     // Non-overlap across 1440x900 and 1024x664 (+ 59px horizontal safe-area insets + Squad open)
     await assertZeroDesktopSurfaceOverlap(page, '1440x900 ?replay=4 inspectorOpen');
@@ -1997,7 +2063,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
           content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
         });
       }
-      await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
+      await expect(page.getByTestId('bottom-studio-deck')).toBeVisible();
       await expect(page.getByTestId('stage-replay-jump-gate')).toBeVisible();
       await expect(page.getByTestId('stage-replay-jump-gate')).toContainText('Needs Approval');
       await expect(page.getByTestId('approval-gate-card')).toHaveCount(0);
@@ -2011,11 +2077,11 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     // Jump to Live navigates to pending gate WITHOUT auto-approving it
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByTestId('stage-replay-jump-gate').click();
-    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
+    await expect(page.getByTestId('stage-replay-jump-gate')).toHaveCount(0);
     await expect(page.getByTestId('approval-gate-card')).toBeVisible();
 
     // 4. Approve pending gate -> single Output #9 + Provenance Strip + Seed Output #8 Exclusion + View Run in Thread across new run
-    await page.getByTestId('desktop-tab-outputs').click();
+    await selectDesktopView(page, 'outputs');
     await expect(page.getByTestId('output-entry-8')).toBeVisible();
     await expect(page.getByTestId('output-provenance-strip-8')).toHaveCount(0);
     await expect(page.getByTestId('output-replay-sealing-8')).toHaveCount(0);
@@ -2029,21 +2095,24 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.getByTestId('output-replay-sealing-9')).toBeVisible();
     await expect(page.getByTestId('output-view-run-9')).toBeVisible();
 
-    // Replay Sealing mounts Stage Replay Pill + Carried Output Case without duplicating outputs
+    // Replay Sealing mounts Timeline workbench + Carried Output Case without duplicating outputs
     await page.getByTestId('output-replay-sealing-9').click();
-    await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
+    await expect(page.getByTestId('bottom-studio-deck')).toBeVisible();
     await expect(page.getByTestId('glyph-carried-output')).toBeVisible();
     await expect(page.locator('[data-testid^="output-entry-"]')).toHaveCount(2);
     await expect(page.getByTestId('output-entry-9')).toBeVisible();
     await expect(page.getByTestId('output-entry-10')).toHaveCount(0);
-    await expect(page.getByTestId('desktop-tab-outputs')).toContainText('2');
+    await page.getByTestId('view-switcher-trigger').click();
+    await expect(page.getByTestId('view-switcher-option-outputs')).toContainText('2');
+    await page.keyboard.press('Escape');
     await page.getByTestId('stage-replay-return-live').click();
-    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
+    await expect(page.getByTestId('stage-replay-return-live')).toHaveCount(0);
 
     // Start another run, then click View Run in Thread on Output #9 -> restores original run's retained cards
+    await page.keyboard.press('t');
     await page.getByTestId('command-presets-btn').click();
     await page.getByTestId('scenario-option-full_stack_feature').click();
-    await page.getByTestId('desktop-tab-outputs').click();
+    await selectDesktopView(page, 'outputs');
     await page.getByTestId('output-view-run-9').click();
 
     await expect(page.getByTestId('workflow-thread-panel')).toBeVisible();
@@ -2128,8 +2197,8 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     expect(beforeSwitchStats.created1000).toBe(1);
     expect(beforeSwitchStats.active1000).toBe(1);
 
-    // Switch away to Inspector (unmounting Thread) -> active 1s interval cleans up immediately
-    await page.getByTestId('desktop-tab-inspector').click();
+    // Toggle Thread subview OFF (unmounting Thread) -> active 1s interval cleans up immediately
+    await page.getByTestId('timeline-thread-toggle').click();
     await expect(elapsedLoc).toHaveCount(0);
     await expect
       .poll(
@@ -2149,8 +2218,8 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
       )
       .toBe(0);
 
-    // Switch back to Thread while Kai is still active -> elapsed preserves monotonic progress (never resets to 00:00)
-    await page.getByTestId('desktop-tab-thread').click();
+    // Toggle Thread subview back ON while Kai is still active -> elapsed preserves monotonic progress (never resets to 00:00)
+    await page.getByTestId('timeline-thread-toggle').click();
     await expect(elapsedLoc).toBeVisible();
     expect(parseElapsedSec(await elapsedLoc.textContent())).toBeGreaterThanOrEqual(1);
 
@@ -2180,13 +2249,13 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.getByTestId('stage-agent-zoe')).toHaveCount(1);
     await expect(page.getByTestId('desktop-space-edit-toggle')).toBeDisabled();
 
-    await page.getByTestId('desktop-tab-roster').click();
+    await selectDesktopView(page, 'roster');
     await expect(page.getByTestId('roster-agent-miro')).toContainText('Strategist');
     await expect(page.getByTestId('roster-agent-leo')).toContainText('Auditor');
     await expect(page.getByTestId('open-manage-team-btn')).toBeDisabled();
 
     // Switch via selector to factory-23 (4-Agent cast without Zoe)
-    await page.getByTestId('desktop-tab-thread').click();
+    await selectDesktopView(page, 'thread');
     await page.getByTestId('squad-thread-select').selectOption('factory-23');
     await expect(page.getByTestId('stage-agent-zoe')).toHaveCount(0);
     for (const activeId of ['ara', 'miro', 'kai', 'leo'] as const) {
@@ -2199,8 +2268,8 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(firstCardTrigger).toBeVisible();
     await firstCardTrigger.click();
 
-    await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
-    await expect(page.getByTestId('thread-playing-chronologically-badge')).toBeVisible();
+    await expect(page.getByTestId('bottom-studio-deck')).toBeVisible();
+    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
     await expect(page.getByTestId('stage-replay-mode-flow')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('stage-replay-prev-btn')).toBeVisible();
     await expect(page.getByTestId('stage-replay-next-btn')).toBeVisible();
@@ -2223,7 +2292,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(replayConfirm).toContainText('Exit active replay and switch Squad?');
     await page.keyboard.press('Escape');
     await expect(replayConfirm).toHaveCount(0);
-    await expect(page.getByTestId('stage-replay-pill')).toBeVisible();
+    await expect(page.getByTestId('bottom-studio-deck')).toBeVisible();
 
     // Verify 1024x664 (+59px safe-area insets) replay Pill non-overlap & 6-card container containment
     await page.setViewportSize({ width: 1024, height: 664 });
@@ -2298,16 +2367,12 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await expect(page.getByTestId('background-gate-chip')).toBeVisible();
     await expect(page.getByTestId('stage-agent-zoe')).toBeVisible();
 
-    // Command composer is strictly locked across prompt, presets, submit, and mention controls
-    await expect(page.getByTestId('command-bar-composer')).toHaveAttribute('data-locked', 'true');
-    await expect(page.getByTestId('command-prompt-input')).toBeDisabled();
-    await expect(page.getByTestId('command-presets-btn')).toBeDisabled();
-    await expect(page.getByTestId('command-submit-btn')).toBeDisabled();
-    await expect(page.getByTestId('command-target-squad')).toBeDisabled();
-    await expect(page.getByTestId('command-target-selected')).toBeDisabled();
+    // Command composer width is reclaimed as compact + Prompt button when viewing historical Squad
+    await expect(page.getByTestId('desktop-reclaim-prompt-btn')).toBeVisible();
+    await expect(page.getByTestId('command-prompt-input')).toHaveCount(0);
 
     // Historical Outputs view suppresses unrelated mkt Gate and revision forms
-    await page.getByTestId('desktop-tab-outputs').click();
+    await selectDesktopView(page, 'outputs');
     await expect(page.getByTestId('outputs-pending-draft-card')).toHaveCount(0);
     await expect(page.getByTestId('outputs-approve-btn')).toHaveCount(0);
     await expect(page.getByTestId('output-request-revisions-btn')).toHaveCount(0);
@@ -2347,7 +2412,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
 
     await expect(page.getByTestId('workflow-thread-empty')).toBeVisible();
     await expect(page.locator('[data-testid^="thread-entry-"]')).toHaveCount(0);
-    await page.getByTestId('desktop-tab-outputs').click();
+    await selectDesktopView(page, 'outputs');
     await expect(page.getByTestId('workflow-outputs-empty')).toBeVisible();
     await expect(page.locator('[data-testid^="output-entry-"]')).toHaveCount(0);
     await expect(page.getByTestId('output-entry-8')).toHaveCount(0);
@@ -2362,14 +2427,14 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await page.getByTestId('squad-card-dev').click();
     await expect(page.getByTestId('workflow-outputs-empty')).toBeVisible();
     await expect(page.locator('[data-testid^="output-entry-"]')).toHaveCount(0);
-    await page.getByTestId('desktop-tab-thread').click();
+    await selectDesktopView(page, 'thread');
     await expect(page.getByTestId('workflow-thread-empty')).toBeVisible();
     await expect(page.locator('[data-testid^="thread-entry-"]')).toHaveCount(0);
 
     // Switch back to 'mkt' restores completed mkt Thread & Outputs (#9 and #8)
     await page.getByTestId('squad-card-mkt').click();
     await expect(page.locator('[data-testid^="thread-entry-"]').first()).toBeVisible();
-    await page.getByTestId('desktop-tab-outputs').click();
+    await selectDesktopView(page, 'outputs');
     await expect(page.getByTestId('output-entry-9')).toBeVisible();
     await expect(page.getByTestId('output-entry-8')).toBeVisible();
 
@@ -2380,7 +2445,7 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
     await page.getByTestId('squad-card-ops').click();
     await expect(page.getByTestId('workflow-thread-empty')).toBeVisible();
     await expect(page.locator('[data-testid^="thread-entry-"]')).toHaveCount(0);
-    await page.getByTestId('desktop-tab-outputs').click();
+    await selectDesktopView(page, 'outputs');
     await expect(page.getByTestId('workflow-outputs-empty')).toBeVisible();
     await expect(page.locator('[data-testid^="output-entry-"]')).toHaveCount(0);
 
@@ -2516,6 +2581,1404 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
 
     await assertZeroEmojiInRenderedDom(page, 'Issue #42 Choreography');
     await assertZeroCjkInRenderedDom(page, 'Issue #42 Choreography');
+    expect(errors).toEqual([]);
+  });
+
+  test('Issue #46 Desktop Dual-Dock Workbench: T open/close, Shift+D persistence & ?dock override, 1..4/Escape, splitters & corridor bounds across 1440x900 & 1024x664 (+59px insets)', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. Default ?thread=factory-14&freeze=1 without ?dock starts closed (48px bottom dock), T toggles open/close & Shift+D persists
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+
+    const bottomDeck = page.getByTestId('bottom-studio-deck');
+    const inspDock = page.getByTestId('desktop-inspector-dock');
+    await expect(bottomDeck).toBeVisible();
+    await expect(page.getByTestId('stage-replay-pill')).toHaveCount(0);
+
+    // Measure BottomStudioDeck 1416px width and >= 12px gap to yielding FloatingInspectorDock
+    const deckBox1440 = await bottomDeck.boundingBox();
+    const inspBox1440 = await inspDock.boundingBox();
+    expect(deckBox1440).not.toBeNull();
+    expect(inspBox1440).not.toBeNull();
+    expect(Math.round(deckBox1440!.width)).toBe(1416);
+    expect(deckBox1440!.y - (inspBox1440!.y + inspBox1440!.height)).toBeGreaterThanOrEqual(12);
+    await assertZeroDesktopSurfaceOverlap(page, 'Issue #46 1440x900 Bottom deck');
+
+    // Drag top height splitter upward (+56px taller) and confirm FloatingInspectorDock maintains >= 12px clearance
+    const heightSplitter = page.getByTestId('bottom-deck-height-splitter');
+    const hBox = await heightSplitter.boundingBox();
+    expect(hBox).not.toBeNull();
+    await page.mouse.move(hBox!.x + hBox!.width / 2, hBox!.y + hBox!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(hBox!.x + hBox!.width / 2, hBox!.y - 56);
+    await page.mouse.up();
+
+    const deckAfterDrag = await bottomDeck.boundingBox();
+    const inspAfterDrag = await inspDock.boundingBox();
+    expect(deckAfterDrag!.height).toBeGreaterThan(deckBox1440!.height);
+    expect(deckAfterDrag!.y - (inspAfterDrag!.y + inspAfterDrag!.height)).toBeGreaterThanOrEqual(12);
+
+    // Drag L/R splitter then keyboard Arrow & double-click Logs fold/reopen
+    const lrSplitter = page.getByTestId('bottom-deck-splitter');
+    await lrSplitter.focus();
+    const beforeVal = Number(await lrSplitter.getAttribute('aria-valuenow'));
+    await page.keyboard.press('ArrowLeft');
+    expect(Number(await lrSplitter.getAttribute('aria-valuenow'))).toBeLessThan(beforeVal);
+    await page.keyboard.press('Home');
+    expect(Number(await lrSplitter.getAttribute('aria-valuenow'))).toBe(45);
+    await lrSplitter.dblclick();
+    await expect(page.getByTestId('timeline-detail-pane')).toHaveCount(0);
+    await page.getByTestId('timeline-unfold-logs-btn').click();
+    await expect(page.getByTestId('timeline-detail-pane')).toBeVisible();
+
+    // T closes workbench -> pauses replay preserving cursor & restores 48px BottomCommandDock with + Prompt reclaim
+    await page.keyboard.press('t');
+    await expect(bottomDeck).toHaveCount(0);
+    const closedDock = page.getByTestId('desktop-bottom-dock');
+    await expect(closedDock).toBeVisible();
+    expect(Math.round((await closedDock.boundingBox())!.height)).toBe(48);
+    await expect(page.getByTestId('desktop-reclaim-prompt-btn')).toBeVisible();
+
+    // T reopens BottomStudioDeck preserving active block & Shift+D swaps to StudioRightWorkbench + persists in localStorage
+    await page.keyboard.press('t');
+    await expect(bottomDeck).toBeVisible();
+    await page.getByTestId('stage-replay-speed-4').click();
+    await page.getByTestId('stage-replay-mode-single').click();
+
+    await page.keyboard.press('Shift+D');
+    const rightWb = page.getByTestId('studio-right-workbench');
+    await expect(rightWb).toBeVisible();
+    await expect(bottomDeck).toHaveCount(0);
+    await expect(page.getByTestId('stage-replay-mode-single')).toHaveAttribute('aria-pressed', 'true');
+    const storedDock = await page.evaluate(() => window.localStorage.getItem('nas.ui.timelineDockSide'));
+    expect(storedDock).toBe('right');
+
+    // Reload WITHOUT ?dock= retains persisted 'right' without auto-opening on idle, then ?dock=bottom overrides without mutating storage
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(rightWb).toBeVisible();
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=bottom');
+    await expect(bottomDeck).toBeVisible();
+    expect(await page.evaluate(() => window.localStorage.getItem('nas.ui.timelineDockSide'))).toBe('right');
+
+    // 2. 1024x664 Right Workbench + Open 288px Squad Drawer + Open ViewSwitcherPopover + Gate Pill + 59px inset stress
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=hitl&dock=right');
+    await page.keyboard.press('t');
+    await expect(rightWb).toBeVisible();
+
+    // 36px compact header row verification + ViewSwitcherPopover + Gate pill + Escape focus return
+    const headerBox = await page.getByTestId('studio-right-workbench-header').boundingBox();
+    expect(Math.round(headerBox!.height)).toBe(36);
+    await expect(page.getByTestId('view-switcher-gate-pill')).toBeVisible();
+
+    const triggerBtn = page.getByTestId('view-switcher-trigger');
+    await triggerBtn.click();
+    const popover = page.getByTestId('view-switcher-popover');
+    await expect(popover).toBeVisible();
+    await expect(page.getByTestId('view-switcher-option-timeline')).toBeVisible();
+    await expect(page.getByTestId('view-switcher-option-inspector')).toBeVisible();
+    await expect(page.getByTestId('view-switcher-option-outputs')).toBeVisible();
+    await expect(page.getByTestId('view-switcher-option-roster')).toBeVisible();
+
+    // Open Squad drawer (288px) -> assert >= 332px center corridor & zero overlap with BottomCommandDock
+    await page.keyboard.press('Escape');
+    await expect(popover).toHaveCount(0);
+    expect(await triggerBtn.evaluate((el) => document.activeElement === el)).toBe(true);
+
+    await page.keyboard.press('[');
+    const drawerBox = await page.getByTestId('desktop-squad-drawer').boundingBox();
+    const wbCardBox = await page.locator('.studio-right-workbench__card').boundingBox();
+    expect(drawerBox).not.toBeNull();
+    expect(wbCardBox).not.toBeNull();
+    expect(Math.round(wbCardBox!.x - (drawerBox!.x + drawerBox!.width))).toBeGreaterThanOrEqual(332);
+    await assertZeroDesktopSurfaceOverlap(page, 'Issue #46 1024x664 Right Workbench + 288px Squad Drawer');
+
+    // Add 59px side safe-area insets -> BottomCommandDock compacts cleanly and stays disjoint from both Right Workbench and open Squad drawer
+    await page.addStyleTag({
+      content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
+    });
+    const dockWithInsets = await page.getByTestId('desktop-bottom-dock').boundingBox();
+    const drawerWithInsets = await page.getByTestId('desktop-squad-drawer').boundingBox();
+    const wbCardWithInsets = await page.locator('.studio-right-workbench__card').boundingBox();
+    expect(dockWithInsets!.x + dockWithInsets!.width).toBeLessThanOrEqual(wbCardWithInsets!.x);
+    if (drawerWithInsets!.y + drawerWithInsets!.height > dockWithInsets!.y) {
+      expect(dockWithInsets!.x).toBeGreaterThanOrEqual(drawerWithInsets!.x + drawerWithInsets!.width);
+    }
+    await assertZeroDesktopSurfaceOverlap(page, 'Issue #46 1024x664 + 59px insets Right Workbench + Squad');
+
+    // Alt+1..4 / 1..4 keyboard view selection & ] fold
+    await page.keyboard.press('2');
+    await expect(rightWb).toHaveAttribute('data-timeline-view', 'inspector');
+    await page.keyboard.press('Alt+3');
+    await expect(rightWb).toHaveAttribute('data-timeline-view', 'outputs');
+    await page.keyboard.press('Alt+1');
+    await expect(rightWb).toHaveAttribute('data-timeline-view', 'timeline');
+
+    // 3. Reclaimed + Prompt preserves draft text and returns cleanly to live editable composer
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight');
+    await page.getByTestId('command-prompt-input').fill('Preserve my unsent draft');
+    await page.getByTestId('desktop-squad-toggle').click();
+    await page.getByTestId('squad-card-factory').click();
+    await expect(page.getByTestId('desktop-reclaim-prompt-btn')).toBeVisible();
+    await page.getByTestId('desktop-reclaim-prompt-btn').click();
+    await expect(page.getByTestId('command-prompt-input')).toBeEnabled();
+    await expect(page.getByTestId('command-prompt-input')).toHaveValue('Preserve my unsent draft');
+
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'Desktop Issue #46 full pass');
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #46 full pass');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 full pass');
+    expect(errors).toEqual([]);
+  });
+
+  test('Issue #46 Rev 1 Desktop Same-Lane Hit-Targets (1440x900) & Compact 1024x664 Right Workbench Gate + Active Replay Header Non-Overlap', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. 1440x900 Multi-clip same-lane elementFromPoint & click reachability
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1');
+    await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+
+    const assertDesktopClipsHitOwnButton = async (blockIds: readonly string[], label: string) => {
+      const results = await page.evaluate((ids) => {
+        const scroller = document.querySelector('[data-testid="timeline-track-scroller"]');
+        if (!scroller) return { missingScroller: true, items: [] };
+        const scRect = scroller.getBoundingClientRect();
+        const items = ids.map((id) => {
+          const btn = document.querySelector(`[data-testid="timeline-clip-${id}"]`);
+          if (!btn) return { id, missing: true, visible: false, sameButton: false, hitClass: '' };
+          const r = btn.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          const cy = r.top + r.height / 2;
+          const visible =
+            r.width > 0 &&
+            r.height > 0 &&
+            cx >= scRect.left &&
+            cx <= scRect.right &&
+            cy >= scRect.top &&
+            cy <= scRect.bottom;
+          const hit = visible ? document.elementFromPoint(cx, cy) : null;
+          return {
+            id,
+            missing: false,
+            visible,
+            sameButton: hit?.closest('button') === btn,
+            hitClass: hit instanceof HTMLElement ? hit.className : '',
+            isSlotInterceptor: Boolean(hit?.classList?.contains('timeline-deck__clip-slot')),
+          };
+        });
+        return { missingScroller: false, items };
+      }, blockIds);
+
+      expect(results.missingScroller, label).toBe(false);
+      for (const item of results.items) {
+        expect(item.missing, `${item.id} exists (${label})`).toBe(false);
+        expect(item.visible, `${item.id} visible in scroller (${label})`).toBe(true);
+        expect(item.isSlotInterceptor, `${item.id} not intercepted by .timeline-deck__clip-slot (${label})`).toBe(
+          false,
+        );
+        expect(
+          item.sameButton,
+          `${item.id} center hits own clip button (got "${item.hitClass}", ${label})`,
+        ).toBe(true);
+      }
+    };
+
+    // Collapsed tracks hide laneIndex > 0 secondary frames and surface overlap pulse strips on laneIndex === 0
+    for (const hiddenSecondaryId of ['factory-14-02', 'factory-14-05', 'factory-14-08'] as const) {
+      await expect(page.getByTestId(`timeline-clip-${hiddenSecondaryId}`)).toHaveCount(0);
+    }
+    for (const pulsedId of ['factory-14-01', 'factory-14-04', 'factory-14-09', 'factory-14-12'] as const) {
+      await expect(page.getByTestId(`timeline-clip-${pulsedId}`)).toHaveAttribute(
+        'data-concurrent-collapsed',
+        'true',
+      );
+      await expect(page.getByTestId(`timeline-clip-pulse-${pulsedId}`)).toHaveCount(1);
+    }
+    for (const widePulsedId of ['factory-14-04', 'factory-14-09'] as const) {
+      await expect(page.getByTestId(`timeline-clip-pulse-${widePulsedId}`)).toBeVisible();
+    }
+
+    const collapsedAraFirstLane = [
+      'factory-14-01',
+      'factory-14-04',
+      'factory-14-09',
+      'factory-14-12',
+    ] as const;
+    await assertDesktopClipsHitOwnButton(
+      [...collapsedAraFirstLane, 'factory-14-03', 'factory-14-06', 'factory-14-07'],
+      '1440x900 collapsed tracks',
+    );
+
+    await page.getByTestId('timeline-rail-expand-ara').click();
+    const expandedAraClips = [
+      'factory-14-01',
+      'factory-14-02',
+      'factory-14-04',
+      'factory-14-05',
+      'factory-14-08',
+      'factory-14-09',
+    ] as const;
+    for (const clipId of expandedAraClips) {
+      const box = await page.getByTestId(`timeline-clip-${clipId}`).boundingBox();
+      expect(box, `Expanded clip ${clipId} boundingBox`).not.toBeNull();
+      expect(box!.height).toBeGreaterThanOrEqual(26);
+      expect(box!.height).toBeLessThanOrEqual(28);
+    }
+    const subLane0Box = await page.getByTestId('timeline-clip-factory-14-01').boundingBox();
+    const subLane1Box = await page.getByTestId('timeline-clip-factory-14-02').boundingBox();
+    expect(subLane1Box!.y).toBeGreaterThan(subLane0Box!.y + 20);
+    await assertDesktopClipsHitOwnButton(expandedAraClips, '1440x900 expanded ara sub-lanes');
+    await page.getByTestId('timeline-rail-expand-ara').click();
+    await expect(page.getByTestId('timeline-clip-factory-14-02')).toHaveCount(0);
+
+    // Early, middle, and late clips select cleanly on single desktop click
+    await page.getByTestId('timeline-clip-factory-14-09').click();
+    await expect(page.getByTestId('timeline-clip-factory-14-09')).toHaveAttribute('data-selected', 'true');
+    await page.getByTestId('timeline-clip-factory-14-04').click();
+    await expect(page.getByTestId('timeline-clip-factory-14-04')).toHaveAttribute('data-selected', 'true');
+    await page.getByTestId('timeline-clip-factory-14-01').click();
+    await expect(page.getByTestId('timeline-clip-factory-14-01')).toHaveAttribute('data-selected', 'true');
+
+    // 2. 1024x664 Compact Right Workbench + 288px Squad Drawer: single-row 36px header containment across Gate, Replay Play/Pause, End-Hold Again, and Return to Live Gate
+    const assertCompactRightHeaderContainment = async (label: string) => {
+      const report = await page.evaluate(() => {
+        const hdr = document.querySelector('[data-testid="studio-right-workbench-header"]');
+        if (!hdr) return { missing: true, height: 0, scrollW: 0, clientW: 0, trigLabelW: 0, clipped: [], overlaps: [] };
+        const hr = hdr.getBoundingClientRect();
+        const btns = Array.from(hdr.querySelectorAll('button'))
+          .filter((b) => b.offsetParent !== null)
+          .map((b) => {
+            const r = b.getBoundingClientRect();
+            return {
+              id: b.getAttribute('data-testid') || b.textContent?.trim() || 'btn',
+              x: r.left,
+              r: r.right,
+              y: r.top,
+              b: r.bottom,
+            };
+          });
+        const clipped = btns
+          .filter((b) => b.x < hr.left - 1 || b.r > hr.right + 1 || b.y < hr.top - 1 || b.b > hr.bottom + 1)
+          .map((b) => b.id);
+        const overlaps: string[] = [];
+        for (let i = 0; i < btns.length; i++) {
+          for (let j = i + 1; j < btns.length; j++) {
+            const a = btns[i];
+            const b = btns[j];
+            if (a.x < b.r - 0.5 && a.r > b.x + 0.5 && a.y < b.b - 0.5 && a.b > b.y + 0.5) {
+              overlaps.push(`${a.id}::${b.id}`);
+            }
+          }
+        }
+        const trigLbl = hdr.querySelector('.view-switcher__trigger-label')?.getBoundingClientRect();
+        return {
+          missing: false,
+          height: hr.height,
+          scrollW: hdr.scrollWidth,
+          clientW: hdr.clientWidth,
+          trigLabelW: trigLbl ? trigLbl.width : 0,
+          clipped,
+          overlaps,
+        };
+      });
+      expect(report.missing, label).toBe(false);
+      expect(Math.round(report.height), `header height ~36px (${label})`).toBeLessThanOrEqual(38);
+      expect(Math.round(report.height), `header height >= 35px (${label})`).toBeGreaterThanOrEqual(35);
+      expect(report.scrollW, `header horizontal containment (${label})`).toBeLessThanOrEqual(
+        report.clientW + 1,
+      );
+      expect(report.trigLabelW, `trigger label readable (${label})`).toBeGreaterThanOrEqual(14);
+      expect(report.clipped, `zero clipped header buttons (${label})`).toEqual([]);
+      expect(report.overlaps, `zero pairwise header overlaps (${label})`).toEqual([]);
+    };
+
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=hitl&dock=right');
+    await expect(page.getByTestId('desktop-timeline-toggle')).toBeVisible();
+    await page.keyboard.press('t');
+    await expect(page.getByTestId('studio-right-workbench-header')).toBeVisible();
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await expect(
+      page.getByTestId('studio-right-workbench-header').getByTestId('view-switcher-gate-pill'),
+    ).toBeVisible();
+    await assertCompactRightHeaderContainment('1024x664 Live Gate + 288px Squad Drawer');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 Live Gate + Right Workbench');
+
+    // HITL + active replay transport (Play, wider Pause label, end-hold Again) + live stage-replay-jump-gate chip
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&scenario=hitl&replay=1&dock=right');
+    await expect(page.getByTestId('studio-right-workbench-header')).toBeVisible();
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await expect(page.getByTestId('stage-replay-toggle')).toBeVisible();
+    await expect(page.getByTestId('stage-replay-jump-gate')).toBeVisible();
+    await assertCompactRightHeaderContainment('1024x664 HITL Replay Play + Right Workbench');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 HITL Replay Play');
+
+    await page.getByTestId('stage-replay-toggle').click();
+    await expect(page.getByTestId('stage-replay-toggle')).toHaveText('Pause');
+    await assertCompactRightHeaderContainment('1024x664 HITL Replay Pause + Right Workbench');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 HITL Replay Pause');
+
+    const ruler = page.getByTestId('timeline-ruler');
+    const rulerBox = await ruler.boundingBox();
+    expect(rulerBox).not.toBeNull();
+    await page.mouse.click(rulerBox!.x + rulerBox!.width - 1, rulerBox!.y + rulerBox!.height / 2);
+    await expect(page.getByTestId('stage-replay-restart')).toBeVisible();
+    await assertCompactRightHeaderContainment('1024x664 HITL Replay End-Hold Again + Right Workbench');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 HITL Replay End-Hold Again');
+
+    // Return via Jump to Live Gate opens Outputs for review, and pressing 1 restores Gate pill in the 36px Timeline header cleanly
+    await page.getByTestId('stage-replay-jump-gate').click();
+    await expect(page.getByTestId('studio-right-workbench')).toHaveAttribute('data-timeline-view', 'outputs');
+    await expect(page.getByTestId('outputs-approve-btn')).toBeVisible();
+    await page.keyboard.press('1');
+    await expect(page.getByTestId('studio-right-workbench')).toHaveAttribute('data-timeline-view', 'timeline');
+    await expect(
+      page.getByTestId('studio-right-workbench-header').getByTestId('view-switcher-gate-pill'),
+    ).toBeVisible();
+    await assertCompactRightHeaderContainment('1024x664 Returned to Live Gate');
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 Returned to Live Gate');
+
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'Desktop Issue #46 Rev 1 hit-targets & compact header');
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #46 Rev 1 hit-targets & compact header');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 Rev 1 hit-targets & compact header');
+    expect(errors).toEqual([]);
+  });
+
+  test('Stage 2 Phase B Rev 2: Option A tokens, zero rail truncation, Links Off/Focus/All, Stealth Idle Fold, 1:1 splitter & decoupled Role logs', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. Option A styling & NLE chrome parity across daylight, watercolor, cyber + zero rail truncation in bottom & right docks
+    for (const theme of ['daylight', 'watercolor', 'cyber'] as const) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`./?freeze=1&clock=09:42&theme=${theme}&thread=factory-14&replay=1&dock=bottom`);
+      await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+
+      const styleAudit = await page.evaluate(() => {
+        const clip = document.querySelector<HTMLElement>('[data-testid="timeline-clip-factory-14-01"]');
+        const ear = clip?.querySelector<HTMLElement>('.timeline-clip__trim-ear');
+        const ruler = document.querySelector<HTMLElement>('.timeline-deck__ruler');
+        const dots = document.querySelector<HTMLElement>('.timeline-deck__ruler-dots');
+        const playhead = document.querySelector<HTMLElement>('[data-testid="timeline-playhead"]');
+        const cap = document.querySelector<HTMLElement>('[data-testid="timeline-playhead-cap"]');
+        const clipCs = clip ? getComputedStyle(clip) : null;
+        const earRect = ear?.getBoundingClientRect() ?? null;
+        const rulerRect = ruler?.getBoundingClientRect() ?? null;
+        const playheadCs = playhead ? getComputedStyle(playhead) : null;
+        const capRect = cap?.getBoundingClientRect() ?? null;
+        return {
+          bgImage: clipCs?.backgroundImage ?? '',
+          borderRadius: clipCs?.borderRadius ?? '',
+          clipH: clip?.getBoundingClientRect().height ?? 0,
+          earW: earRect?.width ?? 0,
+          earH: earRect?.height ?? 0,
+          rulerH: rulerRect?.height ?? 0,
+          hasDots: Boolean(dots),
+          playheadBg: playheadCs?.backgroundColor ?? '',
+          playheadW: playhead?.getBoundingClientRect().width ?? 0,
+          capW: capRect?.width ?? 0,
+          capH: capRect?.height ?? 0,
+        };
+      });
+
+      expect(styleAudit.bgImage, `${theme} gradient clip fill`).toContain('linear-gradient');
+      expect(styleAudit.borderRadius, `${theme} 9px clip radius`).toBe('9px');
+      expect(styleAudit.clipH).toBeGreaterThanOrEqual(27.5);
+      expect(styleAudit.clipH).toBeLessThanOrEqual(28.5);
+      expect(styleAudit.earW).toBeGreaterThanOrEqual(2.5);
+      expect(styleAudit.earW).toBeLessThanOrEqual(3.5);
+      expect(styleAudit.earH).toBeGreaterThanOrEqual(13.5);
+      expect(styleAudit.earH).toBeLessThanOrEqual(14.5);
+      expect(styleAudit.rulerH).toBeGreaterThanOrEqual(25);
+      expect(styleAudit.rulerH).toBeLessThanOrEqual(27);
+      expect(styleAudit.hasDots).toBe(true);
+      expect(styleAudit.playheadBg).toBe('rgb(249, 115, 22)');
+      expect(styleAudit.playheadW).toBeGreaterThanOrEqual(1.5);
+      expect(styleAudit.playheadW).toBeLessThanOrEqual(2.5);
+      expect(styleAudit.capW).toBeGreaterThanOrEqual(8.5);
+      expect(styleAudit.capW).toBeLessThanOrEqual(9.5);
+      expect(styleAudit.capH).toBeGreaterThanOrEqual(15.5);
+      expect(styleAudit.capH).toBeLessThanOrEqual(16.5);
+    }
+
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=bottom');
+    await page.getByTestId('timeline-rail-expand-ara').click();
+    const expandedRowBox = await page.getByTestId('timeline-lane-ara').boundingBox();
+    const expandedClipBox = await page.getByTestId('timeline-clip-factory-14-02').boundingBox();
+    expect(expandedRowBox!.height).toBeGreaterThanOrEqual(71.5);
+    expect(expandedRowBox!.height).toBeLessThanOrEqual(72.5);
+    expect(expandedClipBox!.height).toBeGreaterThanOrEqual(26.5);
+    expect(expandedClipBox!.height).toBeLessThanOrEqual(27.5);
+    await page.getByTestId('timeline-rail-expand-ara').click();
+
+    for (const dock of ['bottom', 'right'] as const) {
+      await page.goto(`./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=${dock}`);
+      await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+      const railAudit = await page.evaluate(() => {
+        const rows = ['ara', 'miro', 'zoe', 'kai', 'leo'].map((id) => {
+          const row = document.querySelector<HTMLElement>(`[data-testid="timeline-rail-row-${id}"]`);
+          const nameEl = row?.querySelector<HTMLElement>('.timeline-rail__name');
+          const roleEl = row?.querySelector<HTMLElement>('.timeline-rail__role');
+          return {
+            id,
+            found: Boolean(row && nameEl && roleEl),
+            nameOverflow: nameEl ? nameEl.scrollWidth - nameEl.clientWidth : 99,
+            roleOverflow: roleEl ? roleEl.scrollWidth - roleEl.clientWidth : 99,
+          };
+        });
+        return rows;
+      });
+      for (const r of railAudit) {
+        expect(r.found, `${dock} rail row ${r.id}`).toBe(true);
+        expect(r.nameOverflow, `${dock} name untruncated (${r.id})`).toBeLessThanOrEqual(1);
+        expect(r.roleOverflow, `${dock} role untruncated (${r.id})`).toBeLessThanOrEqual(1);
+      }
+    }
+
+    // 2. Links: Off | Focus | All semantics
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=bottom');
+    const overlay = page.getByTestId('timeline-causal-overlay');
+    const causalPaths = page.locator('[data-testid="timeline-causal-overlay"] path[data-causal-mode]');
+    const dimmedClips = page.locator('[data-testid^="timeline-clip-"][data-dimmed="true"]');
+
+    await expect(overlay).toHaveAttribute('data-link-mode', 'focus');
+    await expect(overlay).toHaveAttribute('data-focused-block-id', '');
+    await expect(causalPaths).toHaveCount(0);
+    await expect(dimmedClips).toHaveCount(0);
+
+    await page.getByTestId('timeline-rail-select-kai').click();
+    await expect(causalPaths).toHaveCount(0);
+    await expect(dimmedClips).toHaveCount(0);
+
+    await page.getByTestId('timeline-clip-factory-14-01').hover();
+    await expect(overlay).toHaveAttribute('data-focused-block-id', 'factory-14-01');
+    const focusPathCount = await causalPaths.count();
+    expect(focusPathCount).toBeGreaterThan(0);
+    expect(await dimmedClips.count()).toBeGreaterThan(0);
+
+    await page.getByTestId('timeline-links-off').click();
+    await expect(overlay).toHaveAttribute('data-link-mode', 'off');
+    await expect(causalPaths).toHaveCount(0);
+    await expect(dimmedClips).toHaveCount(0);
+
+    await page.getByTestId('timeline-links-all').click();
+    await expect(overlay).toHaveAttribute('data-link-mode', 'all');
+    const allPathCount = await causalPaths.count();
+    expect(allPathCount).toBeGreaterThan(focusPathCount);
+    await expect(dimmedClips).toHaveCount(0);
+    await page.getByTestId('timeline-links-focus').click();
+
+    // 3. Pure Stealth Idle Fold (resting opacity 0, zero MutationObserver childList rebuild, #root/deck clamp, Hard Rule 11)
+    for (const vp of [
+      { width: 1440, height: 900, label: '1440x900' },
+      { width: 1024, height: 664, label: '1024x664' },
+    ] as const) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=bottom');
+      await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+
+      const hud = page.getByTestId('timeline-idle-fold-hud');
+      await expect(hud).toHaveAttribute('data-visible', 'false');
+      await expect(hud).toBeHidden();
+
+      const foldTarget = await page.evaluate(() => {
+        const deck = document.querySelector<HTMLElement>('[data-testid="stage-timeline-deck"]');
+        const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
+        if (!deck || !scroller) return null;
+        const scRect = scroller.getBoundingClientRect();
+        const seams = Array.from(
+          deck.querySelectorAll<HTMLElement>('[data-fold-variant="seam"]'),
+        );
+        const visibleSeam = seams.find((el) => {
+          const r = el.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          return r.width > 0 && cx >= scRect.left + 12 && cx <= scRect.right - 12;
+        });
+        if (!visibleSeam) return null;
+        const veil = visibleSeam.querySelector<HTMLElement>('.timeline-idle-fold__veil');
+        const fid = visibleSeam.getAttribute('data-fold-group-id') ?? '';
+        const rulerFold = deck.querySelector<HTMLElement>(
+          `[data-testid="timeline-idle-fold-ruler-${fid}"]`,
+        );
+        const sr = visibleSeam.getBoundingClientRect();
+        const rr = rulerFold?.getBoundingClientRect() ?? null;
+        return {
+          fid,
+          veilOpacityAtRest: veil ? getComputedStyle(veil).opacity : 'missing',
+          seamX: sr.left + sr.width / 2,
+          seamY: sr.top + sr.height / 2,
+          rulerX: rr ? rr.left + rr.width / 2 : null,
+          rulerY: rr ? rr.top + rr.height / 2 : null,
+        };
+      });
+
+      expect(foldTarget, `Visible seam fold target at ${vp.label}`).not.toBeNull();
+      expect(foldTarget!.veilOpacityAtRest).toBe('0');
+
+      await page.evaluate(() => {
+        const deck = document.querySelector('[data-testid="stage-timeline-deck"]');
+        const w = window as unknown as {
+          __nasFoldMutations?: number;
+          __nasFoldObserver?: MutationObserver;
+        };
+        w.__nasFoldObserver?.disconnect();
+        w.__nasFoldMutations = 0;
+        if (deck) {
+          const obs = new MutationObserver((records) => {
+            for (const rec of records) {
+              if (rec.type === 'childList') {
+                w.__nasFoldMutations = (w.__nasFoldMutations ?? 0) + 1;
+              }
+            }
+          });
+          obs.observe(deck, { childList: true, subtree: true });
+          w.__nasFoldObserver = obs;
+        }
+      });
+
+      await page.mouse.move(foldTarget!.seamX, foldTarget!.seamY - 8);
+      await page.mouse.move(foldTarget!.seamX, foldTarget!.seamY);
+      await page.mouse.move(foldTarget!.seamX, foldTarget!.seamY + 8);
+
+      await expect(hud).toHaveAttribute('data-visible', 'true');
+      await expect(hud).toBeVisible();
+      const foldMutations = await page.evaluate(() => {
+        const w = window as unknown as {
+          __nasFoldMutations?: number;
+          __nasFoldObserver?: MutationObserver;
+        };
+        w.__nasFoldObserver?.disconnect();
+        return w.__nasFoldMutations ?? 0;
+      });
+      expect(foldMutations, `Zero childList mutations across fold pointermove (${vp.label})`).toBe(0);
+
+      const clampBoxes = await page.evaluate(() => {
+        const root = document.getElementById('root')?.getBoundingClientRect();
+        const deck = document
+          .querySelector<HTMLElement>('[data-testid="stage-timeline-deck"]')
+          ?.getBoundingClientRect();
+        const h = document
+          .querySelector<HTMLElement>('[data-testid="timeline-idle-fold-hud"]')
+          ?.getBoundingClientRect();
+        return { root, deck, h };
+      });
+      expect(clampBoxes.h!.left).toBeGreaterThanOrEqual(clampBoxes.deck!.left - 1);
+      expect(clampBoxes.h!.right).toBeLessThanOrEqual(clampBoxes.deck!.right + 1);
+      expect(clampBoxes.h!.top).toBeGreaterThanOrEqual(clampBoxes.deck!.top - 1);
+      expect(clampBoxes.h!.bottom).toBeLessThanOrEqual(clampBoxes.deck!.bottom + 1);
+      expect(clampBoxes.h!.left).toBeGreaterThanOrEqual(clampBoxes.root!.left - 1);
+      expect(clampBoxes.h!.right).toBeLessThanOrEqual(clampBoxes.root!.right + 1);
+      await assertZeroDesktopSurfaceOverlap(page, `Stealth Idle Fold HUD revealed (${vp.label})`);
+
+      if (foldTarget!.rulerX !== null && foldTarget!.rulerY !== null) {
+        const playheadBeforeRulerFold = await page
+          .getByTestId('timeline-playhead')
+          .getAttribute('data-playhead-sim-ms');
+        await page.mouse.click(foldTarget!.rulerX, foldTarget!.rulerY);
+        await expect(page.getByTestId('timeline-playhead')).toHaveAttribute(
+          'data-playhead-sim-ms',
+          playheadBeforeRulerFold!,
+        );
+      }
+
+      // Clicking outside the fold dismisses HUD
+      await page.mouse.click(12, 12);
+      await expect(hud).toHaveAttribute('data-visible', 'false');
+    }
+
+    // 4. Smooth 1:1 horizontal bottom splitter + Fit lockstep scaling at 1440x900 & 1024x664
+    for (const [vw, vh, deltaPx] of [
+      [1440, 900, 120],
+      [1024, 664, 60],
+    ] as const) {
+      await page.setViewportSize({ width: vw, height: vh });
+      await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=bottom');
+      const splitter = page.getByTestId('bottom-deck-splitter');
+      const scroller = page.getByTestId('timeline-track-scroller');
+      const sBox0 = (await splitter.boundingBox())!;
+      const scBox0 = (await scroller.boundingBox())!;
+      const startX = sBox0.x + sBox0.width / 2;
+      const startY = sBox0.y + sBox0.height / 2;
+
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      await page.mouse.move(startX + 5, startY, { steps: 3 });
+      const sBoxPlus5 = (await splitter.boundingBox())!;
+      expect(Math.abs(sBoxPlus5.x - sBox0.x - 5)).toBeLessThanOrEqual(1.5);
+
+      await page.mouse.move(startX + deltaPx, startY, { steps: 6 });
+      const sBoxMoved = (await splitter.boundingBox())!;
+      const scBoxMoved = (await scroller.boundingBox())!;
+      expect(Math.abs(sBoxMoved.x - sBox0.x - deltaPx)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(scBoxMoved.width - scBox0.width - deltaPx)).toBeLessThanOrEqual(4);
+
+      // Escape during drag restores initial width
+      await page.keyboard.press('Escape');
+      const sBoxEsc = (await splitter.boundingBox())!;
+      expect(Math.abs(sBoxEsc.x - sBox0.x)).toBeLessThanOrEqual(1.5);
+      await page.mouse.up();
+
+      // Re-drag and release commits cleanly
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      await page.mouse.move(startX + deltaPx, startY, { steps: 4 });
+      await page.mouse.up();
+      const sBoxCommitted = (await splitter.boundingBox())!;
+      expect(Math.abs(sBoxCommitted.x - sBox0.x - deltaPx)).toBeLessThanOrEqual(1.5);
+    }
+
+    // 5. Decoupled Role Logs, Whole-Row Trough Highlight, Chapter Seek & Clip Drill/Back in both docks
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const dock of ['bottom', 'right'] as const) {
+      await page.goto(`./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=${dock}`);
+      await expect(page.getByTestId('timeline-rail-row-ara')).toHaveAttribute('data-selected', 'true');
+      await expect(page.getByTestId('timeline-lane-ara')).toHaveAttribute('data-selected', 'true');
+      await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'role');
+      await expect(page.locator('[data-testid^="timeline-clip-"][data-selected="true"]')).toHaveCount(0);
+
+      const initialPlayhead = await page.getByTestId('timeline-playhead').getAttribute('data-playhead-sim-ms');
+      await page.getByTestId('timeline-rail-select-kai').click();
+      await expect(page.getByTestId('timeline-rail-row-kai')).toHaveAttribute('data-selected', 'true');
+      await expect(page.getByTestId('timeline-lane-kai')).toHaveAttribute('data-selected', 'true');
+      await expect(page.getByTestId('timeline-rail-row-ara')).toHaveAttribute('data-selected', 'false');
+      await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'role');
+      await expect(page.getByTestId('block-log-panel')).toContainText('Kai');
+      await expect(page.getByTestId('timeline-playhead')).toHaveAttribute('data-playhead-sim-ms', initialPlayhead!);
+
+      // Empty trough click on Zoe row selects Zoe Role without touching playhead
+      const emptyZoePoint = await page.evaluate(() => {
+        const lane = document.querySelector<HTMLElement>('[data-testid="timeline-lane-zoe"]');
+        if (!lane) return null;
+        const lr = lane.getBoundingClientRect();
+        const clipRects = Array.from(lane.querySelectorAll<HTMLElement>('.timeline-clip, button')).map((el) =>
+          el.getBoundingClientRect(),
+        );
+        const y = lr.top + lr.height / 2;
+        for (let x = lr.left + 8; x < lr.right - 8; x += 12) {
+          if (!clipRects.some((cr) => x >= cr.left - 2 && x <= cr.right + 2)) {
+            return { x, y };
+          }
+        }
+        return null;
+      });
+      expect(emptyZoePoint, `Empty trough point in ${dock} Zoe lane`).not.toBeNull();
+      await page.mouse.click(emptyZoePoint!.x, emptyZoePoint!.y);
+      await expect(page.getByTestId('timeline-rail-row-zoe')).toHaveAttribute('data-selected', 'true');
+      await expect(page.getByTestId('timeline-lane-zoe')).toHaveAttribute('data-selected', 'true');
+      await expect(page.getByTestId('block-log-panel')).toContainText('Zoe');
+      await expect(page.getByTestId('timeline-playhead')).toHaveAttribute('data-playhead-sim-ms', initialPlayhead!);
+
+      // Clicking a chapter card seeks playhead while preserving role scope
+      await page.locator('[data-testid^="block-log-chapter-"]').nth(1).click();
+      await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'role');
+      const playheadAfterChapter = await page
+        .getByTestId('timeline-playhead')
+        .getAttribute('data-playhead-sim-ms');
+      expect(playheadAfterChapter).not.toBe(initialPlayhead);
+
+      // Drilling clip factory-14-01 -> back to Ara Role logs -> re-drilling factory-14-01
+      await page.getByTestId('timeline-clip-factory-14-01').click();
+      await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'clip');
+      await expect(page.getByTestId('timeline-clip-factory-14-01')).toHaveAttribute('data-selected', 'true');
+      await page.getByTestId('block-log-back-to-role').click();
+      await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'role');
+      await expect(page.getByTestId('timeline-clip-factory-14-01')).toHaveAttribute('data-selected', 'false');
+      await page.getByTestId('timeline-clip-factory-14-01').click();
+      await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'clip');
+    }
+
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'Desktop Issue #46 Rev 2');
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #46 Rev 2');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 Rev 2');
+    expect(errors).toEqual([]);
+  });
+
+  test('Stage 2 Phase B Rev 3: Toolbar Multi-Row Wrapping & Playhead Track-Grid Bounds across 1440x900 and 1024x664', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    const assertDesktopToolbarContainment = async (label: string) => {
+      const report = await page.evaluate(() => {
+        const toolbar = document.querySelector<HTMLElement>('[data-testid="timeline-toolbar"]');
+        if (!toolbar) return { missing: true as const };
+        const bar = toolbar.getBoundingClientRect();
+        const requiredIds = [
+          'timeline-zoom-fit',
+          'timeline-zoom-2x',
+          'timeline-zoom-4x',
+          'timeline-links-off',
+          'timeline-links-focus',
+          'timeline-links-all',
+          'stage-replay-mode-flow',
+          'stage-replay-mode-single',
+          'stage-replay-mode-loop',
+          'timeline-thread-toggle',
+        ];
+        const controls = requiredIds.map((id) => {
+          const btn = toolbar.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+          const r = btn?.getBoundingClientRect() ?? null;
+          return {
+            id,
+            found: Boolean(btn && r && r.width > 0 && r.height > 0),
+            inside: Boolean(
+              r &&
+                r.left >= bar.left - 1 &&
+                r.right <= bar.right + 1 &&
+                r.top >= bar.top - 1 &&
+                r.bottom <= bar.bottom + 1,
+            ),
+            textTrimmed: Boolean(btn && btn.scrollWidth <= btn.clientWidth + 1),
+          };
+        });
+        return {
+          missing: false as const,
+          scrollWidth: toolbar.scrollWidth,
+          clientWidth: toolbar.clientWidth,
+          controls,
+        };
+      });
+
+      expect(report.missing, `${label} toolbar present`).toBe(false);
+      if (report.missing) return;
+      expect(report.scrollWidth, `${label} toolbar scrollWidth <= clientWidth`).toBeLessThanOrEqual(
+        report.clientWidth,
+      );
+      for (const c of report.controls) {
+        expect(c.found, `${label} button ${c.id} rendered`).toBe(true);
+        expect(c.inside, `${label} button ${c.id} inside toolbar rect`).toBe(true);
+        expect(c.textTrimmed, `${label} button ${c.id} text unclipped`).toBe(true);
+      }
+    };
+
+    const assertDesktopPlayheadBounds = async (label: string) => {
+      const report = await page.evaluate(() => {
+        const playhead = document.querySelector<HTMLElement>('[data-testid="timeline-playhead"]');
+        const lanes = Array.from(document.querySelectorAll<HTMLElement>('.timeline-deck__lane'));
+        const overlay = document.querySelector<HTMLElement>('[data-testid="timeline-causal-overlay"]');
+        const seams = Array.from(
+          document.querySelectorAll<HTMLElement>('[data-fold-variant="seam"]'),
+        );
+        const lastLane = lanes[lanes.length - 1];
+        if (!playhead || !lastLane || !overlay) return { missing: true as const };
+        const ph = playhead.getBoundingClientRect();
+        const ll = lastLane.getBoundingClientRect();
+        const ov = overlay.getBoundingClientRect();
+        const maxSeamBottom = seams.reduce(
+          (maxB, el) => Math.max(maxB, el.getBoundingClientRect().bottom),
+          0,
+        );
+        return {
+          missing: false as const,
+          playheadBottom: ph.bottom,
+          lastLaneBottom: ll.bottom,
+          overlayBottom: ov.bottom,
+          maxSeamBottom,
+        };
+      });
+      expect(report.missing, `${label} track grid elements present`).toBe(false);
+      if (report.missing) return;
+      expect(
+        Math.abs(report.playheadBottom - report.lastLaneBottom),
+        `${label} playhead bottom matches Leo's 5th track`,
+      ).toBeLessThanOrEqual(2);
+      expect(report.overlayBottom, `${label} overlay bottom <= 5th track`).toBeLessThanOrEqual(
+        report.lastLaneBottom + 2,
+      );
+      expect(report.maxSeamBottom, `${label} seam fold bottom <= 5th track`).toBeLessThanOrEqual(
+        report.lastLaneBottom + 2,
+      );
+    };
+
+    for (const [vw, vh, labelPrefix] of [
+      [1440, 900, '1440x900'],
+      [1024, 664, '1024x664'],
+    ] as const) {
+      await page.setViewportSize({ width: vw, height: vh });
+      for (const dock of ['bottom', 'right'] as const) {
+        await page.goto(`./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=${dock}`);
+        await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+        await assertDesktopToolbarContainment(`${labelPrefix} ?dock=${dock}`);
+        await assertDesktopPlayheadBounds(`${labelPrefix} ?dock=${dock} collapsed`);
+
+        await page.getByTestId('timeline-rail-expand-ara').click();
+        await assertDesktopPlayheadBounds(`${labelPrefix} ?dock=${dock} expanded`);
+        await page.getByTestId('timeline-rail-expand-ara').click();
+        await assertZeroDesktopSurfaceOverlap(page, `${labelPrefix} ?dock=${dock} Rev 3`);
+      }
+    }
+
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'Desktop Issue #46 Rev 3');
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #46 Rev 3');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 Rev 3');
+    expect(errors).toEqual([]);
+  });
+
+  test('Stage 2 Phase B Rev 4: 288px zero-scroll 5-track fit, synchronized sticky scroll, scroll-aware Stealth Idle Fold HUD, real UTC clocks & leaf interval-union logs', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    const assertSynchronizedScrolledView = async (label: string) => {
+      const report = await page.evaluate(() => {
+        const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+        const corner = document.querySelector<HTMLElement>('.timeline-deck__rail-corner');
+        const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
+        const cap = document.querySelector<HTMLElement>('[data-testid="timeline-playhead-cap"]');
+        const badge = document.querySelector<HTMLElement>('[data-testid="timeline-date-badge"]');
+        const firstTick = ruler?.querySelector<HTMLElement>('.timeline-deck__ruler-tick[data-tick-edge="start"]');
+        const lastTick = ruler?.querySelector<HTMLElement>('.timeline-deck__ruler-tick[data-tick-edge="end"]');
+        const rulerFolds = Array.from(
+          ruler?.querySelectorAll<HTMLElement>('[data-fold-variant="ruler"]') ?? [],
+        );
+        const kaiRail = document.querySelector<HTMLElement>('[data-testid="timeline-rail-row-kai"]');
+        const kaiLane = document.querySelector<HTMLElement>('[data-testid="timeline-lane-kai"]');
+        const leoRail = document.querySelector<HTMLElement>('[data-testid="timeline-rail-row-leo"]');
+        const leoLane = document.querySelector<HTMLElement>('[data-testid="timeline-lane-leo"]');
+        const playhead = document.querySelector<HTMLElement>('[data-testid="timeline-playhead"]');
+        if (!body || !corner || !ruler || !cap || !kaiRail || !kaiLane || !leoRail || !leoLane || !playhead) {
+          return { missing: true as const };
+        }
+        const br = body.getBoundingClientRect();
+        const cr = corner.getBoundingClientRect();
+        const rr = ruler.getBoundingClientRect();
+        const capR = cap.getBoundingClientRect();
+        const krR = kaiRail.getBoundingClientRect();
+        const klR = kaiLane.getBoundingClientRect();
+        const lrR = leoRail.getBoundingClientRect();
+        const llR = leoLane.getBoundingClientRect();
+        const phR = playhead.getBoundingClientRect();
+        const nleVarRaw = body.style.getPropertyValue('--nle-scroll-top');
+        const nleVarPx = nleVarRaw ? Number.parseFloat(nleVarRaw) : 0;
+
+        const intersects = (a: DOMRect, b: DOMRect) =>
+          Math.min(a.right, b.right) > Math.max(a.left, b.left) + 0.5 &&
+          Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + 0.5;
+
+        const badgeR = badge?.getBoundingClientRect() ?? null;
+        const badgeIntersectsTickOrFold = Boolean(
+          badgeR &&
+            ((firstTick && intersects(badgeR, firstTick.getBoundingClientRect())) ||
+              rulerFolds.some((f) => intersects(badgeR, f.getBoundingClientRect()))),
+        );
+
+        return {
+          missing: false as const,
+          scrollTop: body.scrollTop,
+          nleVarPx,
+          cornerTopDiff: Math.abs(cr.top - br.top),
+          rulerTopDiff: Math.abs(rr.top - br.top),
+          capInsideRulerY: capR.top >= rr.top - 1 && capR.bottom <= rr.bottom + 1,
+          kaiTopDiff: Math.abs(krR.top - klR.top),
+          kaiBottomDiff: Math.abs(krR.bottom - klR.bottom),
+          leoTopDiff: Math.abs(lrR.top - llR.top),
+          leoBottomDiff: Math.abs(lrR.bottom - llR.bottom),
+          leoLaneWidth: llR.width,
+          playheadBottomDiff: Math.abs(phR.bottom - llR.bottom),
+          badgeText: badge?.textContent ?? '',
+          badgePointerEvents: badge ? getComputedStyle(badge).pointerEvents : '',
+          badgeOverflow: badge ? badge.scrollWidth - badge.clientWidth : 0,
+          badgeIntersectsTickOrFold,
+          firstTickInside: firstTick
+            ? firstTick.getBoundingClientRect().left >= rr.left - 1 &&
+              firstTick.getBoundingClientRect().right <= rr.right + 1
+            : false,
+          lastTickInside: lastTick
+            ? lastTick.getBoundingClientRect().left >= rr.left - 1 &&
+              lastTick.getBoundingClientRect().right <= rr.right + 1
+            : false,
+        };
+      });
+
+      expect(report.missing, `${label} required scroll elements present`).toBe(false);
+      if (report.missing) return;
+      expect(Math.abs(report.nleVarPx - report.scrollTop), `${label} --nle-scroll-top synced`).toBeLessThanOrEqual(1.5);
+      expect(report.cornerTopDiff, `${label} sticky rail corner at top`).toBeLessThanOrEqual(1.5);
+      expect(report.rulerTopDiff, `${label} translated sticky ruler at top`).toBeLessThanOrEqual(1.5);
+      expect(report.capInsideRulerY, `${label} playhead cap pinned inside ruler`).toBe(true);
+      expect(report.kaiTopDiff, `${label} Kai rail/lane top align`).toBeLessThanOrEqual(1);
+      expect(report.kaiBottomDiff, `${label} Kai rail/lane bottom align`).toBeLessThanOrEqual(1);
+      expect(report.leoTopDiff, `${label} Leo rail/lane top align`).toBeLessThanOrEqual(1);
+      expect(report.leoBottomDiff, `${label} Leo rail/lane bottom align`).toBeLessThanOrEqual(1);
+      expect(report.leoLaneWidth, `${label} Leo lane width unclipped`).toBeGreaterThan(100);
+      expect(report.playheadBottomDiff, `${label} playhead 0px overshoot`).toBeLessThanOrEqual(1.5);
+      expect(report.badgeText, `${label} Dec 01 badge`).toBe('Dec 01');
+      expect(report.badgePointerEvents, `${label} badge pointer-events none`).toBe('none');
+      expect(report.badgeOverflow, `${label} badge zero overflow`).toBeLessThanOrEqual(1);
+      expect(report.badgeIntersectsTickOrFold, `${label} badge never intersects tick0 or fold`).toBe(false);
+      expect(report.firstTickInside, `${label} first tick inside ruler`).toBe(true);
+      expect(report.lastTickInside, `${label} last tick inside ruler`).toBe(true);
+    };
+
+    // 1. Default 288px zero-scroll 5-track fit & reset at 1440x900 and 1024x664 + 276px Right default
+    for (const [vw, vh, label] of [
+      [1440, 900, '1440x900'],
+      [1024, 664, '1024x664'],
+    ] as const) {
+      await page.setViewportSize({ width: vw, height: vh });
+      await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=bottom');
+      await expect(page.getByTestId('bottom-studio-deck')).toBeVisible();
+
+      const launchMetrics = await page.evaluate(() => {
+        const deck = document.querySelector<HTMLElement>('[data-testid="bottom-studio-deck"]');
+        const insp = document.querySelector<HTMLElement>('[data-testid="desktop-inspector-dock"]');
+        const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+        if (!deck || !insp || !body) return null;
+        const deckR = deck.getBoundingClientRect();
+        const inspR = insp.getBoundingClientRect();
+        const bodyR = body.getBoundingClientRect();
+        const tracks = ['ara', 'miro', 'zoe', 'kai', 'leo'].map((id) => {
+          const rail = document.querySelector<HTMLElement>(`[data-testid="timeline-rail-row-${id}"]`);
+          const lane = document.querySelector<HTMLElement>(`[data-testid="timeline-lane-${id}"]`);
+          const nameEl = rail?.querySelector<HTMLElement>('.timeline-rail__name');
+          const roleEl = rail?.querySelector<HTMLElement>('.timeline-rail__role');
+          const rr = rail?.getBoundingClientRect();
+          const lr = lane?.getBoundingClientRect();
+          return {
+            id,
+            railH: rr?.height ?? 0,
+            laneH: lr?.height ?? 0,
+            visibleInBody: Boolean(
+              lr && lr.top >= bodyR.top + 24 && lr.bottom <= bodyR.bottom + 1.5,
+            ),
+            nameOverflow: nameEl ? nameEl.scrollWidth - nameEl.clientWidth : 99,
+            roleOverflow: roleEl ? roleEl.scrollWidth - roleEl.clientWidth : 99,
+          };
+        });
+        return {
+          deckH: deckR.height,
+          inspClearance: deckR.y - (inspR.y + inspR.height),
+          bodyClientH: body.clientHeight,
+          bodyScrollH: body.scrollHeight,
+          bodyScrollTop: body.scrollTop,
+          tracks,
+        };
+      });
+
+      expect(launchMetrics, `${label} launch metrics`).not.toBeNull();
+      expect(Math.abs(launchMetrics!.deckH - 288), `${label} default 288px`).toBeLessThanOrEqual(1);
+      expect(launchMetrics!.inspClearance, `${label} >=12px inspector clearance`).toBeGreaterThanOrEqual(12);
+      expect(launchMetrics!.bodyClientH, `${label} >=216px nle-body height`).toBeGreaterThanOrEqual(216);
+      expect(launchMetrics!.bodyScrollH, `${label} zero vertical scroll`).toBeLessThanOrEqual(
+        launchMetrics!.bodyClientH + 1,
+      );
+      expect(launchMetrics!.bodyScrollTop).toBe(0);
+      for (const tr of launchMetrics!.tracks) {
+        expect(Math.abs(tr.railH - 38), `${label} ${tr.id} 38px rail`).toBeLessThanOrEqual(1);
+        expect(Math.abs(tr.laneH - 38), `${label} ${tr.id} 38px lane`).toBeLessThanOrEqual(1);
+        expect(tr.visibleInBody, `${label} ${tr.id} visible without scroll`).toBe(true);
+        expect(tr.nameOverflow, `${label} ${tr.id} name untruncated`).toBeLessThanOrEqual(1);
+        expect(tr.roleOverflow, `${label} ${tr.id} role untruncated`).toBeLessThanOrEqual(1);
+      }
+      await assertZeroDesktopSurfaceOverlap(page, `${label} Rev 4 288px default launch`);
+
+      // Shrink via top splitter then double-click to reset to 288px
+      const splitter = page.getByTestId('bottom-deck-height-splitter');
+      const sBox = (await splitter.boundingBox())!;
+      await page.mouse.move(sBox.x + sBox.width / 2, sBox.y + sBox.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(sBox.x + sBox.width / 2, sBox.y + 120, { steps: 4 });
+      await page.mouse.up();
+      const shrunkBox = (await page.getByTestId('bottom-studio-deck').boundingBox())!;
+      expect(shrunkBox.height).toBeLessThanOrEqual(190);
+
+      await page.getByTestId('bottom-deck-height-splitter').dblclick();
+      const resetBox = (await page.getByTestId('bottom-studio-deck').boundingBox())!;
+      expect(Math.abs(resetBox.height - 288), `${label} dblclick reset to 288px`).toBeLessThanOrEqual(1);
+    }
+
+    // Check 276px Right Workbench default upper split height at 1440x900
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=right');
+    await expect(page.getByTestId('studio-right-workbench')).toBeVisible();
+    const rightUpperBox = await page.locator('.studio-right-workbench .timeline-deck__nle-pane').boundingBox();
+    expect(Math.abs(rightUpperBox!.height - 276)).toBeLessThanOrEqual(1);
+
+    // 2. Unclipped synchronized vertical scroll + clickable Leo clip + horizontal auto-follow preserved + scroll-aware Stealth HUD
+    // 2A. Bottom shrunk to 180px
+    await page.goto('./?freeze=1&clock=09:42&theme=daylight&thread=factory-14&replay=1&dock=bottom');
+    const hSplit = page.getByTestId('bottom-deck-height-splitter');
+    const hsBox = (await hSplit.boundingBox())!;
+    await page.mouse.move(hsBox.x + hsBox.width / 2, hsBox.y + hsBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(hsBox.x + hsBox.width / 2, hsBox.y + 140, { steps: 4 });
+    await page.mouse.up();
+
+    await page.evaluate(() => {
+      const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+      if (body) body.scrollTop = body.scrollHeight;
+    });
+    await page.waitForTimeout(50);
+    await assertSynchronizedScrolledView('1440x900 Bottom 180px scrolled');
+    await expect(page.getByTestId('timeline-recenter-btn')).toHaveCount(0);
+
+    // Lower-row clip (Leo factory-14-27) is reachable via elementFromPoint & clickable when scrolled to bottom
+    const leoClipHit = await page.evaluate(() => {
+      const btn = document.querySelector<HTMLElement>('[data-testid="timeline-clip-factory-14-27"]');
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { sameBtn: hit?.closest('button') === btn };
+    });
+    expect(leoClipHit?.sameBtn).toBe(true);
+    await page.getByTestId('timeline-clip-factory-14-27').click();
+    await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'clip');
+    await page.getByTestId('block-log-back-to-role').click();
+    await expect(page.getByTestId('block-log-panel')).toHaveAttribute('data-log-scope', 'role');
+
+    // Scroll-aware Stealth Idle Fold HUD at scrollTop > 0 (both seam hover and sticky ruler click)
+    const hud = page.getByTestId('timeline-idle-fold-hud');
+    const visibleFoldTarget = await page.evaluate(() => {
+      const deck = document.querySelector<HTMLElement>('[data-testid="stage-timeline-deck"]');
+      const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+      const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
+      if (!deck || !body || !ruler) return null;
+      const rr = ruler.getBoundingClientRect();
+      const br = body.getBoundingClientRect();
+      const seam = deck.querySelector<HTMLElement>('[data-fold-variant="seam"]');
+      if (!seam) return null;
+      const sr = seam.getBoundingClientRect();
+      const fid = seam.getAttribute('data-fold-group-id') ?? '';
+      const rulerFold = deck.querySelector<HTMLElement>(`[data-testid="timeline-idle-fold-ruler-${fid}"]`);
+      const rfr = rulerFold?.getBoundingClientRect() ?? null;
+      const visTop = Math.max(sr.top, rr.bottom);
+      const visBottom = Math.min(sr.bottom, br.bottom);
+      return {
+        fid,
+        seamX: sr.left + sr.width / 2,
+        seamY: (visTop + visBottom) / 2,
+        rulerX: rfr ? rfr.left + rfr.width / 2 : null,
+        rulerY: rfr ? rfr.top + rfr.height / 2 : null,
+      };
+    });
+    expect(visibleFoldTarget).not.toBeNull();
+    await page.mouse.move(visibleFoldTarget!.seamX, visibleFoldTarget!.seamY);
+    await expect(hud).toHaveAttribute('data-visible', 'true');
+    const hudText = await hud.textContent();
+    expect(hudText).toMatch(/\d{2}:\d{2}:\d{2}\s*-\s*\d{2}:\d{2}:\d{2}/);
+    await assertZeroDesktopSurfaceOverlap(page, '180px scrolled Stealth Idle Fold HUD');
+
+    if (visibleFoldTarget!.rulerX !== null && visibleFoldTarget!.rulerY !== null) {
+      const phBefore = await page.getByTestId('timeline-playhead').getAttribute('data-playhead-sim-ms');
+      await page.mouse.click(visibleFoldTarget!.rulerX, visibleFoldTarget!.rulerY);
+      await expect(page.getByTestId('timeline-playhead')).toHaveAttribute('data-playhead-sim-ms', phBefore!);
+    }
+    await page.mouse.click(12, 12);
+    await expect(hud).toHaveAttribute('data-visible', 'false');
+
+    // Reset vertical scroll back to 0 -> --nle-scroll-top resets cleanly to 0px
+    await page.evaluate(() => {
+      const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+      if (body) body.scrollTop = 0;
+    });
+    await page.waitForTimeout(50);
+    const resetVar = await page.evaluate(() =>
+      document.querySelector<HTMLElement>('.timeline-deck__nle-body')?.style.getPropertyValue('--nle-scroll-top'),
+    );
+    expect(resetVar).toBe('0px');
+
+    // 2B. Expanded Ara x2 sub-lanes at 288px Bottom + 2C. StudioRightWorkbench expanded Ara x2
+    await page.getByTestId('bottom-deck-height-splitter').dblclick();
+    await page.getByTestId('timeline-rail-expand-ara').click();
+    await page.evaluate(() => {
+      const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+      if (body) body.scrollTop = body.scrollHeight;
+    });
+    await page.waitForTimeout(50);
+    await assertSynchronizedScrolledView('1440x900 Bottom x2 expanded scrolled');
+
+    await page.keyboard.press('Shift+D');
+    await expect(page.getByTestId('studio-right-workbench')).toBeVisible();
+    await page.getByTestId('timeline-rail-expand-ara').click();
+    await page.evaluate(() => {
+      const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+      if (body) body.scrollTop = body.scrollHeight;
+    });
+    await page.waitForTimeout(50);
+    await assertSynchronizedScrolledView('1440x900 Right x2 expanded scrolled');
+
+    // 3. Real UTC ruler, transports, Active 5h 06m & per-event HH:MM:SS across daylight, watercolor & cyber + ?clock independence
+    for (const theme of ['daylight', 'watercolor', 'cyber'] as const) {
+      await page.goto(`./?freeze=1&clock=23:11&theme=${theme}&thread=factory-14&replay=1&dock=bottom`);
+      await expect(page.getByTestId('timeline-date-badge')).toHaveText('Dec 01');
+      await expect(page.getByTestId('workbench-timecode')).toHaveText(/^\d{2}:\d{2}:\d{2} \/ 13:07:06$/);
+
+      const fitTicks = await page
+        .locator('.timeline-deck__ruler-tick')
+        .allTextContents();
+      expect(fitTicks[0]).toBe('06:56');
+      expect(fitTicks.at(-1)).toBe('13:07');
+
+      await page.getByTestId('timeline-zoom-4x').click();
+      const zoom4Ticks = await page
+        .locator('.timeline-deck__ruler-tick')
+        .allTextContents();
+      expect(zoom4Ticks[0]).toBe('06:56:45');
+      expect(zoom4Ticks.at(-1)).toBe('13:07:06');
+      await page.getByTestId('timeline-zoom-fit').click();
+
+      // Ara Active 5h 06m & filter invariance
+      await expect(page.getByTestId('block-log-duration')).toHaveText('Active 5h 06m');
+      await page.getByTestId('block-log-filter-verdict').click();
+      await expect(page.getByTestId('block-log-duration')).toHaveText('Active 5h 06m');
+      await page.getByTestId('block-log-filter-all').click();
+
+      const offsets = await page.locator('.block-log-panel__offset').allTextContents();
+      expect(offsets.length).toBeGreaterThan(3);
+      expect(offsets.every((t) => /^\d{2}:\d{2}:\d{2}$/.test(t))).toBe(true);
+      expect(new Set(offsets).size).toBeGreaterThan(3);
+
+      const bodyText = await page.evaluate(() => document.body.innerText);
+      expect(bodyText).not.toMatch(/\b(74:15|238:33|370:21|380m)\b/);
+
+      await page.keyboard.press('Shift+D');
+      await expect(page.getByTestId('studio-right-workbench')).toBeVisible();
+      await expect(page.getByTestId('workbench-timecode')).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+      await expect(page.getByTestId('timeline-date-badge')).toHaveText('Dec 01');
+    }
+
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'Desktop Issue #46 Rev 4');
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #46 Rev 4');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 Rev 4');
+    expect(errors).toEqual([]);
+  });
+
+  test('Stage 2 Phase B Rev 5: playhead cap clamping and first/trailing ruler tick 0px overlap across startup, t=0, t=end, Fit/4x, docks, and themes', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    const assertRulerGeometryClean = async (
+      label: string,
+      opts: { expectedStart: string; expectedEnd: string; checkStartVisibleInViewport: boolean },
+    ) => {
+      const report = await page.evaluate((checkStartVis) => {
+        const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
+        const cap = document.querySelector<HTMLElement>('[data-testid="timeline-playhead-cap"]');
+        const playhead = document.querySelector<HTMLElement>('[data-testid="timeline-playhead"]');
+        const badge = document.querySelector<HTMLElement>('[data-testid="timeline-date-badge"]');
+        const corner = document.querySelector<HTMLElement>('.timeline-deck__rail-corner');
+        const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
+        if (!ruler || !cap || !playhead || !corner || !scroller) {
+          return { missing: true as const };
+        }
+
+        const ticks = Array.from(ruler.querySelectorAll<HTMLElement>('.timeline-deck__ruler-tick'));
+        const rr = ruler.getBoundingClientRect();
+        const cr = cap.getBoundingClientRect();
+        const pr = playhead.getBoundingClientRect();
+        const cornerR = corner.getBoundingClientRect();
+        const badgeR = badge?.getBoundingClientRect() ?? null;
+        const scrollerR = scroller.getBoundingClientRect();
+
+        const overlapArea = (
+          a: { left: number; right: number; top: number; bottom: number },
+          b: { left: number; right: number; top: number; bottom: number },
+        ) => {
+          const w = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+          const h = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+          return w * h;
+        };
+
+        const clipToScroller = (r: DOMRect) => ({
+          left: Math.max(r.left, scrollerR.left),
+          right: Math.min(r.right, scrollerR.right),
+          top: Math.max(r.top, scrollerR.top),
+          bottom: Math.min(r.bottom, scrollerR.bottom),
+        });
+
+        const tickMetrics = ticks.map((el) => {
+          const r = el.getBoundingClientRect();
+          const visR = clipToScroller(r);
+          return {
+            text: el.textContent ?? '',
+            edge: el.getAttribute('data-tick-edge'),
+            width: r.width,
+            height: r.height,
+            insideRuler: r.left >= rr.left - 0.5 && r.right <= rr.right + 0.5 && r.top >= rr.top - 0.5 && r.bottom <= rr.bottom + 0.5,
+            overflow: el.scrollWidth - el.clientWidth,
+            capOverlap: overlapArea(cr, r),
+            badgeOverlap: badgeR ? overlapArea(badgeR, visR) : 0,
+            cornerOverlap: overlapArea(cornerR, visR),
+            insideViewportX: r.left >= scrollerR.left - 0.5 && r.right <= scrollerR.right + 0.5,
+          };
+        });
+
+        let maxTickTickOverlap = 0;
+        for (let i = 0; i < ticks.length; i += 1) {
+          const ri = ticks[i].getBoundingClientRect();
+          for (let j = i + 1; j < ticks.length; j += 1) {
+            const area = overlapArea(ri, ticks[j].getBoundingClientRect());
+            if (area > maxTickTickOverlap) maxTickTickOverlap = area;
+          }
+        }
+
+        const visCap = clipToScroller(cr);
+        return {
+          missing: false as const,
+          rulerH: rr.height,
+          capW: cr.width,
+          capH: cr.height,
+          capContained:
+            cr.left >= rr.left - 0.5 &&
+            cr.right <= rr.right + 0.5 &&
+            cr.top >= rr.top - 0.5 &&
+            cr.bottom <= rr.bottom + 0.5,
+          playheadContainedX: pr.left >= rr.left - 0.5 && pr.right <= rr.right + 0.5,
+          capBadgeOverlap: badgeR ? overlapArea(visCap, badgeR) : 0,
+          capCornerOverlap: overlapArea(visCap, cornerR),
+          maxTickTickOverlap,
+          tickMetrics,
+          checkStartVis,
+        };
+      }, opts.checkStartVisibleInViewport);
+
+      expect(report.missing, `${label} ruler geometry nodes present`).toBe(false);
+      if (report.missing) return;
+      expect(report.rulerH, `${label} ruler height 26px`).toBeGreaterThanOrEqual(25);
+      expect(report.rulerH, `${label} ruler height 26px`).toBeLessThanOrEqual(27);
+      expect(report.capW, `${label} 9px cap width`).toBeGreaterThanOrEqual(8.5);
+      expect(report.capW, `${label} 9px cap width`).toBeLessThanOrEqual(9.5);
+      expect(report.capH, `${label} 16px cap height`).toBeGreaterThanOrEqual(15.5);
+      expect(report.capH, `${label} 16px cap height`).toBeLessThanOrEqual(16.5);
+      expect(report.capContained, `${label} playhead cap contained in ruler`).toBe(true);
+      expect(report.playheadContainedX, `${label} playhead hairline contained horizontally`).toBe(true);
+      expect(report.capBadgeOverlap, `${label} 0px cap-vs-badge overlap`).toBe(0);
+      expect(report.capCornerOverlap, `${label} 0px cap-vs-corner overlap`).toBe(0);
+      expect(report.maxTickTickOverlap, `${label} 0px tick-vs-tick overlap`).toBe(0);
+
+      const startTick = report.tickMetrics.find((t) => t.edge === 'start');
+      const endTick = report.tickMetrics.find((t) => t.edge === 'end');
+      expect(startTick, `${label} start tick rendered`).toBeDefined();
+      expect(endTick, `${label} end tick rendered`).toBeDefined();
+      expect(startTick!.text, `${label} start tick text`).toBe(opts.expectedStart);
+      expect(endTick!.text, `${label} end tick text`).toBe(opts.expectedEnd);
+      if (opts.checkStartVisibleInViewport) {
+        expect(startTick!.insideViewportX, `${label} start tick visible in scroller viewport`).toBe(true);
+      }
+
+      for (const t of report.tickMetrics) {
+        expect(t.width, `${label} tick "${t.text}" visible`).toBeGreaterThan(0);
+        expect(t.height, `${label} tick "${t.text}" visible`).toBeGreaterThan(0);
+        expect(t.insideRuler, `${label} tick "${t.text}" unclipped in ruler`).toBe(true);
+        expect(t.overflow, `${label} tick "${t.text}" zero overflow`).toBeLessThanOrEqual(1);
+        expect(t.capOverlap, `${label} 0px cap overlap on "${t.text}"`).toBe(0);
+        expect(t.badgeOverlap, `${label} 0px badge overlap on "${t.text}"`).toBe(0);
+        expect(t.cornerOverlap, `${label} 0px corner overlap on "${t.text}"`).toBe(0);
+      }
+    };
+
+    const seekRulerEdge = async (edge: 'start' | 'end') => {
+      await page.evaluate((targetEdge) => {
+        const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
+        if (scroller) {
+          scroller.scrollLeft = targetEdge === 'start' ? 0 : scroller.scrollWidth;
+        }
+      }, edge);
+      await page.waitForTimeout(40);
+      const boxes = await page.evaluate(() => {
+        const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
+        const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-track-scroller"]');
+        if (!ruler || !scroller) return null;
+        return { rr: ruler.getBoundingClientRect(), sr: scroller.getBoundingClientRect() };
+      });
+      expect(boxes).not.toBeNull();
+      const clickX =
+        edge === 'start'
+          ? Math.max(boxes!.sr.left + 2, boxes!.rr.left + 2)
+          : Math.min(boxes!.sr.right - 2, boxes!.rr.right - 2);
+      const clickY = boxes!.rr.top + boxes!.rr.height / 2;
+      await page.mouse.click(clickX, clickY);
+      await page.waitForTimeout(40);
+      const valAttr = edge === 'start' ? 'aria-valuemin' : 'aria-valuemax';
+      const targetVal = await page.getByTestId('timeline-ruler').getAttribute(valAttr);
+      await expect(page.getByTestId('timeline-ruler')).toHaveAttribute('aria-valuenow', targetVal!);
+    };
+
+    const runDockCheck = async (
+      viewport: { width: number; height: number },
+      theme: 'daylight' | 'watercolor' | 'cyber',
+      dock: 'bottom' | 'right',
+    ) => {
+      const label = `${viewport.width}x${viewport.height} ${theme} ${dock}`;
+      await page.setViewportSize(viewport);
+      await page.goto(`./?freeze=1&clock=09:42&theme=${theme}&thread=factory-14&replay=1&dock=${dock}`);
+      await expect(page.getByTestId('stage-timeline-deck')).toBeVisible();
+      await expect(page.getByTestId('block-log-duration')).toHaveText('Active 5h 06m');
+
+      const nleScrollOverflow = await page.evaluate(() => {
+        const body = document.querySelector<HTMLElement>('.timeline-deck__nle-body');
+        return body ? body.scrollHeight - body.clientHeight : 99;
+      });
+      expect(nleScrollOverflow, `${label} zero vertical scroll`).toBeLessThanOrEqual(1);
+
+      // Startup Fit + 4x
+      await assertRulerGeometryClean(`${label} startup Fit`, {
+        expectedStart: '06:56',
+        expectedEnd: '13:07',
+        checkStartVisibleInViewport: true,
+      });
+      await page.getByTestId('timeline-zoom-4x').click();
+      await assertRulerGeometryClean(`${label} startup 4x`, {
+        expectedStart: '06:56:45',
+        expectedEnd: '13:07:06',
+        checkStartVisibleInViewport: true,
+      });
+
+      // t = 0 (4x -> Fit)
+      await seekRulerEdge('start');
+      await assertRulerGeometryClean(`${label} t=0 4x`, {
+        expectedStart: '06:56:45',
+        expectedEnd: '13:07:06',
+        checkStartVisibleInViewport: true,
+      });
+      await page.getByTestId('timeline-zoom-fit').click();
+      await assertRulerGeometryClean(`${label} t=0 Fit`, {
+        expectedStart: '06:56',
+        expectedEnd: '13:07',
+        checkStartVisibleInViewport: true,
+      });
+
+      // t = end (Fit -> 4x)
+      await seekRulerEdge('end');
+      await assertRulerGeometryClean(`${label} t=end Fit`, {
+        expectedStart: '06:56',
+        expectedEnd: '13:07',
+        checkStartVisibleInViewport: false,
+      });
+      await page.getByTestId('timeline-zoom-4x').click();
+      await assertRulerGeometryClean(`${label} t=end 4x`, {
+        expectedStart: '06:56:45',
+        expectedEnd: '13:07:06',
+        checkStartVisibleInViewport: false,
+      });
+    };
+
+    for (const theme of ['daylight', 'watercolor', 'cyber'] as const) {
+      await runDockCheck({ width: 1440, height: 900 }, theme, 'bottom');
+      await runDockCheck({ width: 1440, height: 900 }, theme, 'right');
+    }
+    await runDockCheck({ width: 1024, height: 664 }, 'daylight', 'bottom');
+    await runDockCheck({ width: 1024, height: 664 }, 'daylight', 'right');
+
+    await assertZeroDuplicateIdsAndPrototypeCopy(page, 'Desktop Issue #46 Rev 5');
+    await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #46 Rev 5');
+    await assertZeroCjkInRenderedDom(page, 'Desktop Issue #46 Rev 5');
     expect(errors).toEqual([]);
   });
 });

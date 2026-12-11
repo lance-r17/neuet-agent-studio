@@ -26,7 +26,7 @@ import {
 
 const ALL_THEMES: ThemeId[] = ['daylight', 'cyber', 'watercolor'];
 
-const ALL_INSPECTOR_TABS: DesktopInspectorTab[] = ['inspector', 'roster'];
+const ALL_INSPECTOR_TABS: DesktopInspectorTab[] = ['inspector', 'outputs', 'roster'];
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../..');
@@ -284,7 +284,7 @@ describe('EnvironmentIsland (Zone 2 - Top-Right)', () => {
 });
 
 describe('FloatingInspectorDock (Zone 3 - Right Floating Island)', () => {
-  it('renders collapsed expand pill and open segmented Inspector/Roster tabs across all 3 themes', () => {
+  it('renders collapsed expand pill and open ViewSwitcherPopover with Inspector/Outputs/Roster across all 3 themes', () => {
     for (const theme of ALL_THEMES) {
       const collapsedProps: FloatingInspectorDockProps = {
         theme,
@@ -294,6 +294,7 @@ describe('FloatingInspectorDock (Zone 3 - Right Floating Island)', () => {
         onOpenChange: () => {},
         onTabChange: () => {},
         inspectorSlot: <div>Inspector Content</div>,
+        outputsSlot: <div>Outputs Content</div>,
         rosterSlot: <div>Roster Content</div>,
       };
 
@@ -318,9 +319,13 @@ describe('FloatingInspectorDock (Zone 3 - Right Floating Island)', () => {
             activeTab={tab}
             activeAgentCount={7}
             maxAgentCount={10}
+            pendingGateCount={tab === 'outputs' ? 0 : 1}
+            outputCount={3}
             onOpenChange={() => {}}
             onTabChange={() => {}}
+            onClickGateBadge={() => {}}
             inspectorSlot={<div data-testid="slot-inspector">Inspector Slot Body</div>}
+            outputsSlot={<div data-testid="slot-outputs">Outputs Slot Body</div>}
             rosterSlot={<div data-testid="slot-roster">Roster Slot Body</div>}
             className="zone-right-dock"
           />,
@@ -328,10 +333,10 @@ describe('FloatingInspectorDock (Zone 3 - Right Floating Island)', () => {
 
         expect(openHtml).toContain('data-inspector-open="true"');
         expect(openHtml).toContain(`data-inspector-tab="${tab}"`);
-        expect(openHtml).toContain('role="tablist"');
-        expect(openHtml).toContain('data-testid="desktop-tab-inspector"');
-        expect(openHtml).toContain('data-testid="desktop-tab-roster"');
-        expect(openHtml).toContain('Roster (7/10)');
+        expect(openHtml).not.toContain('role="tablist"');
+        expect(openHtml).not.toContain('data-testid="desktop-tab-inspector"');
+        expect(openHtml).toContain('data-testid="view-switcher"');
+        expect(openHtml).toContain('data-testid="view-switcher-trigger"');
         expect(openHtml).toContain('data-testid="desktop-inspector-collapse"');
         expect(openHtml).toContain('aria-label="Collapse inspector dock"');
         expect(openHtml).toContain('data-vector-icon="ui_chevron_right"');
@@ -340,66 +345,24 @@ describe('FloatingInspectorDock (Zone 3 - Right Floating Island)', () => {
         expect(FORBIDDEN_EMOJI_OR_SYMBOL_RE.test(openHtml)).toBe(false);
 
         if (tab === 'inspector') {
-          expect(openHtml).toMatch(
-            /data-testid="desktop-tab-inspector"[^>]*aria-selected="true"/,
-          );
+          expect(openHtml).toContain('Switch studio view: Inspector');
+          expect(openHtml).toContain('data-testid="view-switcher-gate-pill"');
           expect(openHtml).toContain('Inspector Slot Body');
+          expect(openHtml).not.toContain('Outputs Slot Body');
+          expect(openHtml).not.toContain('Roster Slot Body');
+        } else if (tab === 'outputs') {
+          expect(openHtml).toContain('Switch studio view: Outputs');
+          expect(openHtml).toContain('Outputs Slot Body');
+          expect(openHtml).not.toContain('Inspector Slot Body');
           expect(openHtml).not.toContain('Roster Slot Body');
         } else {
-          expect(openHtml).toMatch(/data-testid="desktop-tab-roster"[^>]*aria-selected="true"/);
+          expect(openHtml).toContain('Switch studio view: Roster');
+          expect(openHtml).toContain('data-testid="view-switcher-gate-pill"');
           expect(openHtml).toContain('Roster Slot Body');
           expect(openHtml).not.toContain('Inspector Slot Body');
         }
       }
     }
-  });
-
-  it('invokes onOpenChange and onTabChange cleanly for expand, collapse, and tab selection', () => {
-    const openChanges: boolean[] = [];
-    const tabChanges: DesktopInspectorTab[] = [];
-
-    const collapsedTree = FloatingInspectorDock({
-      theme: 'cyber',
-      open: false,
-      activeTab: 'inspector',
-      activeAgentCount: 5,
-      onOpenChange: (next) => openChanges.push(next),
-      onTabChange: (tab) => tabChanges.push(tab),
-      inspectorSlot: null,
-      rosterSlot: null,
-    });
-
-    (
-      findElementByProp(collapsedTree, 'data-testid', 'desktop-inspector-expand')!.props
-        .onClick as () => void
-    )();
-    expect(openChanges).toEqual([true]);
-
-    const openTree = FloatingInspectorDock({
-      theme: 'watercolor',
-      open: true,
-      activeTab: 'inspector',
-      activeAgentCount: 5,
-      onOpenChange: (next) => openChanges.push(next),
-      onTabChange: (tab) => tabChanges.push(tab),
-      inspectorSlot: null,
-      rosterSlot: null,
-    });
-
-    (
-      findElementByProp(openTree, 'data-testid', 'desktop-tab-roster')!.props.onClick as () => void
-    )();
-    (
-      findElementByProp(openTree, 'data-testid', 'desktop-tab-inspector')!.props
-        .onClick as () => void
-    )();
-    (
-      findElementByProp(openTree, 'data-testid', 'desktop-inspector-collapse')!.props
-        .onClick as () => void
-    )();
-
-    expect(tabChanges).toEqual(['roster', 'inspector']);
-    expect(openChanges).toEqual([true, false]);
   });
 });
 
@@ -501,6 +464,69 @@ describe('BottomCommandDock (Single-Row Bottom-Center Command & Camera Dock)', (
         .onClick as () => void
     )();
     expect(onToggleFollow).toHaveBeenCalledTimes(1);
+
+    // Phase B controls: Timeline toggle, + Prompt reclaim, Return to Live, corridorCompact
+    const onToggleTimeline = vi.fn();
+    const onReclaimPrompt = vi.fn();
+    const onReturnToLive = vi.fn();
+    const reclaimTree = BottomCommandDock({
+      theme: 'daylight',
+      timelineOpen: false,
+      onToggleTimeline,
+      commandDispatchLocked: true,
+      hasActiveReplay: true,
+      replayPaused: true,
+      onReclaimPrompt,
+      onReturnToLive,
+      corridorCompact: false,
+      onResetCamera,
+      followSelected: false,
+      canFollow: true,
+      onToggleFollow,
+      onZoomOut,
+      onZoomIn,
+      onZoomDetail,
+    });
+
+    (
+      findElementByProp(reclaimTree, 'data-testid', 'desktop-timeline-toggle')!.props
+        .onClick as () => void
+    )();
+    (
+      findElementByProp(reclaimTree, 'data-testid', 'desktop-reclaim-prompt-btn')!.props
+        .onClick as () => void
+    )();
+    (
+      findElementByProp(reclaimTree, 'data-testid', 'desktop-replay-return-live-btn')!.props
+        .onClick as () => void
+    )();
+    expect(onToggleTimeline).toHaveBeenCalledTimes(1);
+    expect(onReclaimPrompt).toHaveBeenCalledTimes(1);
+    expect(onReturnToLive).toHaveBeenCalledTimes(1);
+
+    const compactHtml = renderToStaticMarkup(
+      <BottomCommandDock
+        theme="watercolor"
+        timelineOpen
+        onToggleTimeline={() => {}}
+        commandDispatchLocked
+        hasActiveReplay
+        replayPaused={false}
+        onReclaimPrompt={() => {}}
+        onReturnToLive={() => {}}
+        corridorCompact
+        onResetCamera={() => {}}
+        followSelected={false}
+        canFollow
+        onToggleFollow={() => {}}
+        onZoomOut={() => {}}
+        onZoomIn={() => {}}
+        onZoomDetail={() => {}}
+      />,
+    );
+    expect(compactHtml).toContain('data-corridor-compact="true"');
+    expect(compactHtml).toContain('data-testid="desktop-reclaim-prompt-btn"');
+    expect(compactHtml).not.toContain('data-testid="desktop-replay-return-live-btn"');
   });
 });
 

@@ -42,6 +42,8 @@ export interface SnapSheetProps {
   headerExtra?: React.ReactNode;
   onClose?: () => void;
   dockClearance?: boolean;
+  side?: 'bottom' | 'right';
+  isTimelineSheet?: boolean;
   className?: string;
   children?: React.ReactNode;
 }
@@ -61,6 +63,8 @@ export const SnapSheet: React.FC<SnapSheetProps> = ({
   headerExtra,
   onClose,
   dockClearance = true,
+  side = 'bottom',
+  isTimelineSheet = false,
   className,
   children,
 }) => {
@@ -71,18 +75,24 @@ export const SnapSheet: React.FC<SnapSheetProps> = ({
   const toggleIcon = isFull ? 'ui_chevron_down' : 'ui_chevron_up';
   const toggleLabel = isFull ? 'Collapse sheet' : 'Expand sheet';
 
-  const baseClass = dockClearance
-    ? 'snap-sheet snap-sheet--dock-clearance safe-area-x'
-    : 'snap-sheet safe-area-x';
+  const baseClass = [
+    'snap-sheet',
+    dockClearance ? 'snap-sheet--dock-clearance' : '',
+    side === 'right' ? 'snap-sheet--landscape-right' : 'safe-area-x',
+  ]
+    .filter(Boolean)
+    .join(' ');
   const rootClassName = className ? `${baseClass} ${className}` : baseClass;
 
   const handlePointerDown = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (side === 'right') return;
     const key = ev.currentTarget ?? fallbackKey;
     HANDLE_DRAG_ORIGINS.set(key, { y: ev.clientY, source: 'pointer' });
     ev.currentTarget?.setPointerCapture?.(ev.pointerId);
   };
 
   const handlePointerUp = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (side === 'right') return;
     const key = ev.currentTarget ?? fallbackKey;
     const start = HANDLE_DRAG_ORIGINS.get(key);
     if (!start || start.source !== 'pointer') return;
@@ -101,6 +111,7 @@ export const SnapSheet: React.FC<SnapSheetProps> = ({
   };
 
   const handleTouchStart = (ev: React.TouchEvent<HTMLDivElement>) => {
+    if (side === 'right') return;
     const key = ev.currentTarget ?? fallbackKey;
     if (HANDLE_DRAG_ORIGINS.has(key)) return;
     const touch = ev.touches[0];
@@ -109,6 +120,7 @@ export const SnapSheet: React.FC<SnapSheetProps> = ({
   };
 
   const handleTouchEnd = (ev: React.TouchEvent<HTMLDivElement>) => {
+    if (side === 'right') return;
     const key = ev.currentTarget ?? fallbackKey;
     const start = HANDLE_DRAG_ORIGINS.get(key);
     if (!start || start.source !== 'touch') return;
@@ -125,6 +137,8 @@ export const SnapSheet: React.FC<SnapSheetProps> = ({
     <section
       data-testid="snap-sheet"
       data-sheet-detent={detent}
+      data-sheet-side={side}
+      data-timeline-sheet={isTimelineSheet ? 'true' : 'false'}
       data-theme={theme}
       aria-label={title || 'Workspace panel'}
       aria-hidden={isCollapsed}

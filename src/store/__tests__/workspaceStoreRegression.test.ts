@@ -6,7 +6,7 @@ import type { AgentRuntimeAdapter, ApprovalGateResolution, RuntimeRunRequest } f
 import { getRoomsCenterUV, wPt } from '../../engine/isometric';
 import { computeFollowAgentCamera } from '../../engine/portraitFraming';
 import { collectStationGroups } from '../../engine/coordination';
-import type { AgentId, RuntimeEvent } from '../../engine/types';
+import type { AgentId, RuntimeEvent, TimelineDockSide, TimelineViewId } from '../../engine/types';
 import { parseHarnessParams } from '../../engine/urlHarness';
 import { createWorkspaceStore } from '../createWorkspaceStore';
 import { selectDisplayedActiveAgentIds } from '../slices/threadSlice';
@@ -76,7 +76,11 @@ const EXPECTED_ACTION_KEYS = [
   'setRoleCodexModalOpen',
   'setSheetDetent',
   'setSquadDrawerOpen',
+  'setStageChromeInsets',
   'setStageViewportSize',
+  'setTimelineDockSide',
+  'setTimelineOpen',
+  'setTimelineView',
   'showToast',
   'spawnAgentFloatingFx',
   'startOutputSealingReplay',
@@ -100,8 +104,8 @@ const EXPECTED_ACTION_KEYS = [
   'zoomToCloseup',
 ] as const;
 
-describe('WorkspaceStore Regression Fixtures (Issue #45 77-Action Surface)', () => {
-  it('preserves exact public store surface, 77 action names, FIFO subscription order, no-op identity, and snapshot immutability', () => {
+describe('WorkspaceStore Regression Fixtures (Issue #46 81-Action Surface)', () => {
+  it('preserves exact public store surface, 81 action names, FIFO subscription order, no-op identity, and snapshot immutability', () => {
     const store = createWorkspaceStore({ autoAnimate: false, initialPreset: 'quad' });
 
     try {
@@ -129,6 +133,25 @@ describe('WorkspaceStore Regression Fixtures (Issue #45 77-Action Surface)', () 
         () => store.actions.setInspectorOpen(true),
         () => store.actions.setDesktopInspectorTab('inspector'),
         () => store.actions.setSquadDrawerOpen(false),
+        () => store.actions.setTimelineOpen(false),
+        () => store.actions.setTimelineDockSide('bottom'),
+        () => store.actions.setTimelineDockSide('left' as TimelineDockSide),
+        () => store.actions.setTimelineView('timeline'),
+        () => store.actions.setTimelineView('bogus' as TimelineViewId),
+        () =>
+          store.actions.setStageChromeInsets({
+            topPx: 0,
+            bottomPx: 0,
+            leftPx: 0,
+            rightPx: 0,
+          }),
+        () =>
+          store.actions.setStageChromeInsets({
+            topPx: -10,
+            bottomPx: Number.NaN,
+            leftPx: Number.POSITIVE_INFINITY,
+            rightPx: -1,
+          }),
         () => store.actions.setDesktopHelpOpen(false),
         () => store.actions.setMobileAgentSubTab('inspector'),
         () => store.actions.toggleSlotDrawer('primary'),
@@ -779,6 +802,69 @@ describe('WorkspaceStore Regression Fixtures (Issue #45 77-Action Surface)', () 
         s.dispose();
       }
     }
+  });
+
+  it('handles binary timeline close pause, ?dock initialization, thread tab opening, and zero adapter execution on chrome setters', () => {
+    const startRun = vi.fn(() => 'run_spy_1');
+    const resolveApprovalGate = vi.fn();
+    const dispose = vi.fn();
+    const spyAdapter: AgentRuntimeAdapter = {
+      mode: 'mock',
+      subscribe: () => () => {},
+      startRun,
+      resolveApprovalGate,
+      dispose,
+    };
+
+    const dockRightStore = createWorkspaceStore({
+      autoAnimate: false,
+      harness: parseHarnessParams('?dock=right&thread=factory-14&freeze=1'),
+      adapter: spyAdapter,
+    });
+
+    try {
+      expect(dockRightStore.getState().timelineDockSide).toBe('right');
+      expect(dockRightStore.getState().timelineOpen).toBe(false);
+
+      dockRightStore.actions.setTimelineDockSide('bottom');
+      dockRightStore.actions.setTimelineOpen(true);
+      dockRightStore.actions.setTimelineView('outputs');
+      dockRightStore.actions.setStageChromeInsets({
+        topPx: 76,
+        bottomPx: 248,
+        leftPx: 0,
+        rightPx: 12,
+      });
+      dockRightStore.actions.setTimelineOpen(false);
+
+      expect(startRun).not.toHaveBeenCalled();
+      expect(resolveApprovalGate).not.toHaveBeenCalled();
+
+      dockRightStore.actions.setTimelineDockSide('right');
+      const threadEntries =
+        dockRightStore.getState().threadsById['factory-14']?.entries ?? [];
+      expect(threadEntries.length).toBeGreaterThan(0);
+      dockRightStore.actions.startThreadReplay(threadEntries[0].id);
+      expect(dockRightStore.getState().timelineOpen).toBe(true);
+      expect(dockRightStore.getState().timelineDockSide).toBe('right');
+      expect(dockRightStore.getState().timelineView).toBe('timeline');
+
+      const activeCursor = dockRightStore.getState().replaySession?.progress ?? 0;
+      const activePlayhead = dockRightStore.getState().replaySession?.playheadSimMs ?? 0;
+      dockRightStore.actions.setTimelineOpen(false);
+      expect(dockRightStore.getState().timelineOpen).toBe(false);
+      expect(dockRightStore.getState().replaySession?.paused).toBe(true);
+      expect(dockRightStore.getState().replaySession?.progress).toBe(activeCursor);
+      expect(dockRightStore.getState().replaySession?.playheadSimMs).toBe(activePlayhead);
+
+      dockRightStore.actions.setDesktopInspectorTab('thread');
+      expect(dockRightStore.getState().timelineOpen).toBe(true);
+      expect(dockRightStore.getState().timelineView).toBe('timeline');
+      expect(dockRightStore.getState().desktopInspectorTab).toBe('thread');
+    } finally {
+      dockRightStore.dispose();
+    }
+    expect(dispose).toHaveBeenCalledTimes(1);
   });
 
   it('forbids invalid pod_cmd tokens and raw RoomKind type assertions across non-test src/', () => {

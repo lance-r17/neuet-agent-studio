@@ -1,11 +1,13 @@
-import React, { useCallback, useLayoutEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SCENARIO_CATALOG } from '../../engine/agentRuntime';
 import { AGENT_ROSTER, TEAMS } from '../../engine/catalog';
 import { THEMES } from '../../engine/themes';
-import type { AgentId, CommandPopoverKind, PropKey } from '../../engine/types';
+import type { AgentId, CommandPopoverKind, PropKey, ReplaySpeed } from '../../engine/types';
 import {
+  isShortLandscapeSideSheetBox,
   resolveVisibleAppBox,
   useViewportOrientation,
+  useVisibleAppBox,
 } from '../../hooks/useViewportMode';
 import { useWorkspaceClock } from '../../hooks/useWorkspaceClock';
 import {
@@ -44,9 +46,16 @@ import {
 } from '../panels/WorkflowPanels';
 import { IsoCanvas } from '../stage/IsoCanvas';
 import { BuildControlsContent } from '../stage/StageHud';
+import { StageTimelineDeck } from '../timeline/StageTimelineDeck';
 import { MobileDock } from './MobileDock';
 import { MobileTopBar } from './MobileTopBar';
 import { SnapSheet } from './SnapSheet';
+
+const MOBILE_SPEED_CYCLE: Record<ReplaySpeed, ReplaySpeed> = {
+  2: 3,
+  3: 4,
+  4: 2,
+};
 
 const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
   'button',
@@ -154,14 +163,27 @@ export const MobileShell: React.FC = () => {
 
   const clockText = useWorkspaceClock(pinnedClock);
   const orientation = useViewportOrientation();
+  const visibleBox = useVisibleAppBox();
+  const useRightSideSheet = isShortLandscapeSideSheetBox(visibleBox);
+  const isTimelineSheet =
+    mobileTab === 'agent' && (Boolean(replaySession) || mobileAgentSubTab === 'thread');
+  const shouldUseRightSheet = useRightSideSheet && isTimelineSheet && Boolean(replaySession);
+  const [mobileThreadOverlayOpen, setMobileThreadOverlayOpen] = useState(false);
+
   const curTeam = TEAMS.find((t) => t.id === displayedSquadId) || TEAMS[0];
   const liveTeam = TEAMS.find((t) => t.id === teamId) || TEAMS[0];
   const stageElRef = useRef<HTMLDivElement | null>(null);
+  const shellElRef = useRef<HTMLDivElement | null>(null);
+  const insetRafRef = useRef<number | null>(null);
   const lastFramedStateRef = useRef<{
     key: string;
     winW: number;
     winH: number;
   } | null>(null);
+
+  useEffect(() => {
+    setMobileThreadOverlayOpen(false);
+  }, [replaySession?.threadId, replaySession !== null]);
 
   const measureStageDimensions = useCallback(() => {
     const el = stageElRef.current;
@@ -211,7 +233,7 @@ export const MobileShell: React.FC = () => {
         typeof document !== 'undefined' && isTextEntryElementFocused(document);
       actions.setStageViewportSize(width, height);
 
-      if (pickerTarget) return;
+      if (pickerTarget || replaySession) return;
       const frameKey = `${teamId}:${presetId}:${orientation}`;
       const prev = lastFramedStateRef.current;
       const keyChanged = !prev || prev.key !== frameKey;
@@ -247,7 +269,105 @@ export const MobileShell: React.FC = () => {
       return () => ro.disconnect();
     }
     return undefined;
-  }, [actions, measureStageDimensions, orientation, pickerTarget, presetId, sheetDetent, teamId]);
+  }, [
+    actions,
+    measureStageDimensions,
+    orientation,
+    pickerTarget,
+    presetId,
+    replaySession,
+    sheetDetent,
+    teamId,
+  ]);
+
+  // Measure actual SnapSheet / MobileStageCommandBar intrusion inside #stageViewport for dynamic camera insets
+  useLayoutEffect(() => {
+    const shell = shellElRef.current;
+    if (!shell) return undefined;
+
+    const syncMobileInsets = () => {
+      const vpEl = stageElRef.current;
+      const vpRect = vpEl?.getBoundingClientRect();
+      let bottomPx = 0;
+      let rightPx = 0;
+
+      if (vpRect && vpRect.width > 0 && vpRect.height > 0) {
+        if (sheetDetent !== 'collapsed') {
+          const sheetEl = shell.querySelector('[data-testid="snap-sheet"]') as HTMLElement | null;
+          const sheetRect = sheetEl?.getBoundingClientRect();
+          if (sheetRect && sheetRect.width > 0 && sheetRect.height > 0) {
+            if (shouldUseRightSheet) {
+              rightPx = Math.max(0, Math.round(vpRect.right - sheetRect.left));
+            } else {
+              bottomPx = Math.max(0, Math.round(vpRect.bottom - sheetRect.top));
+            }
+          }
+        } else {
+          const cmdBarEl = shell.querySelector(
+            '[data-testid="mobile-stage-command-bar"]',
+          ) as HTMLElement | null;
+          const cmdRect = cmdBarEl?.getBoundingClientRect();
+          if (cmdRect && cmdRect.width > 0 && cmdRect.height > 0) {
+            bottomPx = Math.max(0, Math.round(vpRect.bottom - cmdRect.top + 4));
+          } else {
+            bottomPx = 52;
+          }
+        }
+      } else {
+        const winH = visibleBox?.heightPx ?? 844;
+        const winW = visibleBox?.widthPx ?? 390;
+        if (shouldUseRightSheet && sheetDetent !== 'collapsed') {
+          rightPx = Math.round(winW * 0.52);
+        } else if (sheetDetent === 'half') {
+          bottomPx = Math.round(winH * 0.5);
+        } else if (sheetDetent === 'full') {
+          bottomPx = Math.round(winH * 0.72);
+        } else if (sheetDetent === 'peek') {
+          bottomPx = 118;
+        } else {
+          bottomPx = 52;
+        }
+      }
+
+      actions.setStageChromeInsets({
+        topPx: 8,
+        bottomPx,
+        leftPx: 0,
+        rightPx,
+      });
+    };
+
+    const scheduleSync = () => {
+      if (insetRafRef.current !== null) return;
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        insetRafRef.current = window.requestAnimationFrame(() => {
+          insetRafRef.current = null;
+          syncMobileInsets();
+        });
+      } else {
+        syncMobileInsets();
+      }
+    };
+
+    syncMobileInsets();
+
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleSync) : null;
+    if (ro) {
+      if (stageElRef.current) ro.observe(stageElRef.current);
+      const sheetEl = shell.querySelector('[data-testid="snap-sheet"]');
+      if (sheetEl) ro.observe(sheetEl);
+      const barEl = shell.querySelector('[data-testid="mobile-stage-command-bar"]');
+      if (barEl) ro.observe(barEl);
+    }
+
+    return () => {
+      ro?.disconnect();
+      if (insetRafRef.current !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame?.(insetRafRef.current);
+        insetRafRef.current = null;
+      }
+    };
+  }, [actions, sheetDetent, shouldUseRightSheet, visibleBox]);
 
   const handleFloorClick = useCallback(
     (u: number, v: number) => {
@@ -315,6 +435,9 @@ export const MobileShell: React.FC = () => {
       case 'build':
         return pickerTarget ? 'Room Module Picker' : 'Build & Floorplan';
       case 'agent':
+        if (replaySession) {
+          return 'Timeline Replay';
+        }
         if (sheetDetent !== 'peek' && mobileAgentSubTab === 'thread') {
           return 'Workflow Thread';
         }
@@ -327,6 +450,131 @@ export const MobileShell: React.FC = () => {
       case 'stage':
         return 'Workspace Stage';
     }
+  };
+
+  const renderMobileThreadPanel = () => (
+    <ThreadPanelContent
+      runStatus={workflowRunStatus}
+      entries={displayedThreadEntries}
+      theme={theme}
+      activeRunTitle={activeRunTitle ?? undefined}
+      activeRunId={activeRunId}
+      retainedThreadsByRun={retainedThreadsByRun}
+      viewedThreadRunId={viewedThreadRunId}
+      highlightedThreadEntryId={highlightedThreadEntryId}
+      replaySession={replaySession}
+      threads={threadsForDisplayedSquad}
+      displayedThreadId={displayedThreadId}
+      displayedSquadId={displayedSquadId}
+      lastReplayFocusEntryId={lastReplayFocusEntryId}
+      scrollHostOpen={
+        mobileTab === 'agent' && mobileAgentSubTab === 'thread' && sheetDetent !== 'collapsed'
+      }
+      freeze={freeze}
+      compact
+      onSelectStudioThread={(threadId) => actions.selectStudioThread(threadId)}
+      onSelectAgent={(agentId) => actions.selectAgent(agentId)}
+      onStartReplay={(entryId) => actions.startThreadReplay(entryId)}
+      onFocusLiveEntry={(entryId) => actions.focusLiveThreadEntry(entryId)}
+      onReturnToActiveRun={() => {
+        const latestActiveId =
+          displayedThreadEntries[displayedThreadEntries.length - 1]?.id;
+        if (latestActiveId) {
+          actions.focusLiveThreadEntry(latestActiveId);
+        }
+      }}
+      composerSlot={
+        <CommandBarComposer
+          compact
+          selectedAgentId={displayedSelectedAgentId}
+          selectedMention={commandMention}
+          activeAgentIds={displayedActiveAgentIds}
+          agentLoadouts={displayedLoadouts}
+          promptValue={commandPrompt}
+          runStatus={commandDispatchLocked ? 'idle' : workflowRunStatus}
+          popoverKind={commandPopoverKind}
+          scenarios={[...SCENARIO_CATALOG]}
+          theme={theme}
+          dispatchLocked={commandDispatchLocked}
+          onPromptChange={(val) => actions.setCommandPrompt(val)}
+          onSelectMention={(target) => actions.setCommandMention(target)}
+          onTogglePopover={handleToggleCommandPopover}
+          onSelectScenario={(scenarioId) => {
+            actions.runScenarioPreset(scenarioId);
+          }}
+          onSubmitPrompt={() => {
+            actions.submitCommandPrompt();
+          }}
+        />
+      }
+    />
+  );
+
+  const renderMobileReplayHeaderExtra = () => {
+    if (!replaySession || sheetDetent === 'collapsed') return null;
+    const isComplete = replaySession.progress >= 1 && replaySession.paused;
+    return (
+      <div className="workbench-transport workbench-transport--tight" role="group" aria-label="Mobile replay transport">
+        <button
+          type="button"
+          data-testid="stage-replay-prev-btn"
+          aria-label="Previous turn"
+          disabled={replaySession.turnIndex <= 0}
+          onClick={() => actions.previousReplayTurn()}
+          className="workbench-btn workbench-btn--compact"
+        >
+          |&lt;
+        </button>
+        <button
+          type="button"
+          data-testid="stage-replay-toggle"
+          aria-label={replaySession.paused ? 'Play replay' : 'Pause replay'}
+          aria-pressed={!replaySession.paused}
+          onClick={() => actions.toggleReplayPlayback()}
+          className="workbench-btn workbench-btn--accent workbench-btn--compact"
+        >
+          {replaySession.paused ? 'Play' : 'Pause'}
+        </button>
+        <button
+          type="button"
+          data-testid="stage-replay-next-btn"
+          aria-label="Next turn"
+          disabled={replaySession.turnIndex >= Math.max(1, replaySession.totalTurns) - 1}
+          onClick={() => actions.nextReplayTurn()}
+          className="workbench-btn workbench-btn--compact"
+        >
+          &gt;|
+        </button>
+        {isComplete ? (
+          <button
+            type="button"
+            data-testid="stage-replay-restart"
+            onClick={() => actions.restartReplay()}
+            className="workbench-btn workbench-btn--compact"
+          >
+            Again
+          </button>
+        ) : null}
+        <button
+          type="button"
+          data-testid="workbench-speed-cycle"
+          aria-label={`Playback speed ${replaySession.speed}x`}
+          onClick={() => actions.setReplaySpeed(MOBILE_SPEED_CYCLE[replaySession.speed])}
+          className="workbench-btn workbench-btn--compact"
+        >
+          {`${replaySession.speed}x`}
+        </button>
+        <button
+          type="button"
+          data-testid="stage-replay-return-live"
+          aria-label="Return to Live"
+          onClick={() => actions.returnToLive()}
+          className="workbench-btn workbench-btn--live workbench-btn--compact"
+        >
+          Live
+        </button>
+      </div>
+    );
   };
 
   const renderSheetBody = () => {
@@ -406,11 +654,66 @@ export const MobileShell: React.FC = () => {
     }
 
     if (sheetDetent === 'peek') {
+      if (replaySession && mobileTab === 'agent') {
+        return (
+          <div
+            data-testid="mobile-timeline-peek"
+            className="flex items-center justify-between gap-2 px-1 py-0.5"
+          >
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold truncate">
+                {replaySession.actorLabel}
+                {replaySession.targetLabel ? ` -> ${replaySession.targetLabel}` : ''}
+              </div>
+              <div className="text-[10px]" style={{ color: 'var(--text-sub)' }}>
+                {`Turn ${replaySession.turnIndex + 1}/${replaySession.totalTurns}`}
+              </div>
+            </div>
+            <button
+              type="button"
+              data-testid="mobile-timeline-peek-expand"
+              onClick={() => actions.setSheetDetent('half')}
+              className="workbench-btn workbench-btn--accent"
+            >
+              Timeline
+            </button>
+          </div>
+        );
+      }
       return (
         <InspectorPanelContent
           compactPeek
           onExpandFromPeek={() => actions.setSheetDetent('half')}
         />
+      );
+    }
+
+    if (replaySession && mobileTab === 'agent') {
+      const mobileLayout = shouldUseRightSheet
+        ? 'mobile_landscape_right'
+        : sheetDetent === 'full'
+          ? 'mobile_full'
+          : 'mobile_half';
+      return (
+        <div className="h-full min-h-0 flex flex-col">
+          <StageTimelineDeck
+            theme={theme}
+            thread={displayedThread}
+            replaySession={replaySession}
+            railPreset="mobile_sticky"
+            interactionMode="mobile_two_tap"
+            layoutMode={mobileLayout}
+            reducedMotion={freeze}
+            threadViewOpen={mobileThreadOverlayOpen}
+            onToggleThreadView={setMobileThreadOverlayOpen}
+            threadPanelSlot={renderMobileThreadPanel()}
+            onSelectDagBlock={(blockId) => actions.selectDagBlock(blockId)}
+            onSetPlayheadSimMs={(ms) => actions.setPlayheadSimMs(ms)}
+            onSeekLegacyReplay={(p) => actions.seekReplay(p)}
+            onSetReplayMode={(mode) => actions.setReplayMode(mode)}
+            onOpenMobileFullLogs={() => actions.setSheetDetent('full')}
+          />
+        </div>
       );
     }
 
@@ -425,61 +728,7 @@ export const MobileShell: React.FC = () => {
         />
 
         {mobileAgentSubTab === 'thread' ? (
-          <ThreadPanelContent
-            runStatus={workflowRunStatus}
-            entries={displayedThreadEntries}
-            theme={theme}
-            activeRunTitle={activeRunTitle ?? undefined}
-            activeRunId={activeRunId}
-            retainedThreadsByRun={retainedThreadsByRun}
-            viewedThreadRunId={viewedThreadRunId}
-            highlightedThreadEntryId={highlightedThreadEntryId}
-            replaySession={replaySession}
-            threads={threadsForDisplayedSquad}
-            displayedThreadId={displayedThreadId}
-            displayedSquadId={displayedSquadId}
-            lastReplayFocusEntryId={lastReplayFocusEntryId}
-            scrollHostOpen={
-              mobileTab === 'agent' && mobileAgentSubTab === 'thread' && sheetDetent !== 'collapsed'
-            }
-            freeze={freeze}
-            compact
-            onSelectStudioThread={(threadId) => actions.selectStudioThread(threadId)}
-            onSelectAgent={(agentId) => actions.selectAgent(agentId)}
-            onStartReplay={(entryId) => actions.startThreadReplay(entryId)}
-            onFocusLiveEntry={(entryId) => actions.focusLiveThreadEntry(entryId)}
-            onReturnToActiveRun={() => {
-              const latestActiveId =
-                displayedThreadEntries[displayedThreadEntries.length - 1]?.id;
-              if (latestActiveId) {
-                actions.focusLiveThreadEntry(latestActiveId);
-              }
-            }}
-            composerSlot={
-              <CommandBarComposer
-                compact
-                selectedAgentId={displayedSelectedAgentId}
-                selectedMention={commandMention}
-                activeAgentIds={displayedActiveAgentIds}
-                agentLoadouts={displayedLoadouts}
-                promptValue={commandPrompt}
-                runStatus={commandDispatchLocked ? 'idle' : workflowRunStatus}
-                popoverKind={commandPopoverKind}
-                scenarios={[...SCENARIO_CATALOG]}
-                theme={theme}
-                dispatchLocked={commandDispatchLocked}
-                onPromptChange={(val) => actions.setCommandPrompt(val)}
-                onSelectMention={(target) => actions.setCommandMention(target)}
-                onTogglePopover={handleToggleCommandPopover}
-                onSelectScenario={(scenarioId) => {
-                  actions.runScenarioPreset(scenarioId);
-                }}
-                onSubmitPrompt={() => {
-                  actions.submitCommandPrompt();
-                }}
-              />
-            }
-          />
+          renderMobileThreadPanel()
         ) : mobileAgentSubTab === 'outputs' ? (
           <OutputsPanelContent
             outputs={displayedArchivedOutputs}
@@ -511,6 +760,7 @@ export const MobileShell: React.FC = () => {
 
   return (
     <div
+      ref={shellElRef}
       data-testid="mobile-shell"
       data-mobile-orientation={orientation}
       className="relative flex-1 min-h-0 min-w-0 flex flex-col w-full h-full max-w-full overflow-hidden"
@@ -604,6 +854,7 @@ export const MobileShell: React.FC = () => {
           displayedStage={displayedStage}
           replaySession={replaySession}
           reducedMotion={freeze}
+          hideReplayPill={Boolean(replaySession)}
           onReplaySeek={actions.seekReplay}
           onReplaySpeedChange={actions.setReplaySpeed}
           onReplayModeChange={actions.setReplayMode}
@@ -629,37 +880,69 @@ export const MobileShell: React.FC = () => {
               <span>Fit</span>
             </button>
 
-            <div className="mobile-stage-command-bar__middle ui-card">
-              <CommandTargetSegment
-                selectedAgentId={displayedSelectedAgentId}
-                selectedMention={commandMention}
-                theme={theme}
-                compact
-                disabled={commandDispatchLocked}
-                showAgentSwitcher={false}
-                onSelectMention={(target) => actions.setCommandMention(target)}
-              />
-              <span className="mobile-stage-command-bar__sep" aria-hidden="true" />
-              <button
-                type="button"
-                data-testid="mobile-open-command-btn"
-                aria-label="Open workflow command prompt"
-                aria-disabled={commandDispatchLocked ? 'true' : undefined}
-                disabled={commandDispatchLocked}
-                onClick={() => {
-                  if (!commandDispatchLocked) actions.openMobileCommandComposer();
-                }}
-                className="mobile-stage-command-bar__prompt"
-              >
-                <VectorIconSvg
-                  icon="term_dispatch"
-                  size={13}
+            {replaySession ? (
+              <div className="mobile-stage-command-bar__middle ui-card">
+                <button
+                  type="button"
+                  data-testid="mobile-reopen-timeline-btn"
+                  onClick={() => {
+                    actions.selectMobileTab('agent');
+                    actions.setSheetDetent('half');
+                  }}
+                  className="workbench-btn workbench-btn--accent workbench-btn--compact"
+                >
+                  Timeline
+                </button>
+                <button
+                  type="button"
+                  data-testid="stage-replay-toggle"
+                  onClick={() => actions.toggleReplayPlayback()}
+                  className="workbench-btn workbench-btn--compact"
+                >
+                  {replaySession.paused ? 'Play' : 'Pause'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="stage-replay-return-live"
+                  onClick={() => actions.returnToLive()}
+                  className="workbench-btn workbench-btn--live workbench-btn--compact"
+                >
+                  Live
+                </button>
+              </div>
+            ) : (
+              <div className="mobile-stage-command-bar__middle ui-card">
+                <CommandTargetSegment
+                  selectedAgentId={displayedSelectedAgentId}
+                  selectedMention={commandMention}
                   theme={theme}
-                  className="pointer-events-none shrink-0"
+                  compact
+                  disabled={commandDispatchLocked}
+                  showAgentSwitcher={false}
+                  onSelectMention={(target) => actions.setCommandMention(target)}
                 />
-                <span>Prompt</span>
-              </button>
-            </div>
+                <span className="mobile-stage-command-bar__sep" aria-hidden="true" />
+                <button
+                  type="button"
+                  data-testid="mobile-open-command-btn"
+                  aria-label="Open workflow command prompt"
+                  aria-disabled={commandDispatchLocked ? 'true' : undefined}
+                  disabled={commandDispatchLocked}
+                  onClick={() => {
+                    if (!commandDispatchLocked) actions.openMobileCommandComposer();
+                  }}
+                  className="mobile-stage-command-bar__prompt"
+                >
+                  <VectorIconSvg
+                    icon="term_dispatch"
+                    size={13}
+                    theme={theme}
+                    className="pointer-events-none shrink-0"
+                  />
+                  <span>Prompt</span>
+                </button>
+              </div>
+            )}
 
             <div className="mobile-stage-command-bar__zoom shrink-0">
               <button
@@ -690,8 +973,11 @@ export const MobileShell: React.FC = () => {
         detent={sheetDetent}
         onDetentChange={(next) => actions.setSheetDetent(next)}
         title={resolveSheetTitle()}
+        headerExtra={renderMobileReplayHeaderExtra()}
         onClose={() => actions.setSheetDetent('collapsed')}
         dockClearance
+        side={shouldUseRightSheet ? 'right' : 'bottom'}
+        isTimelineSheet={isTimelineSheet}
       >
         {sheetDetent === 'collapsed' ? null : renderSheetBody()}
       </SnapSheet>

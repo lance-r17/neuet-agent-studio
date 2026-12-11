@@ -23,7 +23,10 @@ import type {
   PropKey,
   RoomModuleInstance,
   SheetDetent,
+  StageChromeInsets,
   ThemeId,
+  TimelineDockSide,
+  TimelineViewId,
   WorldUV,
 } from '../../engine/types';
 import type { LabelsMode } from '../../engine/urlHarness';
@@ -123,6 +126,8 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
       inspectorOpen: true,
       desktopInspectorTab: 'thread' as const,
       mobileAgentSubTab: 'thread' as const,
+      timelineOpen: true,
+      timelineView: 'timeline' as const,
     };
   }
 
@@ -576,10 +581,22 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
             : detent === 'peek'
               ? 110
               : 0;
+      const useMeasuredInsets =
+        (opts?.detent === undefined || opts.detent === state.sheetDetent) &&
+        state.stageChromeInsets.bottomPx > 0;
       const frame = computePortraitCamera(bounds, sw, sh, {
-        topInsetPx: 8,
-        bottomInsetPx: sheetHeightPx > 0 ? 8 : 52,
-        sheetHeightPx,
+        topInsetPx:
+          useMeasuredInsets && state.stageChromeInsets.topPx > 0
+            ? state.stageChromeInsets.topPx
+            : 8,
+        bottomInsetPx: useMeasuredInsets
+          ? state.stageChromeInsets.bottomPx
+          : sheetHeightPx > 0
+            ? 8
+            : 52,
+        leftInsetPx: state.stageChromeInsets.leftPx,
+        rightInsetPx: state.stageChromeInsets.rightPx,
+        sheetHeightPx: useMeasuredInsets ? 0 : sheetHeightPx,
       });
       replay?.onLiveCameraManualMove();
       stateAccess.commit({
@@ -679,11 +696,118 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     setDesktopInspectorTab(tab: DesktopInspectorTab) {
       const state = stateAccess.getState();
-      if (state.desktopInspectorTab === tab && state.inspectorOpen) return;
+      const isThread = tab === 'thread';
+      const targetTimelineView: TimelineViewId = isThread ? 'timeline' : tab;
+      const alreadyMatched =
+        state.desktopInspectorTab === tab &&
+        state.inspectorOpen &&
+        (!isThread || (state.timelineOpen && state.timelineView === 'timeline')) &&
+        (!state.timelineOpen ||
+          state.timelineDockSide !== 'right' ||
+          state.timelineView === targetTimelineView);
+      if (alreadyMatched) return;
       stateAccess.commit({
         desktopInspectorTab: tab,
         inspectorOpen: true,
+        ...(isThread
+          ? { timelineOpen: true, timelineView: 'timeline' as const }
+          : state.timelineDockSide === 'right' || state.timelineView !== 'timeline'
+            ? { timelineView: tab }
+            : {}),
       });
+    },
+
+    setTimelineOpen(open: boolean) {
+      if (typeof open !== 'boolean') return;
+      const state = stateAccess.getState();
+      if (state.timelineOpen === open) return;
+      if (!open) {
+        stateAccess.commit({
+          timelineOpen: false,
+          ...(state.replaySession && !state.replaySession.paused
+            ? { replaySession: { ...state.replaySession, paused: true } }
+            : {}),
+        });
+        return;
+      }
+      stateAccess.commit({
+        timelineOpen: true,
+        ...(state.timelineDockSide === 'right' ? { inspectorOpen: true, spliceMode: false } : {}),
+      });
+    },
+
+    setTimelineDockSide(side: TimelineDockSide) {
+      if (side !== 'bottom' && side !== 'right') return;
+      const state = stateAccess.getState();
+      if (state.timelineDockSide === side) return;
+      if (side === 'right') {
+        stateAccess.commit({
+          timelineDockSide: 'right',
+          ...(state.timelineOpen ? { inspectorOpen: true, spliceMode: false } : {}),
+        });
+        return;
+      }
+      stateAccess.commit({
+        timelineDockSide: 'bottom',
+        ...(state.timelineView !== 'timeline' ? { desktopInspectorTab: state.timelineView } : {}),
+      });
+    },
+
+    setTimelineView(view: TimelineViewId) {
+      if (
+        view !== 'timeline' &&
+        view !== 'inspector' &&
+        view !== 'outputs' &&
+        view !== 'roster'
+      ) {
+        return;
+      }
+      const state = stateAccess.getState();
+      if (
+        state.timelineView === view &&
+        (view === 'timeline' || state.desktopInspectorTab === view)
+      ) {
+        return;
+      }
+      stateAccess.commit({
+        timelineView: view,
+        ...(view !== 'timeline' ? { desktopInspectorTab: view } : {}),
+      });
+    },
+
+    setStageChromeInsets(insets: StageChromeInsets) {
+      if (!insets || typeof insets !== 'object') return;
+      const { topPx, bottomPx, leftPx, rightPx } = insets;
+      if (
+        typeof topPx !== 'number' ||
+        typeof bottomPx !== 'number' ||
+        typeof leftPx !== 'number' ||
+        typeof rightPx !== 'number' ||
+        !Number.isFinite(topPx) ||
+        !Number.isFinite(bottomPx) ||
+        !Number.isFinite(leftPx) ||
+        !Number.isFinite(rightPx) ||
+        topPx < 0 ||
+        bottomPx < 0 ||
+        leftPx < 0 ||
+        rightPx < 0
+      ) {
+        return;
+      }
+      const state = stateAccess.getState();
+      const prev = state.stageChromeInsets;
+      if (
+        prev.topPx === topPx &&
+        prev.bottomPx === bottomPx &&
+        prev.leftPx === leftPx &&
+        prev.rightPx === rightPx
+      ) {
+        return;
+      }
+      stateAccess.commit({
+        stageChromeInsets: { topPx, bottomPx, leftPx, rightPx },
+      });
+      replay?.onStageChromeInsetsChanged?.();
     },
 
     setSquadDrawerOpen(open: boolean) {
@@ -845,6 +969,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
         spliceMode: false,
         inspectorOpen: true,
         desktopInspectorTab: 'outputs',
+        timelineView: 'outputs',
         mobileAgentSubTab: 'outputs',
         commandPopoverKind: null,
         ...(opts.openMobileSheet

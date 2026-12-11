@@ -153,7 +153,11 @@ describe('Dual-Plane Spatial Choreography, Parallel Journal & Outputs Provenance
       const entered = store.getState();
       expect(entered.replaySession?.speed).toBe(3);
       expect(entered.replaySession?.paused).toBe(false);
-      expect(entered.sheetDetent).toBe('collapsed');
+      expect(entered.timelineOpen).toBe(true);
+      expect(entered.timelineView).toBe('timeline');
+      expect(entered.mobileTab).toBe('agent');
+      expect(entered.mobileAgentSubTab).toBe('thread');
+      expect(entered.sheetDetent).toBe('half');
       expect(selectDisplayedStage(entered)).toBe(entered.replaySession?.workingStage);
       expect(entered.camX).toBe(12);
       expect(entered.camY).toBe(24);
@@ -180,8 +184,23 @@ describe('Dual-Plane Spatial Choreography, Parallel Journal & Outputs Provenance
 
       // Simulate fresh live camera movement during replay -> Return to Live glides smoothly toward fresh live camera
       store.actions.setCamera(-55, 40, 1.15);
+      // Chrome inset updates frame the active replay camera without mutating authoritative live camera
+      store.stepSimulation(0.2);
+      store.stepSimulation(0.2); // finish 280ms enterGlide (clampedDt max 0.25s)
+      const prevReplayCamY = store.getState().replaySession?.workingStage.camera.camY;
+      store.actions.setStageChromeInsets({
+        topPx: 76,
+        bottomPx: 280,
+        leftPx: 0,
+        rightPx: 24,
+      });
+      expect(store.getState().camX).toBe(-55);
+      expect(store.getState().camY).toBe(40);
+      expect(store.getState().replaySession?.workingStage.camera.camY).not.toBe(prevReplayCamY);
+
       store.actions.returnToLive();
       expect(store.getState().replaySession).toBeNull();
+      expect(store.getState().timelineOpen).toBe(true);
       expect(store.getState().mobileTab).toBe('agent');
       expect(store.getState().mobileAgentSubTab).toBe('thread');
       expect(store.getState().sheetDetent).toBe('half');

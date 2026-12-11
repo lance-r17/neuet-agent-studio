@@ -165,6 +165,11 @@ export function EnvironmentIsland({
                   <kbd className="desktop-kbd-hint">]</kbd> Toggle Inspector &middot;{' '}
                   <kbd className="desktop-kbd-hint">Esc</kbd> Close overlays
                 </li>
+                <li>
+                  <kbd className="desktop-kbd-hint">T</kbd> Timeline &middot;{' '}
+                  <kbd className="desktop-kbd-hint">Shift+D</kbd> Dock side &middot;{' '}
+                  <kbd className="desktop-kbd-hint">1..4</kbd> Switch view
+                </li>
               </ul>
             </div>
           ) : null}

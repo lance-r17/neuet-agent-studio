@@ -31,11 +31,24 @@ export interface IsoStageBounds {
 export interface PortraitFramingOptions {
   topInsetPx?: number;
   bottomInsetPx?: number;
+  leftInsetPx?: number;
+  rightInsetPx?: number;
   sheetHeightPx?: number;
   horizontalPaddingPx?: number;
   verticalPaddingPx?: number;
   minZoom?: number;
   maxZoom?: number;
+}
+
+export interface UsableStageRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+  horizontalDeltaPx: number;
+  verticalDeltaPx: number;
 }
 
 export interface PortraitCameraFrame {
@@ -91,6 +104,39 @@ export function computeRoomsWorldBounds(rooms: RoomModuleInstance[]): IsoStageBo
   return { minX, maxX, minY, maxY };
 }
 
+export function computeUsableStageRect(
+  viewportWidth: number,
+  viewportHeight: number,
+  options: PortraitFramingOptions = {},
+): UsableStageRect {
+  const safeW = Math.max(1, viewportWidth);
+  const safeH = Math.max(1, viewportHeight);
+  const topInset = Math.max(0, options.topInsetPx ?? PORTRAIT_TOP_BAR_HEIGHT);
+  const bottomInset =
+    Math.max(0, options.bottomInsetPx ?? PORTRAIT_DOCK_HEIGHT) +
+    Math.max(0, options.sheetHeightPx ?? 0);
+  const leftInset = Math.max(0, options.leftInsetPx ?? 0);
+  const rightInset = Math.max(0, options.rightInsetPx ?? 0);
+  const hPad = options.horizontalPaddingPx ?? 16;
+  const vPad = options.verticalPaddingPx ?? 16;
+
+  const left = leftInset + hPad;
+  const top = topInset + vPad;
+  const width = Math.max(48, safeW - leftInset - rightInset - hPad * 2);
+  const height = Math.max(48, safeH - topInset - bottomInset - vPad * 2);
+
+  return {
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+    width,
+    height,
+    horizontalDeltaPx: (leftInset - rightInset) * 0.5,
+    verticalDeltaPx: (topInset - bottomInset) * 0.5,
+  };
+}
+
 export function computePortraitCamera(
   bounds: IsoStageBounds,
   viewportWidth: number,
@@ -102,6 +148,8 @@ export function computePortraitCamera(
   const topInset = options.topInsetPx ?? PORTRAIT_TOP_BAR_HEIGHT;
   const bottomInset =
     (options.bottomInsetPx ?? PORTRAIT_DOCK_HEIGHT) + (options.sheetHeightPx ?? 0);
+  const leftInset = Math.max(0, options.leftInsetPx ?? 0);
+  const rightInset = Math.max(0, options.rightInsetPx ?? 0);
   const hPad = options.horizontalPaddingPx ?? 16;
   const vPad = options.verticalPaddingPx ?? 16;
 
@@ -109,7 +157,7 @@ export function computePortraitCamera(
   const safeH = Math.max(1, viewportHeight);
   const vbScale = resolveViewBoxScale(safeW, safeH);
 
-  const usableW = Math.max(48, safeW - hPad * 2);
+  const usableW = Math.max(48, safeW - leftInset - rightInset - hPad * 2);
   const usableH = Math.max(48, safeH - topInset - bottomInset - vPad * 2);
 
   const boundsW = Math.max(1, bounds.maxX - bounds.minX);
@@ -121,9 +169,10 @@ export function computePortraitCamera(
 
   const boundsCx = (bounds.minX + bounds.maxX) * 0.5;
   const boundsCy = (bounds.minY + bounds.maxY) * 0.5;
+  const horizontalInsetDeltaSvg = (leftInset - rightInset) / (2 * vbScale);
   const verticalInsetDeltaSvg = (topInset - bottomInset) / (2 * vbScale);
 
-  const panX = +(ISO_VIEWBOX_CENTER_X - boundsCx * zoom).toFixed(2);
+  const panX = +(ISO_VIEWBOX_CENTER_X - boundsCx * zoom + horizontalInsetDeltaSvg).toFixed(2);
   const panY = +(ISO_VIEWBOX_CENTER_Y - boundsCy * zoom + verticalInsetDeltaSvg).toFixed(2);
 
   return { zoom, panX, panY };
@@ -141,13 +190,20 @@ export function computeFollowAgentCamera(
   const topInset = options.topInsetPx ?? PORTRAIT_TOP_BAR_HEIGHT;
   const bottomInset =
     (options.bottomInsetPx ?? PORTRAIT_DOCK_HEIGHT) + (options.sheetHeightPx ?? 0);
+  const leftInset = Math.max(0, options.leftInsetPx ?? 0);
+  const rightInset = Math.max(0, options.rightInsetPx ?? 0);
 
   const clampedZoom = clampZoom(zoom, minZoom, maxZoom);
   const vbScale = resolveViewBoxScale(viewportWidth, viewportHeight);
+  const horizontalInsetDeltaSvg = (leftInset - rightInset) / (2 * vbScale);
   const verticalInsetDeltaSvg = (topInset - bottomInset) / (2 * vbScale);
 
   const focusY = agentWorldPoint.y - 24;
-  const panX = +(ISO_VIEWBOX_CENTER_X - agentWorldPoint.x * clampedZoom).toFixed(2);
+  const panX = +(
+    ISO_VIEWBOX_CENTER_X -
+    agentWorldPoint.x * clampedZoom +
+    horizontalInsetDeltaSvg
+  ).toFixed(2);
   const panY = +(ISO_VIEWBOX_CENTER_Y - focusY * clampedZoom + verticalInsetDeltaSvg).toFixed(2);
 
   return { zoom: clampedZoom, panX, panY };

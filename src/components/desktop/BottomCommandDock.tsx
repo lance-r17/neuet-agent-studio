@@ -14,6 +14,14 @@ export interface BottomCommandDockProps {
   onZoomDetail: () => void;
   zoomPercent?: number;
   detailLabel?: string;
+  timelineOpen?: boolean;
+  onToggleTimeline?: () => void;
+  commandDispatchLocked?: boolean;
+  hasActiveReplay?: boolean;
+  replayPaused?: boolean;
+  onReclaimPrompt?: () => void;
+  onReturnToLive?: () => void;
+  corridorCompact?: boolean;
   className?: string;
 }
 
@@ -29,6 +37,14 @@ export function BottomCommandDock({
   onZoomDetail,
   zoomPercent,
   detailLabel,
+  timelineOpen = false,
+  onToggleTimeline,
+  commandDispatchLocked = false,
+  hasActiveReplay = false,
+  replayPaused = false,
+  onReclaimPrompt,
+  onReturnToLive,
+  corridorCompact = false,
   className,
 }: BottomCommandDockProps): ReactElement {
   const layoutClass = 'desktop-island desktop-bottom-dock';
@@ -103,7 +119,7 @@ export function BottomCommandDock({
             size={13}
             className="pointer-events-none"
           />
-          <span>{resolvedDetailLabel}</span>
+          <span className="desktop-bottom-dock__compact-label">{resolvedDetailLabel}</span>
         </button>
 
         <button
@@ -120,19 +136,89 @@ export function BottomCommandDock({
     </div>
   );
 
+  const showReclaimedLockedPrompt = Boolean(commandDispatchLocked && onReclaimPrompt);
+
   return (
     <section
       data-testid="desktop-bottom-dock"
       data-theme={theme}
+      data-corridor-compact={corridorCompact ? 'true' : 'false'}
       aria-label="Workflow and camera controls"
       className={rootClassName}
     >
-      {commandSlot ? (
+      {showReclaimedLockedPrompt ? (
+        <>
+          <div className="desktop-bottom-dock__reclaim">
+            <button
+              type="button"
+              data-testid="desktop-reclaim-prompt-btn"
+              aria-label="Return to live Squad to compose prompt"
+              title="Return to live Squad to compose prompt"
+              onClick={onReclaimPrompt}
+              className="desktop-action-pill desktop-action-pill--accent desktop-reclaim-prompt-btn"
+            >
+              <VectorIconSvg
+                icon="term_dispatch"
+                theme={theme}
+                size={13}
+                className="pointer-events-none"
+              />
+              <span>+ Prompt</span>
+            </button>
+            {hasActiveReplay && onReturnToLive && !corridorCompact ? (
+              <button
+                type="button"
+                data-testid="desktop-replay-return-live-btn"
+                aria-label="Return to Live"
+                onClick={onReturnToLive}
+                className="desktop-action-pill"
+              >
+                <span>Live</span>
+              </button>
+            ) : null}
+          </div>
+          <span className="desktop-island__divider shrink-0" aria-hidden="true" />
+        </>
+      ) : commandSlot ? (
         <>
           <div className="desktop-bottom-dock__command">{commandSlot}</div>
           <span className="desktop-island__divider shrink-0" aria-hidden="true" />
         </>
       ) : null}
+
+      {onToggleTimeline ? (
+        <>
+          <button
+            type="button"
+            data-testid="desktop-timeline-toggle"
+            aria-pressed={timelineOpen}
+            aria-label={
+              hasActiveReplay && replayPaused
+                ? 'Reopen Timeline workbench (replay paused)'
+                : 'Toggle Timeline workbench (T)'
+            }
+            title="Toggle Timeline workbench (T)"
+            data-active={timelineOpen ? 'true' : 'false'}
+            onClick={onToggleTimeline}
+            className="desktop-action-pill desktop-timeline-toggle"
+          >
+            <VectorIconSvg
+              icon="ui_roadmap"
+              theme={theme}
+              size={14}
+              className="pointer-events-none"
+            />
+            <span className="desktop-bottom-dock__compact-label">
+              {hasActiveReplay && replayPaused ? 'Paused' : 'Timeline'}
+            </span>
+            <kbd className="desktop-kbd-hint desktop-bottom-dock__compact-label" aria-hidden="true">
+              T
+            </kbd>
+          </button>
+          <span className="desktop-island__divider shrink-0" aria-hidden="true" />
+        </>
+      ) : null}
+
       {cameraCluster}
     </section>
   );
