@@ -1893,7 +1893,7 @@ function resolveTabletopBustAnchor(
   return undefined;
 }
 
-function sanitizeCalloutCopy(raw: string | undefined, fallback: string): string {
+export function sanitizeCalloutCopy(raw: string | undefined, fallback: string): string {
   const cleaned = sanitizeTraceText(raw ?? '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -3221,14 +3221,20 @@ export function composeSceneBeats(
       const auditorAg = agents[auditorId];
       const targetAg = targetAgentId ? agents[targetAgentId] : undefined;
       const startUV = getAgentCurrentUV(auditorAg, rooms);
-      const verdict: AuditVerdict = event.verdict === 'REVISE' ? 'REVISE' : 'PASS';
+      const verdict: AuditVerdict | undefined =
+        event.verdict === 'PASS' || event.verdict === 'REVISE' ? event.verdict : undefined;
+      const qaStatusLabel =
+        verdict === 'REVISE' ? 'QA REVISE' : verdict === 'PASS' ? 'QA PASS' : 'QA SCAN';
       const qaCopy = sanitizeCalloutCopy(
         event.summary ?? event.title,
         verdict === 'REVISE'
           ? 'QA REVISE: flagged notes for revision'
-          : 'QA PASS: checks verified',
+          : verdict === 'PASS'
+            ? 'QA PASS: checks verified'
+            : 'QA SCAN: inspecting deliverable',
       );
-      const qaMood: StageConversationMood = verdict === 'REVISE' ? 'revise' : 'approved';
+      const qaMood: StageConversationMood =
+        verdict === 'REVISE' ? 'revise' : verdict === 'PASS' ? 'approved' : 'focus';
 
       if (!targetAgentId || !targetAg) {
         return [
@@ -3255,13 +3261,15 @@ export function composeSceneBeats(
             endStationKey: auditorAg?.stationKey ?? null,
             endGroupKey: auditorAg?.groupKey ?? null,
             endChairSlot: auditorAg?.chairSlot ?? null,
-            endStatus: verdict === 'REVISE' ? 'QA REVISE' : 'QA PASS',
+            endStatus: qaStatusLabel,
             endActivity:
               verdict === 'REVISE'
                 ? 'Recorded QA REVISE notice without active target match'
-                : 'Recorded QA PASS notice without active target match',
+                : verdict === 'PASS'
+                  ? 'Recorded QA PASS notice without active target match'
+                  : 'Recorded QA scan notice without active target match',
             endBubble: null,
-            verdict,
+            ...(verdict ? { verdict } : {}),
             qaProbePlan: null,
             ephemeralRigPlan: null,
             conversationMode: 'co_room',
@@ -3321,13 +3329,15 @@ export function composeSceneBeats(
             endStationKey: auditorAg?.stationKey ?? null,
             endGroupKey: auditorAg?.groupKey ?? null,
             endChairSlot: auditorAg?.chairSlot ?? null,
-            endStatus: verdict === 'REVISE' ? 'QA REVISE' : 'QA PASS',
+            endStatus: qaStatusLabel,
             endActivity:
               verdict === 'REVISE'
                 ? 'Flagged revision notes over remote Holo-Comms scan'
-                : 'Stamped QA PASS over remote Holo-Comms verification',
+                : verdict === 'PASS'
+                  ? 'Stamped QA PASS over remote Holo-Comms verification'
+                  : 'Scanning deliverable over remote Holo-Comms',
             endBubble: null,
-            verdict,
+            ...(verdict ? { verdict } : {}),
             restoreActorPose: auditorAg?.pose,
             restoreActorFacing: auditorAg?.facing,
             restoreTargetPose: targetAg.pose,
@@ -3349,7 +3359,7 @@ export function composeSceneBeats(
               eventId: event.eventId,
               auditorId,
               targetId: targetAgentId,
-              verdict,
+              ...(verdict ? { verdict } : {}),
               auditorUV: startUV,
               targetUV: targetStartUV,
               remote: true,
@@ -3436,13 +3446,15 @@ export function composeSceneBeats(
             endStationKey: partnerSlot.key,
             endGroupKey: physCand.group?.groupKey ?? auditorAg?.groupKey ?? null,
             endChairSlot: null,
-            endStatus: verdict === 'REVISE' ? 'QA REVISE' : 'QA PASS',
+            endStatus: qaStatusLabel,
             endActivity:
               verdict === 'REVISE'
                 ? 'Flagged revision notes during over-the-shoulder scan'
-                : 'Stamped QA PASS after over-the-shoulder verification',
+                : verdict === 'PASS'
+                  ? 'Stamped QA PASS after over-the-shoulder verification'
+                  : 'Scanning deliverable over-the-shoulder',
             endBubble: null,
-            verdict,
+            ...(verdict ? { verdict } : {}),
             restoreActorPose: auditorAg?.pose,
             restoreActorFacing: auditorAg?.facing,
             restoreTargetPose: targetAg.pose,
@@ -3462,7 +3474,7 @@ export function composeSceneBeats(
               eventId: event.eventId,
               auditorId,
               targetId: targetAgentId,
-              verdict,
+              ...(verdict ? { verdict } : {}),
               auditorUV: endUV,
               targetUV: resolvedTargetUV,
               remote: false,
@@ -3543,14 +3555,28 @@ export function composeSceneBeats(
             endStationKey: null,
             endGroupKey: null,
             endChairSlot: null,
-            endStatus: verdict === 'REVISE' ? 'QA REVISE' : 'QA PASS',
+            endStatus: qaStatusLabel,
             endActivity:
               verdict === 'REVISE'
                 ? 'Flagged revision notes at Audit Spec Grid'
-                : 'Stamped QA PASS at Audit Spec Grid',
+                : verdict === 'PASS'
+                  ? 'Stamped QA PASS at Audit Spec Grid'
+                  : 'Scanning deliverable at Audit Spec Grid',
             endBubble: null,
-            verdict,
-            qaProbePlan: null,
+            ...(verdict ? { verdict } : {}),
+            qaProbePlan: rigRes.partnerApproach
+              ? {
+                  id: `qa_${rigBaseId}`,
+                  runId: event.runId,
+                  eventId: event.eventId,
+                  auditorId,
+                  targetId: targetAgentId,
+                  ...(verdict ? { verdict } : {}),
+                  auditorUV: approach,
+                  targetUV: rigRes.partnerApproach,
+                  remote: false,
+                }
+              : null,
             conversationMode: 'co_room',
             communicationText: qaCopy,
             communicationMood: qaMood,
@@ -3621,13 +3647,15 @@ export function composeSceneBeats(
           endStationKey: auditorAg?.stationKey ?? null,
           endGroupKey: auditorAg?.groupKey ?? null,
           endChairSlot: auditorAg?.chairSlot ?? null,
-          endStatus: verdict === 'REVISE' ? 'QA REVISE' : 'QA PASS',
+          endStatus: qaStatusLabel,
           endActivity:
             verdict === 'REVISE'
               ? 'Flagged revision notes during QA verification'
-              : 'Stamped QA PASS after verification',
+              : verdict === 'PASS'
+                ? 'Stamped QA PASS after verification'
+                : 'Scanning deliverable during QA verification',
           endBubble: null,
-          verdict,
+          ...(verdict ? { verdict } : {}),
           restoreActorPose: auditorAg?.pose,
           restoreActorFacing: auditorAg?.facing,
           restoreTargetPose: targetAg.pose,
@@ -3650,7 +3678,7 @@ export function composeSceneBeats(
             eventId: event.eventId,
             auditorId,
             targetId: targetAgentId,
-            verdict,
+            ...(verdict ? { verdict } : {}),
             auditorUV: startUV,
             targetUV: targetStartUV,
             remote: isRemoteFallback,
@@ -4630,7 +4658,6 @@ function applyActSliceToWorking(
       if (
         act.qaProbePlan &&
         partnerAg &&
-        act.ephemeralRigPlan?.kind !== 'audit_spec_grid' &&
         clampedT >= scanStart &&
         clampedT < 0.99
       ) {
@@ -4653,19 +4680,21 @@ function applyActSliceToWorking(
             u: +(midU + Math.cos(angle) * 0.24).toFixed(3),
             v: +(midV + Math.sin(angle) * 0.24).toFixed(3),
           },
-          orbZ: 34,
+          orbZ: 72,
           targetUV: { ...act.qaProbePlan.targetUV },
-          targetZ: 28,
+          targetZ: 56,
           progress: probeT,
           ...(act.qaProbePlan.remote ? { remote: true } : {}),
         });
-        working.auditProbes.push({
-          auditorId: act.actorId,
-          targetId: act.qaProbePlan.targetId,
-          verdict: act.verdict ?? 'PASS',
-          fromUV: { u: actorAg.u, v: actorAg.v },
-          toUV: { ...act.qaProbePlan.targetUV },
-        });
+        if (act.ephemeralRigPlan?.kind !== 'audit_spec_grid') {
+          working.auditProbes.push({
+            auditorId: act.actorId,
+            targetId: act.qaProbePlan.targetId,
+            verdict: act.verdict ?? 'PASS',
+            fromUV: { u: actorAg.u, v: actorAg.v },
+            toUV: { ...act.qaProbePlan.targetUV },
+          });
+        }
       }
       if (
         isCurrentAct &&
@@ -5767,7 +5796,7 @@ function buildRuntimeEventFromBlockDescriptor(
         event: 'qa.completed',
         to: turn.toAgentId ?? turn.targetAgentId ?? 'ara',
         ...(turn.targetAgentId ? { targetAgentId: turn.targetAgentId } : {}),
-        verdict: turn.verdict ?? 'PASS',
+        ...(turn.verdict ? { verdict: turn.verdict } : {}),
       };
     case 'hitl.requested':
       return {

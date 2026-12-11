@@ -566,6 +566,12 @@ export function createThreadSlice({
       inspectorMode: 'agent',
       openLoadoutSlot: null,
       selectedOutputId: nextSelectedOutputId,
+      liveVoiceProjections: [],
+      liveConversationCallouts: [],
+      liveCelebrations: [],
+      liveQaProbes: [],
+      liveSmartTransfers: [],
+      liveOutboxArrivalProgress: null,
       agents: nextAgents,
       ...chrome.getRoomResetCameraPatch(nextRooms.length),
     });

@@ -1079,9 +1079,9 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             ? 'REVISE'
             : undefined,
       orbUV: beam.fromUV,
-      orbZ: 42,
+      orbZ: 72,
       targetUV: beam.toUV,
-      targetZ: 30,
+      targetZ: 56,
       progress: 0.68,
     }));
   }, [auditorScanBeams, displayedStage?.qaProbes, isReplaying]);
@@ -1274,8 +1274,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     }
 
     for (const probe of effectiveQaProbes) {
-      const orbPt = wPt(probe.orbUV.u, probe.orbUV.v, Math.max(probe.orbZ + 26, 72), center);
-      const targetPt = wPt(probe.targetUV.u, probe.targetUV.v, Math.max(probe.targetZ + 22, 56), center);
+      const orbPt = wPt(probe.orbUV.u, probe.orbUV.v, Math.max(probe.orbZ, 72), center);
+      const targetPt = wPt(probe.targetUV.u, probe.targetUV.v, Math.max(probe.targetZ, 56), center);
       const qaParticipating =
         !isSpotlightActive || participantSet.has(probe.auditorId) || participantSet.has(probe.targetId);
       combined.push({

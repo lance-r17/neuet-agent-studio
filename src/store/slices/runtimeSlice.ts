@@ -17,6 +17,7 @@ import {
   getObstacleRectsFromEphemeralProps,
   projectCastFilteredSnapshot,
   resolveCelebrationForOutputKind,
+  sanitizeCalloutCopy,
 } from '../../engine/choreography';
 import { collectStationGroups } from '../../engine/coordination';
 import { buildChoreoHarnessBundle } from '../../engine/fixtures/choreoHarnessFixtures';
@@ -39,6 +40,7 @@ import type {
   AgentRuntimeState,
   ApprovalGateKind,
   ArchivedOutputEntry,
+  AuditVerdict,
   ChoreographyAct,
   DagCausalEdge,
   DagTrackBlock,
@@ -518,14 +520,28 @@ export function createRuntimeSlice({
   const committedArchiveKeys = new Set<string>();
   const celebratedArchiveKeys = new Set<string>();
   const reservedOutputIds = new Set<string>();
+  const CALLOUT_EXPIRY_TAIL_MS = 600;
   const liveCalloutTracks: Array<{
     callout: StageConversationCallout;
-    voiceProjection?: StageVoiceProjection | null;
+    teamId: TeamId;
+    elapsedMs: number;
+    startMs: number;
+    endMs: number;
+  }> = [];
+  const liveVoiceTracks: Array<{
+    voiceProjection: StageVoiceProjection;
+    teamId: TeamId;
     elapsedMs: number;
     durationMs: number;
   }> = [];
+  const CELEBRATION_POSES: ReadonlySet<AgentPose> = new Set(['wave', 'cheer', 'clap']);
+  function isCelebrationPose(pose: AgentPose): boolean {
+    return CELEBRATION_POSES.has(pose);
+  }
+  const celebrationBaselineByAgent = new Map<AgentId, { pose: AgentPose; facing: Facing }>();
   const liveCelebrationTracks: Array<{
     cue: StageCelebrationCue;
+    teamId: TeamId;
     priorPoses: Partial<Record<AgentId, { pose: AgentPose; facing: Facing }>>;
     elapsedMs: number;
     durationMs: number;
@@ -536,124 +552,260 @@ export function createRuntimeSlice({
     acts: readonly ChoreographyAct[],
     gate: PendingApprovalGate | null,
     agentsMap: Record<AgentId, AgentRuntimeState>,
+    activeTeamId: TeamId,
+    eventDurationMs?: number,
   ): void {
+    const evDurMs =
+      typeof eventDurationMs === 'number' && Number.isFinite(eventDurationMs) && eventDurationMs > 0
+        ? eventDurationMs
+        : 0;
     for (const act of acts) {
-      const vp: StageVoiceProjection | null = act.voiceProjection
-        ? {
-            id: `vp_${act.id}`,
-            ...act.voiceProjection,
-            progress: 0.1,
-          }
-        : null;
+      const actBaseMs =
+        Number.isFinite(act.durationMs) && act.durationMs > 0 ? act.durationMs : 1400;
+      const cueBaseWindowMs =
+        (act.dialogue && act.dialogue.lines.length > 0) || act.voiceProjection
+          ? Math.max(actBaseMs, evDurMs, 1400)
+          : Math.max(actBaseMs, 1250);
+      const cueId = act.voiceProjection?.cueId ?? act.id;
+      let cueWindowMs = cueBaseWindowMs;
+
       if (act.dialogue && act.dialogue.lines.length > 0) {
-        const line = act.dialogue.lines[0];
-        const speakerAg = agentsMap[line.speakerId];
-        if (
-          speakerAg &&
-          gate?.agentId !== line.speakerId &&
-          speakerAg.status !== 'NEEDS YOU'
-        ) {
+        const lineSpeakers = new Set(act.dialogue.lines.map((line) => line.speakerId));
+        for (let i = liveCalloutTracks.length - 1; i >= 0; i--) {
+          const existing = liveCalloutTracks[i];
+          if (
+            lineSpeakers.has(existing.callout.speakerId) &&
+            existing.callout.cueId !== cueId
+          ) {
+            liveCalloutTracks.splice(i, 1);
+          }
+        }
+        let maxLineRawEndMs = 0;
+        act.dialogue.lines.forEach((line, idx) => {
+          const offsetRatio = Math.max(0, Math.min(0.94, line.offsetRatio));
+          const durationRatio = Math.max(0.08, Math.min(1, line.durationRatio));
+          const startMs = Math.round(cueBaseWindowMs * offsetRatio);
+          const rawEndMs = startMs + Math.round(cueBaseWindowMs * durationRatio);
+          maxLineRawEndMs = Math.max(maxLineRawEndMs, rawEndMs);
+          const endMs = rawEndMs + CALLOUT_EXPIRY_TAIL_MS;
+          const speakerAg = agentsMap[line.speakerId];
+          if (
+            !speakerAg ||
+            gate?.agentId === line.speakerId ||
+            speakerAg.status === 'NEEDS YOU'
+          ) {
+            return;
+          }
+          const calloutId = `${act.id}_live_line_${idx}`;
           for (let i = liveCalloutTracks.length - 1; i >= 0; i--) {
-            if (liveCalloutTracks[i].callout.speakerId === line.speakerId) {
+            if (liveCalloutTracks[i].callout.id === calloutId) {
               liveCalloutTracks.splice(i, 1);
             }
           }
           liveCalloutTracks.push({
             callout: {
-              id: `${act.id}_live_line_0`,
-              cueId: act.voiceProjection?.cueId ?? act.id,
+              id: calloutId,
+              cueId,
               speakerId: line.speakerId,
               ...(line.listenerId ?? act.targetAgentId
                 ? { listenerId: line.listenerId ?? act.targetAgentId }
                 : {}),
               mode: line.channel ?? act.conversationMode ?? 'co_room',
               mood: line.mood,
-              text: line.text,
+              text: sanitizeCalloutCopy(line.text, 'Coordinating workflow step'),
               progress: 0.05,
             },
-            voiceProjection: vp,
+            teamId: activeTeamId,
             elapsedMs: 0,
-            durationMs: 1400,
+            startMs,
+            endMs,
+          });
+        });
+        cueWindowMs = Math.max(cueBaseWindowMs, maxLineRawEndMs);
+      } else if (act.communicationText) {
+        const speakerAg = agentsMap[act.actorId];
+        if (speakerAg && gate?.agentId !== act.actorId && speakerAg.status !== 'NEEDS YOU') {
+          for (let i = liveCalloutTracks.length - 1; i >= 0; i--) {
+            if (liveCalloutTracks[i].callout.speakerId === act.actorId) {
+              liveCalloutTracks.splice(i, 1);
+            }
+          }
+          const baseWindow = act.voiceProjection
+            ? cueBaseWindowMs
+            : act.kind === 'command_briefing'
+              ? 1250
+              : 1400;
+          cueWindowMs = baseWindow;
+          liveCalloutTracks.push({
+            callout: {
+              id: `${act.id}_live_cue`,
+              cueId,
+              speakerId: act.actorId,
+              ...(act.targetAgentId ? { listenerId: act.targetAgentId } : {}),
+              mode: act.conversationMode ?? 'co_room',
+              mood: act.communicationMood ?? 'focus',
+              text: act.communicationText,
+              progress: 0.05,
+            },
+            teamId: activeTeamId,
+            elapsedMs: 0,
+            startMs: 0,
+            endMs: baseWindow + CALLOUT_EXPIRY_TAIL_MS,
           });
         }
-        continue;
       }
-      if (!act.communicationText) continue;
-      const speakerAg = agentsMap[act.actorId];
-      if (!speakerAg || gate?.agentId === act.actorId || speakerAg.status === 'NEEDS YOU') {
-        continue;
-      }
-      for (let i = liveCalloutTracks.length - 1; i >= 0; i--) {
-        if (liveCalloutTracks[i].callout.speakerId === act.actorId) {
-          liveCalloutTracks.splice(i, 1);
+
+      if (act.voiceProjection) {
+        const spAg = agentsMap[act.voiceProjection.speakerId];
+        const lsAg = agentsMap[act.voiceProjection.listenerId];
+        const blocked =
+          !spAg ||
+          !lsAg ||
+          gate?.agentId === act.voiceProjection.speakerId ||
+          gate?.agentId === act.voiceProjection.listenerId ||
+          spAg.status === 'NEEDS YOU' ||
+          lsAg.status === 'NEEDS YOU';
+        if (!blocked) {
+          const vpId = `vp_${act.id}`;
+          for (let i = liveVoiceTracks.length - 1; i >= 0; i--) {
+            const existingVp = liveVoiceTracks[i].voiceProjection;
+            if (
+              existingVp.id === vpId ||
+              existingVp.cueId === act.voiceProjection.cueId ||
+              existingVp.speakerId === act.voiceProjection.speakerId ||
+              existingVp.listenerId === act.voiceProjection.speakerId ||
+              existingVp.speakerId === act.voiceProjection.listenerId ||
+              existingVp.listenerId === act.voiceProjection.listenerId
+            ) {
+              liveVoiceTracks.splice(i, 1);
+            }
+          }
+          liveVoiceTracks.push({
+            voiceProjection: {
+              id: vpId,
+              ...act.voiceProjection,
+              progress: 0.05,
+            },
+            teamId: activeTeamId,
+            elapsedMs: 0,
+            durationMs: cueWindowMs + CALLOUT_EXPIRY_TAIL_MS,
+          });
         }
       }
-      liveCalloutTracks.push({
-        callout: {
-          id: `${act.id}_live_cue`,
-          cueId: act.voiceProjection?.cueId ?? act.id,
-          speakerId: act.actorId,
-          ...(act.targetAgentId ? { listenerId: act.targetAgentId } : {}),
-          mode: act.conversationMode ?? 'co_room',
-          mood: act.communicationMood ?? 'focus',
-          text: act.communicationText,
-          progress: 0.05,
-        },
-        voiceProjection: vp,
-        elapsedMs: 0,
-        durationMs: act.kind === 'command_briefing' ? 1250 : 1400,
-      });
     }
   }
 
   function snapshotCalloutsAndVoices(
     gate: PendingApprovalGate | null,
     agentsMap: Record<AgentId, AgentRuntimeState>,
+    activeTeamId: TeamId,
   ): {
     callouts: StageConversationCallout[];
     voiceProjections: StageVoiceProjection[];
   } {
     const callouts: StageConversationCallout[] = [];
     const voiceProjections: StageVoiceProjection[] = [];
+    const seenSpeakers = new Set<AgentId>();
     const seenVpIds = new Set<string>();
     for (let i = liveCalloutTracks.length - 1; i >= 0; i--) {
       const track = liveCalloutTracks[i];
       const spAg = agentsMap[track.callout.speakerId];
       if (
+        track.teamId !== activeTeamId ||
         !spAg ||
         gate?.agentId === track.callout.speakerId ||
         spAg.status === 'NEEDS YOU' ||
-        track.elapsedMs >= track.durationMs
+        track.elapsedMs >= track.endMs
       ) {
         liveCalloutTracks.splice(i, 1);
         continue;
       }
-      const p = track.durationMs > 0 ? Math.min(1, track.elapsedMs / track.durationMs) : 1;
-      callouts.unshift({ ...track.callout, progress: p });
-      if (track.voiceProjection && !seenVpIds.has(track.voiceProjection.id)) {
-        seenVpIds.add(track.voiceProjection.id);
-        voiceProjections.unshift({ ...track.voiceProjection, progress: p });
+      if (track.elapsedMs < track.startMs) {
+        continue;
       }
+      if (seenSpeakers.has(track.callout.speakerId)) {
+        continue;
+      }
+      seenSpeakers.add(track.callout.speakerId);
+      const span = Math.max(1, track.endMs - track.startMs);
+      const p = Math.max(0, Math.min(1, (track.elapsedMs - track.startMs) / span));
+      callouts.unshift({ ...track.callout, progress: p });
+    }
+    for (let i = liveVoiceTracks.length - 1; i >= 0; i--) {
+      const track = liveVoiceTracks[i];
+      const vp = track.voiceProjection;
+      const spAg = agentsMap[vp.speakerId];
+      const lsAg = agentsMap[vp.listenerId];
+      if (
+        track.teamId !== activeTeamId ||
+        !spAg ||
+        !lsAg ||
+        gate?.agentId === vp.speakerId ||
+        gate?.agentId === vp.listenerId ||
+        spAg.status === 'NEEDS YOU' ||
+        lsAg.status === 'NEEDS YOU' ||
+        track.elapsedMs >= track.durationMs
+      ) {
+        liveVoiceTracks.splice(i, 1);
+        continue;
+      }
+      if (seenVpIds.has(vp.id)) {
+        continue;
+      }
+      seenVpIds.add(vp.id);
+      const vpProgress = track.durationMs > 0 ? Math.min(1, track.elapsedMs / track.durationMs) : 1;
+      voiceProjections.unshift({ ...vp, progress: vpProgress });
     }
     return { callouts, voiceProjections };
   }
 
   function restoreCelebrationTrackPosesMut(
-    track: {
+    expiredTrack: {
+      teamId: TeamId;
       cue: StageCelebrationCue;
       priorPoses: Partial<Record<AgentId, { pose: AgentPose; facing: Facing }>>;
     },
     agentsMap: Record<AgentId, AgentRuntimeState>,
+    gate: PendingApprovalGate | null,
+    activeTeamId: TeamId,
   ): void {
-    for (const aid of track.cue.castAgentIds) {
-      const saved = track.priorPoses[aid];
+    if (expiredTrack.teamId !== activeTeamId) {
+      return;
+    }
+    for (const aid of expiredTrack.cue.castAgentIds) {
+      let newestRemaining: (typeof liveCelebrationTracks)[number] | undefined;
+      for (const other of liveCelebrationTracks) {
+        if (other.teamId !== activeTeamId || !other.cue.castAgentIds.includes(aid)) continue;
+        const beat = other.cue.agentBeats.find((b) => b.agentId === aid);
+        if (beat && !beat.overlayOnly) {
+          newestRemaining = other;
+        }
+      }
       const ag = agentsMap[aid];
+      if (newestRemaining) {
+        if (
+          ag &&
+          isCelebrationPose(ag.pose) &&
+          gate?.agentId !== aid &&
+          ag.status !== 'NEEDS YOU' &&
+          ag.path.length === 0 &&
+          ag.status !== 'WALKING'
+        ) {
+          ag.pose = newestRemaining.cue.pose;
+        }
+        continue;
+      }
+
+      const saved = celebrationBaselineByAgent.get(aid) ?? expiredTrack.priorPoses[aid];
+      celebrationBaselineByAgent.delete(aid);
       if (
         saved &&
         ag &&
-        ag.pose === track.cue.pose &&
+        isCelebrationPose(ag.pose) &&
+        gate?.agentId !== aid &&
         ag.status !== 'NEEDS YOU' &&
-        ag.path.length === 0
+        ag.path.length === 0 &&
+        ag.status !== 'WALKING'
       ) {
         ag.pose = saved.pose;
         ag.facing = saved.facing;
@@ -675,6 +827,7 @@ export function createRuntimeSlice({
       return false;
     }
     celebratedArchiveKeys.add(opts.archiveIdentityKey);
+    const activeTeamId = stateAccess.getState().teamId;
     const canonicalOut = resolveCanonicalOutboxPlacement(opts.rooms);
     const fallbackAnchor = canonicalOut?.monumentUV ?? { u: 2, v: 2 };
     const cfg = resolveCelebrationForOutputKind(opts.outputKind, opts.theme);
@@ -698,11 +851,20 @@ export function createRuntimeSlice({
             ag.path.length > 0 ||
             ag.status === 'WALKING'),
       );
-      if (ag) {
-        priorPoses[aid] = { pose: ag.pose, facing: ag.facing };
-        if (!overlayOnly) {
-          ag.pose = plan.pose;
+      if (ag && !overlayOnly) {
+        if (!celebrationBaselineByAgent.has(aid)) {
+          celebrationBaselineByAgent.set(
+            aid,
+            !isCelebrationPose(ag.pose)
+              ? { pose: ag.pose, facing: ag.facing }
+              : { pose: ag.chairSlot ? 'sit_desk' : 'stand_tablet', facing: ag.facing },
+          );
         }
+        const saved = celebrationBaselineByAgent.get(aid);
+        if (saved) {
+          priorPoses[aid] = saved;
+        }
+        ag.pose = plan.pose;
       }
       return {
         agentId: aid,
@@ -727,6 +889,7 @@ export function createRuntimeSlice({
         progress: 0.01,
         durationMs,
       },
+      teamId: activeTeamId,
       priorPoses,
       elapsedMs: 0,
       durationMs,
@@ -1237,6 +1400,8 @@ export function createRuntimeSlice({
         recipientApproachAct ? [effectiveHandoffAct, recipientApproachAct] : [effectiveHandoffAct],
         nextGate,
         nextAgents,
+        state.teamId,
+        ev.durationMs,
       );
       ensureAnimationLoop();
       return { nextThread, nextRetained, nextLiveEphemeralProps, fxToSpawn };
@@ -1521,8 +1686,10 @@ export function createRuntimeSlice({
         text: `Received ${label} from ${AGENT_ROSTER[fromAgentId].name}.`,
         progress: 0.05,
       },
+      teamId: stateAccess.getState().teamId,
       elapsedMs: 0,
-      durationMs: 1400,
+      startMs: 0,
+      endMs: 1400 + CALLOUT_EXPIRY_TAIL_MS,
     });
     return true;
   }
@@ -2235,10 +2402,26 @@ export function createRuntimeSlice({
       ev.event === 'run.started' ? [] : [...state.liveSmartTransfers];
     if (ev.event === 'run.started') {
       liveCalloutTracks.length = 0;
+      liveVoiceTracks.length = 0;
       liveOutboxGlowRemainingMs = 0;
       for (const track of liveCelebrationTracks.splice(0, liveCelebrationTracks.length)) {
-        restoreCelebrationTrackPosesMut(track, nextAgents);
+        restoreCelebrationTrackPosesMut(track, nextAgents, nextGate, state.teamId);
       }
+      for (const [aid, saved] of celebrationBaselineByAgent.entries()) {
+        const ag = nextAgents[aid];
+        if (
+          ag &&
+          isCelebrationPose(ag.pose) &&
+          nextGate?.agentId !== aid &&
+          ag.status !== 'NEEDS YOU' &&
+          ag.path.length === 0 &&
+          ag.status !== 'WALKING'
+        ) {
+          ag.pose = saved.pose;
+          ag.facing = saved.facing;
+        }
+      }
+      celebrationBaselineByAgent.clear();
     }
     let nextViewedRunId = state.viewedThreadRunId;
     let gateUpdatedForReplay: { updated: boolean; gate: PendingApprovalGate | null } = {
@@ -2270,7 +2453,13 @@ export function createRuntimeSlice({
           if (fb) nextFallback = fb;
         }
         if (!instantChoreographySnap && !state.freeze && !silentChoreography) {
-          enqueueLiveCalloutFromActs(compiledActs, nextGate, nextAgents);
+          enqueueLiveCalloutFromActs(
+            compiledActs,
+            nextGate,
+            nextAgents,
+            state.teamId,
+            ev.durationMs,
+          );
         }
         break;
       }
@@ -2282,7 +2471,13 @@ export function createRuntimeSlice({
           nextAuditProbes = nextAuditProbes.filter((p) => p.targetId !== assignee);
           nextLiveQaProbes = nextLiveQaProbes.filter((p) => p.targetId !== assignee);
           if (!instantChoreographySnap && !state.freeze && !silentChoreography) {
-            enqueueLiveCalloutFromActs(compiledActs, nextGate, nextAgents);
+            enqueueLiveCalloutFromActs(
+              compiledActs,
+              nextGate,
+              nextAgents,
+              state.teamId,
+              ev.durationMs,
+            );
           }
           const scheduled = tryScheduleLiveComposedStationActMut({
             actorId: assignee,
@@ -2403,11 +2598,20 @@ export function createRuntimeSlice({
             ? rawTarget
             : undefined;
         if (auditor) {
-          const qaStatus = ev.verdict === 'REVISE' ? 'QA REVISE' : 'QA PASS';
+          const rawVerdict: AuditVerdict | undefined =
+            ev.verdict === 'PASS' || ev.verdict === 'REVISE' ? ev.verdict : undefined;
+          const qaStatus =
+            rawVerdict === 'REVISE'
+              ? 'QA REVISE'
+              : rawVerdict === 'PASS'
+                ? 'QA PASS'
+                : 'QA SCAN';
           const qaActivity =
-            ev.verdict === 'REVISE'
+            rawVerdict === 'REVISE'
               ? 'Flagged revision notes during over-the-shoulder scan'
-              : 'Stamped QA PASS after over-the-shoulder verification';
+              : rawVerdict === 'PASS'
+                ? 'Stamped QA PASS after over-the-shoulder verification'
+                : 'Scanning deliverable over-the-shoulder';
           const qaAct =
             compiledActs.find((a) => a.actorId === auditor && a.kind === 'qa_over_shoulder') ??
             compiledActs[0];
@@ -2462,21 +2666,19 @@ export function createRuntimeSlice({
                 audAg.facing = qaAct.endFacing ?? audAg.facing;
                 audAg.status = qaAct.endStatus ?? qaStatus;
                 audAg.activity = qaAct.endActivity ?? qaActivity;
-                if (
-                  target &&
-                  qaAct.qaProbePlan &&
-                  qaAct.ephemeralRigPlan?.kind !== 'audit_spec_grid'
-                ) {
-                  nextAuditProbes = [
-                    ...nextAuditProbes,
-                    {
-                      auditorId: auditor,
-                      targetId: target,
-                      verdict: ev.verdict,
-                      fromUV: { ...qaAct.endUV },
-                      toUV: { ...qaAct.qaProbePlan.targetUV },
-                    },
-                  ];
+                if (target && qaAct.qaProbePlan) {
+                  if (qaAct.ephemeralRigPlan?.kind !== 'audit_spec_grid') {
+                    nextAuditProbes = [
+                      ...nextAuditProbes,
+                      {
+                        auditorId: auditor,
+                        targetId: target,
+                        verdict: rawVerdict ?? 'PASS',
+                        fromUV: { ...qaAct.endUV },
+                        toUV: { ...qaAct.qaProbePlan.targetUV },
+                      },
+                    ];
+                  }
                   nextLiveQaProbes = [
                     ...nextLiveQaProbes,
                     {
@@ -2485,11 +2687,11 @@ export function createRuntimeSlice({
                       ...(qaAct.qaProbePlan.eventId ? { eventId: qaAct.qaProbePlan.eventId } : {}),
                       auditorId: auditor,
                       targetId: target,
-                      verdict: qaAct.qaProbePlan.verdict,
+                      ...(qaAct.qaProbePlan.verdict ? { verdict: qaAct.qaProbePlan.verdict } : {}),
                       orbUV: { ...qaAct.qaProbePlan.auditorUV },
-                      orbZ: 34,
+                      orbZ: 72,
                       targetUV: { ...qaAct.qaProbePlan.targetUV },
-                      targetZ: 28,
+                      targetZ: 56,
                       progress: 0.1,
                       ...(qaAct.qaProbePlan.remote ? { remote: true } : {}),
                     },
@@ -2563,7 +2765,7 @@ export function createRuntimeSlice({
               }
             }
             if (!silentChoreography) {
-              enqueueLiveCalloutFromActs([qaAct], nextGate, nextAgents);
+              enqueueLiveCalloutFromActs([qaAct], nextGate, nextAgents, state.teamId, ev.durationMs);
             }
 
             ensureAnimationLoop();
@@ -2580,7 +2782,7 @@ export function createRuntimeSlice({
               audAg.bubble = null;
             }
             if (qaAct && !instantChoreographySnap && !state.freeze && !silentChoreography) {
-              enqueueLiveCalloutFromActs([qaAct], nextGate, nextAgents);
+              enqueueLiveCalloutFromActs([qaAct], nextGate, nextAgents, state.teamId, ev.durationMs);
               ensureAnimationLoop();
             }
             break;
@@ -2613,17 +2815,21 @@ export function createRuntimeSlice({
               audAg.bubble = null;
             }
           }
-          if (qaAct?.qaProbePlan && (rigConflicts || qaAct.ephemeralRigPlan?.kind !== 'audit_spec_grid')) {
-            nextAuditProbes = [
-              ...nextAuditProbes.filter((p) => p.auditorId !== auditor),
-              {
-                auditorId: auditor,
-                targetId: target,
-                verdict: ev.verdict,
-                fromUV: { ...qaAct.endUV },
-                toUV: { ...qaAct.qaProbePlan.targetUV },
-              },
-            ];
+          if (qaAct?.qaProbePlan) {
+            if (rigConflicts || qaAct.ephemeralRigPlan?.kind !== 'audit_spec_grid') {
+              nextAuditProbes = [
+                ...nextAuditProbes.filter((p) => p.auditorId !== auditor),
+                {
+                  auditorId: auditor,
+                  targetId: target,
+                  verdict: rawVerdict ?? 'PASS',
+                  fromUV: { ...qaAct.endUV },
+                  toUV: { ...qaAct.qaProbePlan.targetUV },
+                },
+              ];
+            } else {
+              nextAuditProbes = nextAuditProbes.filter((p) => p.auditorId !== auditor);
+            }
             nextLiveQaProbes = [
               ...nextLiveQaProbes.filter((p) => p.auditorId !== auditor),
               {
@@ -2632,11 +2838,11 @@ export function createRuntimeSlice({
                 ...(qaAct.qaProbePlan.eventId ? { eventId: qaAct.qaProbePlan.eventId } : {}),
                 auditorId: auditor,
                 targetId: target,
-                verdict: qaAct.qaProbePlan.verdict,
+                ...(qaAct.qaProbePlan.verdict ? { verdict: qaAct.qaProbePlan.verdict } : {}),
                 orbUV: { ...qaAct.qaProbePlan.auditorUV },
-                orbZ: 34,
+                orbZ: 72,
                 targetUV: { ...qaAct.qaProbePlan.targetUV },
-                targetZ: 28,
+                targetZ: 56,
                 progress: 0.4,
                 ...(qaAct.qaProbePlan.remote ? { remote: true } : {}),
               },
@@ -2646,7 +2852,7 @@ export function createRuntimeSlice({
             nextLiveQaProbes = nextLiveQaProbes.filter((p) => p.auditorId !== auditor);
           }
           if (qaAct && !instantChoreographySnap && !state.freeze && !silentChoreography) {
-            enqueueLiveCalloutFromActs([qaAct], nextGate, nextAgents);
+            enqueueLiveCalloutFromActs([qaAct], nextGate, nextAgents, state.teamId, ev.durationMs);
             ensureAnimationLoop();
           }
         }
@@ -2819,9 +3025,16 @@ export function createRuntimeSlice({
         nextFloatingFx = nextFloatingFx.filter(
           (fx) => !(fx.agentId === gateOwner && fx.text === 'DOSSIER RECEIVED'),
         );
+        celebrationBaselineByAgent.delete(gateOwner);
         for (let i = liveCalloutTracks.length - 1; i >= 0; i--) {
           if (liveCalloutTracks[i].callout.speakerId === gateOwner) {
             liveCalloutTracks.splice(i, 1);
+          }
+        }
+        for (let i = liveVoiceTracks.length - 1; i >= 0; i--) {
+          const vp = liveVoiceTracks[i].voiceProjection;
+          if (vp.speakerId === gateOwner || vp.listenerId === gateOwner) {
+            liveVoiceTracks.splice(i, 1);
           }
         }
         nextLiveQaProbes = nextLiveQaProbes.filter(
@@ -3173,7 +3386,7 @@ export function createRuntimeSlice({
       loadouts: state.agentLoadouts,
     });
 
-    const calloutsPatch = snapshotCalloutsAndVoices(nextGate, nextAgents);
+    const calloutsPatch = snapshotCalloutsAndVoices(nextGate, nextAgents, state.teamId);
     stateAccess.commit({
       activeRunId: resolvedActiveRunId,
       retainedThreadsByRun: nextRetained,
@@ -3208,6 +3421,16 @@ export function createRuntimeSlice({
           : null,
       ...boundThreadSync,
     });
+
+    if (
+      !instantChoreographySnap &&
+      !state.freeze &&
+      (liveCalloutTracks.length > 0 ||
+        liveVoiceTracks.length > 0 ||
+        liveCelebrationTracks.length > 0)
+    ) {
+      ensureAnimationLoop();
+    }
 
     if (!silentChoreography) {
       replay?.onLiveEventAccepted(ev);
@@ -3310,7 +3533,11 @@ export function createRuntimeSlice({
       }
     }
 
-    const landedCalloutsPatch = snapshotCalloutsAndVoices(state.pendingApprovalGate, nextAgents);
+    const landedCalloutsPatch = snapshotCalloutsAndVoices(
+      state.pendingApprovalGate,
+      nextAgents,
+      state.teamId,
+    );
     return {
       statePatch: {
         archivedOutputCount: nextOutputCount,
@@ -3422,6 +3649,7 @@ export function createRuntimeSlice({
       liveActorQueues.size === 0 &&
       supersededOutboxSeals.length === 0 &&
       liveCalloutTracks.length === 0 &&
+      liveVoiceTracks.length === 0 &&
       liveCelebrationTracks.length === 0 &&
       liveOutboxGlowRemainingMs <= 0
     ) {
@@ -3457,49 +3685,80 @@ export function createRuntimeSlice({
       mutated = true;
     }
 
+    if (liveVoiceTracks.length > 0) {
+      for (const track of liveVoiceTracks) {
+        track.elapsedMs += dtMs;
+      }
+      mutated = true;
+    }
+
     if (liveOutboxGlowRemainingMs > 0) {
       liveOutboxGlowRemainingMs = Math.max(0, liveOutboxGlowRemainingMs - dtMs);
       mutated = true;
     }
 
+    const expiredCelebrationTracks: Array<(typeof liveCelebrationTracks)[number]> = [];
     for (let i = liveCelebrationTracks.length - 1; i >= 0; i--) {
       const track = liveCelebrationTracks[i];
+      if (track.teamId !== state.teamId) {
+        liveCelebrationTracks.splice(i, 1);
+        mutated = true;
+        continue;
+      }
       track.elapsedMs = Math.min(track.durationMs, track.elapsedMs + dtMs);
       mutated = true;
       if (track.elapsedMs >= track.durationMs) {
-        restoreCelebrationTrackPosesMut(track, nextAgents);
         liveCelebrationTracks.splice(i, 1);
-      } else {
-        const p = track.durationMs > 0 ? Math.min(1, track.elapsedMs / track.durationMs) : 1;
-        track.cue = {
-          ...track.cue,
-          progress: p,
-          agentBeats: track.cue.castAgentIds.map((aid, idx) => {
-            const ag = nextAgents[aid];
-            const overlayOnly = Boolean(
-              ag &&
-                (state.pendingApprovalGate?.agentId === aid ||
-                  ag.status === 'NEEDS YOU' ||
-                  ag.path.length > 0 ||
-                  ag.status === 'WALKING'),
-            );
-            if (ag && overlayOnly && track.priorPoses[aid]) {
-              const prior = track.priorPoses[aid]!;
-              if (ag.pose === track.cue.pose && ag.status !== 'NEEDS YOU' && ag.path.length === 0) {
-                ag.pose = prior.pose;
-              }
-            }
-            const staggerRatio = Math.min(0.65, (idx * 80) / track.durationMs);
-            return {
-              agentId: aid,
-              uv: ag ? { u: ag.u, v: ag.v } : { ...track.cue.anchorUV },
-              pose: track.cue.pose,
-              progress: Math.max(0, Math.min(1, (p - staggerRatio) / Math.max(0.1, 1 - staggerRatio))),
-              overlayOnly,
-            };
-          }),
-        };
+        expiredCelebrationTracks.push(track);
       }
+    }
+    for (const expired of expiredCelebrationTracks) {
+      restoreCelebrationTrackPosesMut(
+        expired,
+        nextAgents,
+        state.pendingApprovalGate,
+        state.teamId,
+      );
+    }
+    if (!liveCelebrationTracks.some((tr) => tr.teamId === state.teamId)) {
+      celebrationBaselineByAgent.clear();
+    }
+    for (const track of liveCelebrationTracks) {
+      const p = track.durationMs > 0 ? Math.min(1, track.elapsedMs / track.durationMs) : 1;
+      track.cue = {
+        ...track.cue,
+        progress: p,
+        agentBeats: track.cue.castAgentIds.map((aid, idx) => {
+          const ag = nextAgents[aid];
+          const overlayOnly = Boolean(
+            ag &&
+              (state.pendingApprovalGate?.agentId === aid ||
+                ag.status === 'NEEDS YOU' ||
+                ag.path.length > 0 ||
+                ag.status === 'WALKING'),
+          );
+          if (ag && !isCelebrationPose(ag.pose)) {
+            celebrationBaselineByAgent.delete(aid);
+          } else if (
+            ag &&
+            overlayOnly &&
+            (state.pendingApprovalGate?.agentId === aid ||
+              ag.status === 'NEEDS YOU' ||
+              ag.path.length > 0 ||
+              ag.status === 'WALKING')
+          ) {
+            celebrationBaselineByAgent.delete(aid);
+          }
+          const staggerRatio = Math.min(0.65, (idx * 80) / track.durationMs);
+          return {
+            agentId: aid,
+            uv: ag ? { u: ag.u, v: ag.v } : { ...track.cue.anchorUV },
+            pose: track.cue.pose,
+            progress: Math.max(0, Math.min(1, (p - staggerRatio) / Math.max(0.1, 1 - staggerRatio))),
+            overlayOnly,
+          };
+        }),
+      };
     }
 
     for (let i = supersededOutboxSeals.length - 1; i >= 0; i--) {
@@ -4000,11 +4259,7 @@ export function createRuntimeSlice({
               }
             }
             if (act.kind === 'qa_over_shoulder') {
-              if (
-                act.qaProbePlan &&
-                nextAgents[act.qaProbePlan.targetId] &&
-                act.ephemeralRigPlan?.kind !== 'audit_spec_grid'
-              ) {
+              if (act.qaProbePlan && nextAgents[act.qaProbePlan.targetId]) {
                 const probeT = Math.max(0, Math.min(1, (t - walkFrac) / Math.max(0.1, 1 - walkFrac)));
                 const angle = probeT * Math.PI * 1.5;
                 const midU = act.qaProbePlan.remote
@@ -4013,16 +4268,20 @@ export function createRuntimeSlice({
                 const midV = act.qaProbePlan.remote
                   ? act.qaProbePlan.auditorUV.v + 0.16
                   : act.qaProbePlan.auditorUV.v * 0.45 + act.qaProbePlan.targetUV.v * 0.55;
-                nextAuditProbes = [
-                  ...nextAuditProbes.filter((p) => p.auditorId !== actorId),
-                  {
-                    auditorId: actorId,
-                    targetId: act.qaProbePlan.targetId,
-                    verdict: act.verdict ?? 'PASS',
-                    fromUV: { ...act.endUV },
-                    toUV: { ...act.qaProbePlan.targetUV },
-                  },
-                ];
+                if (act.ephemeralRigPlan?.kind !== 'audit_spec_grid') {
+                  nextAuditProbes = [
+                    ...nextAuditProbes.filter((p) => p.auditorId !== actorId),
+                    {
+                      auditorId: actorId,
+                      targetId: act.qaProbePlan.targetId,
+                      verdict: act.verdict ?? 'PASS',
+                      fromUV: { ...act.endUV },
+                      toUV: { ...act.qaProbePlan.targetUV },
+                    },
+                  ];
+                } else {
+                  nextAuditProbes = nextAuditProbes.filter((p) => p.auditorId !== actorId);
+                }
                 nextQaProbes.push({
                   id: act.qaProbePlan.id,
                   ...(act.qaProbePlan.runId ? { runId: act.qaProbePlan.runId } : {}),
@@ -4034,9 +4293,9 @@ export function createRuntimeSlice({
                     u: +(midU + Math.cos(angle) * 0.24).toFixed(3),
                     v: +(midV + Math.sin(angle) * 0.24).toFixed(3),
                   },
-                  orbZ: 34,
+                  orbZ: 72,
                   targetUV: { ...act.qaProbePlan.targetUV },
-                  targetZ: 28,
+                  targetZ: 56,
                   progress: probeT,
                   ...(act.qaProbePlan.remote ? { remote: true } : {}),
                 });
@@ -4089,17 +4348,29 @@ export function createRuntimeSlice({
       }
     }
 
+    if (!mutated) {
+      const stillAny =
+        liveActorQueues.size > 0 ||
+        supersededOutboxSeals.length > 0 ||
+        liveCalloutTracks.length > 0 ||
+        liveVoiceTracks.length > 0 ||
+        liveCelebrationTracks.length > 0 ||
+        liveOutboxGlowRemainingMs > 0;
+      return { patch: {}, anyLiveActsActive: stillAny, fxToSpawn, toasts };
+    }
+
+    const calloutSnap = snapshotCalloutsAndVoices(
+      state.pendingApprovalGate,
+      nextAgents,
+      state.teamId,
+    );
     const anyLiveActsActive =
       liveActorQueues.size > 0 ||
       supersededOutboxSeals.length > 0 ||
       liveCalloutTracks.length > 0 ||
+      liveVoiceTracks.length > 0 ||
       liveCelebrationTracks.length > 0 ||
       liveOutboxGlowRemainingMs > 0;
-    if (!mutated) {
-      return { patch: {}, anyLiveActsActive, fxToSpawn, toasts };
-    }
-
-    const calloutSnap = snapshotCalloutsAndVoices(state.pendingApprovalGate, nextAgents);
     const freshForSync = stateAccess.getState();
     const beatRunId = freshForSync.activeRunId ?? freshForSync.activeLiveThreadId;
     const beatThreadSync = beatRunId
@@ -4348,7 +4619,9 @@ export function createRuntimeSlice({
     committedArchiveKeys.clear();
     celebratedArchiveKeys.clear();
     liveCalloutTracks.length = 0;
+    liveVoiceTracks.length = 0;
     liveCelebrationTracks.length = 0;
+    celebrationBaselineByAgent.clear();
     liveOutboxGlowRemainingMs = 0;
     reservedOutputIds.clear();
     approvedSealingContextByRun.clear();

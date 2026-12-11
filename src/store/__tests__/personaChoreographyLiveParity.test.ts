@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type {
   AgentRuntimeAdapter,
   ApprovalGateResolution,
@@ -9,7 +9,7 @@ import { MockScenarioAdapter } from '../../engine/mockScenarioAdapter';
 import { doesRectsOverlap } from '../../engine/pathfinding';
 import { MCP_MODULES } from '../../engine/roles';
 import type { AgentId, AuditVerdict, RuntimeEvent } from '../../engine/types';
-import { createWorkspaceStore } from '../createWorkspaceStore';
+import { createWorkspaceStore, selectDisplayedStage } from '../createWorkspaceStore';
 
 function createControlledAdapter() {
   let listener: ((ev: RuntimeEvent) => void) | null = null;
@@ -164,6 +164,16 @@ describe('Audit Round 1 Revisions: Live 60fps vs Replay QA & Paired Dossier Pari
         expect(midRig?.verdict).toBe(verdict);
         expect(midRig?.phase).toBe('active');
         expect(midState.liveAuditProbes.filter((p) => p.auditorId === 'leo')).toHaveLength(0);
+        expect(midState.liveQaProbes).toHaveLength(1);
+        expect(midState.liveQaProbes[0]).toMatchObject({
+          runId,
+          eventId: `qa_${verdict}`,
+          auditorId: 'leo',
+          targetId: 'kai',
+          verdict,
+        });
+        expect(midState.liveQaProbes[0].orbZ).toBeGreaterThanOrEqual(72);
+        expect(midState.liveQaProbes[0].targetZ).toBeGreaterThanOrEqual(56);
 
         const leoApproach = midRig!.approaches.find((a) => a.agentId === 'leo')!.uv;
         const kaiApproach = midRig!.approaches.find((a) => a.agentId === 'kai')!.uv;
@@ -187,12 +197,15 @@ describe('Audit Round 1 Revisions: Live 60fps vs Replay QA & Paired Dossier Pari
         expect(endState.liveAgentPresentation).toEqual({});
         expect(endState.livePropPresentationOverrides).toEqual([]);
         expect(endState.liveAuditProbes.filter((p) => p.auditorId === 'leo')).toHaveLength(0);
+        expect(endState.liveQaProbes).toEqual([]);
         expect(endState.agents.leo.status).toBe(verdict === 'REVISE' ? 'QA REVISE' : 'QA PASS');
         expect(endState.agents.kai.status).toBe('QA REVIEWED');
 
         // Replay the same Thread entry and confirm live/replay parity at 0.45
         const qaEntry = endState.threadEntries.find((e) => e.eventType === 'qa.completed')!;
         store.actions.startThreadReplay(qaEntry.id);
+        store.actions.seekReplay(0);
+        expect(store.getState().replaySession!.workingStage.qaProbes ?? []).toEqual([]);
         store.actions.seekReplay(HARNESS_FROZEN_REPLAY_PROGRESS);
         const replayStage = store.getState().replaySession!.workingStage;
         const replayRig = replayStage.ephemeralProps.find((p) => p.kind === 'audit_spec_grid');
@@ -202,6 +215,18 @@ describe('Audit Round 1 Revisions: Live 60fps vs Replay QA & Paired Dossier Pari
         expect(replayRig?.v).toBeCloseTo(midRig!.v, 2);
         expect(replayRig?.approaches).toEqual(midRig!.approaches);
         expect(replayStage.auditProbes).toEqual([]);
+        expect(replayStage.qaProbes).toHaveLength(1);
+        expect(replayStage.qaProbes![0]).toMatchObject({
+          runId,
+          eventId: `qa_${verdict}`,
+          auditorId: 'leo',
+          targetId: 'kai',
+          verdict,
+        });
+        expect(replayStage.qaProbes![0].orbZ).toBeGreaterThanOrEqual(72);
+        expect(replayStage.qaProbes![0].targetZ).toBeGreaterThanOrEqual(56);
+        store.actions.seekReplay(1);
+        expect(store.getState().replaySession!.workingStage.qaProbes ?? []).toEqual([]);
       } finally {
         store.dispose();
       }
@@ -242,12 +267,13 @@ describe('Audit Round 1 Revisions: Live 60fps vs Replay QA & Paired Dossier Pari
         summary: 'All physical audit partner slots occupied.',
       });
 
-      stepFrames(store, 28, 1 / 60);
+      stepFrames(store, 38, 1 / 60);
       const midState = store.getState();
       expect(midState.liveEphemeralProps.some((p) => p.kind === 'audit_spec_grid')).toBe(true);
       expect(midState.liveAuditProbes.filter((p) => p.auditorId === 'leo')).toHaveLength(0);
+      expect(midState.liveQaProbes.filter((p) => p.auditorId === 'leo')).toHaveLength(1);
 
-      // Interrupt with hitl.requested on kai mid-act -> both queues and live rig clean up immediately
+      // Interrupt with hitl.requested on kai mid-act -> both queues, live rig, and QA probe clean up immediately
       emit({
         ts: '2026-12-05T09:42:06Z',
         eventId: 'gate_preempt',
@@ -266,12 +292,14 @@ describe('Audit Round 1 Revisions: Live 60fps vs Replay QA & Paired Dossier Pari
       const preempted = store.getState();
       expect(preempted.agents.kai.status).toBe('NEEDS YOU');
       expect(preempted.liveEphemeralProps).toEqual([]);
+      expect(preempted.liveQaProbes).toEqual([]);
       expect(preempted.liveAgentPresentation).toEqual({});
 
       // Advance simulation; preempted partner queue must not overwrite NEEDS YOU or resurrect rig
       stepFrames(store, 80, 1 / 60);
       expect(store.getState().agents.kai.status).toBe('NEEDS YOU');
       expect(store.getState().liveEphemeralProps).toEqual([]);
+      expect(store.getState().liveQaProbes).toEqual([]);
     } finally {
       store.dispose();
     }
@@ -969,5 +997,458 @@ describe('Audit Round 2 Final Revisions: Recipient Gate Preemption Resumption & 
     } finally {
       store.dispose();
     }
+  });
+});
+
+function withManualRafPump<T>(run: (pump: {
+  pumpFrame: () => number | null;
+  pumpUntil: (predicate: () => boolean, maxFrames?: number) => number;
+  nowMs: () => number;
+  pendingCount: () => number;
+}) => T): T {
+  let seq = 0;
+  let now = 1000;
+  const queue = new Map<number, (ts: number) => void>();
+  vi.stubGlobal('requestAnimationFrame', (cb: (ts: number) => void) => {
+    const id = ++seq;
+    queue.set(id, cb);
+    return id;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+    queue.delete(id);
+  });
+
+  const pumpFrame = (): number | null => {
+    const nextEntry = queue.entries().next().value as [number, (ts: number) => void] | undefined;
+    if (!nextEntry) return null;
+    queue.delete(nextEntry[0]);
+    now += 1000 / 60;
+    nextEntry[1](now);
+    return now;
+  };
+
+  const pumpUntil = (predicate: () => boolean, maxFrames = 400): number => {
+    let steps = 0;
+    while (!predicate() && steps < maxFrames) {
+      if (pumpFrame() === null) break;
+      steps++;
+    }
+    return steps;
+  };
+
+  try {
+    return run({
+      pumpFrame,
+      pumpUntil,
+      nowMs: () => now,
+      pendingCount: () => queue.size,
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
+
+describe('Audit Round 1 Blocking Phase B Fixes (Regressions)', () => {
+  it('handles neutral QA verdict on valid co-present audit_spec_grid duo and emits zero probes for absent or invalid targets (Fix 3)', () => {
+    const { adapter, emit } = createControlledAdapter();
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      initialPreset: 'lshape',
+      initialSquad: ['ara', 'zoe', 'kai', 'leo'],
+      adapter,
+    });
+
+    try {
+      store.actions.openRoomPicker(0, 0, 'replace', 400, 300);
+      store.actions.confirmRoomSelection('lounge');
+      store.actions.submitCommandPrompt();
+      const runId = store.getState().activeLiveThreadId!;
+
+      // 1. Positive neutral verdict (undefined) on valid duo
+      emit({
+        ts: '2026-12-05T09:42:02Z',
+        eventId: 'qa_neutral_valid',
+        lifecycle: 'completed',
+        startedAt: '2026-12-05T09:42:00Z',
+        endedAt: '2026-12-05T09:42:03Z',
+        durationMs: 3000,
+        runId,
+        event: 'qa.completed',
+        from: 'leo',
+        to: 'kai',
+        agentId: 'leo',
+        targetAgentId: 'kai',
+        role: 'auditor',
+        station: 'qa_review',
+        title: 'Neutral QA Scan On Grid',
+      });
+
+      stepFrames(store, 38, 1 / 60);
+      const midNeutral = store.getState();
+      expect(midNeutral.liveEphemeralProps.some((p) => p.kind === 'audit_spec_grid')).toBe(true);
+      expect(midNeutral.liveQaProbes).toHaveLength(1);
+      expect(midNeutral.liveQaProbes[0].auditorId).toBe('leo');
+      expect(midNeutral.liveQaProbes[0].targetId).toBe('kai');
+      expect(midNeutral.liveQaProbes[0].verdict).toBeUndefined();
+      expect(midNeutral.liveQaProbes[0].orbZ).toBeGreaterThanOrEqual(72);
+      expect(midNeutral.liveQaProbes[0].targetZ).toBeGreaterThanOrEqual(56);
+
+      stepFrames(store, 60, 1 / 60);
+      expect(store.getState().liveQaProbes).toEqual([]);
+      expect(store.getState().agents.leo.status).toBe('QA SCAN');
+
+      // Replay neutral entry
+      const neutralEntry = store
+        .getState()
+        .threadEntries.find((e) => e.eventId === 'qa_neutral_valid')!;
+      store.actions.startThreadReplay(neutralEntry.id);
+      store.actions.seekReplay(HARNESS_FROZEN_REPLAY_PROGRESS);
+      const replayNeutral = store.getState().replaySession!.workingStage;
+      expect(replayNeutral.qaProbes).toHaveLength(1);
+      expect(replayNeutral.qaProbes![0].verdict).toBeUndefined();
+      expect(replayNeutral.qaProbes![0].orbZ).toBeGreaterThanOrEqual(72);
+      expect(replayNeutral.qaProbes![0].targetZ).toBeGreaterThanOrEqual(56);
+      store.actions.seekReplay(1);
+      expect(store.getState().replaySession!.workingStage.qaProbes ?? []).toEqual([]);
+      store.actions.returnToLive();
+
+      // 2. Negative guard: missing target, inactive target ('finn'), same-agent target ('leo') emit 0 probes
+      const invalidCases = [
+        { eventId: 'qa_absent_target', targetAgentId: undefined },
+        { eventId: 'qa_inactive_target', targetAgentId: 'finn' as AgentId },
+        { eventId: 'qa_self_target', targetAgentId: 'leo' as AgentId },
+      ];
+      for (const tc of invalidCases) {
+        emit({
+          ts: '2026-12-05T09:42:05Z',
+          eventId: tc.eventId,
+          lifecycle: 'completed',
+          runId,
+          event: 'qa.completed',
+          from: 'leo',
+          agentId: 'leo',
+          ...(tc.targetAgentId ? { to: tc.targetAgentId, targetAgentId: tc.targetAgentId } : {}),
+          role: 'auditor',
+          station: 'qa_review',
+          verdict: 'REVISE',
+          title: `Invalid QA Target ${tc.eventId}`,
+        });
+        stepFrames(store, 36, 1 / 60);
+        expect(store.getState().liveQaProbes).toEqual([]);
+        expect(store.getState().liveEphemeralProps.some((p) => p.kind === 'audit_spec_grid')).toBe(
+          false,
+        );
+        stepFrames(store, 60, 1 / 60);
+
+        const invEntry = store.getState().threadEntries.find((e) => e.eventId === tc.eventId)!;
+        store.actions.startThreadReplay(invEntry.id);
+        store.actions.seekReplay(HARNESS_FROZEN_REPLAY_PROGRESS);
+        const invStage = store.getState().replaySession!.workingStage;
+        expect(invStage.qaProbes ?? []).toEqual([]);
+        expect(invStage.ephemeralProps.some((p) => p.kind === 'audit_spec_grid')).toBe(false);
+        store.actions.returnToLive();
+      }
+    } finally {
+      store.dispose();
+    }
+  });
+
+  it('restores true pre-celebration poses across overlapping live output.archived celebrations without stranding poses or overwriting Approval Gates (Fix 1)', () => {
+    withManualRafPump(({ pumpUntil, pendingCount }) => {
+      const { adapter, emit } = createControlledAdapter();
+      const store = createWorkspaceStore({
+        autoAnimate: true,
+        initialPreset: 'quad',
+        initialSquad: ['ara', 'zoe', 'kai', 'leo'],
+        adapter,
+      });
+
+      try {
+        const baselineSpotlight = selectDisplayedStage(store.getState()).spotlight;
+        const baselinePose = {
+          ara: { pose: store.getState().agents.ara.pose, facing: store.getState().agents.ara.facing },
+          leo: { pose: store.getState().agents.leo.pose, facing: store.getState().agents.leo.facing },
+        };
+
+        store.actions.submitCommandPrompt();
+        const runId = store.getState().activeLiveThreadId!;
+
+        // Put Zoe into active Approval Gate so celebrations must stay overlayOnly on Zoe
+        emit({
+          ts: '2026-12-05T09:42:02Z',
+          eventId: 'gate_zoe_before_celeb',
+          lifecycle: 'completed',
+          runId,
+          event: 'hitl.requested',
+          from: 'zoe',
+          to: 'owner',
+          agentId: 'zoe',
+          role: 'creator',
+          gateKind: 'pre_publish',
+          interactiveGate: true,
+          title: 'Zoe Gate Guard',
+        });
+        expect(store.getState().agents.zoe.status).toBe('NEEDS YOU');
+        expect(store.getState().agents.zoe.pose).toBe('stand_tablet');
+
+        // Archive A -> design_kit ('clap')
+        emit({
+          ts: '2026-12-05T09:42:04Z',
+          eventId: 'ev_arch_a',
+          lifecycle: 'completed',
+          runId,
+          event: 'output.archived',
+          from: 'kai',
+          agentId: 'kai',
+          outputId: 'out_overlap_a',
+          outputNumber: 12,
+          outputKind: 'design_kit',
+          title: 'Archive A Kit',
+        });
+        pumpUntil(() => store.getState().liveCelebrations.length === 1);
+        expect(store.getState().liveCelebrations[0].kind).toBe('confetti');
+        expect(store.getState().agents.ara.pose).toBe('clap');
+        expect(store.getState().agents.leo.pose).toBe('clap');
+        expect(store.getState().agents.zoe.status).toBe('NEEDS YOU');
+        expect(store.getState().agents.zoe.pose).toBe('stand_tablet');
+
+        // Archive B while A is still active -> audit_verdict ('wave')
+        emit({
+          ts: '2026-12-05T09:42:05Z',
+          eventId: 'ev_arch_b',
+          lifecycle: 'completed',
+          runId,
+          event: 'output.archived',
+          from: 'kai',
+          agentId: 'kai',
+          outputId: 'out_overlap_b',
+          outputNumber: 13,
+          outputKind: 'audit_verdict',
+          title: 'Archive B Verdict',
+        });
+        pumpUntil(
+          () => store.getState().liveCelebrations.some((c) => c.kind === 'harmonic_wave'),
+          200,
+        );
+        const overlapStage = selectDisplayedStage(store.getState());
+        expect(overlapStage.celebrations).toHaveLength(2);
+        for (const cel of overlapStage.celebrations ?? []) {
+          expect(cel.castAgentIds).toEqual(overlapStage.activeAgentIds);
+        }
+        expect(store.getState().agents.ara.pose).toBe('wave');
+        expect(store.getState().agents.leo.pose).toBe('wave');
+        expect(store.getState().agents.zoe.status).toBe('NEEDS YOU');
+        expect(store.getState().agents.zoe.pose).toBe('stand_tablet');
+
+        // Pump past A expiration while B remains active -> Ara/Leo keep 'wave', baseline NOT lost
+        pumpUntil(() => store.getState().liveCelebrations.length === 1, 200);
+        const afterAStage = selectDisplayedStage(store.getState());
+        expect(afterAStage.celebrations).toHaveLength(1);
+        expect(afterAStage.celebrations![0].kind).toBe('harmonic_wave');
+        expect(afterAStage.celebrations![0].castAgentIds).toEqual(afterAStage.activeAgentIds);
+        expect(store.getState().agents.ara.pose).toBe('wave');
+        expect(store.getState().agents.leo.pose).toBe('wave');
+        expect(store.getState().agents.zoe.status).toBe('NEEDS YOU');
+        expect(store.getState().agents.zoe.pose).toBe('stand_tablet');
+
+        // Pump until final celebration B expires -> idle baselines restored, sealing pose preserved, 0 stranded celebration poses
+        pumpUntil(() => store.getState().liveCelebrations.length === 0 && pendingCount() === 0, 220);
+        const afterAll = store.getState();
+        const afterAllStage = selectDisplayedStage(afterAll);
+        expect(afterAll.liveCelebrations).toEqual([]);
+        expect(afterAllStage.celebrations ?? []).toEqual([]);
+        expect(afterAllStage.spotlight).toEqual(baselineSpotlight);
+        for (const aid of afterAll.activeAgentIds) {
+          expect(['wave', 'cheer', 'clap']).not.toContain(afterAll.agents[aid].pose);
+        }
+        expect(afterAll.agents.ara.pose).toBe(baselinePose.ara.pose);
+        expect(afterAll.agents.ara.facing).toBe(baselinePose.ara.facing);
+        expect(afterAll.agents.kai.pose).toBe('stand_tablet');
+        expect(afterAll.agents.leo.pose).toBe(baselinePose.leo.pose);
+        expect(afterAll.agents.leo.facing).toBe(baselinePose.leo.facing);
+        expect(afterAll.agents.zoe.status).toBe('NEEDS YOU');
+        expect(afterAll.agents.zoe.pose).toBe('stand_tablet');
+      } finally {
+        store.dispose();
+      }
+    });
+  });
+
+  it('schedules all authored multi-speaker lines and binds live VoiceProjectionSvg through +600ms expiry parity across autoAnimate frames (Fix 2)', () => {
+    withManualRafPump(({ pumpFrame, nowMs, pendingCount }) => {
+      const { adapter, emit } = createControlledAdapter();
+      const store = createWorkspaceStore({
+        autoAnimate: true,
+        initialPreset: 'quad',
+        initialSquad: ['ara', 'miro', 'zoe', 'kai'],
+        adapter,
+      });
+
+      try {
+        store.actions.submitCommandPrompt();
+        const runId = store.getState().activeLiveThreadId!;
+        const startNow = nowMs();
+
+        emit({
+          ts: '2026-12-05T09:42:02Z',
+          eventId: 'ev_holo_dialogue_1',
+          lifecycle: 'completed',
+          startedAt: '2026-12-05T09:42:00Z',
+          endedAt: '2026-12-05T09:42:03Z',
+          durationMs: 3000,
+          runId,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'miro',
+          agentId: 'miro',
+          role: 'strategist',
+          station: 'holo_table',
+          title: 'Multi-Line Holo Exchange',
+          summary: 'Ara and Miro coordinate across Command and Pitch Holo-Table.',
+          dialogue: {
+            lines: [
+              {
+                speakerId: 'ara',
+                listenerId: 'miro',
+                text: 'Ara initiating multi-room funnel alignment.',
+                mood: 'focus',
+                channel: 'holo_comms',
+                offsetRatio: 0.05,
+                durationRatio: 0.4,
+              },
+              {
+                speakerId: 'miro',
+                listenerId: 'ara',
+                text: 'Miro confirming telemetry lock on Pitch Holo-Table.',
+                mood: 'approved',
+                channel: 'holo_comms',
+                offsetRatio: 0.42,
+                durationRatio: 0.5,
+              },
+            ],
+          },
+        });
+
+        expect(pendingCount()).toBeGreaterThan(0);
+
+        let sawAraLine = false;
+        let sawMiroLineAfter1400ms = false;
+        let sawVoiceAt3300ms = false;
+
+        for (let i = 0; i < 240; i++) {
+          if (pumpFrame() === null) break;
+          const elapsedMs = nowMs() - startNow;
+          const st = store.getState();
+
+          if (elapsedMs >= 250 && elapsedMs <= 1200) {
+            const araCallout = st.liveConversationCallouts.find((c) => c.speakerId === 'ara');
+            if (araCallout) {
+              expect(araCallout.listenerId).toBe('miro');
+              expect(araCallout.mode).toBe('holo_comms');
+              expect(araCallout.mood).toBe('focus');
+              expect(araCallout.text).toBe('Ara initiating multi-room funnel alignment.');
+              expect(st.liveVoiceProjections).toHaveLength(1);
+              expect(st.liveVoiceProjections[0]).toMatchObject({
+                speakerId: 'ara',
+                listenerId: 'miro',
+              });
+              sawAraLine = true;
+            }
+          }
+
+          if (elapsedMs >= 1650 && elapsedMs <= 2700) {
+            const miroCallout = st.liveConversationCallouts.find((c) => c.speakerId === 'miro');
+            if (miroCallout) {
+              expect(miroCallout.listenerId).toBe('ara');
+              expect(miroCallout.mode).toBe('holo_comms');
+              expect(miroCallout.mood).toBe('approved');
+              expect(miroCallout.text).toBe('Miro confirming telemetry lock on Pitch Holo-Table.');
+              expect(st.liveVoiceProjections).toHaveLength(1);
+              sawMiroLineAfter1400ms = true;
+            }
+          }
+
+          // Line 2 raw end = 3000 * (0.42 + 0.50) = 2760ms; +600ms tail = 3360ms; voice = 3600ms
+          if (elapsedMs >= 3250 && elapsedMs <= 3450) {
+            if (st.liveVoiceProjections.length === 1) {
+              sawVoiceAt3300ms = true;
+            }
+          }
+        }
+
+        expect(sawAraLine).toBe(true);
+        expect(sawMiroLineAfter1400ms).toBe(true);
+        expect(sawVoiceAt3300ms).toBe(true);
+        expect(store.getState().liveConversationCallouts).toEqual([]);
+        expect(store.getState().liveVoiceProjections).toEqual([]);
+
+        // Mid-cue Approval Gate suppresses Gate owner callout & paired voice projection on the exact same snapshot
+        emit({
+          ts: '2026-12-05T09:42:08Z',
+          eventId: 'ev_holo_dialogue_gate',
+          lifecycle: 'completed',
+          durationMs: 3000,
+          runId,
+          event: 'task.assigned',
+          from: 'ara',
+          to: 'miro',
+          agentId: 'miro',
+          role: 'strategist',
+          station: 'holo_table',
+          title: 'Pre-Gate Exchange',
+          dialogue: {
+            lines: [
+              {
+                speakerId: 'ara',
+                listenerId: 'miro',
+                text: 'Ara line before gate interruption.',
+                mood: 'focus',
+                channel: 'holo_comms',
+                offsetRatio: 0,
+                durationRatio: 0.4,
+              },
+              {
+                speakerId: 'miro',
+                listenerId: 'ara',
+                text: 'Miro line must vanish on Approval Gate.',
+                mood: 'focus',
+                channel: 'holo_comms',
+                offsetRatio: 0.25,
+                durationRatio: 0.5,
+              },
+            ],
+          },
+        });
+        const gateStart = nowMs();
+        while (nowMs() - gateStart < 950) {
+          if (pumpFrame() === null) break;
+        }
+        expect(store.getState().liveConversationCallouts.some((c) => c.speakerId === 'miro')).toBe(
+          true,
+        );
+        expect(store.getState().liveVoiceProjections).toHaveLength(1);
+
+        emit({
+          ts: '2026-12-05T09:42:09Z',
+          eventId: 'ev_miro_mid_gate',
+          lifecycle: 'completed',
+          runId,
+          event: 'hitl.requested',
+          from: 'miro',
+          to: 'owner',
+          agentId: 'miro',
+          role: 'strategist',
+          gateKind: 'spec_signoff',
+          interactiveGate: true,
+          title: 'Interrupt Conversation',
+        });
+
+        const postGate = store.getState();
+        expect(postGate.liveConversationCallouts.some((c) => c.speakerId === 'miro')).toBe(false);
+        expect(postGate.liveVoiceProjections).toEqual([]);
+      } finally {
+        store.dispose();
+      }
+    });
   });
 });
