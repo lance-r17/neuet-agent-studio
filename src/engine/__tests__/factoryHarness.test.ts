@@ -7,17 +7,27 @@ import { describe, expect, it } from 'vitest';
 import {
   checkHostParity,
   classifyLocalBranchesForTeardown,
+  evaluatePrTeardown,
+  parseCliArgs,
+  runPreAudit,
   validateFactoryRepo,
   validateFactoryTraces,
   validateSchemaTemplates,
   validateSimLedger,
+  verifyDeployPagesRunForMergedPr,
   verifyPrEvidence,
 } from '../../../scripts/check-factory.mjs';
 import {
   classifyCiDiff,
   classifyPathsForE2E,
+  classifyRiskFromEntries,
+  classifyRiskFromPaths,
+  classifyRiskFromRefs,
   isInertDocPath,
+  isRenderAffectingPath,
   parseNulPathList,
+  readFrozenGitDiff,
+  selectRequiredAuditCards,
 } from '../../../scripts/lib/ci-diff-classifier.mjs';
 import {
   createGlossaryMatcher,
@@ -387,6 +397,21 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         ).toBe(true);
       }
 
+      // Removing Risk Band or Blast Radius & Rollback Note from Implementation or Audit Dossier FAILS
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace('- **Risk Band**: `LOW` | `MEDIUM` | `HIGH` (`challengerMode`: `optional` | `ui-targeted` | `mandatory`)', '- **Band**: removed'),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-impl-risk-metadata-body')).toBe(true);
+
+      fs.writeFileSync(
+        dossierPath,
+        originalDossier.replace('- **Blast Radius & Rollback Note**: `verified (<independent disposition>)` | `not-required (non-HIGH)`', '- **Rollback**: removed'),
+        'utf8',
+      );
+      expect(validateSchemaTemplates(tmp).errors.some((e) => e.rule === 'schema-audit-metadata-body')).toBe(true);
+
       // Restore dossier template and test AST active-doc link/prose scanning vs ignored inline code/comments
       fs.writeFileSync(dossierPath, originalDossier, 'utf8');
       fs.cpSync(path.join(REPO_ROOT, 'docs/adr'), path.join(tmp, 'docs/adr'), { recursive: true });
@@ -695,6 +720,11 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
         expect(fs.existsSync(path.join(homeDir, 'skills/audit-checks/stale.md'))).toBe(false);
         expect(fs.readFileSync(path.join(homeDir, 'skills/custom-unmanaged/SKILL.md'), 'utf8')).toBe('keep me intact\n');
         expect(fs.readFileSync(path.join(homeDir, 'MEMORY.md'), 'utf8')).toBe(`# Memory\n- sentinel ${slug}\n`);
+        expect(
+          fs.readFileSync(path.join(homeDir, 'skills/audit-checks/SKILL.md')),
+        ).toEqual(
+          fs.readFileSync(path.join(REPO_ROOT, 'docs/factory/skills/audit-checks/SKILL.md')),
+        );
       }
 
       const passParity = checkHostParity({ repoRoot: REPO_ROOT, homeDir: tmpHome });
@@ -714,6 +744,13 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       fs.writeFileSync(araSoul, `${savedAraSoul} `, 'utf8');
       expect(checkHostParity({ repoRoot: REPO_ROOT, homeDir: tmpHome }).errors.some((e) => e.rule === 'host-soul-drift')).toBe(true);
       fs.writeFileSync(araSoul, savedAraSoul, 'utf8');
+
+      // 1-byte managed audit-checks/SKILL.md drift FAILS
+      const leoAuditSkill = path.join(botsDir, 'nas-auditor-leo/skills/audit-checks/SKILL.md');
+      const savedAuditSkill = fs.readFileSync(leoAuditSkill, 'utf8');
+      fs.writeFileSync(leoAuditSkill, `${savedAuditSkill}\n`, 'utf8');
+      expect(checkHostParity({ repoRoot: REPO_ROOT, homeDir: tmpHome }).errors.some((e) => e.rule === 'host-skill-file-drift')).toBe(true);
+      fs.writeFileSync(leoAuditSkill, savedAuditSkill, 'utf8');
 
       // Missing managed skill file FAILS
       const cardPath = path.join(botsDir, 'nas-auditor-leo/skills/audit-checks/host-config-audit.md');
@@ -847,5 +884,1073 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       expect(checkoutDrift.skipE2E).toBe(false);
       expect(checkoutDrift.reason).toBe('merge-checkout-non-inert-drift');
     });
+  });
+
+  it('Issue #52 C2: deterministic blast-radius risk classifier, card selection, frozen Git diff reader, --paths inspection, and CLI exit codes', () => {
+    const CHECK_FACTORY_SCRIPT = path.join(REPO_ROOT, 'scripts/check-factory.mjs');
+    const CARD_VISUAL = 'docs/factory/skills/audit-checks/visual-overlap-crop.md';
+    const CARD_WK = 'docs/factory/skills/audit-checks/wkwebview-containment.md';
+    const CARD_HOST = 'docs/factory/skills/audit-checks/host-config-audit.md';
+    const CARD_UI = 'docs/factory/skills/audit-checks/ui-evidence-redesign.md';
+
+    // 1. Inclusive LOC & path boundaries (150/151, 500/501, 12/13)
+    expect(classifyRiskFromEntries([{ path: 'docs/factory/README.md', additions: 100, deletions: 50 }])).toMatchObject({
+      ok: true,
+      band: 'LOW',
+      challengerMode: 'optional',
+      changedLines: 150,
+      pathCount: 1,
+      requiredCards: [CARD_UI],
+    });
+    expect(classifyRiskFromEntries([{ path: 'docs/factory/README.md', additions: 101, deletions: 50 }])).toMatchObject({
+      ok: true,
+      band: 'MEDIUM',
+      challengerMode: 'ui-targeted',
+      changedLines: 151,
+      pathCount: 1,
+    });
+    expect(classifyRiskFromEntries([{ path: 'src/components/stage/IsoCanvas.tsx', additions: 300, deletions: 200 }])).toMatchObject({
+      ok: true,
+      band: 'MEDIUM',
+      challengerMode: 'ui-targeted',
+      changedLines: 500,
+      requiredCards: [CARD_VISUAL, CARD_UI],
+    });
+    expect(classifyRiskFromEntries([{ path: 'src/components/stage/IsoCanvas.tsx', additions: 301, deletions: 200 }])).toMatchObject({
+      ok: true,
+      band: 'HIGH',
+      challengerMode: 'mandatory',
+      changedLines: 501,
+    });
+
+    const twelveDocs = Array.from({ length: 12 }, (_, i) => ({
+      path: `docs/notes/doc-${String(i).padStart(2, '0')}.md`,
+      additions: 5,
+      deletions: 0,
+    }));
+    expect(classifyRiskFromEntries(twelveDocs)).toMatchObject({
+      ok: true,
+      band: 'LOW',
+      pathCount: 12,
+      changedLines: 60,
+    });
+    const thirteenDocs = [...twelveDocs, { path: 'docs/notes/doc-12.md', additions: 1, deletions: 0 }];
+    expect(classifyRiskFromEntries(thirteenDocs)).toMatchObject({
+      ok: true,
+      band: 'HIGH',
+      challengerMode: 'mandatory',
+      pathCount: 13,
+      changedLines: 61,
+    });
+
+    // 2. Isolated tests (LOW) vs engine/store tests (HIGH) vs mixed precedence
+    expect(
+      classifyRiskFromEntries([
+        { path: 'src/components/desktop/__tests__/desktopIslands.test.tsx', additions: 40, deletions: 10 },
+        { path: 'e2e/parity.spec.ts', additions: 20, deletions: 5 },
+      ]),
+    ).toMatchObject({
+      ok: true,
+      band: 'LOW',
+      challengerMode: 'optional',
+      requiredCards: [CARD_UI],
+      renderAffectingPaths: [],
+    });
+
+    const highTriggers = [
+      'src/store/createWorkspaceStore.ts',
+      'src/store/__tests__/createWorkspaceStore.test.ts',
+      'src/engine/types.ts',
+      'src/engine/__tests__/factoryHarness.test.ts',
+      '.github/workflows/deploy-pages.yml',
+      'docs/adr/0003-self-hosting-five-role-software-factory.md',
+      'docs/factory/core/protocol.md',
+      'docs/factory/bots/leo-auditor/SOUL.md',
+      'scripts/check-factory.mjs',
+      'package.json',
+      'pnpm-lock.yaml',
+      'index.html',
+      'vite.config.ts',
+      'tsconfig.json',
+    ];
+    for (const highPath of highTriggers) {
+      const res = classifyRiskFromEntries([{ path: highPath, additions: 1, deletions: 0 }]);
+      expect(res, highPath).toMatchObject({ ok: true, band: 'HIGH', challengerMode: 'mandatory' });
+      expect('reasons' in res && res.reasons ? res.reasons : []).toContain(`high-risk-path:${highPath}`);
+    }
+
+    // Mixed precedence: doc + UI -> MEDIUM; doc + HIGH -> HIGH
+    expect(
+      classifyRiskFromEntries([
+        { path: 'README.md', additions: 5, deletions: 0 },
+        { path: 'src/components/icons/VectorIconSvg.tsx', additions: 5, deletions: 0 },
+      ]),
+    ).toMatchObject({ ok: true, band: 'MEDIUM', challengerMode: 'ui-targeted' });
+    expect(
+      classifyRiskFromEntries([
+        { path: 'README.md', additions: 1, deletions: 0 },
+        { path: 'src/engine/__tests__/factoryHarness.test.ts', additions: 1, deletions: 0 },
+      ]),
+    ).toMatchObject({ ok: true, band: 'HIGH', challengerMode: 'mandatory' });
+
+    // Non-inert traces, reference docs, .github non-workflow, and bounded scripts -> MEDIUM
+    for (const medPath of [
+      'docs/factory/traces/issue-52.jsonl',
+      'docs/reference/bot-avatars.html',
+      'public/favicon.svg',
+      'scripts/lib/ci-diff-classifier.mjs',
+      'e2e/support/simulateWkWebView.ts',
+      '.github/ISSUE_TEMPLATE/bug.md',
+    ]) {
+      expect(
+        classifyRiskFromEntries([{ path: medPath, additions: 10, deletions: 0 }]),
+        medPath,
+      ).toMatchObject({ ok: true, band: 'MEDIUM', challengerMode: 'ui-targeted' });
+    }
+
+    // 3. Exact 4-card selection positive & negative matrix (exact table order, zero duplicates)
+    expect(selectRequiredAuditCards(['src/components/stage/IsoCanvas.tsx'])).toEqual([CARD_VISUAL, CARD_UI]);
+    expect(selectRequiredAuditCards(['src/store/createWorkspaceStore.ts'])).toEqual([CARD_VISUAL, CARD_UI]);
+    expect(selectRequiredAuditCards(['src/engine/choreography.ts'])).toEqual([CARD_VISUAL, CARD_UI]);
+    expect(selectRequiredAuditCards(['src/engine/spatialLoops.ts'])).toEqual([CARD_VISUAL, CARD_UI]);
+    expect(selectRequiredAuditCards(['src/components/stage/__tests__/spatialLoopOverlays.test.tsx'])).toEqual([CARD_UI]);
+    expect(selectRequiredAuditCards(['src/store/__tests__/createWorkspaceStore.test.ts'])).toEqual([CARD_UI]);
+
+    expect(selectRequiredAuditCards(['src/index.css'])).toEqual([CARD_WK, CARD_UI]);
+    expect(selectRequiredAuditCards(['src/App.tsx'])).toEqual([CARD_WK, CARD_UI]);
+    expect(selectRequiredAuditCards(['src/hooks/useViewportMode.ts'])).toEqual([CARD_WK, CARD_UI]);
+    expect(selectRequiredAuditCards(['src/components/desktop/StudioSquadIsland.tsx'])).toEqual([CARD_VISUAL, CARD_WK, CARD_UI]);
+    expect(selectRequiredAuditCards(['src/components/mobile/MobileTopBar.tsx'])).toEqual([CARD_VISUAL, CARD_WK, CARD_UI]);
+    expect(selectRequiredAuditCards(['src/components/stage/ApprovalGateOverlayCard.tsx'])).toEqual([CARD_VISUAL, CARD_WK, CARD_UI]);
+    expect(selectRequiredAuditCards(['src/components/custom/CustomShell.tsx'])).toEqual([CARD_VISUAL, CARD_WK, CARD_UI]);
+    expect(selectRequiredAuditCards(['src/components/custom/CustomDockBar.tsx'])).toEqual([CARD_VISUAL, CARD_WK, CARD_UI]);
+    expect(selectRequiredAuditCards(['src/components/custom/SnapSheet.tsx'])).toEqual([CARD_VISUAL, CARD_WK, CARD_UI]);
+    expect(selectRequiredAuditCards(['src/components/custom/TopChrome.tsx'])).toEqual([CARD_VISUAL, CARD_WK, CARD_UI]);
+    expect(selectRequiredAuditCards(['e2e/support/simulateWkWebView.ts'])).toEqual([CARD_WK, CARD_UI]);
+    expect(selectRequiredAuditCards(['src/engine/__tests__/viewportContainmentGate.test.ts'])).toEqual([CARD_WK, CARD_UI]);
+    expect(selectRequiredAuditCards(['src/components/mobile/__tests__/mobileChrome.test.tsx'])).toEqual([CARD_UI]);
+
+    expect(selectRequiredAuditCards(['scripts/lib/ci-diff-classifier.mjs'])).toEqual([CARD_HOST, CARD_UI]);
+    expect(selectRequiredAuditCards(['.github/workflows/deploy-pages.yml'])).toEqual([CARD_HOST, CARD_UI]);
+    expect(selectRequiredAuditCards(['docs/factory/bots/ara-orchestrator/SOUL.md'])).toEqual([CARD_HOST, CARD_UI]);
+    expect(selectRequiredAuditCards(['docs/factory/skills/audit-checks/SKILL.md'])).toEqual([CARD_HOST, CARD_UI]);
+    expect(selectRequiredAuditCards(['package.json'])).toEqual([CARD_HOST, CARD_UI]);
+    expect(selectRequiredAuditCards(['docs/factory/core/protocol.md'])).toEqual([CARD_UI]);
+
+    // All 4 cards union in exact table order
+    expect(
+      selectRequiredAuditCards([
+        'scripts/check-factory.mjs',
+        'src/index.css',
+        'src/engine/choreography.ts',
+        'src/engine/urlHarness.ts',
+      ]),
+    ).toEqual([CARD_VISUAL, CARD_WK, CARD_HOST, CARD_UI]);
+
+    // Render-affecting path verification
+    expect(isRenderAffectingPath('src/engine/urlHarness.ts')).toBe(true);
+    expect(isRenderAffectingPath('public/icon.svg')).toBe(true);
+    expect(isRenderAffectingPath('docs/factory/traces/issue-52.jsonl')).toBe(true);
+    expect(isRenderAffectingPath('docs/reference/v3.html')).toBe(true);
+    expect(isRenderAffectingPath('src/engine/__tests__/factoryHarness.test.ts')).toBe(false);
+
+    // 4. Exact Issue #52 7-file classification: HIGH + exact 2 cards + zero render paths
+    const issue52Files = [
+      'scripts/lib/ci-diff-classifier.mjs',
+      'scripts/check-factory.mjs',
+      'src/engine/__tests__/factoryHarness.test.ts',
+      'docs/factory/schemas/dossier.template.md',
+      'docs/factory/skills/audit-checks/SKILL.md',
+      'docs/factory/core/protocol.md',
+      'docs/factory/sim-ledger.jsonl',
+    ];
+    const issue52Risk = classifyRiskFromEntries(
+      issue52Files.map((p) => ({ path: p, additions: 10, deletions: 2 })),
+    );
+    expect(issue52Risk).toMatchObject({
+      ok: true,
+      band: 'HIGH',
+      challengerMode: 'mandatory',
+      requiredCards: [CARD_HOST, CARD_UI],
+      renderAffectingPaths: [],
+      pathCount: 7,
+      changedLines: 84,
+    });
+
+    // 5. --paths inspection-only mode: dedupe, permutation invariance, conservative HIGH with unmeasured-lines, fail closed on traversal
+    const pathsA = classifyRiskFromPaths(['docs/z.md', 'docs/a.md', 'docs/a.md']);
+    const pathsB = classifyRiskFromPaths(['docs/a.md', 'docs/z.md']);
+    expect(pathsA).toEqual(pathsB);
+    expect(pathsA).toMatchObject({
+      ok: true,
+      mode: 'paths',
+      band: 'HIGH',
+      challengerMode: 'mandatory',
+      changedLines: null,
+      pathCount: 2,
+      paths: ['docs/a.md', 'docs/z.md'],
+      reasons: ['unmeasured-lines'],
+      requiredCards: [CARD_UI],
+    });
+    for (const badPaths of [[], [''], ['/etc/passwd'], ['../secret.md'], ['a/../b.md'], ['a\0b.md']]) {
+      expect(classifyRiskFromPaths(badPaths).ok, JSON.stringify(badPaths)).toBe(false);
+    }
+
+    // 6. Real temp Git repo: rename counting (--no-renames), deletions, binary (-\t-), merge-base isolation, orphan, criss-cross, CLI JSON
+    withTempDir('nas-risk-git-', (repo) => {
+      runGit(repo, ['init', '-b', 'main']);
+      runGit(repo, ['config', 'user.name', 'Test']);
+      runGit(repo, ['config', 'user.email', 'test@example.com']);
+      fs.mkdirSync(path.join(repo, 'docs/notes'), { recursive: true });
+      fs.mkdirSync(path.join(repo, 'public'), { recursive: true });
+      fs.writeFileSync(path.join(repo, 'docs/notes/orig.md'), 'line1\nline2\nline3\n', 'utf8');
+      runGit(repo, ['add', '.']);
+      runGit(repo, ['commit', '-m', 'base']);
+      const baseSha = runGit(repo, ['rev-parse', 'HEAD']);
+
+      // Branch rename + base-only commit (ensures merge-base excludes base-only high-risk changes)
+      runGit(repo, ['checkout', '-b', 'feat/rename']);
+      runGit(repo, ['mv', 'docs/notes/orig.md', 'docs/notes/moved.md']);
+      runGit(repo, ['commit', '-m', 'rename doc']);
+      const renameSha = runGit(repo, ['rev-parse', 'HEAD']);
+
+      runGit(repo, ['checkout', 'main']);
+      fs.writeFileSync(path.join(repo, 'package.json'), '{"name":"base-only"}\n', 'utf8');
+      runGit(repo, ['add', 'package.json']);
+      runGit(repo, ['commit', '-m', 'base-only package change']);
+      const mainAdvancedSha = runGit(repo, ['rev-parse', 'HEAD']);
+
+      // Comparing advanced main vs feat/rename must use mergeBase (baseSha) so package.json is NOT in candidate diff,
+      // and --no-renames counts BOTH orig.md (3 del) and moved.md (3 add) = 6 lines, 2 paths -> LOW!
+      const renameRisk = classifyRiskFromRefs({ repoRoot: repo, baseRef: mainAdvancedSha, headRef: renameSha });
+      expect(renameRisk).toMatchObject({
+        ok: true,
+        mode: 'refs',
+        band: 'LOW',
+        challengerMode: 'optional',
+        changedLines: 6,
+        pathCount: 2,
+        paths: ['docs/notes/moved.md', 'docs/notes/orig.md'],
+        baseOid: mainAdvancedSha,
+        headOid: renameSha,
+        mergeBaseOid: baseSha,
+      });
+
+      // Binary file (-\t-) -> conservative HIGH with changedLines: null and binary-or-unmeasured-lines
+      runGit(repo, ['checkout', '-b', 'feat/binary', baseSha]);
+      fs.writeFileSync(path.join(repo, 'public/asset.bin'), Buffer.from([0x00, 0x01, 0x02, 0xff, 0x00, 0x89]));
+      runGit(repo, ['add', 'public/asset.bin']);
+      runGit(repo, ['commit', '-m', 'add binary']);
+      const binarySha = runGit(repo, ['rev-parse', 'HEAD']);
+      const binaryRisk = classifyRiskFromRefs({ repoRoot: repo, baseRef: baseSha, headRef: binarySha });
+      expect(binaryRisk).toMatchObject({
+        ok: true,
+        band: 'HIGH',
+        challengerMode: 'mandatory',
+        changedLines: null,
+        binaryPaths: ['public/asset.bin'],
+      });
+      expect('reasons' in binaryRisk && binaryRisk.reasons ? binaryRisk.reasons : []).toContain(
+        'binary-or-unmeasured-lines',
+      );
+
+      // Empty diff fails closed
+      expect(classifyRiskFromRefs({ repoRoot: repo, baseRef: baseSha, headRef: baseSha })).toMatchObject({
+        ok: false,
+        error: { rule: 'empty-diff' },
+      });
+
+      // Orphan branch (missing merge base) fails closed
+      runGit(repo, ['checkout', '--orphan', 'orphan-branch']);
+      runGit(repo, ['rm', '-rf', '.']);
+      fs.writeFileSync(path.join(repo, 'README.md'), 'orphan\n', 'utf8');
+      runGit(repo, ['add', 'README.md']);
+      runGit(repo, ['commit', '-m', 'orphan']);
+      const orphanSha = runGit(repo, ['rev-parse', 'HEAD']);
+      expect(classifyRiskFromRefs({ repoRoot: repo, baseRef: baseSha, headRef: orphanSha })).toMatchObject({
+        ok: false,
+        error: { rule: 'merge-base-missing' },
+      });
+
+      // Criss-cross merge (multiple merge bases) fails closed
+      runGit(repo, ['checkout', '-b', 'cc-a', baseSha]);
+      fs.writeFileSync(path.join(repo, 'docs/notes/a.md'), 'a\n', 'utf8');
+      runGit(repo, ['add', 'docs/notes/a.md']);
+      runGit(repo, ['commit', '-m', 'a1']);
+      const a1 = runGit(repo, ['rev-parse', 'HEAD']);
+
+      runGit(repo, ['checkout', '-b', 'cc-b', baseSha]);
+      fs.writeFileSync(path.join(repo, 'docs/notes/b.md'), 'b\n', 'utf8');
+      runGit(repo, ['add', 'docs/notes/b.md']);
+      runGit(repo, ['commit', '-m', 'b1']);
+      const b1 = runGit(repo, ['rev-parse', 'HEAD']);
+
+      runGit(repo, ['checkout', 'cc-a']);
+      runGit(repo, ['merge', '--no-edit', b1]);
+      const a2 = runGit(repo, ['rev-parse', 'HEAD']);
+
+      runGit(repo, ['checkout', 'cc-b']);
+      runGit(repo, ['merge', '--no-edit', a1]);
+      const b2 = runGit(repo, ['rev-parse', 'HEAD']);
+
+      expect(classifyRiskFromRefs({ repoRoot: repo, baseRef: a2, headRef: b2 })).toMatchObject({
+        ok: false,
+        error: { rule: 'multiple-merge-bases' },
+      });
+
+      // Malformed/truncated numstat via stub gitRunner fails closed
+      const truncated = readFrozenGitDiff({
+        repoRoot: repo,
+        baseRef: baseSha,
+        headRef: renameSha,
+        gitRunner: (_r, args) => {
+          if (args[0] === 'rev-parse') return { ok: true, stdout: Buffer.from(`${baseSha}\n`) };
+          if (args[0] === 'merge-base') return { ok: true, stdout: Buffer.from(`${baseSha}\n`) };
+          return { ok: true, stdout: Buffer.from('5\t2\tdocs/notes/a.md') }; // missing trailing NUL
+        },
+      });
+      expect(truncated).toMatchObject({ ok: false, rule: 'malformed-numstat' });
+
+      // CLI --classify-risk --json exits 0 on valid HIGH and contains zero machine paths or timestamps
+      const cliJsonRaw = execFileSync(
+        'node',
+        [CHECK_FACTORY_SCRIPT, '--repo-root', repo, '--classify-risk', '--base', baseSha, '--head', binarySha, '--json'],
+        { cwd: REPO_ROOT, encoding: 'utf8' },
+      );
+      expect(cliJsonRaw).not.toContain(repo);
+      const cliParsed = JSON.parse(cliJsonRaw);
+      expect(cliParsed).toMatchObject({
+        mode: 'refs',
+        band: 'HIGH',
+        challengerMode: 'mandatory',
+        changedLines: null,
+        baseOid: baseSha,
+        headOid: binarySha,
+        mergeBaseOid: baseSha,
+      });
+      expect('ts' in cliParsed).toBe(false);
+
+      // CLI rejects combining --paths with --base/--head or empty diff
+      expect(parseCliArgs(['--classify-risk', '--paths', 'README.md', '--base', 'main', '--head', 'HEAD']).ok).toBe(false);
+      expect(parseCliArgs(['--classify-risk', '--paths']).ok).toBe(false);
+      expect(parseCliArgs(['--classify-risk', '--base', 'main']).ok).toBe(false);
+      expect(parseCliArgs(['--unknown-flag']).ok).toBe(false);
+      expect(parseCliArgs(['--check-host', '--check-host']).ok).toBe(false);
+    });
+  });
+
+  it('Issue #52 C3: --pre-audit self-flight checks PR identity, frozen GLOSSARY.md self-edits, evidence/exemption, --text-file, and zero writes', () => {
+    const CHECK_FACTORY_SCRIPT = path.join(REPO_ROOT, 'scripts/check-factory.mjs');
+    const MINI_GLOSSARY = [
+      '# Mini Glossary',
+      '',
+      '**Agent**:',
+      'An autonomous persona operating across the workspace.',
+      '_Avoid_: Bot, sprite, worker',
+      '',
+      '**Dossier**:',
+      'A structured work payload relayed between Roles.',
+      '_Avoid_: Packet, brief',
+      '',
+    ].join('\n');
+
+    const makeEvidenceBody = (prNum: number, sha: string) => {
+      const short7 = sha.slice(0, 7);
+      const baseRaw = `https://raw.githubusercontent.com/lance-r17/neuet-agent-studio/ui-evidence/pr-${prNum}/${short7}`;
+      const scenes = ['stage-daylight', 'inspector-cyber', 'space-edit-watercolor', 'role-codex'];
+      const rows = scenes.flatMap((s) => [
+        `| \`${s}\` | Desktop (1440x900) | <img src="${baseRaw}/before/${s}-desktop.png" width="320" /> | <img src="${baseRaw}/after/${s}-desktop.png" width="320" /> | \`0.00%\` |`,
+        `| \`${s}\` | Mobile (390x844) | <img src="${baseRaw}/before/${s}-mobile.png" width="160" /> | <img src="${baseRaw}/after/${s}-mobile.png" width="160" /> | \`0.00%\` |`,
+      ]);
+      return [
+        '## Summary',
+        '',
+        'Updated stage rendering cleanly for Agents.',
+        '',
+        `### Visual Evidence (\`origin/main\` @ \`0cd1667\` -> \`HEAD\` @ \`${short7}\`)`,
+        '',
+        '| Scene | Viewport | Before (`origin/main`) | After (`HEAD`) | Pixel Diff % |',
+        '| :--- | :--- | :---: | :---: | :---: |',
+        ...rows,
+      ].join('\n');
+    };
+
+    const EXEMPTION_BODY = [
+      '## Summary',
+      '',
+      'Updated documentation and factory verification scripts cleanly (see [unrelated relative](./not-checked-on-pr-body.md)).',
+      '',
+      '## Hard Rule 9 Visual-Evidence Exemption',
+      '',
+      'Zero non-test runtime, DOM, CSS, or SVG delta across changed paths.',
+    ].join('\n');
+
+    // --paths forbidden in --pre-audit
+    expect(parseCliArgs(['--pre-audit', '--paths', 'README.md']).ok).toBe(false);
+    expect(parseCliArgs(['--pre-audit', '--pr', '52', '--base', 'main', '--head', 'HEAD']).ok).toBe(false);
+    expect(parseCliArgs(['--pre-audit', '--base', 'main', '--head', 'HEAD']).ok).toBe(false);
+
+    withTempDir('nas-pre-audit-', (repo) => {
+      runGit(repo, ['init', '-b', 'main']);
+      runGit(repo, ['config', 'user.name', 'Test']);
+      runGit(repo, ['config', 'user.email', 'test@example.com']);
+      fs.mkdirSync(path.join(repo, 'docs'), { recursive: true });
+      fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
+      fs.writeFileSync(path.join(repo, 'GLOSSARY.md'), MINI_GLOSSARY, 'utf8');
+      fs.writeFileSync(path.join(repo, 'docs/deleted-bad.md'), 'Legacy bot sprite text.\n', 'utf8');
+      fs.writeFileSync(path.join(repo, 'src/App.tsx'), 'export const app = 1;\n', 'utf8');
+      runGit(repo, ['add', '.']);
+      runGit(repo, ['commit', '-m', 'init']);
+      const baseSha = runGit(repo, ['rev-parse', 'HEAD']);
+
+      // Branch 1: non-render doc edit + deleted bad markdown + GLOSSARY.md self-edit adding new _Avoid_: Gizmo
+      runGit(repo, ['checkout', '-b', 'feat/doc-and-glossary']);
+      fs.rmSync(path.join(repo, 'docs/deleted-bad.md'));
+      fs.writeFileSync(
+        path.join(repo, 'GLOSSARY.md'),
+        `${MINI_GLOSSARY}\n**Module**:\nA clean architectural unit.\n_Avoid_: Gizmo, contraption\n`,
+        'utf8',
+      );
+      fs.writeFileSync(
+        path.join(repo, 'docs/guide.markdown'),
+        'Clean prose with `bot` in inline code and <!-- sprite comment -->.\n```bash\necho bot\n```\n',
+        'utf8',
+      );
+      runGit(repo, ['add', '-A']);
+      runGit(repo, ['commit', '-m', 'clean glossary self-edit and doc']);
+      const cleanDocHead = runGit(repo, ['rev-parse', 'HEAD']);
+
+      // Passing PR mode with explicit Hard Rule 9 Exemption (deleted bad doc skipped, GLOSSARY.md _Avoid_ omitted)
+      const ghOpenClean = (_r: string, _args: string[]) => ({
+        ok: true,
+        stdout: JSON.stringify({
+          number: 52,
+          state: 'OPEN',
+          baseRefName: 'main',
+          baseRefOid: baseSha,
+          headRefOid: cleanDocHead,
+          body: EXEMPTION_BODY,
+        }),
+      });
+      const passDoc = runPreAudit({ repoRoot: repo, prNumber: 52, ghRunner: ghOpenClean });
+      expect(passDoc.ok, JSON.stringify(passDoc.errors)).toBe(true);
+      expect(passDoc.band).toBe('LOW');
+      expect(passDoc.evidence?.disposition).toBe('rule9-exemption');
+      expect(passDoc.glossary?.ok).toBe(true);
+      expect(passDoc.glossary?.scannedDocs).toEqual(['GLOSSARY.md', 'docs/guide.markdown']);
+      expect(passDoc.gate2?.summary).toBe(
+        'Gate 2: explicit human approval required after independent Audit PASS, green checks and candidate preview',
+      );
+
+      // Using frozen headOid GLOSSARY.md catches newly added "gizmo" in --text-file draft body while also checking published PR body!
+      const badDraftPath = path.join(repo, 'draft-bad.md');
+      fs.writeFileSync(badDraftPath, `${EXEMPTION_BODY}\n\nAdded a new gizmo for testing.\n`, 'utf8');
+      const failBodyGlossary = runPreAudit({
+        repoRoot: repo,
+        prNumber: 52,
+        textFile: badDraftPath,
+        ghRunner: ghOpenClean,
+      });
+      expect(failBodyGlossary.ok).toBe(false);
+      expect(failBodyGlossary.bodySource).toBe('pr-body+text-file');
+      expect(failBodyGlossary.glossary?.scannedBody).toBe(true);
+      expect(failBodyGlossary.glossary?.scannedDraft).toBe(true);
+      expect(failBodyGlossary.errors.some((e) => e.file === 'pr#52:draft-body' && e.rule === 'glossary-avoid-leak')).toBe(true);
+      fs.rmSync(badDraftPath);
+
+      // Clean published PR body + non-exempt --text-file draft FAILS evidence annotated to draft-body
+      const nonExemptDraftPath = path.join(repo, 'draft-no-exemption.md');
+      fs.writeFileSync(nonExemptDraftPath, '## Summary\nClean prose without exemption.\n', 'utf8');
+      const failDraftEvidence = runPreAudit({
+        repoRoot: repo,
+        prNumber: 52,
+        textFile: nonExemptDraftPath,
+        ghRunner: ghOpenClean,
+      });
+      expect(failDraftEvidence.ok).toBe(false);
+      expect(failDraftEvidence.bodySource).toBe('pr-body+text-file');
+      expect(failDraftEvidence.evidence?.ok).toBe(false);
+      expect(
+        failDraftEvidence.errors.some(
+          (e) => e.file === 'pr#52:draft-body' && e.rule === 'pr-missing-rule9-exemption',
+        ),
+      ).toBe(true);
+      fs.rmSync(nonExemptDraftPath);
+
+      // Clean local --text-file paired with clean published PR body PASSES with pr-body+text-file
+      const goodDraftPath = path.join(repo, 'draft-good.md');
+      fs.writeFileSync(goodDraftPath, EXEMPTION_BODY, 'utf8');
+      const passBothBodies = runPreAudit({
+        repoRoot: repo,
+        prNumber: 52,
+        textFile: goodDraftPath,
+        ghRunner: ghOpenClean,
+      });
+      expect(passBothBodies.ok, JSON.stringify(passBothBodies.errors)).toBe(true);
+      expect(passBothBodies.bodySource).toBe('pr-body+text-file');
+      expect(passBothBodies.glossary?.scannedDraft).toBe(true);
+
+      // Clean local --text-file CANNOT mask a non-compliant published PR body (Glossary leak + missing Rule 9 exemption)
+      const failMaskedNonRender = runPreAudit({
+        repoRoot: repo,
+        prNumber: 52,
+        textFile: goodDraftPath,
+        ghRunner: () => ({
+          ok: true,
+          stdout: JSON.stringify({
+            number: 52,
+            state: 'OPEN',
+            baseRefName: 'main',
+            baseRefOid: baseSha,
+            headRefOid: cleanDocHead,
+            body: '## Summary\nA brief for this cycle.\n',
+          }),
+        }),
+      });
+      expect(failMaskedNonRender.ok).toBe(false);
+      expect(failMaskedNonRender.bodySource).toBe('pr-body+text-file');
+      expect(failMaskedNonRender.glossary?.ok).toBe(false);
+      expect(failMaskedNonRender.evidence?.ok).toBe(false);
+      expect(
+        failMaskedNonRender.errors.some((e) => e.file === 'pr#52:body' && e.rule === 'glossary-avoid-leak'),
+      ).toBe(true);
+      expect(
+        failMaskedNonRender.errors.some((e) => e.rule === 'pr-missing-rule9-exemption'),
+      ).toBe(true);
+
+      // Missing published PR body FAILS even when clean --text-file is provided
+      expect(
+        runPreAudit({
+          repoRoot: repo,
+          prNumber: 52,
+          textFile: goodDraftPath,
+          ghRunner: () => ({
+            ok: true,
+            stdout: JSON.stringify({
+              number: 52,
+              state: 'OPEN',
+              baseRefName: 'main',
+              baseRefOid: baseSha,
+              headRefOid: cleanDocHead,
+              body: null,
+            }),
+          }),
+        }).errors.some((e) => e.rule === 'pre-audit-missing-pr-body'),
+      ).toBe(true);
+
+      // --text-file does NOT bypass PR identity checks (closed PR / non-main base / stale HEAD still fail!)
+      expect(
+        runPreAudit({
+          repoRoot: repo,
+          prNumber: 52,
+          textFile: goodDraftPath,
+          ghRunner: () => ({
+            ok: true,
+            stdout: JSON.stringify({
+              number: 52,
+              state: 'CLOSED',
+              baseRefName: 'main',
+              baseRefOid: baseSha,
+              headRefOid: cleanDocHead,
+              body: EXEMPTION_BODY,
+            }),
+          }),
+        }).errors.some((e) => e.rule === 'pre-audit-pr-not-open'),
+      ).toBe(true);
+      expect(
+        runPreAudit({
+          repoRoot: repo,
+          prNumber: 52,
+          textFile: goodDraftPath,
+          ghRunner: () => ({
+            ok: true,
+            stdout: JSON.stringify({
+              number: 52,
+              state: 'OPEN',
+              baseRefName: 'develop',
+              baseRefOid: baseSha,
+              headRefOid: cleanDocHead,
+              body: EXEMPTION_BODY,
+            }),
+          }),
+        }).errors.some((e) => e.rule === 'pre-audit-non-main-base'),
+      ).toBe(true);
+      expect(
+        runPreAudit({
+          repoRoot: repo,
+          prNumber: 52,
+          textFile: goodDraftPath,
+          ghRunner: () => ({
+            ok: true,
+            stdout: JSON.stringify({
+              number: 52,
+              state: 'OPEN',
+              baseRefName: 'main',
+              baseRefOid: baseSha,
+              headRefOid: baseSha, // stale vs checked-out cleanDocHead
+              body: EXEMPTION_BODY,
+            }),
+          }),
+        }).errors.some((e) => e.rule === 'pre-audit-head-mismatch'),
+      ).toBe(true);
+
+      // Ref-only mode (--base/--head/--text-file) passes for zero-render diff
+      const refOnlyPass = runPreAudit({
+        repoRoot: repo,
+        baseRef: baseSha,
+        headRef: cleanDocHead,
+        textFile: goodDraftPath,
+      });
+      expect(refOnlyPass.ok, JSON.stringify(refOnlyPass.errors)).toBe(true);
+
+      // Bad prose inside GLOSSARY.md outside _Avoid_ line FAILS
+      fs.writeFileSync(
+        path.join(repo, 'GLOSSARY.md'),
+        `${MINI_GLOSSARY}\n**Module**:\nA rogue bot unit.\n_Avoid_: Gizmo\n`,
+        'utf8',
+      );
+      runGit(repo, ['add', 'GLOSSARY.md']);
+      runGit(repo, ['commit', '-m', 'bad glossary prose']);
+      const badGlossaryHead = runGit(repo, ['rev-parse', 'HEAD']);
+      const failGlossaryProse = runPreAudit({
+        repoRoot: repo,
+        baseRef: baseSha,
+        headRef: badGlossaryHead,
+        textFile: goodDraftPath,
+      });
+      expect(failGlossaryProse.ok).toBe(false);
+      expect(failGlossaryProse.errors.some((e) => e.file === 'GLOSSARY.md' && e.rule === 'glossary-avoid-leak')).toBe(true);
+
+      // Branch 2: Render-affecting diff (src/App.tsx)
+      runGit(repo, ['checkout', '-b', 'feat/render', baseSha]);
+      fs.writeFileSync(path.join(repo, 'src/App.tsx'), 'export const app = 2;\n', 'utf8');
+      runGit(repo, ['add', 'src/App.tsx']);
+      runGit(repo, ['commit', '-m', 'render change']);
+      const renderHead = runGit(repo, ['rev-parse', 'HEAD']);
+
+      // Ref-only mode FAILS on render-affecting diff instructing --pr <N>
+      const refOnlyRender = runPreAudit({
+        repoRoot: repo,
+        baseRef: baseSha,
+        headRef: renderHead,
+        textFile: goodDraftPath,
+      });
+      expect(refOnlyRender.ok).toBe(false);
+      expect(refOnlyRender.errors.some((e) => e.rule === 'pre-audit-render-requires-pr')).toBe(true);
+
+      // PR mode: claiming exemption on render path FAILS; stale evidence FAILS; matching-HEAD evidence PASSES!
+      expect(
+        runPreAudit({
+          repoRoot: repo,
+          prNumber: 77,
+          ghRunner: () => ({
+            ok: true,
+            stdout: JSON.stringify({
+              number: 77,
+              state: 'OPEN',
+              baseRefName: 'main',
+              baseRefOid: baseSha,
+              headRefOid: renderHead,
+              body: EXEMPTION_BODY,
+            }),
+          }),
+        }).errors.some((e) => e.rule === 'pr-missing-visual-evidence'),
+      ).toBe(true);
+
+      expect(
+        runPreAudit({
+          repoRoot: repo,
+          prNumber: 77,
+          ghRunner: () => ({
+            ok: true,
+            stdout: JSON.stringify({
+              number: 77,
+              state: 'OPEN',
+              baseRefName: 'main',
+              baseRefOid: baseSha,
+              headRefOid: renderHead,
+              body: makeEvidenceBody(77, 'deadbeef00000000000000000000000000000000'),
+            }),
+          }),
+        }).errors.some((e) => e.rule === 'pr-stale-visual-evidence'),
+      ).toBe(true);
+
+      const renderPass = runPreAudit({
+        repoRoot: repo,
+        prNumber: 77,
+        ghRunner: () => ({
+          ok: true,
+          stdout: JSON.stringify({
+            number: 77,
+            state: 'OPEN',
+            baseRefName: 'main',
+            baseRefOid: baseSha,
+            headRefOid: renderHead,
+            body: makeEvidenceBody(77, renderHead),
+          }),
+        }),
+      });
+      expect(renderPass.ok, JSON.stringify(renderPass.errors)).toBe(true);
+      expect(renderPass.band).toBe('MEDIUM');
+      expect(renderPass.evidence?.disposition).toBe('ui-evidence-required');
+      expect(renderPass.requiredCards).toEqual([
+        'docs/factory/skills/audit-checks/wkwebview-containment.md',
+        'docs/factory/skills/audit-checks/ui-evidence-redesign.md',
+      ]);
+
+      // Clean render --text-file CANNOT mask stale or missing visual evidence in published PR #77 body!
+      const goodRenderDraftPath = path.join(repo, 'draft-render-good.md');
+      fs.writeFileSync(goodRenderDraftPath, makeEvidenceBody(77, renderHead), 'utf8');
+
+      const failMaskedStaleEvidence = runPreAudit({
+        repoRoot: repo,
+        prNumber: 77,
+        textFile: goodRenderDraftPath,
+        ghRunner: () => ({
+          ok: true,
+          stdout: JSON.stringify({
+            number: 77,
+            state: 'OPEN',
+            baseRefName: 'main',
+            baseRefOid: baseSha,
+            headRefOid: renderHead,
+            body: makeEvidenceBody(77, 'deadbeef00000000000000000000000000000000'),
+          }),
+        }),
+      });
+      expect(failMaskedStaleEvidence.ok).toBe(false);
+      expect(failMaskedStaleEvidence.bodySource).toBe('pr-body+text-file');
+      expect(failMaskedStaleEvidence.evidence?.ok).toBe(false);
+      expect(
+        failMaskedStaleEvidence.errors.some((e) => e.rule === 'pr-stale-visual-evidence'),
+      ).toBe(true);
+
+      const failMaskedMissingEvidence = runPreAudit({
+        repoRoot: repo,
+        prNumber: 77,
+        textFile: goodRenderDraftPath,
+        ghRunner: () => ({
+          ok: true,
+          stdout: JSON.stringify({
+            number: 77,
+            state: 'OPEN',
+            baseRefName: 'main',
+            baseRefOid: baseSha,
+            headRefOid: renderHead,
+            body: EXEMPTION_BODY,
+          }),
+        }),
+      });
+      expect(failMaskedMissingEvidence.ok).toBe(false);
+      expect(failMaskedMissingEvidence.bodySource).toBe('pr-body+text-file');
+      expect(failMaskedMissingEvidence.evidence?.ok).toBe(false);
+      expect(
+        failMaskedMissingEvidence.errors.some((e) => e.rule === 'pr-missing-visual-evidence'),
+      ).toBe(true);
+      fs.rmSync(goodRenderDraftPath);
+
+      // CLI end-to-end with stub gh verifying zero writes and clean human output
+      const stubBinDir = path.join(repo, '.stub-bin');
+      fs.mkdirSync(stubBinDir, { recursive: true });
+      const ghLog = path.join(repo, '.gh-calls.log');
+      const stubGh = path.join(stubBinDir, 'gh');
+      const prPayload = JSON.stringify({
+        number: 77,
+        state: 'OPEN',
+        baseRefName: 'main',
+        baseRefOid: baseSha,
+        headRefOid: renderHead,
+        body: makeEvidenceBody(77, renderHead),
+      });
+      fs.writeFileSync(
+        stubGh,
+        `#!/usr/bin/env bash\necho "$*" >> "${ghLog}"\ncat <<'JSON'\n${prPayload}\nJSON\n`,
+        { mode: 0o755 },
+      );
+      const cliOut = execFileSync(
+        'node',
+        [CHECK_FACTORY_SCRIPT, '--repo-root', repo, '--pre-audit', '--pr', '77'],
+        {
+          cwd: REPO_ROOT,
+          env: { ...process.env, PATH: `${stubBinDir}:${process.env.PATH ?? ''}` },
+          encoding: 'utf8',
+        },
+      );
+      expect(cliOut).toContain('Pre-Audit Self-Flight PASSED');
+      expect(cliOut).toContain(
+        'Gate 2: explicit human approval required after independent Audit PASS, green checks and candidate preview',
+      );
+      const calls = fs.readFileSync(ghLog, 'utf8');
+      expect(calls).toContain('pr view');
+      expect(calls).not.toMatch(/\b(?:merge|edit|comment|close|create|delete)\b/);
+      fs.rmSync(goodDraftPath);
+    });
+  });
+
+  it('Issue #52 C4: --check-pr --check-teardown verifies deploy-pages.yml push run on mergeCommit.oid, rejects open/stale/failed/wrong runs, and stays read-only', () => {
+    const CHECK_FACTORY_SCRIPT = path.join(REPO_ROOT, 'scripts/check-factory.mjs');
+    const MERGE_SHA = '1111111111111111111111111111111111111111';
+    const HEAD_SHA = '2222222222222222222222222222222222222222';
+    const EXEMPTION_BODY =
+      '## Hard Rule 9 Visual-Evidence Exemption\n\nZero render or DOM changes; docs and scripts only.';
+
+    // --check-teardown without --check-pr fails closed
+    expect(parseCliArgs(['--check-teardown']).ok).toBe(false);
+
+    const makeRun = (overrides: Record<string, unknown> = {}) => ({
+      id: 9001,
+      run_attempt: 1,
+      path: '.github/workflows/deploy-pages.yml',
+      event: 'push',
+      head_branch: 'main',
+      head_sha: MERGE_SHA,
+      status: 'completed',
+      conclusion: 'success',
+      created_at: '2026-12-11T17:10:00Z',
+      html_url: 'https://github.com/lance-r17/neuet-agent-studio/actions/runs/9001',
+      ...overrides,
+    });
+
+    // 1. Exact matching completed/success run PASSES
+    const passRes = verifyDeployPagesRunForMergedPr({
+      prNumber: 53,
+      mergeCommitOid: MERGE_SHA,
+      ghRunner: (_r, args) => {
+        expect(args[0]).toBe('api');
+        expect(args[1]).toBe('--method');
+        expect(args[2]).toBe('GET');
+        expect(args[3]).toContain(`deploy-pages.yml/runs?event=push&branch=main&head_sha=${MERGE_SHA}`);
+        return { ok: true, stdout: JSON.stringify({ total_count: 1, workflow_runs: [makeRun()] }) };
+      },
+    });
+    expect(passRes.ok).toBe(true);
+    expect(passRes.run).toMatchObject({
+      id: 9001,
+      runAttempt: 1,
+      runUrl: 'https://github.com/lance-r17/neuet-agent-studio/actions/runs/9001',
+    });
+
+    // 2. Paginated GET reads page 2 and selects the newest matching run
+    let pageCalls = 0;
+    const pagedRes = verifyDeployPagesRunForMergedPr({
+      prNumber: 53,
+      mergeCommitOid: MERGE_SHA,
+      ghRunner: (_r, args) => {
+        pageCalls += 1;
+        if (args[3].endsWith('&page=1')) {
+          const filler = Array.from({ length: 100 }, (_, i) =>
+            makeRun({
+              id: 1000 + i,
+              event: 'pull_request',
+              created_at: '2026-12-11T16:00:00Z',
+            }),
+          );
+          return { ok: true, stdout: JSON.stringify({ total_count: 101, workflow_runs: filler }) };
+        }
+        return {
+          ok: true,
+          stdout: JSON.stringify({
+            total_count: 101,
+            workflow_runs: [
+              makeRun({
+                id: 9999,
+                run_attempt: 2,
+                created_at: '2026-12-11T17:20:00Z',
+                html_url: 'https://github.com/lance-r17/neuet-agent-studio/actions/runs/9999',
+              }),
+            ],
+          }),
+        };
+      },
+    });
+    expect(pageCalls).toBe(2);
+    expect(pagedRes.ok).toBe(true);
+    expect(pagedRes.run?.id).toBe(9999);
+    expect(pagedRes.run?.runAttempt).toBe(2);
+
+    // 3. Rejects newer in_progress / failed / cancelled run EVEN WHEN an older run succeeded!
+    for (const badNewest of [
+      { status: 'in_progress', conclusion: null },
+      { status: 'queued', conclusion: null },
+      { status: 'completed', conclusion: 'failure' },
+      { status: 'completed', conclusion: 'cancelled' },
+    ]) {
+      const res = verifyDeployPagesRunForMergedPr({
+        prNumber: 53,
+        mergeCommitOid: MERGE_SHA,
+        ghRunner: () => ({
+          ok: true,
+          stdout: JSON.stringify({
+            total_count: 2,
+            workflow_runs: [
+              makeRun({ id: 9001, created_at: '2026-12-11T17:10:00Z', status: 'completed', conclusion: 'success' }),
+              makeRun({
+                id: 9002,
+                created_at: '2026-12-11T17:15:00Z',
+                html_url: 'https://github.com/lance-r17/neuet-agent-studio/actions/runs/9002',
+                ...badNewest,
+              }),
+            ],
+          }),
+        }),
+      });
+      expect(res.ok, JSON.stringify(badNewest)).toBe(false);
+      expect(res.errors.some((e) => e.rule === 'teardown-pages-run-not-succeeded')).toBe(true);
+    }
+
+    // 4. Rejects wrong workflow, event, branch, head_sha, missing run, missing mergeCommit, malformed payload, auth error
+    for (const wrongField of [
+      { path: '.github/workflows/other.yml' },
+      { event: 'pull_request' },
+      { event: 'workflow_dispatch' },
+      { head_branch: 'feat/other' },
+      { head_sha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
+    ]) {
+      const res = verifyDeployPagesRunForMergedPr({
+        prNumber: 53,
+        mergeCommitOid: MERGE_SHA,
+        ghRunner: () => ({
+          ok: true,
+          stdout: JSON.stringify({ total_count: 1, workflow_runs: [makeRun(wrongField)] }),
+        }),
+      });
+      expect(res.ok, JSON.stringify(wrongField)).toBe(false);
+      expect(res.errors.some((e) => e.rule === 'teardown-pages-run-missing')).toBe(true);
+    }
+
+    expect(
+      verifyDeployPagesRunForMergedPr({ prNumber: 53, mergeCommitOid: '', ghRunner: () => ({ ok: true, stdout: '{}' }) })
+        .errors.some((e) => e.rule === 'teardown-missing-merge-commit'),
+    ).toBe(true);
+    expect(
+      verifyDeployPagesRunForMergedPr({
+        prNumber: 53,
+        mergeCommitOid: MERGE_SHA,
+        ghRunner: () => ({ ok: false, stdout: '', stderr: 'HTTP 401 Unauthorized' }),
+      }).errors.some((e) => e.rule === 'teardown-pages-api-error'),
+    ).toBe(true);
+    expect(
+      verifyDeployPagesRunForMergedPr({
+        prNumber: 53,
+        mergeCommitOid: MERGE_SHA,
+        ghRunner: () => ({ ok: true, stdout: 'not-json' }),
+      }).errors.some((e) => e.rule === 'teardown-pages-invalid-payload'),
+    ).toBe(true);
+
+    // 5. Open PR reports NOT ELIGIBLE with ZERO Pages API calls
+    let openApiCalls = 0;
+    const openTd = evaluatePrTeardown({
+      prJson: { number: 52, state: 'OPEN', mergeCommit: null },
+      ghRunner: () => {
+        openApiCalls += 1;
+        return { ok: true, stdout: '{}' };
+      },
+    });
+    expect(openTd.ok).toBe(false);
+    expect(openTd.eligible).toBe(false);
+    expect(openApiCalls).toBe(0);
+
+    // 6. CLI --check-pr <N> --check-teardown in temp Git repo with stub gh (both OPEN -> fail/0 API calls and MERGED -> PASS/read-only)
+    withTempDir('nas-teardown-cli-', (repo) => {
+      runGit(repo, ['init', '-b', 'main']);
+      runGit(repo, ['config', 'user.name', 'Test']);
+      runGit(repo, ['config', 'user.email', 'test@example.com']);
+      fs.writeFileSync(path.join(repo, 'README.md'), 'init\n', 'utf8');
+      runGit(repo, ['add', '.']);
+      runGit(repo, ['commit', '-m', 'init']);
+      runGit(repo, ['branch', 'feat/merged-pr']);
+      const featTip = runGit(repo, ['rev-parse', 'feat/merged-pr']);
+
+      const stubBin = path.join(repo, '.stub-bin');
+      fs.mkdirSync(stubBin, { recursive: true });
+      const ghLog = path.join(repo, '.gh-td.log');
+      const stubGh = path.join(stubBin, 'gh');
+
+      const writeStubGh = (prState: 'OPEN' | 'MERGED') => {
+        const prViewJson = JSON.stringify({
+          number: 53,
+          state: prState,
+          headRefName: 'feat/merged-pr',
+          headRefOid: prState === 'MERGED' ? featTip : HEAD_SHA,
+          body: EXEMPTION_BODY,
+          files: [{ path: 'docs/factory/core/protocol.md' }],
+          mergeCommit: prState === 'MERGED' ? { oid: MERGE_SHA } : null,
+        });
+        const runsJson = JSON.stringify({ total_count: 1, workflow_runs: [makeRun()] });
+        const prListJson = JSON.stringify([
+          { number: 53, state: prState, headRefName: 'feat/merged-pr', headRefOid: featTip },
+        ]);
+        fs.writeFileSync(
+          stubGh,
+          [
+            '#!/usr/bin/env bash',
+            `echo "$*" >> "${ghLog}"`,
+            'if [[ "$1" == "pr" && "$2" == "view" ]]; then',
+            `  cat <<'JSON'\n${prViewJson}\nJSON`,
+            '  exit 0',
+            'fi',
+            'if [[ "$1" == "api" ]]; then',
+            `  cat <<'JSON'\n${runsJson}\nJSON`,
+            '  exit 0',
+            'fi',
+            'if [[ "$1" == "pr" && "$2" == "list" ]]; then',
+            `  cat <<'JSON'\n${prListJson}\nJSON`,
+            '  exit 0',
+            'fi',
+            'exit 1',
+            '',
+          ].join('\n'),
+          { mode: 0o755 },
+        );
+      };
+
+      // OPEN PR must exit non-zero and make ZERO Pages API calls
+      writeStubGh('OPEN');
+      let openExit = 0;
+      let openStderr = '';
+      try {
+        execFileSync('node', [CHECK_FACTORY_SCRIPT, '--repo-root', repo, '--check-pr', '53', '--check-teardown'], {
+          cwd: REPO_ROOT,
+          env: { ...process.env, PATH: `${stubBin}:${process.env.PATH ?? ''}` },
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+      } catch (err: unknown) {
+        const e = err as { status?: number; stderr?: string };
+        openExit = e.status ?? 1;
+        openStderr = String(e.stderr ?? '');
+      }
+      expect(openExit).not.toBe(0);
+      expect(openStderr).toContain('NOT ELIGIBLE');
+      expect(fs.readFileSync(ghLog, 'utf8')).not.toContain('deploy-pages.yml');
+
+      // MERGED PR passes teardown, prints exact run URL + branch classification, and leaves local branches intact
+      fs.writeFileSync(ghLog, '', 'utf8');
+      writeStubGh('MERGED');
+      const mergedOut = execFileSync(
+        'node',
+        [CHECK_FACTORY_SCRIPT, '--repo-root', repo, '--check-pr', '53', '--check-teardown'],
+        {
+          cwd: REPO_ROOT,
+          env: { ...process.env, PATH: `${stubBin}:${process.env.PATH ?? ''}` },
+          encoding: 'utf8',
+        },
+      );
+      expect(mergedOut).toContain('[teardown:pages] PASS deploy-pages.yml');
+      expect(mergedOut).toContain(`mergeCommit=${MERGE_SHA}`);
+      expect(mergedOut).toContain('https://github.com/lance-r17/neuet-agent-studio/actions/runs/9001');
+      expect(mergedOut).toContain('feat/merged-pr');
+      expect(mergedOut).toContain('safe-to-prune-merged-pr');
+      expect(mergedOut).toContain('Teardown Check PASSED');
+      // Read-only check: local branch still exists
+      expect(runGit(repo, ['rev-parse', '--verify', 'refs/heads/feat/merged-pr'])).toBe(featTip);
+    });
+
+    // Portability check: protocol.md Section 1 has zero Orca, GitHub Actions, or 5173 literals
+    const protocolText = fs.readFileSync(path.join(REPO_ROOT, 'docs/factory/core/protocol.md'), 'utf8');
+    const sec1 = protocolText.split('## 1. Portable')[1].split('## 2. Stage-1')[0];
+    expect(sec1).not.toMatch(/\borca\b/i);
+    expect(sec1).not.toMatch(/github\s+actions/i);
+    expect(sec1).not.toContain('5173');
   });
 });
