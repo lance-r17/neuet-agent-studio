@@ -310,4 +310,68 @@ describe('LiveSseAdapter & URL harness live opt-in', () => {
     expect(capHistory[capHistory.length - 1]?.canResolveGates).toBe(false);
     adapter.dispose();
   });
+
+  it('validates 202 mutation responses at runtime and throws 500 INTERNAL on malformed JSON or invalid shape', async () => {
+    const caps: RuntimeCapabilities = {
+      mode: 'orca_bots_interactive',
+      canStartRuns: true,
+      canResolveGates: true,
+      supportsLiveStream: true,
+      hasHistoricalReplays: false,
+    };
+
+    let runResponseFactory: () => Response = () =>
+      new Response(JSON.stringify({ accepted: true, runId: 'run-202', correlationId: 'corr-1' }), { status: 202 });
+    let gateResponseFactory: () => Response = () =>
+      new Response(JSON.stringify({ accepted: true, gateId: 'g-1', runId: 'run-202' }), { status: 202 });
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/runtime/capabilities')) {
+        return new Response(JSON.stringify(caps), { status: 200 });
+      }
+      if (url.endsWith('/api/runtime/runs')) {
+        return runResponseFactory();
+      }
+      if (url.includes('/api/runtime/gates/')) {
+        return gateResponseFactory();
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const adapter = new LiveSseAdapter({
+      baseUrl: 'http://127.0.0.1:4174',
+      getAuthToken: () => null,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    await adapter.fetchCapabilities();
+
+    await expect(adapter.startRun({ prompt: 'Run valid' })).resolves.toEqual({
+      accepted: true,
+      runId: 'run-202',
+      correlationId: 'corr-1',
+    });
+    await expect(
+      adapter.resolveApprovalGate({ gateId: 'g-1', decision: 'approved', expectedVersion: 'v1' }),
+    ).resolves.toEqual({ accepted: true, gateId: 'g-1', runId: 'run-202' });
+
+    runResponseFactory = () => new Response('{not-json', { status: 202 });
+    await expect(adapter.startRun({ prompt: 'Malformed JSON' })).rejects.toMatchObject({
+      name: 'LiveRuntimeMutationError',
+      status: 500,
+      code: 'INTERNAL',
+    });
+
+    gateResponseFactory = () => new Response(JSON.stringify({ accepted: false }), { status: 202 });
+    await expect(
+      adapter.resolveApprovalGate({ gateId: 'g-1', decision: 'approved', expectedVersion: 'v1' }),
+    ).rejects.toMatchObject({
+      name: 'LiveRuntimeMutationError',
+      status: 500,
+      code: 'INTERNAL',
+    });
+
+    adapter.dispose();
+  });
 });

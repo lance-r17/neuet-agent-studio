@@ -189,7 +189,8 @@ export const DeskTerritoryTotems: React.FC<DeskTerritoryTotemsProps> = ({
   if (!occupantAg || !loadout) return null;
   const anchorPt = primaryPt ?? relicPt;
   if (!anchorPt) return null;
-  const facing = (occupantAg.facing || 'SE').toLowerCase() as DeskDeploymentFacing;
+  const facingMap: Record<string, DeskDeploymentFacing> = { ne: 'ne', nw: 'nw', se: 'se', sw: 'sw' };
+  const facing = facingMap[(occupantAg.facing || 'SE').toLowerCase()] ?? 'se';
 
   return (
     <RoleDeskDeployment

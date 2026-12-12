@@ -464,9 +464,7 @@ export function resolveStationByCapability(
           g.archetype === 'seat_with_partners' && g.tag === 'desk',
       );
       if (partnerDesks.length > 0) {
-        const agentList = agents
-          ? (Object.values(agents).filter(Boolean) as AgentRuntimeState[])
-          : [];
+        const agentList = agents ? Object.values(agents).filter((ag): ag is AgentRuntimeState => Boolean(ag)) : [];
         const occupiedDesk = partnerDesks.find((g) =>
           agentList.some(
             (ag) =>

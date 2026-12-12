@@ -15,15 +15,15 @@ import type {
   ScenarioOptionItem,
 } from './types';
 
-const RAW_TRACE_FILES = import.meta.glob('../../../../docs/factory/traces/issue-*.jsonl', {
+const RAW_TRACE_FILES = /* SAFETY: Vite ?raw eager glob yields string contents */ import.meta.glob('../../../../docs/factory/traces/issue-*.jsonl', {
   query: '?raw',
   import: 'default',
   eager: true,
 }) as Record<string, string>;
 
-const VALID_AGENT_SET: ReadonlySet<string> = new Set(AGENT_ORDER);
+const VALID_AGENT_SET: ReadonlySet<AgentId> = new Set(AGENT_ORDER);
 
-const VALID_ROLE_SET: ReadonlySet<string> = new Set([
+const VALID_ROLE_SET: ReadonlySet<RoleId> = new Set([
   'orchestrator',
   'builder',
   'strategist',
@@ -31,16 +31,16 @@ const VALID_ROLE_SET: ReadonlySet<string> = new Set([
   'auditor',
 ]);
 
-const VALID_MCP_SET: ReadonlySet<string> = new Set(MCP_MODULE_ORDER);
+const VALID_MCP_SET: ReadonlySet<McpModuleId> = new Set(MCP_MODULE_ORDER);
 
-const VALID_PROTOCOL_SET: ReadonlySet<string> = new Set([
+const VALID_PROTOCOL_SET: ReadonlySet<ProtocolId> = new Set([
   'proto_hitl',
   'proto_consensus',
   'proto_pair',
   'proto_handoff',
 ]);
 
-const VALID_EVENT_SET: ReadonlySet<string> = new Set<RuntimeEventType>([
+const VALID_EVENT_SET: ReadonlySet<RuntimeEventType> = new Set([
   'run.started',
   'task.assigned',
   'tool.invoked',
@@ -50,6 +50,14 @@ const VALID_EVENT_SET: ReadonlySet<string> = new Set<RuntimeEventType>([
   'hitl.resolved',
   'output.archived',
 ]);
+
+function parseEnumKey<T extends string>(set: ReadonlySet<T>, raw: string | undefined): T | undefined {
+  if (!raw) return undefined;
+  for (const candidate of set) {
+    if (candidate === raw) return candidate;
+  }
+  return undefined;
+}
 
 const UNICODE_ARROW_OR_SYMBOL_RE = /[\u2190\u2192\u21BB\u2212\u23F0\u25CB\u25CF\u2713\u2715\u2726]/g;
 
@@ -317,8 +325,9 @@ function normalizeActor(
   if (trimmed === 'squad') {
     return { actor: 'squad', isFallbackAuditor: false, isHostCommand: false };
   }
-  if (VALID_AGENT_SET.has(trimmed)) {
-    return { actor: trimmed as AgentId, isFallbackAuditor: false, isHostCommand: false };
+  const validAgent = parseEnumKey(VALID_AGENT_SET, trimmed);
+  if (validAgent) {
+    return { actor: validAgent, isFallbackAuditor: false, isHostCommand: false };
   }
   return { actor: undefined, isFallbackAuditor: false, isHostCommand: false };
 }
@@ -364,16 +373,18 @@ function deriveEventTitle(
   raw: RawTraceLine,
   verdict?: AuditVerdict,
 ): string {
-  const fromName = from && VALID_AGENT_SET.has(from) ? AGENT_ROSTER[from as AgentId].name : null;
-  const toName = to && VALID_AGENT_SET.has(to) ? AGENT_ROSTER[to as AgentId].name : null;
+  const fromAgent = parseEnumKey(VALID_AGENT_SET, from);
+  const toAgent = parseEnumKey(VALID_AGENT_SET, to);
+  const fromName = fromAgent ? AGENT_ROSTER[fromAgent].name : null;
+  const toName = toAgent ? AGENT_ROSTER[toAgent].name : null;
 
   switch (eventType) {
     case 'run.started':
       return raw.issue ? `Sprint #${raw.issue} Replay Initialized` : 'Workflow Started';
     case 'task.assigned':
       if (fromName && toName) {
-        const roleLabel =
-          raw.role && VALID_ROLE_SET.has(raw.role) ? ROLES_SPEC[raw.role as RoleId].name : 'Task';
+        const parsedRole = parseEnumKey(VALID_ROLE_SET, raw.role);
+        const roleLabel = parsedRole ? ROLES_SPEC[parsedRole].name : 'Task';
         return `${roleLabel} Task Routed to ${toName}`;
       }
       return toName ? `Task Assigned to ${toName}` : 'Task Assigned';
@@ -434,7 +445,7 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
 
   if (nonEmptyLines.length === 0) return null;
 
-  const parsedLines: RawTraceLine[] = nonEmptyLines.map((line) => JSON.parse(line) as RawTraceLine);
+  const parsedLines: RawTraceLine[] = nonEmptyLines.map((line) => /* SAFETY: checked-in trace JSONL matches RawTraceLine */ JSON.parse(line) as RawTraceLine);
   const firstTs = parsedLines[0]?.ts ?? '2026-12-02T09:42:00Z';
   const quarantinedQaNotices: QuarantinedQaNotice[] = [];
   const startsWithRecordedRunStarted = parsedLines[0]?.event === 'run.started';
@@ -458,34 +469,24 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
       ];
 
   parsedLines.forEach((raw, idx) => {
-    const rawEv = raw.event ?? '';
-    if (!VALID_EVENT_SET.has(rawEv)) return;
-    const eventType = rawEv as RuntimeEventType;
+    const eventType = parseEnumKey(VALID_EVENT_SET, raw.event);
+    if (!eventType) return;
 
     const normFrom = normalizeActor(raw.from);
     const normTo = normalizeActor(raw.to);
     const isHostCommand = normFrom.isHostCommand || normTo.isHostCommand;
     const isFallbackAuditor = normFrom.isFallbackAuditor || normTo.isFallbackAuditor;
 
-    const role: RoleId | undefined =
-      raw.role && VALID_ROLE_SET.has(raw.role) ? (raw.role as RoleId) : undefined;
-    const mcp: McpModuleId | undefined =
-      raw.mcp && VALID_MCP_SET.has(raw.mcp) ? (raw.mcp as McpModuleId) : undefined;
-    const protocol: ProtocolId | undefined =
-      raw.protocol && VALID_PROTOCOL_SET.has(raw.protocol)
-        ? (raw.protocol as ProtocolId)
-        : undefined;
+    const role = parseEnumKey(VALID_ROLE_SET, raw.role);
+    const mcp = parseEnumKey(VALID_MCP_SET, raw.mcp);
+    const protocol = parseEnumKey(VALID_PROTOCOL_SET, raw.protocol);
 
     const primaryAgentId: AgentId | undefined =
-      raw.agentId && VALID_AGENT_SET.has(raw.agentId)
-        ? (raw.agentId as AgentId)
-        : isHostCommand
-          ? 'ara'
-          : normTo.actor && VALID_AGENT_SET.has(normTo.actor)
-            ? (normTo.actor as AgentId)
-            : normFrom.actor && VALID_AGENT_SET.has(normFrom.actor)
-              ? (normFrom.actor as AgentId)
-              : undefined;
+      parseEnumKey(VALID_AGENT_SET, raw.agentId) ??
+      (isHostCommand
+        ? 'ara'
+        : parseEnumKey(VALID_AGENT_SET, normTo.actor) ??
+          parseEnumKey(VALID_AGENT_SET, normFrom.actor));
 
     const station = normalizeStationCapability(raw.station, role, eventType, isHostCommand);
     const cleanedSummary = raw.summary ? sanitizeTraceText(raw.summary) : '';
@@ -631,16 +632,10 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
           break;
         }
         const verdict: AuditVerdict = raw.verdict;
-        const auditorId = (
-          normFrom.actor && VALID_AGENT_SET.has(normFrom.actor) ? normFrom.actor : 'leo'
-        ) as AgentId;
+        const auditorId = parseEnumKey(VALID_AGENT_SET, normFrom.actor) ?? 'leo';
         const rawTargetNorm = normalizeActor(raw.targetAgentId);
-        const explicitTarget =
-          rawTargetNorm.actor &&
-          VALID_AGENT_SET.has(rawTargetNorm.actor) &&
-          rawTargetNorm.actor !== auditorId
-            ? (rawTargetNorm.actor as AgentId)
-            : undefined;
+        const targetCandidate = parseEnumKey(VALID_AGENT_SET, rawTargetNorm.actor);
+        const explicitTarget = targetCandidate && targetCandidate !== auditorId ? targetCandidate : undefined;
         const auditEngine = raw.auditEngine
           ? sanitizeTraceText(raw.auditEngine)
           : isFallbackAuditor
@@ -713,9 +708,7 @@ function parseSingleTraceFile(filePath: string, rawContent: string): LoadedFacto
           event: 'hitl.resolved',
           from: 'owner',
           to: normTo.actor ?? 'ara',
-          agentId: (normTo.actor && VALID_AGENT_SET.has(normTo.actor)
-            ? normTo.actor
-            : 'ara') as AgentId,
+          agentId: parseEnumKey(VALID_AGENT_SET, normTo.actor) ?? 'ara',
           role: role ?? 'orchestrator',
           station: station ?? 'command',
           pr: raw.pr,

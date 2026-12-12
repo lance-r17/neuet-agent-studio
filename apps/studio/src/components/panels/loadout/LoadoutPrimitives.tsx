@@ -50,8 +50,8 @@ export function LoadoutSlotTile({
   const isLocked = locked ?? slot === 'primary';
   const resolvedBadge = badgeText ?? DEFAULT_SLOT_BADGE[slot];
   const resolvedTestId = dataTestId ?? `loadout-slot-${slot}`;
-  const customStyle = accentColor
-    ? ({ '--loadout-accent': accentColor } as CSSProperties)
+  const customStyle: (CSSProperties & { '--loadout-accent': string }) | undefined = accentColor
+    ? { '--loadout-accent': accentColor }
     : undefined;
 
   return (
@@ -263,8 +263,8 @@ export function RoleTabButton({
 }: RoleTabButtonProps): ReactElement {
   const resolvedIcon = icon ?? ROLE_ICON_MAP[roleId];
   const resolvedTestId = dataTestId ?? `role-tab-${roleId}`;
-  const customStyle = accentColor
-    ? ({ '--role-tab-accent': accentColor } as CSSProperties)
+  const customStyle: (CSSProperties & { '--role-tab-accent': string }) | undefined = accentColor
+    ? { '--role-tab-accent': accentColor }
     : undefined;
 
   return (

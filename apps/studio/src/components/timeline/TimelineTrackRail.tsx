@@ -88,12 +88,12 @@ export function TimelineTrackRail({
           }${subLaneState}`;
           const roleTokens = ROLE_RAIL_TOKENS[row.roleId];
 
-          const rowStyle = {
+          const rowStyle: CSSProperties & Record<`--${string}`, string> = {
             minHeight: `${effectiveRowHeight}px`,
             '--timeline-role-color': row.roleColor,
             '--timeline-role-tint': roleTokens.tint,
             '--timeline-role-glow': roleTokens.glow,
-          } as CSSProperties;
+          };
 
           return (
             <li

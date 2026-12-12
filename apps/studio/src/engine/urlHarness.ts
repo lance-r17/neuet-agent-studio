@@ -107,7 +107,19 @@ const VALID_PANELS: ReadonlySet<DesktopInspectorTab> = new Set([
   'outputs',
   'roster',
 ]);
-const VALID_FACTORY_THREADS: ReadonlySet<string> = new Set(NAS_FACTORY_THREAD_IDS);
+function parseEnumParam<T extends string>(
+  raw: string | null | undefined,
+  validSet: ReadonlySet<T>,
+): T | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  for (const candidate of validSet) {
+    if (candidate === trimmed) return candidate;
+  }
+  return undefined;
+}
+
+const VALID_FACTORY_THREADS: ReadonlySet<NasFactoryThreadId> = new Set(NAS_FACTORY_THREAD_IDS);
 const VALID_DOCKS: ReadonlySet<TimelineDockSide> = new Set(['bottom', 'right']);
 const CLOCK_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
@@ -159,18 +171,18 @@ export function parseHarnessParams(search: string): HarnessParams {
     result.clock = rawClock;
   }
 
-  const rawTheme = params.get('theme')?.trim() as ThemeId | undefined;
-  if (rawTheme && VALID_THEMES.has(rawTheme)) {
+  const rawTheme = parseEnumParam(params.get('theme'), VALID_THEMES);
+  if (rawTheme) {
     result.theme = rawTheme;
   }
 
-  const rawPreset = params.get('preset')?.trim() as HarnessPresetId | undefined;
-  if (rawPreset && VALID_PRESETS.has(rawPreset)) {
+  const rawPreset = parseEnumParam(params.get('preset'), VALID_PRESETS);
+  if (rawPreset) {
     result.preset = rawPreset;
   }
 
-  const rawAgent = params.get('agent')?.trim() as AgentId | undefined;
-  if (rawAgent && VALID_AGENTS.has(rawAgent)) {
+  const rawAgent = parseEnumParam(params.get('agent'), VALID_AGENTS);
+  if (rawAgent) {
     result.agent = rawAgent;
   }
 
@@ -179,28 +191,28 @@ export function parseHarnessParams(search: string): HarnessParams {
     result.splice = splice;
   }
 
-  const rawTab = params.get('tab')?.trim() as MobileTabId | undefined;
-  if (rawTab && VALID_TABS.has(rawTab)) {
+  const rawTab = parseEnumParam(params.get('tab'), VALID_TABS);
+  if (rawTab) {
     result.tab = rawTab;
   }
 
-  const rawDetent = params.get('detent')?.trim() as SheetDetent | undefined;
-  if (rawDetent && VALID_DETENTS.has(rawDetent)) {
+  const rawDetent = parseEnumParam(params.get('detent'), VALID_DETENTS);
+  if (rawDetent) {
     result.detent = rawDetent;
   }
 
-  const rawLabels = params.get('labels')?.trim() as LabelsMode | undefined;
-  if (rawLabels && VALID_LABELS.has(rawLabels)) {
+  const rawLabels = parseEnumParam(params.get('labels'), VALID_LABELS);
+  if (rawLabels) {
     result.labels = rawLabels;
   }
 
-  const rawInspector = params.get('inspector')?.trim() as HarnessInspectorParam | undefined;
-  if (rawInspector && VALID_INSPECTOR.has(rawInspector)) {
+  const rawInspector = parseEnumParam(params.get('inspector'), VALID_INSPECTOR);
+  if (rawInspector) {
     result.inspector = rawInspector;
   }
 
-  const rawSlot = params.get('slot')?.trim() as EditableLoadoutSlotId | undefined;
-  if (rawSlot && VALID_SLOTS.has(rawSlot)) {
+  const rawSlot = parseEnumParam(params.get('slot'), VALID_SLOTS);
+  if (rawSlot) {
     result.slot = rawSlot;
   }
 
@@ -209,22 +221,18 @@ export function parseHarnessParams(search: string): HarnessParams {
     result.debugViewport = debugViewport;
   }
 
-  const rawLoop = params.get('loop')?.trim() as SpatialLoopPreset | undefined;
-  if (rawLoop && VALID_LOOPS.has(rawLoop)) {
+  const rawLoop = parseEnumParam(params.get('loop'), VALID_LOOPS);
+  if (rawLoop) {
     result.loop = rawLoop;
   }
 
-  const rawScenario = params.get('scenario')?.trim() as HarnessScenarioParam | undefined;
-  if (
-    rawScenario &&
-    VALID_SCENARIOS.has(rawScenario) &&
-    (!FROZEN_ONLY_CHOREO_SCENARIOS.has(rawScenario) || result.freeze === true)
-  ) {
+  const rawScenario = parseEnumParam(params.get('scenario'), VALID_SCENARIOS);
+  if (rawScenario && (!FROZEN_ONLY_CHOREO_SCENARIOS.has(rawScenario) || result.freeze === true)) {
     result.scenario = rawScenario;
   }
 
-  const rawPanel = params.get('panel')?.trim() as DesktopInspectorTab | undefined;
-  if (rawPanel && VALID_PANELS.has(rawPanel)) {
+  const rawPanel = parseEnumParam(params.get('panel'), VALID_PANELS);
+  if (rawPanel) {
     result.panel = rawPanel;
   }
 
@@ -233,14 +241,14 @@ export function parseHarnessParams(search: string): HarnessParams {
     result.replay = replay;
   }
 
-  const rawThread = params.get('thread')?.trim();
-  if (rawThread && VALID_FACTORY_THREADS.has(rawThread)) {
-    result.thread = rawThread as NasFactoryThreadId;
+  const rawThread = parseEnumParam(params.get('thread'), VALID_FACTORY_THREADS);
+  if (rawThread) {
+    result.thread = rawThread;
   }
 
-  const rawDock = params.get('dock')?.trim();
-  if (rawDock && VALID_DOCKS.has(rawDock as TimelineDockSide)) {
-    result.dock = rawDock as TimelineDockSide;
+  const rawDock = parseEnumParam(params.get('dock'), VALID_DOCKS);
+  if (rawDock) {
+    result.dock = rawDock;
   }
 
   const rawLive = params.get('live')?.trim();

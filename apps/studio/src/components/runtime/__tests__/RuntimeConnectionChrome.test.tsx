@@ -1107,6 +1107,129 @@ describe('RuntimeConnectionChrome - Capability-Gated Targets & Write-Only Secret
       mounted.unmount();
     });
   });
+
+  it('preserves newer auth token and target pairing drafts edited while an earlier async request rejects late', async () => {
+    await withStorageSpies(async ({ localSet, sessionSet }) => {
+      let rejectAuthA: ((reason?: unknown) => void) | null = null;
+      const onApplyAuthToken = vi.fn(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectAuthA = reject;
+          }),
+      );
+      let rejectPairA: ((reason?: unknown) => void) | null = null;
+      const onPairTarget = vi.fn(
+        (_payload: RuntimePairTargetPayload) =>
+          new Promise<void>((_resolve, reject) => {
+            rejectPairA = reject;
+          }),
+      );
+
+      const mounted = mountComponent(
+        createBaseProps({
+          liveEnabled: true,
+          phase: 'connected',
+          popoverOpen: true,
+          supportsPairing: true,
+          onApplyAuthToken,
+          onPairTarget,
+        }),
+      );
+
+      // 1. Auth token flow: submit A (pending) -> clears synchronously -> type B -> reject A -> B remains intact
+      mounted.act(() => {
+        (
+          mounted.getByTestId('runtime-auth-token-input').props.onChange as (ev: {
+            target: { value: string };
+          }) => void
+        )({ target: { value: 'token-A' } });
+      });
+      mounted.act(() => {
+        (
+          mounted.getByTestId('runtime-auth-token-apply').props.onClick as (ev: {
+            preventDefault: () => void;
+          }) => void
+        )({ preventDefault: vi.fn() });
+      });
+      expect(onApplyAuthToken).toHaveBeenCalledWith('token-A');
+      expect(mounted.getByTestId('runtime-auth-token-input').props.value).toBe('');
+
+      mounted.act(() => {
+        (
+          mounted.getByTestId('runtime-auth-token-input').props.onChange as (ev: {
+            target: { value: string };
+          }) => void
+        )({ target: { value: 'token-B' } });
+      });
+      expect(mounted.getByTestId('runtime-auth-token-input').props.value).toBe('token-B');
+
+      rejectAuthA!(new Error('late auth rejection'));
+      await Promise.resolve();
+      await Promise.resolve();
+      mounted.render();
+      expect(mounted.getByTestId('runtime-auth-token-input').props.value).toBe('token-B');
+
+      // 2. Target pairing flow: submit URI/alias A (pending) -> clears synchronously -> type B -> reject A -> B remains intact
+      mounted.act(() => {
+        (mounted.getByTestId('runtime-pair-toggle').props.onClick as () => void)();
+      });
+      mounted.act(() => {
+        (
+          mounted.getByTestId('runtime-pairing-uri-input').props.onChange as (ev: {
+            target: { value: string };
+          }) => void
+        )({ target: { value: 'neuet-pair://host-a#secretA' } });
+        (
+          mounted.getByTestId('runtime-pairing-alias-input').props.onChange as (ev: {
+            target: { value: string };
+          }) => void
+        )({ target: { value: 'Alias A' } });
+      });
+      mounted.act(() => {
+        (
+          mounted.getByTestId('runtime-pair-submit').props.onClick as (ev: {
+            preventDefault: () => void;
+          }) => void
+        )({ preventDefault: vi.fn() });
+      });
+      expect(onPairTarget).toHaveBeenCalledWith({
+        pairingUri: 'neuet-pair://host-a#secretA',
+        alias: 'Alias A',
+      });
+      expect(mounted.getByTestId('runtime-pairing-uri-input').props.value).toBe('');
+      expect(mounted.getByTestId('runtime-pairing-alias-input').props.value).toBe('');
+
+      mounted.act(() => {
+        (
+          mounted.getByTestId('runtime-pairing-uri-input').props.onChange as (ev: {
+            target: { value: string };
+          }) => void
+        )({ target: { value: 'neuet-pair://host-b#secretB' } });
+        (
+          mounted.getByTestId('runtime-pairing-alias-input').props.onChange as (ev: {
+            target: { value: string };
+          }) => void
+        )({ target: { value: 'Alias B' } });
+      });
+      expect(mounted.getByTestId('runtime-pairing-uri-input').props.value).toBe(
+        'neuet-pair://host-b#secretB',
+      );
+      expect(mounted.getByTestId('runtime-pairing-alias-input').props.value).toBe('Alias B');
+
+      rejectPairA!(new Error('late pair rejection'));
+      await Promise.resolve();
+      await Promise.resolve();
+      mounted.render();
+      expect(mounted.getByTestId('runtime-pairing-uri-input').props.value).toBe(
+        'neuet-pair://host-b#secretB',
+      );
+      expect(mounted.getByTestId('runtime-pairing-alias-input').props.value).toBe('Alias B');
+
+      expect(localSet).not.toHaveBeenCalled();
+      expect(sessionSet).not.toHaveBeenCalled();
+      mounted.unmount();
+    });
+  });
 });
 
 describe('RuntimeConnectionChrome - Keyboard, Focus & Dismissal Isolation', () => {

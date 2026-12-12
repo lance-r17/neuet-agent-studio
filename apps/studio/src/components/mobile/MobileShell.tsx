@@ -80,7 +80,7 @@ const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
  */
 export function isTextEntryElementFocused(doc?: Document): boolean {
   const targetDoc = doc ?? (typeof document !== 'undefined' ? document : undefined);
-  const active = targetDoc?.activeElement as HTMLElement | null | undefined;
+  const active = /* SAFETY: activeElement may be HTMLElement or test mock; property guards below */ targetDoc?.activeElement as HTMLElement | null | undefined;
   if (!active || typeof active !== 'object') {
     return false;
   }
@@ -207,9 +207,9 @@ export const MobileShell: React.FC = () => {
     winH: number;
   } | null>(null);
 
-  useEffect(() => {
-    setMobileThreadOverlayOpen(false);
-  }, [replaySession?.threadId, replaySession !== null]);
+  const replayThreadId = replaySession?.threadId;
+  const hasReplaySession = replaySession !== null;
+  useEffect(() => { setMobileThreadOverlayOpen(false); }, [replayThreadId, hasReplaySession]);
 
   const visibleWidthPx = visibleBox?.widthPx ?? 390;
   const visibleHeightPx = visibleBox?.heightPx ?? 844;
@@ -246,7 +246,7 @@ export const MobileShell: React.FC = () => {
     const winW = box?.widthPx ?? 390;
     const winH = box?.heightPx ?? 844;
 
-    const rootEl = el?.closest('#root') as HTMLElement | null;
+    const rootEl = el?.closest<HTMLElement>('#root') ?? null;
     const rootMatchesBox =
       Boolean(rootEl) &&
       Math.abs(rootEl!.clientWidth - winW) <= 2 &&
@@ -328,7 +328,7 @@ export const MobileShell: React.FC = () => {
 
       if (vpRect && vpRect.width > 0 && vpRect.height > 0) {
         if (sheetDetent !== 'collapsed') {
-          const sheetEl = shell.querySelector('[data-testid="snap-sheet"]') as HTMLElement | null;
+          const sheetEl = shell.querySelector<HTMLElement>('[data-testid="snap-sheet"]');
           const sheetRect = sheetEl?.getBoundingClientRect();
           if (sheetRect && sheetRect.width > 0 && sheetRect.height > 0) {
             if (shouldUseRightSheet) {
@@ -338,9 +338,7 @@ export const MobileShell: React.FC = () => {
             }
           }
         } else {
-          const cmdBarEl = shell.querySelector(
-            '[data-testid="mobile-stage-command-bar"]',
-          ) as HTMLElement | null;
+          const cmdBarEl = shell.querySelector<HTMLElement>('[data-testid="mobile-stage-command-bar"]');
           const cmdRect = cmdBarEl?.getBoundingClientRect();
           if (cmdRect && cmdRect.width > 0 && cmdRect.height > 0) {
             bottomPx = Math.max(0, Math.round(vpRect.bottom - cmdRect.top + 4));

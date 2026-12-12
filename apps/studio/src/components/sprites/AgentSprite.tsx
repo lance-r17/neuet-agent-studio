@@ -452,8 +452,8 @@ export const AgentSprite: React.FC<AgentSpriteProps> = ({
     const adjY = +(gy + gripYOff).toFixed(2);
     if (carriedAttachment.carrierKind) {
       const carrierProps: ContextDeliveryCarrierProps = {
-        kind: carriedAttachment.carrierKind as ContextCarrierKind,
-        phase: (carriedAttachment.carrierPhase ??
+        kind: /* SAFETY: carrierKind is populated from choreography carrier kinds */ carriedAttachment.carrierKind as ContextCarrierKind,
+        phase: /* SAFETY: carrierPhase is populated from choreography carrier phases */ (carriedAttachment.carrierPhase ??
           (carriedAttachment.kind === 'output_case' ? 'seal' : 'carry')) as ContextCarrierPhase,
         theme: resolvedTheme,
         T,

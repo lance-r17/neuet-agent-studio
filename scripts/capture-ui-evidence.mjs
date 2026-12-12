@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -295,15 +295,17 @@ function resolveGitHubRepoSlug(remoteUrl) {
 
 async function waitForHttpOk(url, timeoutMs = 30_000) {
   const deadline = Date.now() + timeoutMs;
+  let lastPollError = null;
   while (Date.now() < deadline) {
     try {
       const res = await fetch(url);
       if (res.ok) return true;
-    } catch {
-      // Server still booting
+    } catch (err) {
+      lastPollError = err;
     }
     await new Promise((r) => setTimeout(r, 250));
   }
+  void lastPollError;
   return false;
 }
 
@@ -356,6 +358,14 @@ function startVitePreviewServer(cwd, port) {
   return child;
 }
 
+function tryParseListeningJson(line) {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
+}
+
 async function startFixtureRuntimeServer(preset, allowedOrigin) {
   const cliPath = path.join(REPO_ROOT, 'packages/runtime-server/dist/cli.js');
   if (!fs.existsSync(cliPath)) {
@@ -382,15 +392,11 @@ async function startFixtureRuntimeServer(preset, allowedOrigin) {
       for (const line of stdout.split('\n')) {
         const trimmed = line.trim();
         if (!trimmed) continue;
-        try {
-          const parsed = JSON.parse(trimmed);
-          if (parsed && parsed.status === 'listening' && typeof parsed.url === 'string') {
-            clearTimeout(timer);
-            resolve(parsed);
-            return;
-          }
-        } catch {
-          // Wait for JSON line
+        const parsed = tryParseListeningJson(trimmed);
+        if (parsed && parsed.status === 'listening' && typeof parsed.url === 'string') {
+          clearTimeout(timer);
+          resolve(parsed);
+          return;
         }
       }
     });
@@ -410,7 +416,8 @@ function stopProcess(child) {
   try {
     child.kill('SIGTERM');
   } catch {
-    // Process already exited
+    child.stdout?.destroy();
+    child.stderr?.destroy();
   }
 }
 
@@ -491,6 +498,7 @@ async function captureShot(browser, baseUrl, queryString, viewport, outputPath, 
     }
     await page.locator('#isoSvg').waitFor({ state: 'visible', timeout: 15_000 });
     if (isLiveCapture) {
+      let pillSettled = false;
       try {
         const pillLoc = page.getByTestId('runtime-pill').first();
         if ((await pillLoc.count()) > 0) {
@@ -501,9 +509,11 @@ async function captureShot(browser, baseUrl, queryString, viewport, outputPath, 
             .first()
             .waitFor({ state: 'visible', timeout: 5_000 });
         }
+        pillSettled = true;
       } catch {
-        // Proceed cleanly for baseline builds without runtime-pill or settled non-connecting phase
+        pillSettled = false;
       }
+      void pillSettled;
       await page.waitForTimeout(150);
     }
     if (viewport.safeAreaInsetX > 0) {
@@ -726,29 +736,20 @@ function publishToOrphanBranch({ outDir, prNumber, headSha, remoteUrl, rootHtmlR
   const branchName = `ui-evidence/pr-${prNumber}`;
   const tmpPubDir = fs.mkdtempSync(path.join(os.tmpdir(), `nas-ui-pub-pr-${prNumber}-`));
   try {
-    let gitName = 'NAS Builder (Kai)';
-    let gitEmail = 'kai-builder@neuet.local';
-    try {
-      gitName = gitOutput(['config', 'user.name']) || gitName;
-      gitEmail = gitOutput(['config', 'user.email']) || gitEmail;
-    } catch {
-      // Use fallback identity
-    }
+    const cfgName = spawnSync('git', ['config', 'user.name'], { cwd: REPO_ROOT, encoding: 'utf8' });
+    const cfgEmail = spawnSync('git', ['config', 'user.email'], { cwd: REPO_ROOT, encoding: 'utf8' });
+    const gitName = (cfgName.status === 0 ? cfgName.stdout.trim() : '') || 'NAS Builder (Kai)';
+    const gitEmail = (cfgEmail.status === 0 ? cfgEmail.stdout.trim() : '') || 'kai-builder@neuet.local';
 
     execFileSync('git', ['init', '-b', branchName], { cwd: tmpPubDir, stdio: 'ignore' });
     execFileSync('git', ['config', 'user.name', gitName], { cwd: tmpPubDir, stdio: 'ignore' });
     execFileSync('git', ['config', 'user.email', gitEmail], { cwd: tmpPubDir, stdio: 'ignore' });
-    try {
-      execFileSync('git', ['fetch', '--depth=1', remoteUrl, `refs/heads/${branchName}`], {
-        cwd: tmpPubDir,
-        stdio: 'ignore',
-      });
-      execFileSync('git', ['checkout', 'FETCH_HEAD', '--', '.'], {
-        cwd: tmpPubDir,
-        stdio: 'ignore',
-      });
-    } catch {
-      // First publish for this PR branch
+    const fetchPrior = spawnSync('git', ['fetch', '--depth=1', remoteUrl, `refs/heads/${branchName}`], {
+      cwd: tmpPubDir,
+      stdio: 'ignore',
+    });
+    if (fetchPrior.status === 0) {
+      execFileSync('git', ['checkout', 'FETCH_HEAD', '--', '.'], { cwd: tmpPubDir, stdio: 'ignore' });
     }
 
     const shaDir = path.join(tmpPubDir, headSha);
@@ -1043,21 +1044,10 @@ async function main() {
     stopProcess(headServer);
     stopProcess(fixtureRuntime?.child);
     if (baseWorktreeAdded) {
-      try {
-        execFileSync('git', ['worktree', 'remove', '--force', tmpBaseDir], {
-          cwd: REPO_ROOT,
-          stdio: 'ignore',
-        });
-      } catch {
-        // Fallback cleanup below
-      }
+      spawnSync('git', ['worktree', 'remove', '--force', tmpBaseDir], { cwd: REPO_ROOT, stdio: 'ignore' });
     }
     fs.rmSync(tmpBaseDir, { recursive: true, force: true });
-    try {
-      execFileSync('git', ['worktree', 'prune'], { cwd: REPO_ROOT, stdio: 'ignore' });
-    } catch {
-      // Ignore
-    }
+    spawnSync('git', ['worktree', 'prune'], { cwd: REPO_ROOT, stdio: 'ignore' });
   }
 }
 

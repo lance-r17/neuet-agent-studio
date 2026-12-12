@@ -133,22 +133,24 @@ function renderBezierCurveNode(
   const c2x = anchor.toX - dx * dir;
   const c2y = anchor.toY;
   const bezierPath = `M ${anchor.fromX} ${anchor.fromY} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${anchor.toX} ${anchor.toY}`;
-  const hasPip =
-    typeof anchor.activePipProgress === 'number' &&
-    Number.isFinite(anchor.activePipProgress);
-  const pipPt = hasPip
-    ? evaluateCubicBezier(
-        anchor.fromX,
-        anchor.fromY,
-        c1x,
-        c1y,
-        c2x,
-        c2y,
-        anchor.toX,
-        anchor.toY,
-        clampUnit(anchor.activePipProgress as number),
-      )
-    : null;
+  const pipProgress =
+    typeof anchor.activePipProgress === 'number' && Number.isFinite(anchor.activePipProgress)
+      ? anchor.activePipProgress
+      : null;
+  const pipPt =
+    pipProgress !== null
+      ? evaluateCubicBezier(
+          anchor.fromX,
+          anchor.fromY,
+          c1x,
+          c1y,
+          c2x,
+          c2y,
+          anchor.toX,
+          anchor.toY,
+          clampUnit(pipProgress),
+        )
+      : null;
 
   return (
     <g key={anchor.edge.edgeId}>
@@ -409,19 +411,22 @@ export function TimelineCausalOverlay({
               const isHighlighted = Boolean(anchor.highlighted);
               const isDimmed = Boolean(anchor.dimmed);
               const stemPath = `M ${anchor.fromX} ${anchor.fromY} L ${busX} ${anchor.fromY} M ${busX} ${anchor.toY} L ${anchor.toX} ${anchor.toY}`;
-              const hasPip =
+              const pipProgress =
                 typeof anchor.activePipProgress === 'number' &&
-                Number.isFinite(anchor.activePipProgress);
-              const pipPt = hasPip
-                ? evaluateBusRoutePoint(
-                    anchor.fromX,
-                    anchor.fromY,
-                    busX,
-                    anchor.toX,
-                    anchor.toY,
-                    anchor.activePipProgress as number,
-                  )
-                : null;
+                Number.isFinite(anchor.activePipProgress)
+                  ? anchor.activePipProgress
+                  : null;
+              const pipPt =
+                pipProgress !== null
+                  ? evaluateBusRoutePoint(
+                      anchor.fromX,
+                      anchor.fromY,
+                      busX,
+                      anchor.toX,
+                      anchor.toY,
+                      pipProgress,
+                    )
+                  : null;
 
               return (
                 <g key={anchor.edge.edgeId}>

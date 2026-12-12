@@ -138,6 +138,7 @@ interface ScreenOrientationLike {
 
 function getScreenOrientationTarget(): ScreenOrientationLike | undefined {
   if (typeof window === 'undefined') return undefined;
+  // SAFETY: Browser Screen objects may expose an optional orientation EventTarget-like property.
   const scr = window.screen as { orientation?: ScreenOrientationLike } | undefined;
   const orientation = scr && typeof scr === 'object' ? scr.orientation : undefined;
   return orientation && typeof orientation === 'object' ? orientation : undefined;

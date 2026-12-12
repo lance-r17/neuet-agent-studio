@@ -1,25 +1,14 @@
 import type {
   ApprovalGateDecision,
-  ApprovalGateKind,
-  AuditVerdict,
-  EventLifecycle,
-  OutputKind,
-  PreferredCollabProp,
   RuntimeEvent,
-  RuntimeEventType,
   RuntimeProvenance,
-  SceneIntent,
 } from './events.js';
+import { validateRuntimeEventWithProvenance } from './eventValidators.js';
 import {
   AGENT_ID_LIST,
-  MCP_MODULE_ORDER,
-  PROTOCOL_ORDER,
   ROLE_ORDER,
   type AgentId,
-  type McpModuleId,
-  type ProtocolId,
   type RoleId,
-  type WireActorId,
 } from './roles.js';
 import type {
   PairTargetRequest,
@@ -48,47 +37,9 @@ const RUNTIME_MODES: ReadonlyArray<RuntimeMode> = [
   'orca_bots_interactive',
 ];
 const TARGET_KINDS: ReadonlyArray<RuntimeTargetKind> = ['local', 'paired'];
-const RUNTIME_EVENT_TYPES: ReadonlyArray<RuntimeEventType> = [
-  'run.started',
-  'task.assigned',
-  'tool.invoked',
-  'dossier.relayed',
-  'qa.completed',
-  'hitl.requested',
-  'hitl.resolved',
-  'output.archived',
-];
-const WIRE_ACTORS: ReadonlyArray<WireActorId> = [...AGENT_ID_LIST, 'owner', 'archive', 'squad'];
-const OUTPUT_KINDS: ReadonlyArray<OutputKind> = [
-  'code_pr',
-  'design_kit',
-  'spec_dossier',
-  'audit_verdict',
-];
-const LIFECYCLES: ReadonlyArray<EventLifecycle> = ['started', 'completed'];
-const GATE_KINDS: ReadonlyArray<ApprovalGateKind> = [
-  'pre_publish',
-  'spec_signoff',
-  'merge_signoff',
-];
 const GATE_DECISIONS: ReadonlyArray<ApprovalGateDecision> = [
   'approved',
   'revisions_requested',
-];
-const AUDIT_VERDICTS: ReadonlyArray<AuditVerdict> = ['PASS', 'REVISE'];
-const COLLAB_PROPS: ReadonlyArray<PreferredCollabProp> = [
-  'whiteboard',
-  'holo_table',
-  'collab_desk',
-  'cmd_desk',
-  'arcade',
-];
-const SCENE_INTENTS: ReadonlyArray<SceneIntent> = [
-  'design',
-  'code',
-  'audit',
-  'spec',
-  'briefing',
 ];
 const ERROR_CODES: ReadonlyArray<RuntimeErrorCode> = [
   'UNAUTHORIZED',
@@ -122,7 +73,7 @@ function clampPlainText(value: unknown, maxLen: number): string | undefined {
 }
 
 function isIncluded<T extends string>(list: readonly T[], value: unknown): value is T {
-  return typeof value === 'string' && (list as readonly string[]).includes(value);
+  return typeof value === 'string' && list.some((item) => item === value);
 }
 
 export interface ParsedRuntimeOriginUrl {
@@ -180,7 +131,7 @@ export function parseRuntimeOriginUrl(
     return { ok: false, reason: 'Runtime URL must be an origin-only http:// or https:// URL without paths.' };
   }
   const scheme = match[1].toLowerCase();
-  const protocol = `${scheme}:` as 'http:' | 'https:';
+  const protocol: 'http:' | 'https:' = scheme === 'https' ? 'https:' : 'http:';
   const rawHost = match[2].toLowerCase();
   const port = match[3] ?? '';
 
@@ -433,78 +384,7 @@ export function validateRuntimeCapabilities(
 }
 
 export function validateRuntimeEvent(raw: unknown): ValidationResult<RuntimeEvent> {
-  if (!isRecord(raw)) {
-    return { ok: false, reason: 'RuntimeEvent must be an object.' };
-  }
-  if (!isIncluded(RUNTIME_EVENT_TYPES, raw.event)) {
-    return { ok: false, reason: `Unknown RuntimeEvent type: ${String(raw.event)}` };
-  }
-  if (!isNonEmptyString(raw.ts, 64)) {
-    return { ok: false, reason: 'RuntimeEvent missing valid ts string.' };
-  }
-  if (raw.from !== undefined && !isIncluded(WIRE_ACTORS, raw.from)) {
-    return { ok: false, reason: `Invalid RuntimeEvent from actor: ${String(raw.from)}` };
-  }
-  if (raw.to !== undefined && !isIncluded(WIRE_ACTORS, raw.to)) {
-    return { ok: false, reason: `Invalid RuntimeEvent to actor: ${String(raw.to)}` };
-  }
-  if (raw.agentId !== undefined && !isIncluded(AGENT_ID_LIST, raw.agentId)) {
-    return { ok: false, reason: `Invalid RuntimeEvent agentId: ${String(raw.agentId)}` };
-  }
-  if (raw.role !== undefined && !isIncluded(ROLE_ORDER, raw.role)) {
-    return { ok: false, reason: `Invalid RuntimeEvent role: ${String(raw.role)}` };
-  }
-  if (raw.lifecycle !== undefined && !isIncluded(LIFECYCLES, raw.lifecycle)) {
-    return { ok: false, reason: `Invalid RuntimeEvent lifecycle: ${String(raw.lifecycle)}` };
-  }
-  if (raw.outputKind !== undefined && !isIncluded(OUTPUT_KINDS, raw.outputKind)) {
-    return { ok: false, reason: `Invalid RuntimeEvent outputKind: ${String(raw.outputKind)}` };
-  }
-  if (raw.priorOutputKind !== undefined && !isIncluded(OUTPUT_KINDS, raw.priorOutputKind)) {
-    return { ok: false, reason: `Invalid RuntimeEvent priorOutputKind: ${String(raw.priorOutputKind)}` };
-  }
-  if (raw.requiredProp !== undefined && !isIncluded(COLLAB_PROPS, raw.requiredProp)) {
-    return { ok: false, reason: `Invalid RuntimeEvent requiredProp: ${String(raw.requiredProp)}` };
-  }
-  if (raw.intentHint !== undefined && !isIncluded(SCENE_INTENTS, raw.intentHint)) {
-    return { ok: false, reason: `Invalid RuntimeEvent intentHint: ${String(raw.intentHint)}` };
-  }
-
-  if (raw.event === 'qa.completed' && !isIncluded(AUDIT_VERDICTS, raw.verdict)) {
-    return { ok: false, reason: 'qa.completed event requires verdict PASS | REVISE.' };
-  }
-  if (
-    raw.event === 'task.assigned' &&
-    raw.mcp !== undefined &&
-    !isIncluded(MCP_MODULE_ORDER, raw.mcp as McpModuleId)
-  ) {
-    return { ok: false, reason: `Invalid task.assigned mcp: ${String(raw.mcp)}` };
-  }
-  if (
-    raw.event === 'task.assigned' &&
-    raw.protocol !== undefined &&
-    !isIncluded(PROTOCOL_ORDER, raw.protocol as ProtocolId)
-  ) {
-    return { ok: false, reason: `Invalid task.assigned protocol: ${String(raw.protocol)}` };
-  }
-
-  const provenance = normalizeRuntimeProvenance(raw.provenance);
-  const cloned = { ...raw } as unknown as RuntimeEvent;
-  if (raw.provenance !== undefined) {
-    if (provenance) {
-      cloned.provenance = provenance;
-    } else {
-      delete cloned.provenance;
-    }
-  }
-  if (
-    cloned.event === 'hitl.requested' &&
-    cloned.gateKind !== undefined &&
-    !isIncluded(GATE_KINDS, cloned.gateKind)
-  ) {
-    return { ok: false, reason: `Invalid hitl.requested gateKind: ${String(cloned.gateKind)}` };
-  }
-  return { ok: true, value: cloned };
+  return validateRuntimeEventWithProvenance(raw, normalizeRuntimeProvenance);
 }
 
 export function validateReplayDescriptor(
@@ -583,8 +463,15 @@ export function validateStartRunRequest(raw: unknown): ValidationResult<StartRun
   if (prompt !== undefined && prompt.length > 4000) {
     return { ok: false, reason: 'StartRunRequest prompt exceeds 4000 characters.' };
   }
-  if (raw.target !== undefined && raw.target !== 'squad' && !isIncluded(AGENT_ID_LIST, raw.target)) {
-    return { ok: false, reason: 'StartRunRequest target must be "squad" or a canonical AgentId.' };
+  let target: AgentId | 'squad' | undefined;
+  if (raw.target !== undefined) {
+    if (raw.target === 'squad') {
+      target = 'squad';
+    } else if (isIncluded(AGENT_ID_LIST, raw.target)) {
+      target = raw.target;
+    } else {
+      return { ok: false, reason: 'StartRunRequest target must be "squad" or a canonical AgentId.' };
+    }
   }
   const correlationId = clampPlainText(raw.correlationId, 160);
   const targetId = clampPlainText(raw.targetId, 128);
@@ -593,7 +480,7 @@ export function validateStartRunRequest(raw: unknown): ValidationResult<StartRun
     value: {
       ...(prompt ? { prompt } : {}),
       ...(scenarioId ? { scenarioId } : {}),
-      ...(raw.target !== undefined ? { target: raw.target as AgentId | 'squad' } : {}),
+      ...(target !== undefined ? { target } : {}),
       ...(correlationId ? { correlationId } : {}),
       ...(targetId ? { targetId } : {}),
     },

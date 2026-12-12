@@ -437,7 +437,7 @@ export function TimelineClip({
     .filter(Boolean)
     .join(', ');
 
-  const clipStyle = {
+  const clipStyle: CSSProperties & Record<`--${string}`, string> = {
     left: `${safeLeftPx}px`,
     width: `${effectiveWidthPx}px`,
     minWidth: effectiveIsMilestone ? '20px' : undefined,
@@ -446,7 +446,7 @@ export function TimelineClip({
     '--timeline-clip-tint': roleTokens.tint,
     '--timeline-clip-glow': roleTokens.glow,
     '--timeline-lane-index': String(resolvedLaneIndex),
-  } as CSSProperties;
+  };
 
   const handlePointerEnter = (event: PointerEvent<HTMLButtonElement>) => {
     if (interactionMode === 'mobile_two_tap' || event?.pointerType === 'touch') {
@@ -624,14 +624,14 @@ export function TimelineNestedClip({
       : 0;
   const showCollapsedPulse = !expanded && resolvedChildCount > 0;
 
-  const containerStyle = {
+  const containerStyle: CSSProperties & Record<`--${string}`, string> = {
     left: `${safeLeftPx}px`,
     width: `${effectiveWidthPx}px`,
     '--timeline-clip-role-color': roleTokens.color,
     '--timeline-clip-grad-top': roleTokens.gradTop,
     '--timeline-clip-tint': roleTokens.tint,
     '--timeline-clip-glow': roleTokens.glow,
-  } as CSSProperties;
+  };
 
   return (
     <div

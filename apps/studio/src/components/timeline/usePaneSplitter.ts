@@ -85,7 +85,7 @@ export function usePaneSplitter({
       try {
         active.target?.releasePointerCapture?.(active.pointerId);
       } catch {
-        // Ignore already released capture
+        active.target = null;
       }
       if (unitMode === 'percent') {
         onDragFrameRef.current?.(finalValue, active.containerPx);
@@ -153,7 +153,7 @@ export function usePaneSplitter({
       try {
         ev.currentTarget.setPointerCapture?.(ev.pointerId);
       } catch {
-        // Ignore synthetic environments without pointer capture
+        if (dragRef.current) dragRef.current.target = null;
       }
     },
     [clampedValue, currentFloatValue, measureContainerPx, orientation, unitMode],

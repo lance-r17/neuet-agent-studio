@@ -21,6 +21,7 @@ import {
   isPointWalkable,
 } from './pathfinding';
 import { computePortraitCamera } from './portraitFraming';
+import { mergeChangedPropStateMut } from './propStateMerge';
 import { ROLES_SPEC } from './roles';
 import {
   computeDroneFlightPose,
@@ -158,8 +159,8 @@ export function computeReplayWallDurationMs(
 function cloneAgentsMap(
   agents: Readonly<Record<AgentId, AgentRuntimeState>>,
 ): Record<AgentId, AgentRuntimeState> {
-  const copy = {} as Record<AgentId, AgentRuntimeState>;
-  for (const key of Object.keys(agents) as AgentId[]) {
+  const copy = /* SAFETY: populated across every AgentId key in source map */ {} as Record<AgentId, AgentRuntimeState>;
+  for (const key of /* SAFETY: source keys are canonical AgentId entries */ Object.keys(agents) as AgentId[]) {
     const ag = agents[key];
     if (!ag) continue;
     copy[key] = {
@@ -174,8 +175,8 @@ function cloneAgentsMap(
 function cloneLoadoutsMap(
   loadouts: Readonly<Record<AgentId, AgentLoadout>>,
 ): Record<AgentId, AgentLoadout> {
-  const copy = {} as Record<AgentId, AgentLoadout>;
-  for (const key of Object.keys(loadouts) as AgentId[]) {
+  const copy = /* SAFETY: populated across every AgentId key in loadouts */ {} as Record<AgentId, AgentLoadout>;
+  for (const key of /* SAFETY: loadout keys are canonical AgentId entries */ Object.keys(loadouts) as AgentId[]) {
     copy[key] = { ...loadouts[key] };
   }
   return copy;
@@ -243,14 +244,14 @@ function cloneStageWorldSnapshot(
   snapshot: StageWorldSnapshot,
 ): StageWorldSnapshot {
   const carriedCopy: Partial<Record<AgentId, AgentCarriedAttachment>> = {};
-  for (const key of Object.keys(snapshot.carriedByAgent) as AgentId[]) {
+  for (const key of /* SAFETY: carriedByAgent keys are AgentId entries */ Object.keys(snapshot.carriedByAgent) as AgentId[]) {
     const item = snapshot.carriedByAgent[key];
     if (item) carriedCopy[key] = { ...item };
   }
 
   const presentationCopy: Partial<Record<AgentId, AgentChoreographyPresentation>> = {};
   if (snapshot.agentPresentation) {
-    for (const key of Object.keys(snapshot.agentPresentation) as AgentId[]) {
+    for (const key of /* SAFETY: agentPresentation keys are AgentId entries */ Object.keys(snapshot.agentPresentation) as AgentId[]) {
       const pres = snapshot.agentPresentation[key];
       if (pres) presentationCopy[key] = { ...pres };
     }
@@ -333,8 +334,8 @@ export function buildStageWorldSnapshot(input: {
   return cloneStageWorldSnapshot({
     rooms: [...input.rooms],
     activeAgentIds: [...input.activeAgentIds],
-    agentLoadouts: input.agentLoadouts as Record<AgentId, AgentLoadout>,
-    agents: input.agents as Record<AgentId, AgentRuntimeState>,
+    agentLoadouts: /* SAFETY: caller supplies complete AgentId loadout map */ input.agentLoadouts as Record<AgentId, AgentLoadout>,
+    agents: /* SAFETY: caller supplies complete AgentId state map */ input.agents as Record<AgentId, AgentRuntimeState>,
     propState: input.propState,
     archivedOutputCount: input.archivedOutputCount,
     activeDossierRelay: input.activeDossierRelay,
@@ -3221,7 +3222,7 @@ export function composeSceneBeats(
       const auditorAg = agents[auditorId];
       const targetAg = targetAgentId ? agents[targetAgentId] : undefined;
       const startUV = getAgentCurrentUV(auditorAg, rooms);
-      const rawVerdict = (event as { verdict?: unknown }).verdict;
+      const rawVerdict = 'verdict' in event ? event.verdict : undefined;
       const verdict: AuditVerdict | undefined =
         rawVerdict === 'PASS' || rawVerdict === 'REVISE' ? rawVerdict : undefined;
       const qaStatusLabel =
@@ -5528,7 +5529,7 @@ export function projectCastFilteredSnapshot(
     allSlots.push(...getSlotsOfStationGroup(grp));
   }
 
-  const nextAgents = {} as Record<AgentId, AgentRuntimeState>;
+  const nextAgents = /* SAFETY: populated for orderedCast AgentId keys below */ {} as Record<AgentId, AgentRuntimeState>;
   const occupiedPoints: Array<{ u: number; v: number }> = [];
   const usedSlotKeys = new Set<string>();
 
@@ -6834,12 +6835,7 @@ function applyBlockSettlementToStageMut(
     }
   }
 
-  const propKeys = Object.keys(cp.startSnapshot.propState) as Array<keyof PropInteractionState>;
-  for (const key of propKeys) {
-    if (settledEval.propState[key] !== cp.startSnapshot.propState[key]) {
-      (working.propState as unknown as Record<string, unknown>)[key] = settledEval.propState[key];
-    }
-  }
+  mergeChangedPropStateMut(working.propState, settledEval.propState, cp.startSnapshot.propState);
 
   if (cp.block.eventType === 'output.archived' && !committedOutboxBlockIds.has(cp.block.blockId)) {
     committedOutboxBlockIds.add(cp.block.blockId);
@@ -6894,16 +6890,16 @@ function buildCombinedStartSnapshot(
       // Reserve same-timestamp higher-priority actors' destinations & rig footprints
       for (const act of active.acts) {
         if (getActPrimaryCollisionPriority(act) <= 2 && combined.agents[act.actorId]) {
-          combined.agents[act.actorId] = {
-            ...combined.agents[act.actorId],
+          const targetAgent = combined.agents[act.actorId];
+          Object.assign(targetAgent, {
             u: act.endUV.u,
             v: act.endUV.v,
             walkOriginU: act.endWalkOriginUV?.u ?? act.endUV.u,
             walkOriginV: act.endWalkOriginUV?.v ?? act.endUV.v,
-            stationKey: act.endStationKey ?? combined.agents[act.actorId].stationKey,
-            groupKey: act.endGroupKey ?? combined.agents[act.actorId].groupKey,
-            chairSlot: act.endChairSlot ?? combined.agents[act.actorId].chairSlot,
-          };
+            stationKey: act.endStationKey ?? targetAgent.stationKey,
+            groupKey: act.endGroupKey ?? targetAgent.groupKey,
+            chairSlot: act.endChairSlot ?? targetAgent.chairSlot,
+          });
         }
         if (act.ephemeralRigPlan) {
           const plan = act.ephemeralRigPlan;
@@ -7386,12 +7382,7 @@ export function evaluateDagAtPlayhead(
       ) {
         working.outboxArrivalProgress = evalWorking.outboxArrivalProgress;
       }
-      const propKeys = Object.keys(cp.startSnapshot.propState) as Array<keyof PropInteractionState>;
-      for (const key of propKeys) {
-        if (evalWorking.propState[key] !== cp.startSnapshot.propState[key]) {
-          (working.propState as unknown as Record<string, unknown>)[key] = evalWorking.propState[key];
-        }
-      }
+      mergeChangedPropStateMut(working.propState, evalWorking.propState, cp.startSnapshot.propState);
       if (
         cp.block.eventType === 'output.archived' &&
         !seenOutboxBlocks.has(cp.block.blockId) &&
@@ -7503,12 +7494,12 @@ export function compileThreadDagReplayPlan(
   const castOrder =
     thread.participantAgentIds.length > 0
       ? [...thread.participantAgentIds]
-      : (Object.keys(thread.initialSnapshot?.agents ?? {}) as AgentId[]);
+      : /* SAFETY: thread initialSnapshot keys are AgentIds */ (Object.keys(thread.initialSnapshot?.agents ?? {}) as AgentId[]);
 
   let initialSnapshot = thread.initialSnapshot;
   if (!initialSnapshot) {
     const rooms = thread.lockedRooms.map((r) => ({ ...r }));
-    const fullLoadouts = {} as Record<AgentId, AgentLoadout>;
+    const fullLoadouts = /* SAFETY: populated across all AGENT_ORDER keys below */ {} as Record<AgentId, AgentLoadout>;
     for (const id of AGENT_ORDER) {
       fullLoadouts[id] =
         thread.participantLoadouts[id] ?? createDefaultLoadout(id);
@@ -7612,12 +7603,12 @@ export function compileRecordedFactoryThread(
   seed: RecordedFactoryThreadSeed,
 ): StudioThread {
   const lockedRooms: RoomModuleInstance[] = PRESET_LAYOUTS[seed.layoutPreset].map((r) => ({ ...r }));
-  const fullLoadouts = {} as Record<AgentId, AgentLoadout>;
+  const fullLoadouts = /* SAFETY: populated across all AGENT_ORDER keys below */ {} as Record<AgentId, AgentLoadout>;
   const participantLoadouts: Partial<Record<AgentId, AgentLoadout>> = {};
   const castOrder = [...seed.participantAgentIds];
 
   for (const id of AGENT_ORDER) {
-    const presetLoadout = (FACTORY_SPRINT_LOADOUTS as Record<string, AgentLoadout>)[id];
+    const presetLoadout = /* SAFETY: FACTORY_SPRINT_LOADOUTS contains partial AgentId overrides */ (FACTORY_SPRINT_LOADOUTS as Record<string, AgentLoadout>)[id];
     const base = presetLoadout ?? createDefaultLoadout(id);
     const cloned: AgentLoadout = {
       role: base.role,
@@ -7671,9 +7662,10 @@ export function compileRecordedFactoryThread(
           ...(turn.verdict ? { verdict: turn.verdict } : {}),
           ...(turn.decision
             ? {
-                decision: (turn.decision === 'rejected'
-                  ? 'revisions_requested'
-                  : 'approved') as ApprovalGateDecision,
+                decision:
+                  turn.decision === 'rejected'
+                    ? ('revisions_requested' satisfies ApprovalGateDecision)
+                    : ('approved' satisfies ApprovalGateDecision),
               }
             : {}),
           ...(turn.outputKind ? { outputKind: turn.outputKind } : {}),
@@ -7924,10 +7916,7 @@ export function compileRecordedFactoryThread(
     entries.push(entry);
 
     if (turn.eventType === 'output.archived') {
-      workingSnapshot = {
-        ...workingSnapshot,
-        archivedOutputCount: archivedOutputs.length + 1,
-      };
+      workingSnapshot.archivedOutputCount = archivedOutputs.length + 1;
       const provenance = resolveOutputProvenanceFocus(
         {
           id: `${seed.threadId}-out-${seed.prNumber}`,

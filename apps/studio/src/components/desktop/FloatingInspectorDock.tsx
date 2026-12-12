@@ -50,6 +50,7 @@ export function FloatingInspectorDock({
       return undefined;
     }
     const onPointerDown = (ev: PointerEvent) => {
+      // SAFETY: DOM PointerEvent.target in pointerdown is a Node when non-null.
       const target = ev.target as Node | null;
       if (target && switcherWrapRef.current?.contains(target)) {
         return;

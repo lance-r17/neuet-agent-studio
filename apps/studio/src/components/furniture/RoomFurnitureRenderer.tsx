@@ -28,10 +28,11 @@ import {
   bindPropEvents,
   type DepthItem,
   type HoverTipCallback,
+  type PropActivationEvent,
   type PropClickCallback,
 } from './types';
 
-export type { DepthItem, HoverTipCallback, PropClickCallback };
+export type { DepthItem, HoverTipCallback, PropActivationEvent, PropClickCallback };
 
 export function buildRoomFurnitureEntries(
   room: RoomModuleInstance,

@@ -285,6 +285,7 @@ export function assignAgentsToRooms(
     }
   });
 
+  // SAFETY: every activeAgentId entry in the squad array is populated in nextAgents above.
   return nextAgents as Record<AgentId, AgentRuntimeState>;
 }
 
@@ -520,7 +521,7 @@ function relocateEvictedAgentMut(
     activeAgentIds
       .filter((id) => id !== evictedId && agents[id])
       .map((id) => agents[id].stationKey)
-      .filter(Boolean) as string[],
+      .filter((key): key is string => Boolean(key)),
   );
 
   const candidates: StationSlot[] = [];

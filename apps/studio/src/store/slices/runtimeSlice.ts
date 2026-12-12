@@ -2989,6 +2989,7 @@ export function createRuntimeSlice({
           } else {
             delete nextLiveAgentPresentation[gateOwner];
           }
+          let preemptedSealApplied = false;
           for (const sealBeat of preemptedSeals) {
             if (!committedArchiveKeys.has(sealBeat.archiveIdentityKey)) {
               markArchiveKeysCommitted(sealBeat.archiveKeys);
@@ -2998,12 +2999,11 @@ export function createRuntimeSlice({
                 ...nextOutputs.filter((o) => o.id !== sealBeat.stagedOutput.id),
               ];
               nextSelectedOutId = sealBeat.stagedOutput.id;
-              nextPropState = {
-                ...nextPropState,
-                boxesUnpacked: false,
-                execApprovedSeal: true,
-              };
+              preemptedSealApplied = true;
             }
+          }
+          if (preemptedSealApplied) {
+            nextPropState = { ...nextPropState, boxesUnpacked: false, execApprovedSeal: true };
           }
         }
         const fb = spatial.routeWorkflowAgentMut(
@@ -3254,12 +3254,9 @@ export function createRuntimeSlice({
 
         const runAuthorKey = `${runId}::${author}`;
         const priorApprovedQueue = unarchivedApprovedGatesByRunAuthor.get(runAuthorKey);
+        const rawGateId = 'gateId' in ev ? ev.gateId : undefined;
         const explicitGateId =
-          'gateId' in ev &&
-          typeof (ev as { gateId?: unknown }).gateId === 'string' &&
-          (ev as { gateId: string }).gateId.trim().length > 0
-            ? (ev as { gateId: string }).gateId
-            : undefined;
+          typeof rawGateId === 'string' && rawGateId.trim().length > 0 ? rawGateId : undefined;
 
         let archiveMatchesActiveGate = false;
         if (explicitGateId) {
@@ -3752,10 +3749,10 @@ export function createRuntimeSlice({
     }
     for (const track of liveCelebrationTracks) {
       const p = track.durationMs > 0 ? Math.min(1, track.elapsedMs / track.durationMs) : 1;
-      track.cue = {
-        ...track.cue,
+      const prevCue = track.cue;
+      track.cue = Object.assign({}, prevCue, {
         progress: p,
-        agentBeats: track.cue.castAgentIds.map((aid, idx) => {
+        agentBeats: prevCue.castAgentIds.map((aid, idx) => {
           const ag = nextAgents[aid];
           const overlayOnly = Boolean(
             ag &&
@@ -3779,13 +3776,13 @@ export function createRuntimeSlice({
           const staggerRatio = Math.min(0.65, (idx * 80) / track.durationMs);
           return {
             agentId: aid,
-            uv: ag ? { u: ag.u, v: ag.v } : { ...track.cue.anchorUV },
-            pose: track.cue.pose,
+            uv: ag ? { u: ag.u, v: ag.v } : { ...prevCue.anchorUV },
+            pose: prevCue.pose,
             progress: Math.max(0, Math.min(1, (p - staggerRatio) / Math.max(0.1, 1 - staggerRatio))),
             overlayOnly,
           };
         }),
-      };
+      });
     }
 
     for (let i = supersededOutboxSeals.length - 1; i >= 0; i--) {
@@ -3811,6 +3808,8 @@ export function createRuntimeSlice({
       }
     }
 
+    let retainedCloned = false;
+    let sealedCurrentOutboxProp = false;
     for (const [actorId, queue] of Array.from(liveActorQueues.entries())) {
       const beat = queue[0];
       if (!beat) {
@@ -4012,7 +4011,11 @@ export function createRuntimeSlice({
                 item.id === beat.threadEntryId ? { ...item, delivered: true } : item,
               );
               if (activeRunId) {
-                nextRetained = { ...nextRetained, [activeRunId]: nextThread };
+                if (!retainedCloned) {
+                  nextRetained = { ...state.retainedThreadsByRun };
+                  retainedCloned = true;
+                }
+                nextRetained[activeRunId] = nextThread;
               }
             }
           }
@@ -4186,11 +4189,7 @@ export function createRuntimeSlice({
               if (!state.pendingApprovalGate && !hasPendingOutboxSealBeat(activeRunId ?? undefined)) {
                 nextStatus = 'completed';
               }
-              nextPropState = {
-                ...nextPropState,
-                boxesUnpacked: false,
-                execApprovedSeal: true,
-              };
+              sealedCurrentOutboxProp = true;
               if (!actorAwaitingGate) {
                 nextPostureRings = [
                   ...nextPostureRings.filter((r) => r.agentId !== actorId),
@@ -4374,6 +4373,9 @@ export function createRuntimeSlice({
         }
       }
     }
+    if (sealedCurrentOutboxProp) {
+      nextPropState = { ...nextPropState, boxesUnpacked: false, execApprovedSeal: true };
+    }
 
     if (!mutated) {
       const stillAny =
@@ -4523,17 +4525,12 @@ export function createRuntimeSlice({
         }
       }
       if (ag.targetStation && (ag.targetStation.status === 'NEEDS YOU' || ag.targetStation.bubble !== null)) {
-        ag.targetStation = {
-          ...ag.targetStation,
+        const tsPose = ag.targetStation.pose;
+        ag.targetStation = Object.assign({}, ag.targetStation, {
           status: 'IDLE',
           bubble: null,
-          pose:
-            ag.targetStation.pose === 'stand_tablet' ||
-            ag.targetStation.pose === 'cheer' ||
-            ag.targetStation.pose === 'clap'
-              ? 'walk'
-              : ag.targetStation.pose,
-        };
+          pose: tsPose === 'stand_tablet' || tsPose === 'cheer' || tsPose === 'clap' ? 'walk' : tsPose,
+        });
       }
     }
 
@@ -4634,7 +4631,7 @@ export function createRuntimeSlice({
     const participantAgentIds =
       castSet.size > 0
         ? AGENT_ORDER.filter((id) => castSet.has(id))
-        : ([...state.activeAgentIds] as AgentId[]);
+        : [...state.activeAgentIds];
     const assignedAgents = spatial.assignAgentsForLayout(
       lockedRooms,
       participantAgentIds,

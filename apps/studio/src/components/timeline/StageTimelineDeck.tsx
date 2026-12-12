@@ -538,8 +538,9 @@ export function StageTimelineDeck({
 
   const baseDagData = useMemo(() => {
     if (!activeDag || !thread) {
+      const castOrder: AgentId[] = [];
       return {
-        castOrder: [] as AgentId[],
+        castOrder,
         blocksByAgent: new Map<AgentId, DagTrackBlock[]>(),
         childrenByContainer: new Map<string, DagTrackBlock[]>(),
         blockById: new Map<string, DagTrackBlock>(),
@@ -632,6 +633,8 @@ export function StageTimelineDeck({
   const foldHudRafRef = useRef<number | null>(null);
   const prevStoreSelectedBlockIdRef = useRef<string | null>(storeSelectedBlockId);
   const prevReplayActiveRef = useRef<boolean>(Boolean(activeSessionSameThread));
+  const latestResetContextRef = useRef({ defaultTrackAgentId, storeSelectedBlockId, activeSessionSameThread });
+  latestResetContextRef.current = { defaultTrackAgentId, storeSelectedBlockId, activeSessionSameThread };
 
   const effectiveSelectedClipId = useMemo(() => {
     if (!drilledClipId) return null;
@@ -657,10 +660,11 @@ export function StageTimelineDeck({
   ]);
 
   useEffect(() => {
+    const resetCtx = latestResetContextRef.current;
     setExpandedTracks(new Set());
     setExpandedContainers(new Set());
     setPreviewBlockId(null);
-    setSelectedTrackAgentId(defaultTrackAgentId);
+    setSelectedTrackAgentId(resetCtx.defaultTrackAgentId);
     setDrilledClipId(null);
     setHoveredFoldId(null);
     setFocusedFoldId(null);
@@ -674,8 +678,8 @@ export function StageTimelineDeck({
       nleBodyRef.current.scrollTop = 0;
       nleBodyRef.current.style.setProperty('--nle-scroll-top', '0px');
     }
-    prevStoreSelectedBlockIdRef.current = storeSelectedBlockId;
-    prevReplayActiveRef.current = Boolean(activeSessionSameThread);
+    prevStoreSelectedBlockIdRef.current = resetCtx.storeSelectedBlockId;
+    prevReplayActiveRef.current = Boolean(resetCtx.activeSessionSameThread);
   }, [threadKey, timelineIdKey]);
 
   useEffect(() => {
@@ -734,14 +738,8 @@ export function StageTimelineDeck({
 
   const trackData = useMemo(() => {
     if (!activeDag || !thread) {
-      return {
-        rows: [] as TimelineTrackRailRow[],
-        blocksByAgent: baseDagData.blocksByAgent,
-        childrenByContainer: baseDagData.childrenByContainer,
-        rowTopByAgent: new Map<AgentId, number>(),
-        rowHeightByAgent: new Map<AgentId, number>(),
-        totalHeightPx: railMetrics.minRowHeightPx,
-      };
+      const rows: TimelineTrackRailRow[] = [];
+      return { rows, blocksByAgent: baseDagData.blocksByAgent, childrenByContainer: baseDagData.childrenByContainer, rowTopByAgent: new Map<AgentId, number>(), rowHeightByAgent: new Map<AgentId, number>(), totalHeightPx: railMetrics.minRowHeightPx };
     }
 
     const rows: TimelineTrackRailRow[] = [];
@@ -994,7 +992,7 @@ export function StageTimelineDeck({
       if (!hudEl) return;
 
       const deckRect = deckEl.getBoundingClientRect();
-      const rootEl = (deckEl.closest('#root') as HTMLElement | null) ?? document.documentElement;
+      const rootEl = deckEl.closest<HTMLElement>('#root') ?? document.documentElement;
       const rootRect = rootEl.getBoundingClientRect();
       const nleBodyRect = nleBodyRef.current?.getBoundingClientRect() ?? deckRect;
       const rulerEl = deckEl.querySelector<HTMLElement>('[data-testid="timeline-ruler"]');
@@ -1157,8 +1155,8 @@ export function StageTimelineDeck({
   useEffect(() => {
     if (!pinnedFoldId || typeof document === 'undefined') return undefined;
     const handleDocPointerDown = (ev: globalThis.PointerEvent) => {
-      const target = ev.target as HTMLElement | null;
-      if (target?.closest('.timeline-idle-fold')) return;
+      const target = /* SAFETY: DOM PointerEvent.target is an Element when interactive closest() is queried */ ev.target as Element | null;
+      if (target?.closest?.('.timeline-idle-fold')) return;
       activeFoldPreferRulerRef.current = false;
       setPinnedFoldId(null);
       setHoveredFoldId(null);
@@ -1567,8 +1565,8 @@ export function StageTimelineDeck({
   const handleCanvasPointerMove = useCallback(
     (ev: ReactPointerEvent<HTMLDivElement>) => {
       if (interactionMode === 'mobile_two_tap' || ev.pointerType === 'touch') return;
-      const target = ev.target as HTMLElement | null;
-      if (target?.closest('.timeline-clip, .timeline-nested-clip')) {
+      const target = /* SAFETY: DOM/test pointer event target supports optional closest() */ ev.target as Element | null;
+      if (target?.closest?.('.timeline-clip, .timeline-nested-clip')) {
         if (hoveredFoldId !== null) {
           setHoveredFoldId(null);
         }
@@ -1772,8 +1770,8 @@ export function StageTimelineDeck({
               aria-valuemax={timeMap.simEndMs}
               aria-valuenow={Math.round(playheadSimMs)}
               onPointerDown={(ev) => {
-                const target = ev.target as HTMLElement | null;
-                if (target?.closest('[data-fold-variant="ruler"], .timeline-idle-fold')) {
+                const target = /* SAFETY: DOM/test pointer event target supports optional closest() */ ev.target as Element | null;
+                if (target?.closest?.('[data-fold-variant="ruler"], .timeline-idle-fold')) {
                   return;
                 }
                 rulerScrubbingRef.current = true;
@@ -1841,12 +1839,7 @@ export function StageTimelineDeck({
                 data-testid="timeline-playhead-cap"
                 aria-hidden="true"
                 className="timeline-deck__playhead-cap"
-                style={
-                  {
-                    left: formatCssPx(rulerLayout.capCenterPx),
-                    '--playhead-stem-offset': formatCssPx(rulerLayout.stemOffsetPx),
-                  } as CSSProperties
-                }
+                style={{ left: formatCssPx(rulerLayout.capCenterPx), ['--playhead-stem-offset'.toString()]: formatCssPx(rulerLayout.stemOffsetPx) }}
               />
             </div>
 
@@ -1890,12 +1883,12 @@ export function StageTimelineDeck({
                   ? topBlocks
                   : topBlocks.filter((b) => b.isContainer || (b.laneIndex ?? 0) === 0);
 
-                const laneStyle = {
+                const laneStyle: CSSProperties & Record<`--timeline-role-${string}`, string> = {
                   height: `${rowHeight}px`,
                   '--timeline-role-color': roleTokens.color,
                   '--timeline-role-tint': roleTokens.tint,
                   '--timeline-role-glow': roleTokens.glow,
-                } as CSSProperties;
+                };
 
                 return (
                   <div
@@ -1908,9 +1901,9 @@ export function StageTimelineDeck({
                     className="timeline-deck__lane"
                     style={laneStyle}
                     onClick={(ev: ReactMouseEvent<HTMLDivElement>) => {
-                      const target = ev.target as HTMLElement | null;
+                      const target = /* SAFETY: DOM/test click event target supports optional closest() */ ev.target as Element | null;
                       if (
-                        target?.closest(
+                        target?.closest?.(
                           '.timeline-clip, .timeline-nested-clip, .timeline-idle-fold, button',
                         )
                       ) {
@@ -2294,9 +2287,9 @@ export function StageTimelineDeck({
       horizontalSplitter.isDragging && dragSplitPctRef.current !== null
         ? dragSplitPctRef.current
         : Math.min(82, Math.max(45, splitRatioPct));
-    const deckSplitStyle = {
+    const deckSplitStyle: CSSProperties & { '--timeline-split-pct': string } = {
       '--timeline-split-pct': logsFolded ? '100%' : `${activeSplitPct.toFixed(4)}%`,
-    } as CSSProperties;
+    };
     return (
       <div
         ref={deckRootRef}

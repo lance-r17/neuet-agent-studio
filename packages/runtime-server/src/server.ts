@@ -1,5 +1,4 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import {
   compareDecimalCursors,
   validatePairTargetRequest,
@@ -88,9 +87,8 @@ function containsKeyDeep(value: unknown, forbiddenKey: string): boolean {
   if (Array.isArray(value)) {
     return value.some((item) => containsKeyDeep(item, forbiddenKey));
   }
-  const obj = value as Record<string, unknown>;
-  if (forbiddenKey in obj) return true;
-  return Object.values(obj).some((child) => containsKeyDeep(child, forbiddenKey));
+  if (forbiddenKey in value) return true;
+  return Object.values(value).some((child) => containsKeyDeep(child, forbiddenKey));
 }
 
 export function createRuntimeServer(options: RuntimeServerOptions): RuntimeServerHandle {
@@ -245,12 +243,13 @@ export function createRuntimeServer(options: RuntimeServerOptions): RuntimeServe
             heartbeatTimer = null;
           }
           if (unsubscribe) {
-            try {
-              unsubscribe();
-            } catch {
-              // Best-effort cleanup
-            }
+            const activeUnsub = unsubscribe;
             unsubscribe = null;
+            try {
+              activeUnsub();
+            } catch {
+              activeSseCleanups.delete(cleanup);
+            }
           }
           if (!res.writableEnded) {
             res.end();
@@ -458,8 +457,11 @@ export function createRuntimeServer(options: RuntimeServerOptions): RuntimeServe
         const parsed = validatePairTargetRequest(bodyRes.value);
         if (!parsed.ok) {
           const maybeUri =
-            bodyRes.value && typeof bodyRes.value === 'object' && 'pairingUri' in bodyRes.value
-              ? String((bodyRes.value as { pairingUri?: unknown }).pairingUri ?? '')
+            bodyRes.value &&
+            typeof bodyRes.value === 'object' &&
+            'pairingUri' in bodyRes.value &&
+            typeof bodyRes.value.pairingUri === 'string'
+              ? bodyRes.value.pairingUri
               : undefined;
           sendErrorJson(res, 422, 'UNPROCESSABLE', parsed.reason, {
             sensitiveValues: [maybeUri],
@@ -559,8 +561,8 @@ export function createRuntimeServer(options: RuntimeServerOptions): RuntimeServe
       };
       const onListening = () => {
         server.off('error', onError);
-        const addr = server.address() as AddressInfo | null;
-        if (addr && typeof addr.port === 'number') {
+        const addr = server.address();
+        if (addr && typeof addr === 'object' && typeof addr.port === 'number') {
           actualPort = addr.port;
         }
         resolve();
