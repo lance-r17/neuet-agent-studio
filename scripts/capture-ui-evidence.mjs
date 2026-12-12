@@ -210,9 +210,10 @@ function parseCliArgs(argv) {
   const opts = {
     baseRef: 'origin/main',
     outDir: path.join(REPO_ROOT, '.ui-evidence'),
-    basePort: 4174,
-    headPort: 4175,
+    basePort: 4175,
+    headPort: 4176,
     publishPr: null,
+    runtimeFixture: null,
     customScenes: [],
     extraViewports: [],
     targetedShots: [],
@@ -235,6 +236,12 @@ function parseCliArgs(argv) {
         throw new Error(`Invalid --publish-pr value "${rawPr}" (expected integer PR number)`);
       }
       opts.publishPr = rawPr;
+    } else if (arg === '--runtime-fixture' && argv[i + 1]) {
+      const mode = argv[++i].trim();
+      if (mode !== 'interactive' && mode !== 'readonly' && mode !== 'pairing') {
+        throw new Error(`Invalid --runtime-fixture "${mode}" (expected interactive | readonly | pairing)`);
+      }
+      opts.runtimeFixture = mode;
     } else if (arg === '--scene' && argv[i + 1]) {
       const spec = argv[++i];
       const eqIdx = spec.indexOf('=');
@@ -300,17 +307,102 @@ async function waitForHttpOk(url, timeoutMs = 30_000) {
   return false;
 }
 
+function buildNodeEnvWithCurrentRuntime() {
+  const nodeBinDir = path.dirname(process.execPath);
+  const currentPath = process.env.PATH ?? '';
+  const pathParts = currentPath.split(path.delimiter).filter(Boolean);
+  const nextPath =
+    pathParts[0] === nodeBinDir
+      ? currentPath
+      : [nodeBinDir, ...pathParts].join(path.delimiter);
+  return {
+    ...process.env,
+    PATH: nextPath,
+  };
+}
+
 function startVitePreviewServer(cwd, port) {
+  const isMonorepo = fs.existsSync(path.join(cwd, 'apps/studio/package.json'));
+  const args = isMonorepo
+    ? [
+        '--dir',
+        'apps/studio',
+        'exec',
+        '--',
+        'vite',
+        'preview',
+        '--host',
+        '127.0.0.1',
+        '--port',
+        String(port),
+        '--strictPort',
+      ]
+    : [
+        'exec',
+        'vite',
+        'preview',
+        '--host',
+        '127.0.0.1',
+        '--port',
+        String(port),
+        '--strictPort',
+      ];
+  const child = spawn('pnpm', args, {
+    cwd,
+    env: buildNodeEnvWithCurrentRuntime(),
+    stdio: ['ignore', 'pipe', 'pipe'],
+    detached: false,
+  });
+  return child;
+}
+
+async function startFixtureRuntimeServer(preset, allowedOrigin) {
+  const cliPath = path.join(REPO_ROOT, 'packages/runtime-server/dist/cli.js');
+  if (!fs.existsSync(cliPath)) {
+    throw new Error(`Runtime fixture CLI missing at ${cliPath}; run pnpm build first.`);
+  }
   const child = spawn(
-    'pnpm',
-    ['exec', 'vite', 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
+    process.execPath,
+    [cliPath, '--host', '127.0.0.1', '--port', '0', '--fixture', preset, '--origin', allowedOrigin],
     {
-      cwd,
+      cwd: REPO_ROOT,
+      env: buildNodeEnvWithCurrentRuntime(),
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: false,
     },
   );
-  return child;
+  const info = await new Promise((resolve, reject) => {
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => {
+      reject(new Error(`Timed out waiting for runtime fixture CLI (${stderr.trim()})`));
+    }, 15_000);
+    child.stdout.on('data', (chunk) => {
+      stdout += String(chunk);
+      for (const line of stdout.split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (parsed && parsed.status === 'listening' && typeof parsed.url === 'string') {
+            clearTimeout(timer);
+            resolve(parsed);
+            return;
+          }
+        } catch {
+          // Wait for JSON line
+        }
+      }
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr += String(chunk);
+    });
+    child.once('exit', (code) => {
+      clearTimeout(timer);
+      reject(new Error(`Runtime fixture CLI exited unexpectedly (${code}): ${stderr.trim()}`));
+    });
+  });
+  return { child, url: info.url };
 }
 
 function stopProcess(child) {
@@ -322,9 +414,12 @@ function stopProcess(child) {
   }
 }
 
-function computePngDiff(beforePath, afterPath, diffPath) {
-  const beforePng = PNG.sync.read(fs.readFileSync(beforePath));
-  const afterPng = PNG.sync.read(fs.readFileSync(afterPath));
+function computePngDiff(beforePath, afterPath, diffPath, ignoreRect = null) {
+  const beforeBuf = fs.readFileSync(beforePath);
+  const afterBuf = fs.readFileSync(afterPath);
+  const rawByteIdentical = Buffer.compare(beforeBuf, afterBuf) === 0;
+  const beforePng = PNG.sync.read(beforeBuf);
+  const afterPng = PNG.sync.read(afterBuf);
 
   if (beforePng.width !== afterPng.width || beforePng.height !== afterPng.height) {
     return null;
@@ -341,7 +436,37 @@ function computePngDiff(beforePath, afterPath, diffPath) {
     { threshold: 0.1 },
   );
   fs.writeFileSync(diffPath, PNG.sync.write(diffPng));
-  return +((diffPixels / (width * height)) * 100).toFixed(2);
+  const diffPct = +((diffPixels / (width * height)) * 100).toFixed(2);
+
+  let outsideIgnorePixels = diffPixels;
+  if (ignoreRect) {
+    const pad = 2;
+    const rx0 = Math.max(0, Math.floor(ignoreRect.x) - pad);
+    const ry0 = Math.max(0, Math.floor(ignoreRect.y) - pad);
+    const rx1 = Math.min(width, Math.ceil(ignoreRect.x + ignoreRect.width) + pad);
+    const ry1 = Math.min(height, Math.ceil(ignoreRect.y + ignoreRect.height) + pad);
+    const beforeClone = Buffer.from(beforePng.data);
+    const afterClone = Buffer.from(afterPng.data);
+    for (let y = ry0; y < ry1; y++) {
+      for (let x = rx0; x < rx1; x++) {
+        const idx = (y * width + x) * 4;
+        beforeClone[idx] = afterClone[idx] = 0;
+        beforeClone[idx + 1] = afterClone[idx + 1] = 0;
+        beforeClone[idx + 2] = afterClone[idx + 2] = 0;
+        beforeClone[idx + 3] = afterClone[idx + 3] = 0;
+      }
+    }
+    outsideIgnorePixels = pixelmatch(beforeClone, afterClone, null, width, height, {
+      threshold: 0.1,
+    });
+  }
+
+  return {
+    diffPct,
+    diffPixels,
+    outsideIgnorePixels,
+    rawByteIdentical,
+  };
 }
 
 async function captureShot(browser, baseUrl, queryString, viewport, outputPath, sceneName = '') {
@@ -354,13 +479,33 @@ async function captureShot(browser, baseUrl, queryString, viewport, outputPath, 
     await context.addInitScript(installSimulatedVisualViewportInitScript, viewport.visualViewport);
   }
   const page = await context.newPage();
+  const isLiveCapture = /(?:^|&)live=1(?:&|$)/.test(queryString);
   try {
     const targetUrl = `${baseUrl}?${queryString}`;
-    const response = await page.goto(targetUrl, { waitUntil: 'networkidle', timeout: 25_000 });
+    const response = await page.goto(targetUrl, {
+      waitUntil: isLiveCapture ? 'domcontentloaded' : 'networkidle',
+      timeout: 25_000,
+    });
     if (!response || response.status() >= 400) {
-      return false;
+      return { ok: false, pillBox: null };
     }
     await page.locator('#isoSvg').waitFor({ state: 'visible', timeout: 15_000 });
+    if (isLiveCapture) {
+      try {
+        const pillLoc = page.getByTestId('runtime-pill').first();
+        if ((await pillLoc.count()) > 0) {
+          await page
+            .locator(
+              '[data-testid="runtime-pill"][data-phase="connected"], [data-testid="runtime-pill"][data-phase="read_only"], [data-testid="runtime-pill"][data-phase="unavailable"]',
+            )
+            .first()
+            .waitFor({ state: 'visible', timeout: 5_000 });
+        }
+      } catch {
+        // Proceed cleanly for baseline builds without runtime-pill or settled non-connecting phase
+      }
+      await page.waitForTimeout(150);
+    }
     if (viewport.safeAreaInsetX > 0) {
       const inset = viewport.safeAreaInsetX;
       // Inject both CSS custom properties (HEAD) and direct left/right safe-area rules so
@@ -419,10 +564,33 @@ async function captureShot(browser, baseUrl, queryString, viewport, outputPath, 
         height: viewport.visualViewport.height,
       };
     }
+    let pillBox = null;
+    try {
+      const pillLoc = page.getByTestId('runtime-pill').first();
+      if ((await pillLoc.count()) > 0 && (await pillLoc.isVisible())) {
+        const rawBox = await pillLoc.boundingBox();
+        if (rawBox) {
+          const offX = viewport.visualViewport?.offsetLeft ?? 0;
+          const offY = viewport.visualViewport?.offsetTop ?? 0;
+          pillBox = {
+            x: rawBox.x - offX,
+            y: rawBox.y - offY,
+            width: rawBox.width,
+            height: rawBox.height,
+          };
+        }
+      }
+    } catch {
+      pillBox = null;
+    }
     await page.screenshot(screenshotOptions);
-    return true;
-  } catch {
-    return false;
+    return { ok: true, pillBox };
+  } catch (err) {
+    console.error(
+      `[ui:evidence] captureShot error (${sceneName || 'shot'} / ${viewport.id}):`,
+      err instanceof Error ? err.message : String(err),
+    );
+    return { ok: false, pillBox: null };
   } finally {
     await context.close();
   }
@@ -436,14 +604,16 @@ function escapeHtml(text) {
     .replace(/"/g, '&quot;');
 }
 
-function renderHtmlReport({ baseRef, baseSha, headSha, rows }) {
+function renderHtmlReport({ baseRef, baseSha, headSha, rows, assetPrefix = '' }) {
+  const cleanPrefix = assetPrefix.replace(/\/+$/, '');
+  const prefixRel = (rel) => (cleanPrefix ? `${cleanPrefix}/${rel}` : rel);
   const cardsHtml = rows
     .map((r) => {
       const beforeCell = r.beforeRel
-        ? `<img src="${escapeHtml(r.beforeRel)}" alt="Before ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />`
+        ? `<img src="${escapeHtml(prefixRel(r.beforeRel))}" alt="Before ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />`
         : `<div class="na">N/A (baseline)</div>`;
       const diffCell = r.diffRel
-        ? `<img src="${escapeHtml(r.diffRel)}" alt="Diff ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />`
+        ? `<img src="${escapeHtml(prefixRel(r.diffRel))}" alt="Diff ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />`
         : `<div class="na">N/A</div>`;
       const badgeText = r.diffPct !== null ? `${r.diffPct.toFixed(2)}% diff` : 'N/A (baseline)';
       const filterGroup = r.isMobile ? 'mobile' : 'desktop';
@@ -464,7 +634,7 @@ function renderHtmlReport({ baseRef, baseSha, headSha, rows }) {
           </figure>
           <figure>
             <figcaption>After (HEAD @ ${escapeHtml(headSha)})</figcaption>
-            <img src="${escapeHtml(r.afterRel)}" alt="After ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />
+            <img src="${escapeHtml(prefixRel(r.afterRel))}" alt="After ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />
           </figure>
           <figure>
             <figcaption>Pixel Diff</figcaption>
@@ -552,7 +722,7 @@ function renderMarkdownTable({ baseRef, baseSha, headSha, rows, rawBaseUrl }) {
   return lines.join('\n');
 }
 
-function publishToOrphanBranch({ outDir, prNumber, headSha, remoteUrl }) {
+function publishToOrphanBranch({ outDir, prNumber, headSha, remoteUrl, rootHtmlReport }) {
   const branchName = `ui-evidence/pr-${prNumber}`;
   const tmpPubDir = fs.mkdtempSync(path.join(os.tmpdir(), `nas-ui-pub-pr-${prNumber}-`));
   try {
@@ -592,7 +762,7 @@ function publishToOrphanBranch({ outDir, prNumber, headSha, remoteUrl }) {
       fs.cpSync(cropsDir, path.join(shaDir, 'crops'), { recursive: true });
     }
     fs.copyFileSync(path.join(outDir, 'index.html'), path.join(shaDir, 'index.html'));
-    fs.copyFileSync(path.join(outDir, 'index.html'), path.join(tmpPubDir, 'index.html'));
+    fs.writeFileSync(path.join(tmpPubDir, 'index.html'), rootHtmlReport, 'utf8');
     fs.copyFileSync(path.join(outDir, 'summary.md'), path.join(tmpPubDir, 'summary.md'));
 
     execFileSync('git', ['add', '-A'], { cwd: tmpPubDir, stdio: 'ignore' });
@@ -634,39 +804,48 @@ async function main() {
   let baseWorktreeAdded = false;
   let baseServer = null;
   let headServer = null;
+  let fixtureRuntime = null;
   let browser = null;
 
   try {
-    let baseReady = false;
-    if (baseSha !== 'missing') {
-      try {
-        execFileSync('git', ['worktree', 'add', '--detach', tmpBaseDir, opts.baseRef], {
-          cwd: REPO_ROOT,
-          stdio: 'ignore',
-        });
-        baseWorktreeAdded = true;
+    if (baseSha === 'missing') {
+      throw new Error(`Unable to resolve baseline ref "${opts.baseRef}" (fail-closed, no N/A fallback).`);
+    }
 
-        const baseNodeModules = path.join(tmpBaseDir, 'node_modules');
-        if (!fs.existsSync(baseNodeModules)) {
-          fs.symlinkSync(path.join(REPO_ROOT, 'node_modules'), baseNodeModules, 'dir');
-        }
+    const nodeEnv = buildNodeEnvWithCurrentRuntime();
+    execFileSync('git', ['worktree', 'add', '--detach', tmpBaseDir, opts.baseRef], {
+      cwd: REPO_ROOT,
+      stdio: 'ignore',
+    });
+    baseWorktreeAdded = true;
 
-        console.log(`[ui:evidence] Building baseline (${opts.baseRef} @ ${baseSha})...`);
-        execFileSync('pnpm', ['build'], { cwd: tmpBaseDir, stdio: 'inherit' });
-        baseServer = startVitePreviewServer(tmpBaseDir, opts.basePort);
-        baseReady = await waitForHttpOk(
-          `http://127.0.0.1:${opts.basePort}/neuet-agent-studio/`,
-        );
-      } catch (err) {
-        console.warn(
-          `[ui:evidence] Baseline ${opts.baseRef} build/serve unavailable (${err.message}); marking Before as N/A (baseline).`,
-        );
-        baseReady = false;
-      }
+    console.log(`[ui:evidence] Installing frozen deps for baseline (${opts.baseRef} @ ${baseSha})...`);
+    execFileSync('pnpm', ['install', '--frozen-lockfile'], {
+      cwd: tmpBaseDir,
+      env: nodeEnv,
+      stdio: 'inherit',
+    });
+
+    console.log(`[ui:evidence] Building baseline (${opts.baseRef} @ ${baseSha})...`);
+    execFileSync('pnpm', ['build'], {
+      cwd: tmpBaseDir,
+      env: nodeEnv,
+      stdio: 'inherit',
+    });
+    baseServer = startVitePreviewServer(tmpBaseDir, opts.basePort);
+    const baseReady = await waitForHttpOk(
+      `http://127.0.0.1:${opts.basePort}/neuet-agent-studio/`,
+    );
+    if (!baseReady) {
+      throw new Error(`Baseline preview server (${opts.baseRef} @ ${baseSha}) failed to respond on port ${opts.basePort}`);
     }
 
     console.log(`[ui:evidence] Building candidate (HEAD @ ${headSha})...`);
-    execFileSync('pnpm', ['build'], { cwd: REPO_ROOT, stdio: 'inherit' });
+    execFileSync('pnpm', ['build'], {
+      cwd: REPO_ROOT,
+      env: nodeEnv,
+      stdio: 'inherit',
+    });
     headServer = startVitePreviewServer(REPO_ROOT, opts.headPort);
     const headReady = await waitForHttpOk(
       `http://127.0.0.1:${opts.headPort}/neuet-agent-studio/`,
@@ -675,11 +854,24 @@ async function main() {
       throw new Error(`Candidate preview server failed to respond on port ${opts.headPort}`);
     }
 
+    if (opts.runtimeFixture) {
+      fixtureRuntime = await startFixtureRuntimeServer(
+        opts.runtimeFixture,
+        `http://127.0.0.1:${opts.headPort}`,
+      );
+      console.log(
+        `[ui:evidence] Started live fixture server (${opts.runtimeFixture}) at ${fixtureRuntime.url}`,
+      );
+    }
+
     browser = await chromium.launch();
     const shotPlan = [];
 
     for (const scene of scenes) {
-      const fullQuery = buildDeterministicQuery(scene.query);
+      const resolvedQuery = fixtureRuntime
+        ? scene.query.replaceAll('{{RUNTIME_URL}}', encodeURIComponent(fixtureRuntime.url))
+        : scene.query;
+      const fullQuery = buildDeterministicQuery(resolvedQuery);
       for (const vp of matrixViewports) {
         shotPlan.push({
           sceneName: scene.name,
@@ -691,7 +883,10 @@ async function main() {
     }
 
     for (const targeted of opts.targetedShots) {
-      const fullQuery = buildDeterministicQuery(targeted.query);
+      const resolvedQuery = fixtureRuntime
+        ? targeted.query.replaceAll('{{RUNTIME_URL}}', encodeURIComponent(fixtureRuntime.url))
+        : targeted.query;
+      const fullQuery = buildDeterministicQuery(resolvedQuery);
       const fileStem =
         targeted.sceneName === targeted.viewport.id
           ? targeted.viewport.id
@@ -712,19 +907,19 @@ async function main() {
       const afterAbs = path.join(opts.outDir, 'after', fileName);
       const diffAbs = path.join(opts.outDir, 'diff', fileName);
 
-      let hasBefore = false;
-      if (baseReady) {
-        hasBefore = await captureShot(
-          browser,
-          `http://127.0.0.1:${opts.basePort}/neuet-agent-studio/`,
-          fullQuery,
-          vp,
-          beforeAbs,
-          sceneName,
-        );
+      const beforeRes = await captureShot(
+        browser,
+        `http://127.0.0.1:${opts.basePort}/neuet-agent-studio/`,
+        fullQuery,
+        vp,
+        beforeAbs,
+        sceneName,
+      );
+      if (!beforeRes.ok || !fs.existsSync(beforeAbs)) {
+        throw new Error(`Failed to capture baseline shot ${sceneName} (${vp.id})`);
       }
 
-      const hasAfter = await captureShot(
+      const afterRes = await captureShot(
         browser,
         `http://127.0.0.1:${opts.headPort}/neuet-agent-studio/`,
         fullQuery,
@@ -732,21 +927,17 @@ async function main() {
         afterAbs,
         sceneName,
       );
-      if (!hasAfter) {
+      if (!afterRes.ok || !fs.existsSync(afterAbs)) {
         throw new Error(`Failed to capture candidate shot ${sceneName} (${vp.id})`);
       }
 
-      let diffPct = null;
-      let diffRel = null;
-      if (hasBefore && fs.existsSync(beforeAbs)) {
-        diffPct = computePngDiff(beforeAbs, afterAbs, diffAbs);
-        if (diffPct !== null) {
-          diffRel = `diff/${fileName}`;
-        }
+      const diffMetrics = computePngDiff(beforeAbs, afterAbs, diffAbs, afterRes.pillBox);
+      if (!diffMetrics) {
+        throw new Error(`Dimension mismatch comparing before vs after for ${sceneName} (${vp.id})`);
       }
 
       console.log(
-        `[ui:evidence] Captured ${sceneName} [${vp.id}] -> ${diffPct !== null ? `${diffPct.toFixed(2)}% diff` : 'N/A (baseline)'}`,
+        `[ui:evidence] Captured ${sceneName} [${vp.id}] -> ${diffMetrics.diffPct.toFixed(2)}% diff (${diffMetrics.diffPixels} px, outsidePill=${diffMetrics.outsideIgnorePixels} px, byteIdentical=${diffMetrics.rawByteIdentical})`,
       );
 
       rows.push({
@@ -756,10 +947,10 @@ async function main() {
         viewportLabel: vp.label,
         isMobile: vp.isMobile,
         thumbWidth: vp.thumbWidth,
-        beforeRel: hasBefore ? `before/${fileName}` : null,
+        beforeRel: `before/${fileName}`,
         afterRel: `after/${fileName}`,
-        diffRel,
-        diffPct,
+        diffRel: `diff/${fileName}`,
+        diffPct: diffMetrics.diffPct,
       });
     }
 
@@ -804,11 +995,19 @@ async function main() {
     if (opts.publishPr) {
       const remoteUrl = gitOutput(['remote', 'get-url', 'origin']);
       const repoSlug = resolveGitHubRepoSlug(remoteUrl);
+      const rootHtmlReport = renderHtmlReport({
+        baseRef: opts.baseRef,
+        baseSha,
+        headSha,
+        rows,
+        assetPrefix: headSha,
+      });
       const { branchName, orphanSha } = publishToOrphanBranch({
         outDir: opts.outDir,
         prNumber: opts.publishPr,
         headSha,
         remoteUrl,
+        rootHtmlReport,
       });
       const rawBaseUrl = `https://raw.githubusercontent.com/${repoSlug}/${branchName}/${headSha}`;
       const publishedMarkdown = renderMarkdownTable({
@@ -842,14 +1041,7 @@ async function main() {
     }
     stopProcess(baseServer);
     stopProcess(headServer);
-    const symlinkedModules = path.join(tmpBaseDir, 'node_modules');
-    try {
-      if (fs.lstatSync(symlinkedModules).isSymbolicLink()) {
-        fs.unlinkSync(symlinkedModules);
-      }
-    } catch {
-      // Not present
-    }
+    stopProcess(fixtureRuntime?.child);
     if (baseWorktreeAdded) {
       try {
         execFileSync('git', ['worktree', 'remove', '--force', tmpBaseDir], {

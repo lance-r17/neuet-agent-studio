@@ -344,7 +344,7 @@ function sanitizeRepoTargetRef(rawPath, glossaryMatcher) {
 
   let rel = null;
   const prefixMatch = cleaned.match(
-    /(?:^|\/)(src|e2e|scripts|docs)\/([A-Za-z0-9._/-]+)$/,
+    /(?:^|\/)((?:apps\/[^/]+\/|packages\/[^/]+\/)?src|e2e|scripts|docs)\/([A-Za-z0-9._/-]+)$/,
   );
   if (prefixMatch) {
     rel = `${prefixMatch[1]}/${prefixMatch[2]}`;
@@ -4228,7 +4228,7 @@ async function runCli() {
   if (!args.checkOnly) {
     const outFile = path.resolve(
       DEFAULT_REPO_ROOT,
-      args.outPath ?? 'src/engine/fixtures/nasFactoryThreads.ts',
+      args.outPath ?? 'apps/studio/src/engine/fixtures/nasFactoryThreads.ts',
     );
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
     fs.writeFileSync(outFile, result.serialized, 'utf8');

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import {
   installSimulatedVisualViewport,
@@ -9,8 +10,10 @@ import {
   setVisualViewport,
 } from './support/simulateWkWebView';
 
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
 function discoverExpectedScenarioOptionTestIds(): string[] {
-  const tracesDir = path.resolve(process.cwd(), 'docs/factory/traces');
+  const tracesDir = path.join(REPO_ROOT, 'docs/factory/traces');
   const issueNumbers = fs
     .readdirSync(tracesDir)
     .map((file) => /^issue-(\d+)\.jsonl$/.exec(file))
@@ -133,7 +136,12 @@ async function assertMobileChromeNonOverlap(page: Page, label: string) {
     }
   }
 
-  for (const popTestId of ['command-agent-popover', 'command-presets-popover'] as const) {
+  for (const popTestId of [
+    'command-agent-popover',
+    'command-presets-popover',
+    'runtime-pill',
+    'runtime-connection-popover',
+  ] as const) {
     const popLoc = page.getByTestId(popTestId);
     if ((await popLoc.count()) > 0 && (await popLoc.isVisible())) {
       const popBox = await popLoc.boundingBox();
@@ -145,6 +153,28 @@ async function assertMobileChromeNonOverlap(page: Page, label: string) {
       expect(
         boxesOverlap(popBox!, dockBox!),
         `${popTestId} must not overlap mobile-dock (${label})`,
+      ).toBe(false);
+    }
+  }
+
+  const runtimePillLoc = page.getByTestId('runtime-pill');
+  const runtimePopLoc = page.getByTestId('runtime-connection-popover');
+  if (
+    (await runtimePillLoc.count()) > 0 &&
+    (await runtimePillLoc.isVisible()) &&
+    (await runtimePopLoc.count()) > 0 &&
+    (await runtimePopLoc.isVisible())
+  ) {
+    const pillBox = await runtimePillLoc.boundingBox();
+    const rPopBox = await runtimePopLoc.boundingBox();
+    expect(
+      boxesOverlap(pillBox!, rPopBox!),
+      `runtime-pill must not overlap runtime-connection-popover (${label})`,
+    ).toBe(false);
+    if (sheetDetent && sheetDetent !== 'collapsed') {
+      expect(
+        boxesOverlap(rPopBox!, sheetBox!),
+        `runtime-connection-popover must not overlap open snap-sheet (${label})`,
       ).toBe(false);
     }
   }
@@ -3306,6 +3336,43 @@ test.describe('WKWebView dual-monitor divergence', () => {
     await assertNoHorizontalOverflowAndUniqueIds(page, '669x547 WKWebView choreo-celebrate');
     await assertZeroEmojiInDom(page, 'mobile Issue #47 Version D');
     await assertZeroCjkInDom(page, 'mobile Issue #47 Version D');
+    expect(errors).toEqual([]);
+  });
+
+  test('Issue #38 Mobile & 669x547 WKWebView: RuntimeConnectionChrome containment, non-overlap & SnapSheet yield', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    // 1. 390x844 Mobile Portrait
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?freeze=1&clock=09:42');
+    await expect(page.getByTestId('runtime-pill')).toBeVisible();
+    await page.getByTestId('runtime-pill').click();
+    await expect(page.getByTestId('runtime-connection-popover')).toBeVisible();
+    await assertMobileChromeNonOverlap(page, '390x844 runtime popover open');
+
+    const popBoxMobile = await page.getByTestId('runtime-connection-popover').boundingBox();
+    expect(popBoxMobile!.x).toBeGreaterThanOrEqual(0);
+    expect(popBoxMobile!.x + popBoxMobile!.width).toBeLessThanOrEqual(390);
+
+    // Opening Squads sheet closes runtime popover cleanly
+    await page.getByTestId('dock-squads').click();
+    await expect(page.getByTestId('runtime-connection-popover')).toHaveCount(0);
+    await assertMobileChromeNonOverlap(page, '390x844 squads sheet after runtime');
+
+    // 2. 669x547 WKWebView VisualViewport containment
+    await installSimulatedVisualViewport(page, { width: 669, height: 547, scale: 1 });
+    await page.setViewportSize({ width: 871, height: 547 });
+    await page.goto('./?freeze=1&clock=09:42');
+    await page.getByTestId('runtime-pill').click();
+    await expect(page.getByTestId('runtime-connection-popover')).toBeVisible();
+    const popBoxWk = await page.getByTestId('runtime-connection-popover').boundingBox();
+    expect(popBoxWk!.x + popBoxWk!.width).toBeLessThanOrEqual(669);
+    expect(popBoxWk!.y + popBoxWk!.height).toBeLessThanOrEqual(547);
+    await assertMobileChromeNonOverlap(page, '669x547 WKWebView runtime popover');
+
     expect(errors).toEqual([]);
   });
 });

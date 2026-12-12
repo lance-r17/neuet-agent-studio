@@ -4,39 +4,41 @@
   "version": "0.1.0",
   "type": "module",
   "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=24.0.0 <25.0.0",
+    "pnpm": "12.21.0"
+  },
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview",
+    "dev": "pnpm --dir apps/studio exec -- vite",
+    "build": "pnpm --filter @nas/shared-contracts build && pnpm --filter @nas/runtime-server build && pnpm --filter @nas/studio build",
+    "preview": "pnpm --dir apps/studio exec -- vite preview",
     "preview:preflight": "bash scripts/preview-preflight.sh",
-    "typecheck": "tsc -b",
+    "typecheck": "pnpm --filter @nas/shared-contracts typecheck && pnpm --filter @nas/runtime-server typecheck && pnpm --filter @nas/studio typecheck && tsc --noEmit",
     "check:exports": "knip",
     "check:zero-emoji": "node scripts/check-zero-emoji.mjs",
     "check:factory": "node scripts/check-factory.mjs",
-    "test": "vitest run",
+    "test": "pnpm --filter @nas/shared-contracts build && pnpm --filter @nas/runtime-server build && vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "ui:evidence": "node scripts/capture-ui-evidence.mjs"
   },
-  "dependencies": {
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
-  },
   "devDependencies": {
     "@playwright/test": "^1.51.0",
-    "@types/node": "^22.13.0",
-    "@types/react": "^19.0.10",
-    "@types/react-dom": "^19.0.4",
+    "@types/node": "^24.0.0",
     "@vitejs/plugin-react": "^4.3.4",
-    "autoprefixer": "^10.4.20",
     "knip": "^6.49.0",
     "markdown-it": "^15.0.3",
+    "node": "runtime:24.24.0",
     "pixelmatch": "^8.0.0",
     "pngjs": "^7.0.0",
-    "postcss": "^8.5.3",
-    "tailwindcss": "^3.4.17",
     "typescript": "~5.7.3",
-    "vite": "^6.2.0",
     "vitest": "^3.0.7"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.24.0",
+      "onFail": "download"
+    }
   }
 }

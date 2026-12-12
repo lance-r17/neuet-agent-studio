@@ -6,6 +6,8 @@ const ALL_ZERO_SHA_RE = /^0{40}$/;
 const VETO_PREFIXES = [
   'docs/factory/traces/',
   'docs/reference/',
+  'apps/',
+  'packages/',
   'src/',
   'scripts/',
   'e2e/',
@@ -64,17 +66,51 @@ function defaultGitRunner(repoRoot, args) {
   }
 }
 
-function isRootVetoConfigPath(normalized) {
-  if (normalized.includes('/')) return false;
-  return VETO_CONFIG_PATTERNS.some((pattern) => pattern.test(normalized));
+const STUDIO_APP_PREFIX = 'apps/studio/';
+const WORKSPACE_MANIFEST_OR_CONFIG_RE = /^(?:apps|packages)\/[a-z0-9._-]+\/([^/]+)$/;
+
+function normalizeStudioAppPath(normalized) {
+  if (!normalized.startsWith(STUDIO_APP_PREFIX)) {
+    return normalized;
+  }
+  const suffix = normalized.slice(STUDIO_APP_PREFIX.length);
+  if (
+    suffix.startsWith('src/') ||
+    suffix.startsWith('public/') ||
+    suffix === 'index.html' ||
+    /^vite\.config\./.test(suffix)
+  ) {
+    return suffix;
+  }
+  return normalized;
+}
+
+function isWorkspaceManifestOrConfigPath(normalized) {
+  if (!normalized.includes('/')) {
+    return VETO_CONFIG_PATTERNS.some((pattern) => pattern.test(normalized));
+  }
+  const match = WORKSPACE_MANIFEST_OR_CONFIG_RE.exec(normalized);
+  if (!match) return false;
+  return VETO_CONFIG_PATTERNS.some((pattern) => pattern.test(match[1]));
 }
 
 function isSrcTestPath(normalized) {
-  return (
-    normalized.startsWith('src/') &&
+  const studioPath = normalizeStudioAppPath(normalized);
+  if (
+    studioPath.startsWith('src/') &&
+    (studioPath.includes('/__tests__/') ||
+      /\.(?:test|spec)\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(studioPath))
+  ) {
+    return true;
+  }
+  if (
+    normalized.startsWith('packages/') &&
     (normalized.includes('/__tests__/') ||
       /\.(?:test|spec)\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(normalized))
-  );
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function isIsolatedTestPath(normalized) {
@@ -87,24 +123,30 @@ function isIsolatedTestPath(normalized) {
 }
 
 function isHighRiskPath(normalized) {
+  const studioPath = normalizeStudioAppPath(normalized);
   return (
-    normalized.startsWith('src/store/') ||
-    normalized.startsWith('src/engine/') ||
+    studioPath.startsWith('src/store/') ||
+    studioPath.startsWith('src/engine/') ||
+    normalized.startsWith('packages/shared-contracts/') ||
+    normalized.startsWith('packages/runtime-server/') ||
     normalized.startsWith('.github/workflows/') ||
     normalized.startsWith('docs/adr/') ||
     normalized.startsWith('docs/factory/core/') ||
     normalized.startsWith('docs/factory/bots/') ||
     normalized === 'scripts/check-factory.mjs' ||
-    isRootVetoConfigPath(normalized)
+    isWorkspaceManifestOrConfigPath(normalized)
   );
 }
 
 function isLowEligiblePath(normalized) {
+  const studioPath = normalizeStudioAppPath(normalized);
   if (
-    normalized.startsWith('src/engine/') ||
-    normalized.startsWith('src/store/') ||
+    studioPath.startsWith('src/engine/') ||
+    studioPath.startsWith('src/store/') ||
+    normalized.startsWith('packages/shared-contracts/') ||
+    normalized.startsWith('packages/runtime-server/') ||
     normalized.startsWith('.github/') ||
-    isRootVetoConfigPath(normalized)
+    isWorkspaceManifestOrConfigPath(normalized)
   ) {
     return false;
   }
@@ -152,11 +194,13 @@ export function isRenderAffectingPath(relPath) {
   if (isSrcTestPath(normalized)) {
     return false;
   }
+  const studioPath = normalizeStudioAppPath(normalized);
   if (
-    normalized.startsWith('src/') ||
-    normalized === 'index.html' ||
-    normalized.startsWith('public/') ||
-    /^vite\.config\./.test(normalized) ||
+    studioPath.startsWith('src/') ||
+    studioPath === 'index.html' ||
+    studioPath.startsWith('public/') ||
+    /^vite\.config\./.test(studioPath) ||
+    normalized.startsWith('packages/shared-contracts/src/') ||
     normalized.startsWith('docs/factory/traces/') ||
     normalized.startsWith('docs/reference/')
   ) {
@@ -222,10 +266,11 @@ export function selectRequiredAuditCards(paths) {
   let needsWkWebView = false;
   let needsHostConfig = false;
 
-  for (const p of paths) {
+  for (const rawPath of paths) {
+    const p = normalizeStudioAppPath(rawPath);
     const slashIdx = p.lastIndexOf('/');
     const base = slashIdx === -1 ? p : p.slice(slashIdx + 1);
-    const srcTest = isSrcTestPath(p);
+    const srcTest = isSrcTestPath(rawPath);
 
     if (
       !srcTest &&
@@ -252,11 +297,12 @@ export function selectRequiredAuditCards(paths) {
     }
 
     if (
-      p.startsWith('scripts/') ||
-      p.startsWith('.github/workflows/') ||
-      p.startsWith('docs/factory/bots/') ||
-      p.startsWith('docs/factory/skills/') ||
-      isRootVetoConfigPath(p)
+      rawPath.startsWith('scripts/') ||
+      rawPath.startsWith('.github/workflows/') ||
+      rawPath.startsWith('docs/factory/bots/') ||
+      rawPath.startsWith('docs/factory/skills/') ||
+      rawPath.startsWith('packages/runtime-server/') ||
+      isWorkspaceManifestOrConfigPath(rawPath)
     ) {
       needsHostConfig = true;
     }

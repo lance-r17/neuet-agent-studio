@@ -1,13 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import {
   installSimulatedVisualViewport,
   setSimulatedVisualViewport,
 } from './support/simulateWkWebView';
 
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
 function discoverExpectedScenarioOptionTestIds(): string[] {
-  const tracesDir = path.resolve(process.cwd(), 'docs/factory/traces');
+  const tracesDir = path.join(REPO_ROOT, 'docs/factory/traces');
   const issueNumbers = fs
     .readdirSync(tracesDir)
     .map((file) => /^issue-(\d+)\.jsonl$/.exec(file))
@@ -69,6 +72,8 @@ async function assertZeroCjkInRenderedDom(page: Page, contextLabel: string) {
 const DESKTOP_FLOATING_SURFACE_TEST_IDS = [
   'desktop-studio-island',
   'desktop-squad-drawer',
+  'runtime-pill',
+  'runtime-connection-popover',
   'desktop-environment-bar',
   'desktop-help-popover',
   'desktop-build-panel',
@@ -4203,6 +4208,51 @@ test.describe('Full-Bleed Desktop Floating-Island Shell, Zero-Emoji UI & 3-Theme
 
     await assertZeroEmojiInRenderedDom(page, 'Desktop Issue #47 Version D');
     await assertZeroCjkInRenderedDom(page, 'Desktop Issue #47 Version D');
+    expect(errors).toEqual([]);
+  });
+
+  test('Issue #38 Option A Runtime Chrome: zero network calls by default & pairwise non-overlap across 1440x900 and 1024x664 + 59px', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    const runtimeRequests: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    page.on('request', (req) => {
+      if (req.url().includes('/api/runtime/')) {
+        runtimeRequests.push(req.url());
+      }
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./?freeze=1&clock=09:42&runtimeUrl=http://127.0.0.1:4174');
+    await expect(page.getByTestId('runtime-pill')).toBeVisible();
+    await expect(page.getByTestId('runtime-connection-popover')).toHaveCount(0);
+    await page.waitForTimeout(250);
+    expect(runtimeRequests).toEqual([]);
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 default Demo OFF');
+
+    // Open runtime popover -> mutually excludes Squad drawer, zero overlap
+    await page.getByTestId('runtime-pill').click();
+    await expect(page.getByTestId('runtime-connection-popover')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 runtime-connection-popover open');
+
+    // Opening Squads closes runtime popover without overlap
+    await page.getByTestId('desktop-squad-toggle').click();
+    await expect(page.getByTestId('desktop-squad-drawer')).toBeVisible();
+    await expect(page.getByTestId('runtime-connection-popover')).toHaveCount(0);
+    await assertZeroDesktopSurfaceOverlap(page, '1440x900 squad drawer below runtime-pill');
+
+    // Tight 1024x664 + 59px landscape safe-area inset with runtime popover open
+    await page.setViewportSize({ width: 1024, height: 664 });
+    await page.goto('./?freeze=1&clock=09:42');
+    await page.addStyleTag({
+      content: ':root{--safe-area-left:59px!important;--safe-area-right:59px!important}',
+    });
+    await page.getByTestId('runtime-pill').click();
+    await expect(page.getByTestId('runtime-connection-popover')).toBeVisible();
+    await assertZeroDesktopSurfaceOverlap(page, '1024x664 + 59px runtime-connection-popover');
+
+    expect(runtimeRequests).toEqual([]);
     expect(errors).toEqual([]);
   });
 });

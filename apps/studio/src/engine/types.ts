@@ -1,0 +1,1041 @@
+import type {
+  AgentId,
+  AgentLoadout,
+  ApprovalGateDecision,
+  ApprovalGateKind,
+  AuditVerdict,
+  BlockLogEntry,
+  BlockLogKind,
+  BlockLogSummary,
+  DialogueExchange,
+  DialogueLine,
+  EditableLoadoutSlotId,
+  EventLifecycle,
+  FactoryReplayScenarioId,
+  LoadoutSlotId,
+  McpModuleId,
+  OutputKind,
+  PreferredCollabProp,
+  PrimaryTerminalId,
+  ProtocolId,
+  RoleId,
+  RuntimeCapabilities,
+  RuntimeEvent,
+  RuntimeEventBase,
+  RuntimeEventType,
+  RuntimeProvenance,
+  RuntimeReplayDescriptor,
+  ScenarioPresetId,
+  SceneIntent,
+} from '@nas/shared-contracts';
+import type { VectorIconId } from './icons';
+
+export type {
+  AgentId,
+  AgentLoadout,
+  ApprovalGateDecision,
+  ApprovalGateKind,
+  AuditVerdict,
+  BlockLogEntry,
+  BlockLogKind,
+  BlockLogSummary,
+  DialogueExchange,
+  DialogueLine,
+  EditableLoadoutSlotId,
+  FactoryReplayScenarioId,
+  LoadoutSlotId,
+  McpModuleId,
+  OutputKind,
+  PreferredCollabProp,
+  PrimaryTerminalId,
+  ProtocolId,
+  RoleId,
+  RuntimeCapabilities,
+  RuntimeEvent,
+  RuntimeEventBase,
+  RuntimeEventType,
+  RuntimeProvenance,
+  RuntimeReplayDescriptor,
+  ScenarioPresetId,
+  SceneIntent,
+};
+
+export type ThemeId = 'daylight' | 'cyber' | 'watercolor';
+
+export type AgentSilhouette = 'feminine' | 'masculine';
+
+export type AgentWorkstyle =
+  | 'conductor'
+  | 'sketcher'
+  | 'archivist'
+  | 'systems_hacker'
+  | 'precision_auditor';
+
+export type EphemeralHoloRigKind =
+  | 'holo_easel'
+  | 'fold_diff_rig'
+  | 'audit_spec_grid'
+  | 'citation_pinboard';
+
+export type HoloRigPhase = 'materialize' | 'active' | 'dissolve';
+
+export type ContextCarrierKind = OutputKind;
+
+export type ContextCarrierPhase = 'carry' | 'handoff' | 'seal';
+
+export interface WorldObstacleRect {
+  minU: number;
+  maxU: number;
+  minV: number;
+  maxV: number;
+}
+
+export type MobileTabId = 'squads' | 'build' | 'stage' | 'agent' | 'dex';
+
+export type SheetDetent = 'collapsed' | 'peek' | 'half' | 'full';
+
+export type DesktopInspectorTab = StudioInspectorTab;
+
+export type TimelineDockSide = 'bottom' | 'right';
+
+export type TimelineViewId = 'timeline' | 'inspector' | 'outputs' | 'roster';
+
+export interface StageChromeInsets {
+  topPx: number;
+  bottomPx: number;
+  leftPx: number;
+  rightPx: number;
+}
+
+export type HarnessInspectorParam = 'open' | 'collapsed';
+
+export type RoomKind = 'cmd' | 'collab' | 'pitch' | 'lounge' | 'maker' | 'focus';
+
+export type PresetId = 'lshape' | 'quad' | 'tshape' | 'mega' | 'custom';
+
+export type TeamId = 'mkt' | 'lead' | 'dev' | 'design' | 'ops' | 'factory';
+
+export type ReplayMode = 'flow' | 'single' | 'loop';
+
+type ThreadOrigin = 'live' | 'recorded';
+
+export type NasFactoryThreadId =
+  | 'factory-14'
+  | 'factory-18'
+  | 'factory-23'
+  | 'factory-28'
+  | 'factory-31'
+  | 'factory-32';
+
+export type PropKey =
+  | 'cmd_desk'
+  | 'whiteboard'
+  | 'holo_table'
+  | 'coffee_cart'
+  | 'arcade'
+  | 'snack_shelf'
+  | 'sofa'
+  | 'lamp'
+  | 'boxes'
+  | 'plant'
+  | 'collab_desk'
+  | 'exec_desk';
+
+export type Facing = 'NE' | 'NW' | 'SE' | 'SW';
+
+export type AgentPose =
+  | 'walk'
+  | 'sit_desk'
+  | 'sit_sofa'
+  | 'stand_mug'
+  | 'stand_tablet'
+  | 'stand_gamepad'
+  | 'point_back'
+  | 'point_front'
+  | 'wave'
+  | 'cheer'
+  | 'clap';
+
+export type BubbleKind = 'bulb' | 'coffee' | 'dots' | null;
+
+export interface CharacterOutfitPalette {
+  hair: string;
+  hairS: string;
+  top: string;
+  topS: string;
+  inner: string;
+  bot: string;
+  botS: string;
+  shoe: string;
+  headphones?: string | false;
+  visor?: boolean;
+  holoArm?: boolean;
+  glasses?: string;
+  outfit?: 'cropped' | 'vest' | 'overalls' | 'blazer' | 'coat' | 'varsity';
+  beanie?: string;
+  scouter?: string;
+  beard?: boolean;
+  cap?: string;
+  sleeve?: string;
+  beret?: string;
+}
+
+export interface ThemePalette extends Record<AgentId, CharacterOutfitPalette> {
+  id: ThemeId;
+  name: string;
+  ink: string;
+  swOuter: number;
+  wallNW: string;
+  wallNE: string;
+  wallCap: string;
+  wallOuter: string;
+  floorMain: string;
+  floorAlt: string;
+  floorGrid: string;
+  trimStrip: string;
+  trimStripAlt?: string;
+  trimGlow: boolean;
+  snapDash: string;
+  deskTop: string;
+  deskTopShade: string;
+  deskBodyL: string;
+  deskBodyR: string;
+  chairMain: string;
+  chairShade: string;
+  chairPiping: string;
+  sofaMain: string;
+  sofaShade: string;
+  sofaAlt: string;
+  sofaPiping: string;
+  woodTop: string;
+  woodSide: string;
+  woodDark: string;
+  screenBg: string;
+  chart1: string;
+  chart2: string;
+  chart3: string;
+  lampShade: string;
+  cable1: string;
+  cable2: string;
+}
+
+export interface RoomModuleInstance {
+  ru: number;
+  rv: number;
+  kind: RoomKind;
+}
+
+export interface Point2D {
+  x: number;
+  y: number;
+}
+
+export interface WorldUV {
+  u: number;
+  v: number;
+}
+
+export interface CenterUV {
+  cu: number;
+  cv: number;
+}
+
+export interface StationSlot {
+  groupKey: string;
+  tag: string;
+  ru: number;
+  rv: number;
+  subKey: string;
+  key: string;
+  u: number;
+  v: number;
+  z: number;
+  walkU: number;
+  walkV: number;
+  pose: AgentPose;
+  facing: Facing;
+  chairSlot: string | null;
+  status: string;
+  activity: string;
+  bubble: BubbleKind;
+}
+
+export type StationGroup =
+  | {
+      groupKey: string;
+      archetype: 'seat_with_partners';
+      tag: string;
+      subKey: string;
+      ru: number;
+      rv: number;
+      centerU: number;
+      centerV: number;
+      primarySeat: StationSlot;
+      partnerSlots: StationSlot[];
+    }
+  | {
+      groupKey: string;
+      archetype: 'sofa2';
+      tag: string;
+      subKey: string;
+      ru: number;
+      rv: number;
+      centerU: number;
+      centerV: number;
+      cushions: [StationSlot, StationSlot];
+      sideSlot: StationSlot;
+    }
+  | {
+      groupKey: string;
+      archetype: 'formation';
+      tag: string;
+      subKey: string;
+      ru: number;
+      rv: number;
+      centerU: number;
+      centerV: number;
+      soloSlot: StationSlot;
+      multiSlots: StationSlot[];
+    };
+
+interface TargetStationDestination {
+  u: number;
+  v: number;
+  z: number;
+  walkU: number;
+  walkV: number;
+  pose: AgentPose;
+  facing: Facing;
+  chairSlot: string | null;
+  status: string;
+  activity: string;
+  bubble: BubbleKind;
+}
+
+export interface AgentRuntimeState {
+  id: AgentId;
+  u: number;
+  v: number;
+  z: number;
+  walkOriginU: number;
+  walkOriginV: number;
+  pose: AgentPose;
+  facing: Facing;
+  status: string;
+  activity: string;
+  bubble: BubbleKind;
+  stationKey: string | null;
+  groupKey: string | null;
+  chairSlot: string | null;
+  arrivedAt: number;
+  path: WorldUV[];
+  walkPhase: number;
+  targetStation: TargetStationDestination | null;
+}
+
+export interface PickerTarget {
+  ru: number;
+  rv: number;
+  mode: 'add' | 'replace';
+  anchorX: number;
+  anchorY: number;
+}
+
+export interface FloatingFxPayload {
+  icon?: VectorIconId;
+  text: string;
+}
+
+export interface FloatingFx {
+  id: number;
+  agentId: AgentId;
+  u: number;
+  v: number;
+  z: number;
+  icon?: VectorIconId;
+  text: string;
+}
+
+export interface PropInteractionState {
+  cmdScreenSlide: number;
+  whiteboardSlide: number;
+  coffeeSteaming: boolean;
+  arcadeScreen: number;
+  lampOn: boolean;
+  boxesUnpacked: boolean;
+  plantBloomed: boolean;
+  sofaPillowAlt: boolean;
+  execApprovedSeal: boolean;
+  holoTableMode: 'floating' | 'pillar';
+  holoProjectorMode: number;
+}
+
+export type StationCapability =
+  | 'command'
+  | 'workstation'
+  | 'pitch_board'
+  | 'roundtable'
+  | 'deep_focus'
+  | 'fuzz_rig'
+  | 'outbox'
+  | 'compaction_lounge'
+  | 'qa_review';
+
+export type SpatialLoopPreset = 'sandbox' | 'relay' | 'consensus' | 'qa' | 'fields' | 'all';
+
+export type DeskScreenMode =
+  | 'standby'
+  | 'builder_sandbox'
+  | 'builder_webhook'
+  | 'dual_ui_code'
+  | 'creator_brand'
+  | 'creator_ab_forecast'
+  | 'orchestrator_dag'
+  | 'strategist_rag'
+  | 'auditor_guardrail';
+
+export type DeskSideDockKind =
+  | 'none'
+  | 'sandbox_rig'
+  | 'webhook_node'
+  | 'stylus_pad'
+  | 'brand_tube'
+  | 'memory_tube';
+
+export interface DeskDockingState {
+  screenMode: DeskScreenMode;
+  sideDock: DeskSideDockKind;
+  inFocusSuite: boolean;
+  roleId: RoleId | null;
+  mcpId: McpModuleId | null;
+  accentColor?: string;
+}
+
+export interface HoloConsensusState {
+  presentRoles: RoleId[];
+  roleAccentByRole?: Partial<Record<RoleId, string>>;
+  hasMemoryBoost?: boolean;
+  consensusActive: boolean;
+  memberCount: number;
+}
+
+export interface AuditorScanBeam {
+  groupKey: string;
+  auditorId: AgentId;
+  targetId: AgentId;
+  fromUV: WorldUV;
+  toUV: WorldUV;
+  stampLabel: string;
+}
+
+export type ExecutionFieldKind = 'high_reasoning' | 'redteam_fuzz' | 'memory_compaction';
+
+export interface RoomExecutionField {
+  roomKey: string;
+  ru: number;
+  rv: number;
+  kind: ExecutionFieldKind;
+  active: boolean;
+  label: string;
+}
+
+export type DossierRelayKind = 'dossier' | 'output';
+
+export interface DossierRelayState {
+  id: string;
+  kind: DossierRelayKind;
+  label: string;
+  fromAgentId: AgentId;
+  toAgentId: AgentId;
+  waypoints: WorldUV[];
+  progress: number;
+}
+
+export interface CapabilityResolution {
+  capability: StationCapability;
+  group: StationGroup | null;
+  degraded: boolean;
+  missingRoomKind: RoomKind | null;
+  hint: string | null;
+}
+
+export type StudioInspectorTab = 'inspector' | 'thread' | 'outputs' | 'roster';
+
+export type MobileAgentSubTab = 'inspector' | 'thread' | 'outputs';
+
+export type WorkflowRunStatus = 'idle' | 'running' | 'awaiting_approval' | 'completed';
+
+export type CommandPopoverKind = 'agent' | 'presets' | null;
+
+export type HarnessScenarioParam =
+  | 'hitl'
+  | 'completed'
+  | 'factory4'
+  | 'factory2'
+  | 'parallel'
+  | 'choreo-easel'
+  | 'choreo-diff'
+  | 'choreo-audit'
+  | 'choreo-outbox'
+  | 'choreo-comms'
+  | 'choreo-qa-verdicts'
+  | 'choreo-transfer'
+  | 'choreo-celebrate';
+
+export type HarnessReplayParam = number | 'output';
+
+export type ReplaySpeed = 0.5 | 1 | 2 | 3 | 4;
+
+export interface CameraPose {
+  camX: number;
+  camY: number;
+  camZoom: number;
+}
+
+type CarriedPropKind = 'dossier_relay' | 'dossier_review' | 'output_case';
+
+export interface AgentCarriedAttachment {
+  kind: CarriedPropKind;
+  outputNumber?: number;
+  carrierKind?: ContextCarrierKind;
+  carrierPhase?: ContextCarrierPhase;
+  verdict?: AuditVerdict;
+  inTransit?: boolean;
+}
+
+export interface EphemeralStageProp {
+  id: string;
+  kind: EphemeralHoloRigKind;
+  u: number;
+  v: number;
+  roomKey: string;
+  participantAgentIds: readonly AgentId[];
+  footprint: WorldObstacleRect;
+  approaches: readonly { agentId: AgentId; uv: WorldUV }[];
+  phase: HoloRigPhase;
+  phaseProgress: number;
+  verdict?: AuditVerdict;
+}
+
+export interface EphemeralStagePropPlan {
+  id: string;
+  kind: EphemeralHoloRigKind;
+  u: number;
+  v: number;
+  roomKey: string;
+  participantAgentIds: readonly AgentId[];
+  footprint: WorldObstacleRect;
+  approaches: readonly { agentId: AgentId; uv: WorldUV }[];
+  verdict?: AuditVerdict;
+}
+
+export interface PropPresentationOverride {
+  roomKey: string;
+  placementKey: string;
+  whiteboardSlide?: number;
+  holoProjectorMode?: number;
+  cmdScreenSlide?: number;
+  substituteHoloEasel?: boolean;
+  rigPhase?: HoloRigPhase;
+  rigPhaseProgress?: number;
+  rigId?: string;
+  anchorUV?: WorldUV;
+}
+
+export type StageConversationMode = 'co_room' | 'holo_comms';
+
+export type StageConversationMood = 'focus' | 'question' | 'revise' | 'approved' | 'celebrate';
+
+export interface StageVoiceProjection {
+  id: string;
+  cueId: string;
+  speakerId: AgentId;
+  listenerId: AgentId;
+  speakerBustUV?: WorldUV;
+  listenerBustUV?: WorldUV;
+  fromUV: WorldUV;
+  toUV: WorldUV;
+  progress: number;
+  speakerBustFacing?: 1 | -1;
+  listenerBustFacing?: 1 | -1;
+}
+
+export interface StageConversationCallout {
+  id: string;
+  cueId: string;
+  speakerId: AgentId;
+  listenerId?: AgentId;
+  mode: StageConversationMode;
+  mood: StageConversationMood;
+  text: string;
+  progress: number;
+}
+
+export interface StageQaProbe {
+  id: string;
+  runId?: string;
+  eventId?: string;
+  auditorId: AgentId;
+  targetId: AgentId;
+  verdict?: AuditVerdict;
+  orbUV: WorldUV;
+  orbZ: number;
+  targetUV: WorldUV;
+  targetZ: number;
+  progress: number;
+  remote?: boolean;
+}
+
+export type StageSmartTransferKind = 'portal' | 'drone';
+
+export type StageSmartTransferPhase = 'depart' | 'transit' | 'arrive';
+
+export interface StageSmartTransfer {
+  id: string;
+  kind: StageSmartTransferKind;
+  phase: StageSmartTransferPhase;
+  actorId: AgentId;
+  targetAgentId?: AgentId;
+  fromUV: WorldUV;
+  toUV: WorldUV;
+  u: number;
+  v: number;
+  z: number;
+  headingDeg?: number;
+  progress: number;
+  outputNumber?: number;
+  outputKind?: OutputKind;
+  label?: string;
+  pairToUV?: WorldUV;
+}
+
+export type StageCelebrationKind = 'confetti' | 'lounge_toast' | 'drone_crown' | 'harmonic_wave';
+
+export type StageCelebrationPose = 'wave' | 'cheer' | 'clap';
+
+export interface StageCelebrationAgentBeat {
+  agentId: AgentId;
+  uv: WorldUV;
+  pose: StageCelebrationPose;
+  progress: number;
+  overlayOnly?: boolean;
+}
+
+export interface StageCelebrationCue {
+  id: string;
+  archiveIdentityKey: string;
+  kind: StageCelebrationKind;
+  pose: StageCelebrationPose;
+  outputKind?: OutputKind;
+  useThemeFallback?: boolean;
+  anchorUV: WorldUV;
+  castAgentIds: readonly AgentId[];
+  agentBeats: readonly StageCelebrationAgentBeat[];
+  progress: number;
+  durationMs: number;
+}
+
+export interface AgentChoreographyPresentation {
+  silhouette: AgentSilhouette;
+  localYOffsetPx: number;
+  strideMultiplier: number;
+  envelope: number;
+}
+
+export interface StagePostureRingState {
+  agentId: AgentId;
+  tone: 'needs_you' | 'approved_seal';
+  u: number;
+  v: number;
+}
+
+export interface StageAuditProbeOverlay {
+  auditorId: AgentId;
+  targetId: AgentId;
+  verdict: AuditVerdict;
+  fromUV: WorldUV;
+  toUV: WorldUV;
+}
+
+export interface StageFootstepTrail {
+  agentId: AgentId;
+  points: ReadonlyArray<{
+    u: number;
+    v: number;
+    angleDeg: number;
+    opacity: number;
+  }>;
+}
+
+export interface StageSpotlightState {
+  active: boolean;
+  participantAgentIds: readonly AgentId[];
+  targetRoomKeys: readonly string[];
+  targetStationKeys: readonly string[];
+}
+
+export interface StageWorldSnapshot {
+  rooms: RoomModuleInstance[];
+  activeAgentIds: AgentId[];
+  agentLoadouts: Record<AgentId, AgentLoadout>;
+  agents: Record<AgentId, AgentRuntimeState>;
+  propState: PropInteractionState;
+  archivedOutputCount: number;
+  activeDossierRelay: DossierRelayState | null;
+  carriedByAgent: Partial<Record<AgentId, AgentCarriedAttachment>>;
+  postureRings: StagePostureRingState[];
+  auditProbes: StageAuditProbeOverlay[];
+  footstepTrails: StageFootstepTrail[];
+  spotlight: StageSpotlightState | null;
+  ephemeralProps: EphemeralStageProp[];
+  propPresentationOverrides?: readonly PropPresentationOverride[];
+  agentPresentation?: Partial<Record<AgentId, AgentChoreographyPresentation>>;
+  voiceProjections?: StageVoiceProjection[];
+  conversationCallouts?: StageConversationCallout[];
+  qaProbes?: StageQaProbe[];
+  smartTransfers?: StageSmartTransfer[];
+  celebrations?: StageCelebrationCue[];
+  outboxArrivalProgress?: number | null;
+  camera: CameraPose;
+}
+
+type ChoreographyActKind =
+  | 'command_briefing'
+  | 'approach_walk'
+  | 'dossier_handoff'
+  | 'station_interact'
+  | 'qa_over_shoulder'
+  | 'gate_posture'
+  | 'gate_resolution'
+  | 'outbox_seal';
+
+export interface ChoreographyTargetStationRef {
+  groupKey: string | null;
+  slotKey: string | null;
+  roomKey: string | null;
+  subKey: string | null;
+  capability: StationCapability | null;
+  label: string;
+  uv: WorldUV;
+}
+
+export interface ChoreographyAct {
+  id: string;
+  kind: ChoreographyActKind;
+  eventType: RuntimeEventType;
+  actorId: AgentId;
+  targetAgentId?: AgentId;
+  participants: readonly AgentId[];
+  station: ChoreographyTargetStationRef;
+  waypoints: readonly WorldUV[];
+  returnWaypoints?: readonly WorldUV[];
+  offsetMs: number;
+  durationMs: number;
+  startPose?: AgentPose;
+  endPose: AgentPose;
+  endFacing?: Facing;
+  endUV: WorldUV;
+  endWalkOriginUV?: WorldUV;
+  endStationKey?: string | null;
+  endGroupKey?: string | null;
+  endChairSlot?: string | null;
+  endStatus?: string;
+  endActivity?: string;
+  endBubble?: BubbleKind;
+  carriedProp?: AgentCarriedAttachment | null;
+  propPatch?: Partial<PropInteractionState>;
+  verdict?: AuditVerdict;
+  postureRingTone?: 'needs_you' | 'approved_seal';
+  outputNumber?: number;
+  targetFacingOverride?: Facing;
+  targetStatusOverride?: string;
+  targetActivityOverride?: string;
+  targetBubbleOverride?: BubbleKind;
+  degradedInPlace?: boolean;
+  sceneIntent?: SceneIntent;
+  ephemeralRigPlan?: EphemeralStagePropPlan | null;
+  propPresentationOverride?: {
+    roomKey: string;
+    placementKey: string;
+    propKey: 'whiteboard' | 'holo_table' | 'cmd_desk';
+    minInteractFraction: number;
+    nextSlide: number;
+    substituteHoloEasel?: boolean;
+    rigId?: string;
+    anchorUV?: WorldUV;
+  } | null;
+  useSilhouettePresentation?: boolean;
+  resolvedViaFallbackRig?: boolean;
+  conversationMode?: StageConversationMode;
+  dialogue?: DialogueExchange;
+  communicationText?: string;
+  communicationMood?: StageConversationMood;
+  voiceProjection?: Omit<StageVoiceProjection, 'id' | 'progress'> | null;
+  restoreActorPose?: AgentPose;
+  restoreActorFacing?: Facing;
+  restoreTargetPose?: AgentPose;
+  restoreTargetFacing?: Facing;
+  targetPoseOverride?: AgentPose;
+  smartTransfer?: {
+    id: string;
+    kind: StageSmartTransferKind;
+    fromUV: WorldUV;
+    toUV: WorldUV;
+    outputNumber?: number;
+    outputKind?: OutputKind;
+    label?: string;
+    instant?: boolean;
+  } | null;
+  qaProbePlan?: {
+    id: string;
+    runId?: string;
+    eventId?: string;
+    auditorId: AgentId;
+    targetId: AgentId;
+    verdict?: AuditVerdict;
+    auditorUV: WorldUV;
+    targetUV: WorldUV;
+    remote?: boolean;
+  } | null;
+  celebrationPlan?: {
+    archiveIdentityKey: string;
+    kind: StageCelebrationKind;
+    pose: StageCelebrationPose;
+    outputKind?: OutputKind;
+    useThemeFallback?: boolean;
+    anchorUV: WorldUV;
+  } | null;
+}
+
+export interface PendingLiveGateAlert {
+  runId: string;
+  gateId: string;
+  label?: string;
+}
+
+export interface ReplaySessionState {
+  entryId: string;
+  threadId: string;
+  mode: ReplayMode;
+  turnIndex: number;
+  totalTurns: number;
+  speed: ReplaySpeed;
+  progress: number;
+  paused: boolean;
+  workingStage: StageWorldSnapshot;
+  liveCameraBookmark: CameraPose;
+  enterGlide?: {
+    from: CameraPose;
+    to: CameraPose;
+    elapsedMs: number;
+    durationMs: number;
+  } | null;
+  pendingHoldMs?: number;
+  unseenLiveEvents: number;
+  pendingLiveGateAlert: PendingLiveGateAlert | null;
+  actorLabel: string;
+  targetLabel?: string;
+  sourceDurationMs: number | null;
+  sourceElapsedMs: number | null;
+  sourceOutputKind?: OutputKind;
+  playheadSimMs?: number;
+  selectedDagBlockId?: string | null;
+  timelineId?: string;
+  timelineRevision?: number;
+  activeDagBlockIds?: readonly string[];
+}
+
+export interface DagTrackBlock {
+  readonly blockId: string;
+  readonly threadId: string;
+  readonly runId: string;
+  readonly trackAgentId: AgentId;
+  readonly role: RoleId;
+  readonly phase: string;
+  readonly eventType: RuntimeEventType;
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly durationMs: number;
+  readonly laneIndex: number;
+  readonly parentContainerBlockId?: string;
+  readonly station: string;
+  readonly headline: string;
+  readonly summary: string;
+  readonly isMilestone?: boolean;
+  readonly isOpenEnded?: boolean;
+  readonly isContainer?: boolean;
+  readonly targetAgentId?: AgentId;
+  readonly fromAgentId?: AgentId;
+  readonly toAgentId?: AgentId;
+  readonly verdict?: AuditVerdict;
+  readonly decision?: ApprovalGateDecision;
+  readonly outputKind?: OutputKind;
+  readonly sourceEntryId?: string;
+  readonly logs?: readonly BlockLogEntry[];
+  readonly logSummary?: BlockLogSummary;
+  readonly logCursor?: string;
+  readonly dialogue?: DialogueExchange;
+}
+
+type DagCausalEdgeKind =
+  | 'dispatch'
+  | 'dossier'
+  | 'qa_feedback'
+  | 'gate_approval'
+  | 'seal';
+
+type DagTransferMode = 'drone' | 'portal' | 'holo_call' | 'co_room';
+
+export interface DagCausalEdge {
+  readonly edgeId: string;
+  readonly fromBlockId: string;
+  readonly fromAgentId: AgentId;
+  readonly toBlockId: string;
+  readonly toAgentId: AgentId;
+  readonly kind: DagCausalEdgeKind;
+  readonly transferMode?: DagTransferMode;
+  readonly timestampMs: number;
+}
+
+type PiecewiseTimeSpanKind = 'active' | 'short_idle' | 'idle_fold';
+
+export interface PiecewiseTimeSpan {
+  readonly index: number;
+  readonly simStartMs: number;
+  readonly simEndMs: number;
+  readonly axisStartPx: number;
+  readonly axisEndPx: number;
+  readonly playbackStartMs: number;
+  readonly playbackEndMs: number;
+  readonly kind: PiecewiseTimeSpanKind;
+  readonly activeBlockIds: readonly string[];
+  readonly foldGroupId?: string;
+}
+
+export interface PiecewiseTimeMap {
+  readonly simStartMs: number;
+  readonly simEndMs: number;
+  readonly totalSimMs: number;
+  readonly totalAxisPx: number;
+  readonly totalPlaybackMsAt3x: number;
+  readonly minSpanPx: number;
+  readonly boundariesSimMs: readonly number[];
+  readonly markerSimMs: readonly number[];
+  readonly segments: readonly PiecewiseTimeSpan[];
+}
+
+export interface StudioThreadDag {
+  readonly timelineId: string;
+  readonly revision: number;
+  readonly blocks: readonly DagTrackBlock[];
+  readonly causalEdges: readonly DagCausalEdge[];
+  readonly timeMap: PiecewiseTimeMap;
+  readonly logCursor?: string;
+}
+
+export interface StudioThread {
+  threadId: string;
+  squadId: TeamId;
+  origin: ThreadOrigin;
+  title: string;
+  subtitle?: string;
+  status: WorkflowRunStatus;
+  lockedRooms: RoomModuleInstance[];
+  participantLoadouts: Partial<Record<AgentId, AgentLoadout>>;
+  participantAgentIds: AgentId[];
+  entries: ThreadEntry[];
+  archivedOutputs: ArchivedOutputEntry[];
+  initialSnapshot?: StageWorldSnapshot;
+  issueNumber?: number;
+  prNumber?: number;
+  outputKind?: OutputKind;
+  dag?: StudioThreadDag;
+}
+
+export interface PendingApprovalGate {
+  gateId: string;
+  runId: string;
+  targetId?: string;
+  agentId: AgentId;
+  role: RoleId;
+  gateKind: ApprovalGateKind;
+  title: string;
+  summary: string;
+  draftMarkdown: string;
+  qaVerified: boolean;
+  revisionCount?: number;
+  version?: string;
+}
+
+export interface ThreadEntry {
+  id: string;
+  threadId?: string;
+  squadId?: TeamId;
+  ts: string;
+  runId: string;
+  eventId?: string;
+  lifecycle: EventLifecycle;
+  startedAt: string;
+  liveStartedAtMs?: number;
+  endedAt?: string;
+  durationMs?: number;
+  ingestSeq?: number;
+  eventType: RuntimeEventType;
+  phase?: string;
+  outputKind?: OutputKind;
+  title: string;
+  summary: string;
+  fromAgentId?: AgentId;
+  toAgentId?: AgentId;
+  explicitAgentIds?: readonly AgentId[];
+  role?: RoleId;
+  mcp?: McpModuleId;
+  verdict?: AuditVerdict;
+  auditEngine?: string;
+  pr?: number;
+  delivered?: boolean;
+  provenance?: RuntimeProvenance;
+  snapshotBefore?: StageWorldSnapshot;
+  actScript?: readonly ChoreographyAct[];
+  dagBlockId?: string;
+  logSummary?: BlockLogSummary;
+  logCursor?: string;
+}
+
+export interface ArchivedOutputEntry {
+  id: string;
+  threadId?: string;
+  squadId?: TeamId;
+  outputKind?: OutputKind;
+  number: number;
+  title: string;
+  summary: string;
+  markdownBody: string;
+  authorId: AgentId;
+  role: RoleId;
+  qaVerified: boolean;
+  archivedAt: string;
+  destinationLabel: string;
+  degradedFallback?: boolean;
+  pr?: number;
+  fieldReportPath?: string;
+  sourceRunId?: string;
+  sourceThreadEntryId?: string;
+  sourceEventId?: string;
+  provenanceStationLabel?: string;
+  provenance?: RuntimeProvenance;
+  outboxRoomKey?: string;
+  outboxGroupKey?: string;
+  authorStationGroupKey?: string;
+  snapshotBeforeSeal?: StageWorldSnapshot;
+  sealingActScript?: readonly ChoreographyAct[];
+}
+
+export interface ScenarioOptionItem {
+  id: ScenarioPresetId;
+  label: string;
+  badge: string;
+  description: string;
+  kind: 'scenario' | 'factory_replay';
+}
+
