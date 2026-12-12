@@ -479,13 +479,33 @@ async function captureShot(browser, baseUrl, queryString, viewport, outputPath, 
     await context.addInitScript(installSimulatedVisualViewportInitScript, viewport.visualViewport);
   }
   const page = await context.newPage();
+  const isLiveCapture = /(?:^|&)live=1(?:&|$)/.test(queryString);
   try {
     const targetUrl = `${baseUrl}?${queryString}`;
-    const response = await page.goto(targetUrl, { waitUntil: 'networkidle', timeout: 25_000 });
+    const response = await page.goto(targetUrl, {
+      waitUntil: isLiveCapture ? 'domcontentloaded' : 'networkidle',
+      timeout: 25_000,
+    });
     if (!response || response.status() >= 400) {
-      return false;
+      return { ok: false, pillBox: null };
     }
     await page.locator('#isoSvg').waitFor({ state: 'visible', timeout: 15_000 });
+    if (isLiveCapture) {
+      try {
+        const pillLoc = page.getByTestId('runtime-pill').first();
+        if ((await pillLoc.count()) > 0) {
+          await page
+            .locator(
+              '[data-testid="runtime-pill"][data-phase="connected"], [data-testid="runtime-pill"][data-phase="read_only"], [data-testid="runtime-pill"][data-phase="unavailable"]',
+            )
+            .first()
+            .waitFor({ state: 'visible', timeout: 5_000 });
+        }
+      } catch {
+        // Proceed cleanly for baseline builds without runtime-pill or settled non-connecting phase
+      }
+      await page.waitForTimeout(150);
+    }
     if (viewport.safeAreaInsetX > 0) {
       const inset = viewport.safeAreaInsetX;
       // Inject both CSS custom properties (HEAD) and direct left/right safe-area rules so
@@ -565,7 +585,11 @@ async function captureShot(browser, baseUrl, queryString, viewport, outputPath, 
     }
     await page.screenshot(screenshotOptions);
     return { ok: true, pillBox };
-  } catch {
+  } catch (err) {
+    console.error(
+      `[ui:evidence] captureShot error (${sceneName || 'shot'} / ${viewport.id}):`,
+      err instanceof Error ? err.message : String(err),
+    );
     return { ok: false, pillBox: null };
   } finally {
     await context.close();
