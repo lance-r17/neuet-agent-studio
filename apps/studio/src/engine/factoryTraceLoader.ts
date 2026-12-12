@@ -15,7 +15,7 @@ import type {
   ScenarioOptionItem,
 } from './types';
 
-const RAW_TRACE_FILES = import.meta.glob('../../docs/factory/traces/issue-*.jsonl', {
+const RAW_TRACE_FILES = import.meta.glob('../../../../docs/factory/traces/issue-*.jsonl', {
   query: '?raw',
   import: 'default',
   eager: true,

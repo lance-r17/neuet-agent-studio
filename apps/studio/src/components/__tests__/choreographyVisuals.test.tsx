@@ -40,7 +40,7 @@ import {
 } from '../stage/StageReplayChrome';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../..');
 
 const ALL_THEMES: readonly ThemeId[] = ['daylight', 'cyber', 'watercolor'];
 
@@ -618,9 +618,9 @@ describe('Issue #31 Phase 1 Spatial Choreography & Replay Visual Kit', () => {
 
   it('enforces strict static invariants across all Phase 1 files (Zero Emoji, Zero CJK, Zero Store Imports, Hard Rule 13, GLOSSARY)', () => {
     const componentFiles = [
-      'src/components/stage/StageReplayChrome.tsx',
-      'src/components/stage/ChoreographyGlyphs.tsx',
-      'src/components/panels/WorkflowChoreographyViews.tsx',
+      'apps/studio/src/components/stage/StageReplayChrome.tsx',
+      'apps/studio/src/components/stage/ChoreographyGlyphs.tsx',
+      'apps/studio/src/components/panels/WorkflowChoreographyViews.tsx',
     ];
 
     for (const relPath of componentFiles) {
@@ -638,7 +638,7 @@ describe('Issue #31 Phase 1 Spatial Choreography & Replay Visual Kit', () => {
       ).toBe(false);
     }
 
-    const cssRaw = fs.readFileSync(path.join(REPO_ROOT, 'src/components/choreography.css'), 'utf8');
+    const cssRaw = fs.readFileSync(path.join(REPO_ROOT, 'apps/studio/src/components/choreography.css'), 'utf8');
     expect(ZERO_EMOJI_GATE_RE.test(cssRaw)).toBe(false);
     expect(CJK_RE.test(cssRaw)).toBe(false);
     expect(CSS_CONTAINMENT_FORBIDDEN_RE.test(cssRaw)).toBe(false);

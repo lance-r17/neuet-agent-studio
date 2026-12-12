@@ -22,11 +22,15 @@ const EXPECTED_STORE_KEYS = [
 
 const EXPECTED_ACTION_KEYS = [
   'applyPresetLayout',
+  'applyRuntimeAuthToken',
+  'applyRuntimeUrl',
   'approvePendingGate',
   'assignRoleToSelected',
   'cancelSquadSwitch',
+  'clearRuntimeMutationConflict',
   'closeAllOverlays',
   'closeRoomPicker',
+  'closeRuntimePopover',
   'confirmRoomSelection',
   'confirmSquadSwitch',
   'cycleNextTheme',
@@ -38,18 +42,23 @@ const EXPECTED_ACTION_KEYS = [
   'focusLiveThreadEntry',
   'framePortraitStage',
   'handlePropClick',
+  'loadLiveReplay',
   'nextReplayTurn',
   'openMobileCommandComposer',
   'openMobilePeek',
   'openMobileRoomPicker',
   'openRoomPicker',
+  'pairRuntimeTarget',
   'previousReplayTurn',
+  'refreshRuntimeStateAfterConflict',
   'removeRoomAt',
+  'removeRuntimeTarget',
   'requestApprovalRevisions',
   'requestOutputRevisions',
   'resetCamera',
   'resetTeamDefaultAgents',
   'restartReplay',
+  'retryRuntimeConnection',
   'returnToLive',
   'reviewPendingApprovalDraft',
   'runScenarioPreset',
@@ -58,6 +67,7 @@ const EXPECTED_ACTION_KEYS = [
   'selectArchivedOutput',
   'selectDagBlock',
   'selectMobileTab',
+  'selectRuntimeTarget',
   'selectSidebarTeam',
   'selectStudioThread',
   'sendAgentToFloorPoint',
@@ -68,6 +78,7 @@ const EXPECTED_ACTION_KEYS = [
   'setDesktopInspectorTab',
   'setInspectorOpen',
   'setLabelsMode',
+  'setLiveEnabled',
   'setManageTeamModalOpen',
   'setMobileAgentSubTab',
   'setPlayheadSimMs',
@@ -95,6 +106,7 @@ const EXPECTED_ACTION_KEYS = [
   'toggleHoloTableMode',
   'toggleInspectorOpen',
   'toggleReplayPlayback',
+  'toggleRuntimePopover',
   'toggleSlotDrawer',
   'toggleSpliceMode',
   'toggleSquadDrawer',
@@ -104,8 +116,8 @@ const EXPECTED_ACTION_KEYS = [
   'zoomToCloseup',
 ] as const;
 
-describe('WorkspaceStore Regression Fixtures (Issue #46 81-Action Surface)', () => {
-  it('preserves exact public store surface, 81 action names, FIFO subscription order, no-op identity, and snapshot immutability', () => {
+describe('WorkspaceStore Regression Fixtures (Issue #38 93-Action Surface)', () => {
+  it('preserves exact public store surface, 93 action names, FIFO subscription order, no-op identity, and snapshot immutability', () => {
     const store = createWorkspaceStore({ autoAnimate: false, initialPreset: 'quad' });
 
     try {

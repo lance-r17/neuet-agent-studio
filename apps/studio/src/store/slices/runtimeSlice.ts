@@ -1,3 +1,4 @@
+import { normalizeRuntimeProvenance } from '@nas/shared-contracts';
 import {
   type AgentRuntimeAdapter,
   FACTORY_SPRINT_AGENT_IDS,
@@ -24,6 +25,7 @@ import { buildChoreoHarnessBundle } from '../../engine/fixtures/choreoHarnessFix
 import type { ToastIcon } from '../../engine/icons';
 import { MockScenarioAdapter } from '../../engine/mockScenarioAdapter';
 import { doesRectsOverlap, facingFromDelta } from '../../engine/pathfinding';
+import { LiveRuntimeMutationError } from '../../engine/liveSseAdapter';
 import { MCP_MODULES, ROLES_SPEC } from '../../engine/roles';
 import {
   computeDroneFlightPose,
@@ -56,6 +58,8 @@ import type {
   RoomModuleInstance,
   RuntimeEvent,
   RuntimeEventType,
+  RuntimeProvenance,
+  RuntimeReplayDescriptor,
   ScenarioPresetId,
   StageAuditProbeOverlay,
   StageCelebrationAgentBeat,
@@ -500,11 +504,12 @@ export function createRuntimeSlice({
     stateAccess.commit({ workflowRunStatus: 'completed' });
   }
 
-  const adapter: AgentRuntimeAdapter =
+  const defaultMockAdapter: AgentRuntimeAdapter =
     customAdapter ??
     new MockScenarioAdapter({
       onReplayDrained: handleFactoryReplayDrained,
     });
+  let adapter: AgentRuntimeAdapter = defaultMockAdapter;
 
   let threadSeq = 1;
   let archiveSeq = 0;
@@ -1079,6 +1084,7 @@ export function createRuntimeSlice({
               : `${ROLES_SPEC[authorRole]?.name ?? 'Author'} Desk`;
 
     const owningSquadId = state.threadsById[runId]?.squadId ?? state.teamId;
+    const safeOutputProvenance = normalizeRuntimeProvenance(ev.provenance);
     const record: ArchivedOutputEntry = {
       id: outId,
       threadId: runId,
@@ -1101,6 +1107,7 @@ export function createRuntimeSlice({
       sourceThreadEntryId: entryId,
       sourceEventId: ev.eventId,
       provenanceStationLabel: `${authorStationLabel} -> ${sealAct?.station.label ?? destLabel}`,
+      ...(safeOutputProvenance ? { provenance: safeOutputProvenance } : {}),
       outboxRoomKey,
       outboxGroupKey,
       authorStationGroupKey: authorGroup?.groupKey,
@@ -2135,6 +2142,7 @@ export function createRuntimeSlice({
 
     const snapshotBefore = buildStageSnapshotFromState(state);
     const compiledActs = compileChoreography(eventWithPriorOutputKind, snapshotBefore);
+    const safeProvenance: RuntimeProvenance | undefined = normalizeRuntimeProvenance(ev.provenance);
     const liveStartedAtMs =
       matchedEntry?.liveStartedAtMs ??
       (effectiveLifecycle === 'started' ? Date.now() : undefined);
@@ -2192,6 +2200,7 @@ export function createRuntimeSlice({
         verdict: undefined,
         auditEngine: undefined,
         pr: ev.pr,
+        ...(safeProvenance ? { provenance: safeProvenance } : {}),
         snapshotBefore,
         actScript: compiledActs,
         dagBlockId: entryId,
@@ -2222,8 +2231,13 @@ export function createRuntimeSlice({
         pr: ev.pr ?? matchedEntry.pr,
         delivered:
           ev.event === 'dossier.relayed'
-            ? (ev.delivered ?? matchedEntry.delivered)
+            ? ev.to === 'archive'
+              ? true
+              : (ev.delivered ?? matchedEntry.delivered)
             : matchedEntry.delivered,
+        ...((safeProvenance ?? matchedEntry.provenance)
+          ? { provenance: safeProvenance ?? matchedEntry.provenance }
+          : {}),
         snapshotBefore: matchedEntry.snapshotBefore ?? snapshotBefore,
         actScript:
           matchedEntry.actScript && matchedEntry.actScript.length > 0
@@ -2268,8 +2282,11 @@ export function createRuntimeSlice({
         pr: ev.pr,
         delivered:
           ev.event === 'dossier.relayed'
-            ? (ev.delivered ?? !(!instantChoreographySnap && !state.freeze && autoAnimate))
+            ? ev.to === 'archive'
+              ? true
+              : (ev.delivered ?? !(!instantChoreographySnap && !state.freeze && autoAnimate))
             : undefined,
+        ...(safeProvenance ? { provenance: safeProvenance } : {}),
         snapshotBefore,
         actScript: compiledActs,
         dagBlockId: entryId,
@@ -2558,6 +2575,10 @@ export function createRuntimeSlice({
       }
 
       case 'dossier.relayed': {
+        if (ev.to === 'archive') {
+          if (fromAgentId) spatial.ensureAgentActiveMut(fromAgentId, nextActiveIds, nextAgents);
+          break;
+        }
         if (fromAgentId) spatial.ensureAgentActiveMut(fromAgentId, nextActiveIds, nextAgents);
         if (toAgentId) spatial.ensureAgentActiveMut(toAgentId, nextActiveIds, nextAgents);
         if (fromAgentId && toAgentId && nextAgents[fromAgentId] && nextAgents[toAgentId]) {
@@ -3056,6 +3077,7 @@ export function createRuntimeSlice({
           draftMarkdown: ev.draftMarkdown ?? `### ${ev.title ?? 'Pending Draft'}`,
           qaVerified: ev.qaVerified ?? true,
           revisionCount: ev.revisionCount,
+          ...(ev.version ? { version: ev.version } : {}),
         };
         gateUpdatedForReplay = { updated: true, gate: nextGate };
         if (!silentChoreography) {
@@ -4439,7 +4461,271 @@ export function createRuntimeSlice({
   }
 
   function subscribeToAdapter() {
+    if (unsubscribeAdapter) {
+      unsubscribeAdapter();
+      unsubscribeAdapter = null;
+    }
     unsubscribeAdapter = adapter.subscribe(handleRuntimeEvent);
+  }
+
+  function setActiveAdapter(nextAdapter: AgentRuntimeAdapter) {
+    if (adapter === nextAdapter) {
+      subscribeToAdapter();
+      return;
+    }
+    if (unsubscribeAdapter) {
+      unsubscribeAdapter();
+      unsubscribeAdapter = null;
+    }
+    if (adapter !== defaultMockAdapter) {
+      adapter.dispose();
+    }
+    adapter = nextAdapter;
+    unsubscribeAdapter = adapter.subscribe(handleRuntimeEvent);
+  }
+
+  function restoreDefaultMockAdapter() {
+    if (adapter === defaultMockAdapter) {
+      if (!unsubscribeAdapter) {
+        unsubscribeAdapter = adapter.subscribe(handleRuntimeEvent);
+      }
+      return;
+    }
+    if (unsubscribeAdapter) {
+      unsubscribeAdapter();
+      unsubscribeAdapter = null;
+    }
+    adapter.dispose();
+    adapter = defaultMockAdapter;
+    unsubscribeAdapter = adapter.subscribe(handleRuntimeEvent);
+  }
+
+  function injectLiveReplayThread(
+    descriptor: RuntimeReplayDescriptor,
+    events: readonly RuntimeEvent[],
+  ): string {
+    const state = stateAccess.getState();
+    const targetScope = descriptor.targetId?.trim() || 'local-host';
+    const namespacedId = `live_replay:${targetScope}:${descriptor.id}`;
+    const owningSquadId = state.teamId;
+    const lockedRooms = state.rooms.map((r) => ({ ...r }));
+    const entries: ThreadEntry[] = [];
+    const archivedOutputs: ArchivedOutputEntry[] = [];
+    const castSet = new Set<AgentId>();
+    const participantLoadouts = spatial.cloneLoadouts(state.agentLoadouts);
+
+    const chronological = [...events].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+    for (const ev of chronological) {
+      if (isValidAgentId(ev.from)) castSet.add(ev.from);
+      if (isValidAgentId(ev.to)) castSet.add(ev.to);
+      if (isValidAgentId(ev.agentId)) castSet.add(ev.agentId);
+      if (ev.event === 'qa.completed' && isValidAgentId(ev.targetAgentId)) {
+        castSet.add(ev.targetAgentId);
+      }
+    }
+    const participantAgentIds =
+      castSet.size > 0
+        ? AGENT_ORDER.filter((id) => castSet.has(id))
+        : ([...state.activeAgentIds] as AgentId[]);
+    const assignedAgents = spatial.assignAgentsForLayout(
+      lockedRooms,
+      participantAgentIds,
+      {},
+      false,
+    );
+    const workingSnapshot = projectCastFilteredSnapshot(
+      buildStageWorldSnapshot({
+        rooms: lockedRooms,
+        activeAgentIds: participantAgentIds,
+        agentLoadouts: participantLoadouts,
+        agents: assignedAgents,
+        propState: { ...state.propState },
+        archivedOutputCount: 0,
+        activeDossierRelay: null,
+        camera: { camX: 0, camY: 18, camZoom: 0.88 },
+      }),
+      participantAgentIds,
+    );
+
+    const obsByEventId = new Map<
+      string,
+      { started?: LifecycleObservation; completed?: LifecycleObservation }
+    >();
+    let replaySeq = 0;
+
+    for (const ev of chronological) {
+      const fromAgentId = isValidAgentId(ev.from) ? ev.from : undefined;
+      const toAgentId = isValidAgentId(ev.to) ? ev.to : undefined;
+      const explicitSet = new Set<AgentId>();
+      if (fromAgentId) explicitSet.add(fromAgentId);
+      if (toAgentId) explicitSet.add(toAgentId);
+      if (isValidAgentId(ev.agentId)) explicitSet.add(ev.agentId);
+      const explicitAgentIds = AGENT_ORDER.filter((id) => explicitSet.has(id));
+      const primaryActor = ev.agentId ?? toAgentId ?? fromAgentId ?? participantAgentIds[0] ?? 'ara';
+      const safeReplayProvenance = normalizeRuntimeProvenance(ev.provenance);
+      const lifecycle = ev.lifecycle === 'started' ? 'started' : 'completed';
+
+      if (ev.eventId) {
+        const pair = obsByEventId.get(ev.eventId) ?? {};
+        obsByEventId.set(ev.eventId, {
+          ...pair,
+          [lifecycle]: {
+            threadId: namespacedId,
+            runId: namespacedId,
+            eventId: ev.eventId,
+            lifecycle,
+            ts: ev.ts,
+            startedAt: ev.startedAt,
+            endedAt: ev.endedAt,
+            durationMs: ev.durationMs,
+            eventType: ev.event,
+          },
+        });
+      }
+
+      const existingIdx = ev.eventId ? entries.findIndex((item) => item.eventId === ev.eventId) : -1;
+      const existing = existingIdx >= 0 ? entries[existingIdx] : null;
+      const compiledActs = compileChoreography(ev, workingSnapshot);
+
+      if (existing && lifecycle === 'completed') {
+        entries[existingIdx] = {
+          ...existing,
+          ts: ev.endedAt ?? ev.ts,
+          lifecycle: 'completed',
+          endedAt: ev.endedAt ?? ev.ts,
+          durationMs: resolveValidatedDurationMs(ev.durationMs, existing.startedAt, ev.endedAt ?? ev.ts),
+          title: ev.title ?? existing.title,
+          summary: ev.summary ?? existing.summary,
+          verdict: ev.event === 'qa.completed' ? ev.verdict : existing.verdict,
+          auditEngine: ev.event === 'qa.completed' ? ev.auditEngine : existing.auditEngine,
+          delivered:
+            ev.event === 'dossier.relayed'
+              ? ev.to === 'archive'
+                ? true
+                : (ev.delivered ?? true)
+              : existing.delivered,
+          ...((safeReplayProvenance ?? existing.provenance)
+            ? { provenance: safeReplayProvenance ?? existing.provenance }
+            : {}),
+          actScript: compiledActs.length > 0 ? compiledActs : existing.actScript,
+        };
+      } else if (!existing) {
+        const entryId = `${namespacedId}_entry_${++replaySeq}`;
+        entries.push({
+          id: entryId,
+          threadId: namespacedId,
+          squadId: owningSquadId,
+          eventId: ev.eventId,
+          ts: ev.ts,
+          lifecycle,
+          startedAt: ev.startedAt ?? ev.ts,
+          endedAt: lifecycle === 'completed' ? (ev.endedAt ?? ev.ts) : undefined,
+          durationMs:
+            lifecycle === 'completed'
+              ? resolveValidatedDurationMs(ev.durationMs, ev.startedAt ?? ev.ts, ev.endedAt ?? ev.ts)
+              : undefined,
+          ingestSeq: replaySeq,
+          runId: namespacedId,
+          eventType: ev.event,
+          title: ev.title ?? ev.event,
+          summary: ev.summary ?? '',
+          fromAgentId,
+          toAgentId,
+          explicitAgentIds,
+          role: ev.role ?? participantLoadouts[primaryActor]?.role ?? 'orchestrator',
+          mcp: 'mcp' in ev ? ev.mcp : undefined,
+          verdict: ev.event === 'qa.completed' ? ev.verdict : undefined,
+          auditEngine: ev.event === 'qa.completed' ? ev.auditEngine : undefined,
+          pr: ev.pr,
+          delivered:
+            ev.event === 'dossier.relayed'
+              ? ev.to === 'archive'
+                ? true
+                : (ev.delivered ?? true)
+              : undefined,
+          ...(safeReplayProvenance ? { provenance: safeReplayProvenance } : {}),
+          snapshotBefore: workingSnapshot,
+          actScript: compiledActs,
+          dagBlockId: entryId,
+        });
+      }
+
+      if (ev.event === 'output.archived') {
+        const outNum = ev.outputNumber ?? archivedOutputs.length + 1;
+        const outId = ev.outputId ?? `${namespacedId}_out_${outNum}`;
+        archivedOutputs.push({
+          id: outId,
+          threadId: namespacedId,
+          squadId: owningSquadId,
+          number: outNum,
+          title: ev.outputTitle ?? ev.title ?? `Archived Output #${outNum}`,
+          summary: ev.summary ?? 'Historical live replay output.',
+          markdownBody: ev.markdownBody ?? `### ${ev.outputTitle ?? 'Archived Output'}`,
+          authorId: primaryActor,
+          role: ev.role ?? participantLoadouts[primaryActor]?.role ?? 'creator',
+          qaVerified: ev.qaVerified ?? true,
+          archivedAt: ev.ts,
+          destinationLabel: ev.destinationLabel ?? 'Output Outbox (Arcade & Supply)',
+          pr: ev.pr,
+          fieldReportPath: ev.fieldReportPath ?? ev.fieldReport,
+          sourceRunId: namespacedId,
+          ...(safeReplayProvenance ? { provenance: safeReplayProvenance } : {}),
+          snapshotBeforeSeal: workingSnapshot,
+          sealingActScript: compiledActs,
+        });
+      }
+    }
+
+    const dag = buildLiveThreadDagFromEntries({
+      runId: namespacedId,
+      entries,
+      participantLoadouts,
+      observations: obsByEventId,
+    });
+
+    const recordedThread: StudioThread = {
+      threadId: namespacedId,
+      squadId: owningSquadId,
+      origin: 'recorded',
+      title: descriptor.title,
+      subtitle: descriptor.subtitle,
+      status: 'completed',
+      lockedRooms,
+      participantLoadouts,
+      participantAgentIds,
+      entries,
+      archivedOutputs,
+      initialSnapshot: workingSnapshot,
+      issueNumber: descriptor.issue,
+      ...(dag ? { dag } : {}),
+    };
+
+    const prevIds = state.threadIdsBySquad[owningSquadId] ?? [];
+    const nextIds = prevIds.includes(namespacedId) ? prevIds : [namespacedId, ...prevIds];
+    stateAccess.commit({
+      threadsById: {
+        ...state.threadsById,
+        [namespacedId]: recordedThread,
+      },
+      threadIdsBySquad: {
+        ...state.threadIdsBySquad,
+        [owningSquadId]: nextIds,
+      },
+      displayedSquadId: owningSquadId,
+      displayedThreadId: namespacedId,
+      lastViewedThreadBySquad: {
+        ...state.lastViewedThreadBySquad,
+        [owningSquadId]: namespacedId,
+      },
+      inspectorOpen: true,
+      desktopInspectorTab: 'thread',
+      mobileAgentSubTab: 'thread',
+      timelineOpen: true,
+      timelineView: 'timeline',
+      commandPopoverKind: null,
+    });
+
+    return namespacedId;
   }
 
   function initializeHarnessScenario(scenario: HarnessScenarioParam) {
@@ -4633,6 +4919,59 @@ export function createRuntimeSlice({
     preReplaySnapshot = null;
   }
 
+  function ensureCanStartLiveRun(state: WorkspaceState): boolean {
+    if (!state.liveEnabled) return true;
+    if (state.runtimePhase !== 'connected' || !state.runtimeCapabilities.canStartRuns) {
+      const reason =
+        state.runtimeCapabilities.readOnlyReason ??
+        state.runtimeError ??
+        'Live runtime is disconnected or read-only.';
+      stateAccess.commit({ runtimeError: reason });
+      chrome.showToast({ kind: 'icon', icon: 'ui_lock' }, reason);
+      return false;
+    }
+    return true;
+  }
+
+  function ensureCanResolveLiveGate(state: WorkspaceState): boolean {
+    if (!state.liveEnabled) return true;
+    if (state.runtimePhase !== 'connected' || !state.runtimeCapabilities.canResolveGates) {
+      const reason =
+        state.runtimeCapabilities.readOnlyReason ??
+        state.runtimeError ??
+        'Approval Gate decisions are locked in read-only mode.';
+      stateAccess.commit({ runtimeError: reason });
+      chrome.showToast({ kind: 'icon', icon: 'proto_hitl' }, reason);
+      return false;
+    }
+    return true;
+  }
+
+  function handleAsyncLiveMutationFailure(
+    err: unknown,
+    opts?: { gateId?: string; restorePrompt?: string },
+  ): void {
+    const isMutErr = err instanceof LiveRuntimeMutationError;
+    const message = err instanceof Error ? err.message : 'Live runtime request failed.';
+    if (isMutErr && err.code === 'CONFLICT') {
+      stateAccess.commit({
+        runtimeMutationConflict: {
+          gateId: opts?.gateId,
+          message,
+          recoveryHint: err.recoveryHint,
+          currentVersion: err.currentVersion,
+        },
+        runtimeError: message,
+      });
+    } else {
+      stateAccess.commit({
+        runtimeError: message,
+        ...(opts?.restorePrompt !== undefined ? { commandPrompt: opts.restorePrompt } : {}),
+      });
+    }
+    chrome.showToast({ kind: 'icon', icon: 'ui_alert' }, message);
+  }
+
   const actions = {
     submitCommandPrompt() {
       const preState = stateAccess.getState();
@@ -4640,6 +4979,9 @@ export function createRuntimeSlice({
         !selectIsViewingAuthoritativeLiveRun(preState) ||
         selectDisplayedThread(preState)?.origin === 'recorded'
       ) {
+        return;
+      }
+      if (!ensureCanStartLiveRun(preState)) {
         return;
       }
       const requestedTarget = preState.commandMention;
@@ -4669,6 +5011,13 @@ export function createRuntimeSlice({
 
       const state = stateAccess.getState();
       const promptText = state.commandPrompt;
+      if (state.liveEnabled && !promptText.trim()) {
+        chrome.showToast(
+          { kind: 'icon', icon: 'ui_alert' },
+          'Enter a prompt before starting a live run.',
+        );
+        return;
+      }
       const targetMention = state.commandMention;
       const outMeta = spatial.resolveOutboxMeta(state.rooms);
 
@@ -4678,12 +5027,13 @@ export function createRuntimeSlice({
         displayedThreadId: null,
         pendingSquadSwitchId: null,
         displayedCamera: null,
+        runtimeMutationConflict: null,
       });
 
       suspendedDossierDeliveries.length = 0;
       startAdapterRunWithChoreography(() => {
         const fresh = stateAccess.getState();
-        adapter.startRun({
+        const result = adapter.startRun({
           prompt: promptText,
           target: targetMention,
           activeAgentIds: fresh.activeAgentIds,
@@ -4692,6 +5042,11 @@ export function createRuntimeSlice({
           degradedOutboxFallback: outMeta.degradedFallback,
           outboxDestinationLabel: outMeta.destinationLabel,
         });
+        if (fresh.liveEnabled) {
+          void Promise.resolve(result).catch((err) =>
+            handleAsyncLiveMutationFailure(err, { restorePrompt: promptText }),
+          );
+        }
       });
     },
 
@@ -4701,6 +5056,9 @@ export function createRuntimeSlice({
         !selectIsViewingAuthoritativeLiveRun(initialState) ||
         selectDisplayedThread(initialState)?.origin === 'recorded'
       ) {
+        return;
+      }
+      if (!ensureCanStartLiveRun(initialState)) {
         return;
       }
       if (!isKnownScenarioPresetId(scenarioId)) {
@@ -4721,12 +5079,13 @@ export function createRuntimeSlice({
         displayedThreadId: null,
         pendingSquadSwitchId: null,
         displayedCamera: null,
+        runtimeMutationConflict: null,
       });
 
       suspendedDossierDeliveries.length = 0;
       startAdapterRunWithChoreography(() => {
         const fresh = stateAccess.getState();
-        adapter.startRun({
+        const result = adapter.startRun({
           scenarioId,
           activeAgentIds: fresh.activeAgentIds,
           agentLoadouts: fresh.agentLoadouts,
@@ -4734,37 +5093,54 @@ export function createRuntimeSlice({
           degradedOutboxFallback: outMeta.degradedFallback,
           outboxDestinationLabel: outMeta.destinationLabel,
         });
+        if (fresh.liveEnabled) {
+          void Promise.resolve(result).catch((err) => handleAsyncLiveMutationFailure(err));
+        }
       });
     },
 
     approvePendingGate() {
       const state = stateAccess.getState();
       if (!selectIsViewingAuthoritativeLiveRun(state)) return;
+      if (!ensureCanResolveLiveGate(state)) return;
       const gate = state.pendingApprovalGate;
       if (!gate) return;
 
       startAdapterRunWithChoreography(() => {
-        adapter.resolveApprovalGate({
+        const result = adapter.resolveApprovalGate({
           gateId: gate.gateId,
           runId: gate.runId,
           decision: 'approved',
+          ...(gate.version ? { expectedVersion: gate.version } : {}),
         });
+        if (stateAccess.getState().liveEnabled) {
+          void Promise.resolve(result).catch((err) =>
+            handleAsyncLiveMutationFailure(err, { gateId: gate.gateId }),
+          );
+        }
       });
     },
 
     requestApprovalRevisions(feedback: string) {
       const state = stateAccess.getState();
       if (!selectIsViewingAuthoritativeLiveRun(state)) return;
+      if (!ensureCanResolveLiveGate(state)) return;
       const gate = state.pendingApprovalGate;
       if (!gate) return;
 
       startAdapterRunWithChoreography(() => {
-        adapter.resolveApprovalGate({
+        const result = adapter.resolveApprovalGate({
           gateId: gate.gateId,
           runId: gate.runId,
           decision: 'revisions_requested',
           feedback,
+          ...(gate.version ? { expectedVersion: gate.version } : {}),
         });
+        if (stateAccess.getState().liveEnabled) {
+          void Promise.resolve(result).catch((err) =>
+            handleAsyncLiveMutationFailure(err, { gateId: gate.gateId }),
+          );
+        }
       });
     },
 
@@ -4774,6 +5150,9 @@ export function createRuntimeSlice({
         !selectIsViewingAuthoritativeLiveRun(state) ||
         selectDisplayedThread(state)?.origin === 'recorded'
       ) {
+        return;
+      }
+      if (!ensureCanStartLiveRun(state) || !ensureCanResolveLiveGate(state)) {
         return;
       }
       const targetOutput = state.archivedOutputs.find((item) => item.id === outputId);
@@ -4791,12 +5170,13 @@ export function createRuntimeSlice({
         displayedThreadId: null,
         pendingSquadSwitchId: null,
         displayedCamera: null,
+        runtimeMutationConflict: null,
       });
 
       suspendedDossierDeliveries.length = 0;
       startAdapterRunWithChoreography(() => {
         const current = stateAccess.getState();
-        adapter.startRun({
+        const result = adapter.startRun({
           prompt: revisionPrompt,
           target: targetOutput.authorId,
           activeAgentIds: current.activeAgentIds,
@@ -4805,6 +5185,9 @@ export function createRuntimeSlice({
           degradedOutboxFallback: outMeta.degradedFallback,
           outboxDestinationLabel: outMeta.destinationLabel,
         });
+        if (current.liveEnabled) {
+          void Promise.resolve(result).catch((err) => handleAsyncLiveMutationFailure(err));
+        }
       });
     },
   };
@@ -4816,6 +5199,9 @@ export function createRuntimeSlice({
     commitManualRelay,
     consumePreReplayLoadouts,
     subscribeToAdapter,
+    setActiveAdapter,
+    restoreDefaultMockAdapter,
+    injectLiveReplayThread,
     initializeHarnessScenario,
     stepLiveActs,
     disposeRuntime,

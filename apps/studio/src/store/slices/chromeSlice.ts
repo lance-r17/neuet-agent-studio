@@ -273,6 +273,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
       stateAccess.commit({
         spliceMode: nextSplice,
         commandPopoverKind: nextSplice ? null : state.commandPopoverKind,
+        runtimePopoverOpen: nextSplice ? false : state.runtimePopoverOpen,
         pickerTarget: nextSplice ? state.pickerTarget : null,
         camZoom: nextSplice ? Math.min(state.camZoom, 0.9) : state.camZoom,
       });
@@ -297,6 +298,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
       stateAccess.commit({
         spliceMode: forceSplice ? true : state.spliceMode,
         commandPopoverKind: null,
+        runtimePopoverOpen: false,
         pickerTarget: { ru, rv, mode, anchorX, anchorY },
       });
     },
@@ -435,6 +437,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
         mobileTab: tab,
         sheetDetent: nextDetent,
         commandPopoverKind: null,
+        runtimePopoverOpen: false,
         pickerTarget: tab === 'build' ? state.pickerTarget : null,
         manageTeamModalOpen: tab === 'squads' ? state.manageTeamModalOpen : false,
         roleCodexModalOpen: tab === 'dex',
@@ -457,6 +460,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
           sheetDetent: detent,
           mobileTab: state.mobileTab === 'stage' ? 'agent' : state.mobileTab,
           commandPopoverKind: detent === 'peek' ? null : state.commandPopoverKind,
+          runtimePopoverOpen: false,
         });
       }
     },
@@ -466,6 +470,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
         mobileTab: 'agent',
         sheetDetent: 'peek',
         commandPopoverKind: null,
+        runtimePopoverOpen: false,
         pickerTarget: null,
         manageTeamModalOpen: false,
         roleCodexModalOpen: false,
@@ -498,6 +503,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
       stateAccess.commit({
         spliceMode: forceSplice ? true : state.spliceMode,
         commandPopoverKind: null,
+        runtimePopoverOpen: false,
         pickerTarget: { ru, rv, mode, anchorX, anchorY },
         mobileTab: 'build',
         sheetDetent: 'half',
@@ -816,6 +822,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
       stateAccess.commit({
         squadDrawerOpen: open,
         commandPopoverKind: open ? null : state.commandPopoverKind,
+        runtimePopoverOpen: open ? false : state.runtimePopoverOpen,
       });
     },
 
@@ -825,6 +832,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
       stateAccess.commit({
         squadDrawerOpen: nextOpen,
         commandPopoverKind: nextOpen ? null : state.commandPopoverKind,
+        runtimePopoverOpen: nextOpen ? false : state.runtimePopoverOpen,
       });
     },
 
@@ -834,6 +842,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
       stateAccess.commit({
         desktopHelpOpen: open,
         commandPopoverKind: open ? null : state.commandPopoverKind,
+        runtimePopoverOpen: open ? false : state.runtimePopoverOpen,
       });
     },
 
@@ -843,6 +852,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
       stateAccess.commit({
         desktopHelpOpen: nextHelp,
         commandPopoverKind: nextHelp ? null : state.commandPopoverKind,
+        runtimePopoverOpen: nextHelp ? false : state.runtimePopoverOpen,
       });
     },
 
@@ -898,14 +908,17 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
 
     toggleCommandPopover(forceVal?: boolean, kind?: Exclude<CommandPopoverKind, null>) {
       const state = stateAccess.getState();
+      const targetKind: Exclude<CommandPopoverKind, null> = kind ?? 'presets';
+      const allowLiveReplaysInRecorded =
+        targetKind === 'presets' && state.liveReplayDescriptors.length > 0;
       if (
         forceVal !== false &&
+        !allowLiveReplaysInRecorded &&
         (!selectIsViewingAuthoritativeLiveRun(state) ||
           selectDisplayedThread(state)?.origin === 'recorded')
       ) {
         return;
       }
-      const targetKind: Exclude<CommandPopoverKind, null> = kind ?? 'presets';
       let nextKind: CommandPopoverKind;
       if (forceVal === false) {
         nextKind = null;
@@ -925,6 +938,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
         pickerTarget: nextKind !== null ? null : state.pickerTarget,
         squadDrawerOpen: nextKind !== null ? false : state.squadDrawerOpen,
         desktopHelpOpen: nextKind !== null ? false : state.desktopHelpOpen,
+        runtimePopoverOpen: nextKind !== null ? false : state.runtimePopoverOpen,
       });
     },
 
@@ -950,6 +964,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
         mobileAgentSubTab: 'thread',
         sheetDetent: state.sheetDetent === 'full' ? 'full' : 'half',
         commandPopoverKind: null,
+        runtimePopoverOpen: false,
         pickerTarget: null,
         manageTeamModalOpen: false,
         roleCodexModalOpen: false,
@@ -994,6 +1009,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
         !state.roleCodexModalOpen &&
         !state.squadDrawerOpen &&
         !state.desktopHelpOpen &&
+        !state.runtimePopoverOpen &&
         !state.commandPopoverKind &&
         !state.commandPopoverOpen &&
         state.sheetDetent === 'collapsed'
@@ -1006,6 +1022,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
         roleCodexModalOpen: false,
         squadDrawerOpen: false,
         desktopHelpOpen: false,
+        runtimePopoverOpen: false,
         commandPopoverKind: null,
         mobileTab: 'stage',
         sheetDetent: 'collapsed',

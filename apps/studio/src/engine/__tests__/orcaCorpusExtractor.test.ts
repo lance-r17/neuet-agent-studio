@@ -12,8 +12,8 @@ import {
   extractOrcaCorpusFromDir,
   scanGeneratedBytes,
   validateSprintSeed,
-} from '../../../scripts/extract-orca-sprints.mjs';
-import { createGlossaryMatcher } from '../../../scripts/lib/glossary-guard.mjs';
+} from '../../../../../scripts/extract-orca-sprints.mjs';
+import { createGlossaryMatcher } from '../../../../../scripts/lib/glossary-guard.mjs';
 import {
   NAS_FACTORY_THREAD_IDS,
   NAS_FACTORY_THREAD_SEEDS,
@@ -1250,7 +1250,7 @@ describe('C5: Offline Read-Only Orca Corpus Extractor & Sanitized Factory Corpus
     const glossaryMarkdown = fs.readFileSync(path.resolve(process.cwd(), 'GLOSSARY.md'), 'utf8');
     const matcher = createGlossaryMatcher(glossaryMarkdown);
     const serializedFixture = fs.readFileSync(
-      path.resolve(process.cwd(), 'src/engine/fixtures/nasFactoryThreads.ts'),
+      path.resolve(process.cwd(), 'apps/studio/src/engine/fixtures/nasFactoryThreads.ts'),
       'utf8',
     );
     expect(scanGeneratedBytes(serializedFixture, glossaryMarkdown)).toEqual([]);

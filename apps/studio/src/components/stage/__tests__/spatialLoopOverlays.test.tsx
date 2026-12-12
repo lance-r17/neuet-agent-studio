@@ -42,7 +42,7 @@ import {
 } from '../SpatialLoopOverlays';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../../..');
 
 const ZERO_EMOJI_RE = new RegExp(
   [
@@ -458,8 +458,8 @@ describe('Phase 1 Spatial Loop Overlays & Output Outbox Station', () => {
 
   it('enforces zero store imports, zero emojis, and zero banned GLOSSARY words in Phase 1 source files', () => {
     const sourceFiles = [
-      'src/components/stage/SpatialLoopOverlays.tsx',
-      'src/components/furniture/OutputOutboxStation.tsx',
+      'apps/studio/src/components/stage/SpatialLoopOverlays.tsx',
+      'apps/studio/src/components/furniture/OutputOutboxStation.tsx',
     ];
 
     for (const relPath of sourceFiles) {
@@ -471,7 +471,7 @@ describe('Phase 1 Spatial Loop Overlays & Output Outbox Station', () => {
       expect(raw.includes('dangerouslySetInnerHTML'), `innerHTML in ${relPath}`).toBe(false);
     }
 
-    const cssRaw = fs.readFileSync(path.join(REPO_ROOT, 'src/index.css'), 'utf8');
+    const cssRaw = fs.readFileSync(path.join(REPO_ROOT, 'apps/studio/src/index.css'), 'utf8');
     expect(cssRaw).toContain('.anim-dash');
     expect(cssRaw).toContain('.anim-field-pulse');
     expect(cssRaw).not.toContain('.anim-aura');

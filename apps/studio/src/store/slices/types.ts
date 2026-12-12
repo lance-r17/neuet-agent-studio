@@ -1,5 +1,6 @@
 import type { AgentRuntimeAdapter } from '../../engine/agentRuntime';
 import type { ToastIcon } from '../../engine/icons';
+import type { LiveConnectionPhase } from '../../engine/liveSseAdapter';
 import type {
   AgentCarriedAttachment,
   AgentChoreographyPresentation,
@@ -28,7 +29,9 @@ import type {
   ReplaySessionState,
   RoleId,
   RoomModuleInstance,
+  RuntimeCapabilities,
   RuntimeEvent,
+  RuntimeReplayDescriptor,
   SheetDetent,
   StageAuditProbeOverlay,
   StageCelebrationCue,
@@ -145,6 +148,23 @@ export interface WorkspaceState {
   displayedSelectedAgentId: AgentId | null;
   displayedCamera: CameraPose | null;
   lastReplayFocusEntryId: string | null;
+
+  liveEnabled: boolean;
+  runtimePhase: LiveConnectionPhase;
+  runtimePopoverOpen: boolean;
+  runtimeUrl: string;
+  hasRuntimeAuthToken: boolean;
+  runtimeCapabilities: RuntimeCapabilities;
+  runtimeError: string | null;
+  runtimeSubmittingPair: boolean;
+  liveReplayDescriptors: RuntimeReplayDescriptor[];
+  liveReplayLoadingId: string | null;
+  runtimeMutationConflict: {
+    gateId?: string;
+    message: string;
+    recoveryHint?: string;
+    currentVersion?: string;
+  } | null;
 }
 
 export interface WorkspaceStoreOptions {
@@ -159,6 +179,8 @@ export interface WorkspaceStoreOptions {
   harness?: HarnessParams;
   /** Optional `ADR-0002` runtime adapter (`MockScenarioAdapter` by default; `LiveSseAdapter` in Issue #6). */
   adapter?: AgentRuntimeAdapter;
+  /** Optional fetch implementation override for headless LiveSseAdapter tests. */
+  fetchImpl?: typeof fetch;
 }
 
 export interface StateAccess {

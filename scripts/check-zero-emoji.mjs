@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..');
-const SRC_DIR = path.join(REPO_ROOT, 'src');
+const WORKSPACE_ROOTS = ['apps', 'packages'];
+const SKIP_DIR_NAMES = new Set(['dist', 'node_modules', '.git']);
 
 /**
  * Strict Zero-Emoji & Banned Dingbat/Symbol Gate:
@@ -37,9 +38,11 @@ export function isTestSourcePath(relPath) {
   );
 }
 
-export function collectNonTestSourceFiles(dir = SRC_DIR, rootDir = REPO_ROOT) {
+export function collectNonTestSourceFiles(dir = REPO_ROOT, rootDir = REPO_ROOT) {
   const results = [];
+  if (!fs.existsSync(dir)) return results;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory() && SKIP_DIR_NAMES.has(entry.name)) continue;
     const absPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       results.push(...collectNonTestSourceFiles(absPath, rootDir));
@@ -55,8 +58,24 @@ export function collectNonTestSourceFiles(dir = SRC_DIR, rootDir = REPO_ROOT) {
 }
 
 export function scanZeroEmojiViolations(rootDir = REPO_ROOT) {
-  const srcDir = path.join(rootDir, 'src');
-  const files = collectNonTestSourceFiles(srcDir, rootDir);
+  const scanRoots = WORKSPACE_ROOTS
+    .map((segment) => path.join(rootDir, segment))
+    .filter((candidate) => fs.existsSync(candidate));
+  const legacySrcDir = path.join(rootDir, 'src');
+  if (fs.existsSync(legacySrcDir)) {
+    scanRoots.push(legacySrcDir);
+  }
+
+  const files = scanRoots
+    .flatMap((scanDir) => collectNonTestSourceFiles(scanDir, rootDir))
+    .sort((a, b) => a.relPath.localeCompare(b.relPath));
+
+  if (files.length === 0) {
+    throw new Error(
+      `Zero-Emoji Gate FAILED: scanned 0 non-test source files under ${rootDir}.`,
+    );
+  }
+
   const violations = [];
 
   for (const { absPath, relPath } of files) {

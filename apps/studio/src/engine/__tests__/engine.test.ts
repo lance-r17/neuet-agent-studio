@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { installSimulatedVisualViewportInitScript } from '../../../scripts/lib/simulate-visual-viewport.mjs';
+import { installSimulatedVisualViewportInitScript } from '../../../../../scripts/lib/simulate-visual-viewport.mjs';
 import { ROOM_BLUEPRINTS } from '../blueprints/roomBlueprints';
 import { AGENT_ORDER, createDefaultLoadout, PRESET_LAYOUTS } from '../catalog';
 import {

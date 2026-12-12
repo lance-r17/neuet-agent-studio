@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createGlossaryMatcher,
   type GlossaryException,
-} from '../../../scripts/lib/glossary-guard.mjs';
+} from '../../../../../scripts/lib/glossary-guard.mjs';
 import { isTextEntryElementFocused } from '../../components/mobile/MobileShell';
 import { createWorkspaceStore } from '../../store/createWorkspaceStore';
 import {
@@ -43,7 +43,7 @@ const ZERO_EMOJI_RE = new RegExp(
 );
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../..');
 const GLOSSARY_MATCHER = createGlossaryMatcher(
   fs.readFileSync(path.join(REPO_ROOT, 'GLOSSARY.md'), 'utf8'),
 );
@@ -990,7 +990,7 @@ describe('Backfill #0008 & #0009: Relay Arrival Reaction, Compact Outbox Fallbac
 
   it('dynamically exposes all 13 disk Factory Sprint Replays in SCENARIO_CATALOG, handles #9/#14/#27/#5 replay semantics, and ignores unknown scenario IDs', () => {
     const loaderSource = fs.readFileSync(
-      path.join(REPO_ROOT, 'src/engine/factoryTraceLoader.ts'),
+      path.join(REPO_ROOT, 'apps/studio/src/engine/factoryTraceLoader.ts'),
       'utf8',
     );
     expect(loaderSource).not.toMatch(/from\s+['"]\.\/agentRuntime['"]|from\s+['"]\.\.\/store/);

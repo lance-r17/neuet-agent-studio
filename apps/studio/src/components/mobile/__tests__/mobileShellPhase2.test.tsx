@@ -868,17 +868,17 @@ describe('Single-Mount Responsive Shell, useViewportMode & Selected-Only Namepla
 
   it('eliminates 100vh/h-screen shell traps and resolves live visualViewport height accurately across single and dual screens', () => {
     const currentDir = path.dirname(fileURLToPath(import.meta.url));
-    const repoRoot = path.resolve(currentDir, '../../../..');
+    const repoRoot = path.resolve(currentDir, '../../../../../..');
 
-    const indexHtml = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
-    const indexCss = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
-    const appSource = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
+    const indexHtml = fs.readFileSync(path.join(repoRoot, 'apps/studio/index.html'), 'utf8');
+    const indexCss = fs.readFileSync(path.join(repoRoot, 'apps/studio/src/index.css'), 'utf8');
+    const appSource = fs.readFileSync(path.join(repoRoot, 'apps/studio/src/App.tsx'), 'utf8');
     const mobileShellSource = fs.readFileSync(
-      path.join(repoRoot, 'src/components/mobile/MobileShell.tsx'),
+      path.join(repoRoot, 'apps/studio/src/components/mobile/MobileShell.tsx'),
       'utf8',
     );
     const modalsSource = fs.readFileSync(
-      path.join(repoRoot, 'src/components/panels/Modals.tsx'),
+      path.join(repoRoot, 'apps/studio/src/components/panels/Modals.tsx'),
       'utf8',
     );
 

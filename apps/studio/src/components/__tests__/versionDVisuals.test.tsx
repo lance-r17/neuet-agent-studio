@@ -39,7 +39,7 @@ import {
 } from '../stage/VoiceProjectionSvg';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../..');
 
 const ALL_THEMES: readonly ThemeId[] = ['daylight', 'cyber', 'watercolor'];
 const ALL_RIG_KINDS: readonly EphemeralHoloRigKind[] = [
@@ -422,12 +422,12 @@ describe('Issue #47 Stage 2 Phase A Pure Version D SVG Visual Kit', () => {
 
   it('enforces static invariants across all Phase A files (Zero Emoji/Arrows, Zero CJK, Zero Store Imports, Hard Rule 13, GLOSSARY)', () => {
     const tsxFiles = [
-      'src/components/stage/EphemeralHoloRigSvg.tsx',
-      'src/components/furniture/OutputOutboxStation.tsx',
-      'src/components/stage/VoiceProjectionSvg.tsx',
-      'src/components/stage/AeroProbeOrbSvg.tsx',
-      'src/components/stage/SmartTransferSvg.tsx',
-      'src/components/stage/CelebrationEffectsSvg.tsx',
+      'apps/studio/src/components/stage/EphemeralHoloRigSvg.tsx',
+      'apps/studio/src/components/furniture/OutputOutboxStation.tsx',
+      'apps/studio/src/components/stage/VoiceProjectionSvg.tsx',
+      'apps/studio/src/components/stage/AeroProbeOrbSvg.tsx',
+      'apps/studio/src/components/stage/SmartTransferSvg.tsx',
+      'apps/studio/src/components/stage/CelebrationEffectsSvg.tsx',
     ];
 
     const forbiddenFc = 'React.' + 'FC';
@@ -454,7 +454,7 @@ describe('Issue #47 Stage 2 Phase A Pure Version D SVG Visual Kit', () => {
     }
 
     const cssRaw = fs.readFileSync(
-      path.join(REPO_ROOT, 'src/components/stage/versionDVisuals.css'),
+      path.join(REPO_ROOT, 'apps/studio/src/components/stage/versionDVisuals.css'),
       'utf8',
     );
     expect(ZERO_EMOJI_AND_ARROWS_RE.test(cssRaw)).toBe(false);

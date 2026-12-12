@@ -1,3 +1,4 @@
+import { FAIL_CLOSED_RUNTIME_CAPABILITIES } from '@nas/shared-contracts';
 import { PRESET_LAYOUTS } from '../engine/catalog';
 import {
   getChronologicalReplayableEntries,
@@ -23,6 +24,10 @@ import type {
 import { applySpatialLoopPreset, type LabelsMode } from '../engine/urlHarness';
 import { createChromeSlice } from './slices/chromeSlice';
 import { createReplaySlice } from './slices/replaySlice';
+import {
+  createRuntimeConnectionSlice,
+  DEFAULT_RUNTIME_URL,
+} from './slices/runtimeConnectionSlice';
 import { createRuntimeSlice, createSeededOutput8 } from './slices/runtimeSlice';
 import {
   createInitialLoadouts,
@@ -257,6 +262,18 @@ function buildInitialState(
     liveOutboxArrivalProgress: null,
     exitDisplayCamera: null,
     ...createInitialThreadEnvelopeState('mkt'),
+
+    liveEnabled: Boolean(harness?.live),
+    runtimePhase: harness?.live ? 'connecting' : 'demo',
+    runtimePopoverOpen: false,
+    runtimeUrl: harness?.runtimeUrl ?? DEFAULT_RUNTIME_URL,
+    hasRuntimeAuthToken: false,
+    runtimeCapabilities: { ...FAIL_CLOSED_RUNTIME_CAPABILITIES },
+    runtimeError: null,
+    runtimeSubmittingPair: false,
+    liveReplayDescriptors: [],
+    liveReplayLoadingId: null,
+    runtimeMutationConflict: null,
   };
 }
 
@@ -306,6 +323,19 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
           : validSelected;
     }
 
+    const nextRuntimePopoverOpen =
+      patch.runtimePopoverOpen !== undefined
+        ? patch.runtimePopoverOpen
+        : patch.squadDrawerOpen === true ||
+            patch.desktopHelpOpen === true ||
+            patch.manageTeamModalOpen === true ||
+            patch.roleCodexModalOpen === true ||
+            patch.spliceMode === true ||
+            Boolean(patch.pickerTarget) ||
+            nextPopoverKind !== null
+          ? false
+          : next.runtimePopoverOpen;
+
     return {
       ...next,
       activeAgentIds: nextActive,
@@ -313,6 +343,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
       commandMention: nextMention,
       commandPopoverKind: nextPopoverKind,
       commandPopoverOpen: nextPopoverKind !== null,
+      runtimePopoverOpen: nextRuntimePopoverOpen,
     };
   }
 
@@ -394,6 +425,17 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     ensureAnimationLoop,
   });
 
+  const runtimeConnection = createRuntimeConnectionSlice({
+    stateAccess,
+    chrome,
+    fetchImpl: options.fetchImpl,
+    runtimeHooks: {
+      setActiveAdapter: runtime.setActiveAdapter,
+      restoreDefaultMockAdapter: runtime.restoreDefaultMockAdapter,
+      injectLiveReplayThread: runtime.injectLiveReplayThread,
+    },
+  });
+
   const thread = createThreadSlice({
     stateAccess,
     spatial,
@@ -459,6 +501,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     ...chrome.actions,
     ...spatial.actions,
     ...runtime.actions,
+    ...runtimeConnection.actions,
     ...replay.actions,
     ...thread.actions,
 
@@ -588,6 +631,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    runtimeConnection.disposeLiveConnection();
     replay.disposeReplay();
     runtime.disposeRuntime();
     chrome.disposeTimers();

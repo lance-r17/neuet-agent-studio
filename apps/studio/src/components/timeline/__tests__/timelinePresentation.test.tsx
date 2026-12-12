@@ -61,7 +61,7 @@ import {
 } from '../TimelineTrackRail';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../../..');
 
 const ALL_THEMES: readonly ThemeId[] = ['daylight', 'cyber', 'watercolor'];
 
@@ -1655,13 +1655,13 @@ describe('Stage 2 Phase A Dual-Dock Timeline Presentation Kit', () => {
 
   it('enforces Option A CSS, pure stealth Idle Fold CSS, Hard Rule 13, layering, zero-emoji, zero-innerHTML, and clean-copy invariants across all Phase A files', () => {
     const phaseAFiles = [
-      'src/engine/timelineFormatting.ts',
-      'src/components/desktop/ViewSwitcherPopover.tsx',
-      'src/components/timeline/TimelineTrackRail.tsx',
-      'src/components/timeline/TimelineClip.tsx',
-      'src/components/timeline/TimelineCausalOverlay.tsx',
-      'src/components/timeline/BlockLogPanel.tsx',
-      'src/components/timeline/timelinePresentation.css',
+      'apps/studio/src/engine/timelineFormatting.ts',
+      'apps/studio/src/components/desktop/ViewSwitcherPopover.tsx',
+      'apps/studio/src/components/timeline/TimelineTrackRail.tsx',
+      'apps/studio/src/components/timeline/TimelineClip.tsx',
+      'apps/studio/src/components/timeline/TimelineCausalOverlay.tsx',
+      'apps/studio/src/components/timeline/BlockLogPanel.tsx',
+      'apps/studio/src/components/timeline/timelinePresentation.css',
     ];
 
     const hostHomeRe = new RegExp(['/', 'home', '/', 'node', '/'].join(''));

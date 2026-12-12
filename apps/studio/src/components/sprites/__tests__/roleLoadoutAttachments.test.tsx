@@ -71,7 +71,7 @@ const FORBIDDEN_EMOJI_OR_CJK_RE = new RegExp(
 );
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../../..');
 
 describe('RoleLoadoutAttachments (TerminalHeldItem, TerminalWalkingFolio, McpWornLayer)', () => {
   it('renders distinct, theme-reactive SVG for every PrimaryTerminalId in TerminalHeldItem and TerminalWalkingFolio', () => {
@@ -280,8 +280,8 @@ describe('RoleDeskDeployment (src/components/stage/RoleDeskDeployment.tsx)', () 
 
   it('enforces ADR-0001 declarative JSX and pure 7-bit ASCII across sprite and stage loadout files', () => {
     const files = [
-      'src/components/sprites/RoleLoadoutAttachments.tsx',
-      'src/components/stage/RoleDeskDeployment.tsx',
+      'apps/studio/src/components/sprites/RoleLoadoutAttachments.tsx',
+      'apps/studio/src/components/stage/RoleDeskDeployment.tsx',
     ];
     for (const relPath of files) {
       const source = fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8');

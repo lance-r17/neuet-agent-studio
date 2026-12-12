@@ -74,7 +74,7 @@ const FORBIDDEN_EMOJI_OR_SYMBOL_RE = new RegExp(
 );
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../../..');
 
 describe('Zero-Emoji Vector Icon Taxonomy (src/engine/icons.ts)', () => {
   it('exports a duplicate-free 80-icon tuple covering every domain category with zero legacy class/gear/relic/syn icons', () => {
@@ -405,9 +405,9 @@ describe('WorkspaceProvider Theme Reactivity & Standalone Fallback', () => {
 
 describe('ADR-0001 Declarative SVG & Zero-Emoji Source Audit', () => {
   const TARGET_SOURCE_FILES = [
-    'src/engine/icons.ts',
-    'src/components/icons/VectorIconSvg.tsx',
-    'src/components/icons/FrontPortraitSvg.tsx',
+    'apps/studio/src/engine/icons.ts',
+    'apps/studio/src/components/icons/VectorIconSvg.tsx',
+    'apps/studio/src/components/icons/FrontPortraitSvg.tsx',
   ];
 
   it('contains zero innerHTML, dangerouslySetInnerHTML, emoji, dingbats, or non-ASCII characters', () => {

@@ -10,7 +10,7 @@ import {
 import type { ThemeId } from '../../engine/types';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../..');
 
 function extractCssBlock(css: string, selector: string): string {
   const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -87,7 +87,7 @@ function createFakeMetaDocument(initialColors: string[] = ['#141126']) {
 
 describe('WS3 Mobile Dock Chin Blend, --chrome-surface-solid Parity & <meta name="theme-color">', () => {
   it('keeps exact parity between THEME_CHROME_SURFACE_SOLID and src/index.css --chrome-surface-solid across all 3 themes', () => {
-    const css = fs.readFileSync(path.join(REPO_ROOT, 'src/index.css'), 'utf8');
+    const css = fs.readFileSync(path.join(REPO_ROOT, 'apps/studio/src/index.css'), 'utf8');
     const expectedByTheme: Record<ThemeId, { solid: string; translucent: string }> = {
       daylight: { solid: '#ffffff', translucent: 'rgba(255, 255, 255, 0.95)' },
       cyber: { solid: '#141126', translucent: 'rgba(20, 17, 38, 0.95)' },
@@ -108,7 +108,7 @@ describe('WS3 Mobile Dock Chin Blend, --chrome-surface-solid Parity & <meta name
   });
 
   it('defines seamless .mobile-dock and body[data-viewport-mode="mobile"] rules in src/index.css without altering desktop body', () => {
-    const css = fs.readFileSync(path.join(REPO_ROOT, 'src/index.css'), 'utf8');
+    const css = fs.readFileSync(path.join(REPO_ROOT, 'apps/studio/src/index.css'), 'utf8');
 
     const bodyBlock = extractCssBlock(css, 'body');
     expect(bodyBlock).toContain('background: var(--bg-outer);');
@@ -124,7 +124,7 @@ describe('WS3 Mobile Dock Chin Blend, --chrome-surface-solid Parity & <meta name
   });
 
   it('ships one static <meta name="theme-color" content="#141126" /> in index.html matching cyber default body', () => {
-    const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+    const html = fs.readFileSync(path.join(REPO_ROOT, 'apps/studio/index.html'), 'utf8');
     const metaTags = html.match(/<meta\b[^>]*name=["']theme-color["'][^>]*>/gi) ?? [];
     expect(metaTags).toHaveLength(1);
     expect(metaTags[0]).toContain('content="#141126"');

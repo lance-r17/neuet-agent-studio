@@ -130,6 +130,8 @@ function isFurnitureSpotlightMatch(
 const STAGE_OBSTACLE_SELECTORS = [
   '[data-testid="desktop-studio-island"]',
   '[data-testid="desktop-squad-drawer"]',
+  '[data-testid="runtime-pill"]',
+  '[data-testid="runtime-connection-popover"]',
   '[data-testid="desktop-environment-bar"]',
   '[data-testid="desktop-help-popover"]',
   '[data-testid="desktop-build-panel"]',
@@ -236,6 +238,13 @@ export interface IsoCanvasProps {
   onReplayReturnToLive?: () => void;
   onReplayJumpToLiveGate?: () => void;
   onJumpToBackgroundGate?: () => void;
+  runtimePopoverOpen?: boolean;
+  onYieldRuntimePopoverForGate?: () => void;
+  gateMutationsDisabled?: boolean;
+  gateMutationsDisabledReason?: string | null;
+  gateConflictNotice?: { message: string; recoveryHint?: string } | null;
+  onRefreshGateConflict?: () => void;
+  preserveGateDraftOnSubmit?: boolean;
 }
 
 interface ActivePointerRecord {
@@ -332,6 +341,13 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   onReplayReturnToLive,
   onReplayJumpToLiveGate,
   onJumpToBackgroundGate,
+  runtimePopoverOpen = false,
+  onYieldRuntimePopoverForGate,
+  gateMutationsDisabled = false,
+  gateMutationsDisabledReason = null,
+  gateConflictNotice = null,
+  onRefreshGateConflict,
+  preserveGateDraftOnSubmit = false,
 }) => {
   const effectiveRooms = displayedStage?.rooms ?? rooms;
   const effectiveActiveAgentIds = displayedStage?.activeAgentIds ?? activeAgentIds;
@@ -1854,6 +1870,33 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         ? prev
         : clamped,
     );
+
+    if (runtimePopoverOpen && onYieldRuntimePopoverForGate) {
+      const popEl = rootContainer.querySelector(
+        '[data-testid="runtime-connection-popover"]',
+      ) as HTMLElement | null;
+      if (popEl) {
+        const popRect = popEl.getBoundingClientRect();
+        if (popRect.width > 0 && popRect.height > 0) {
+          const pLeft = popRect.left - vpRect.left;
+          const pTop = popRect.top - vpRect.top;
+          const pRight = popRect.right - vpRect.left;
+          const pBottom = popRect.bottom - vpRect.top;
+          const cardLeft = clamped.left;
+          const cardTop = clamped.top;
+          const cardRight = clamped.left + clamped.width;
+          const cardBottom = clamped.top + cardHeight;
+          const overlapsPop =
+            cardLeft < pRight + 6 &&
+            cardRight + 6 > pLeft &&
+            cardTop < pBottom + 6 &&
+            cardBottom + 6 > pTop;
+          if (overlapsPop) {
+            onYieldRuntimePopoverForGate();
+          }
+        }
+      }
+    }
   }, [
     center,
     effectiveCamX,
@@ -1863,7 +1906,9 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     gateAgent,
     inspectorOpen,
     isReplaying,
+    onYieldRuntimePopoverForGate,
     pendingApprovalGate,
+    runtimePopoverOpen,
     sheetDetent,
     squadDrawerOpen,
     timelineDockSide,
@@ -1877,6 +1922,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     recomputeGateOverlayPosition,
     desktopHelpOpen,
     commandPopoverKind,
+    runtimePopoverOpen,
     T.id,
   ]);
 
@@ -1900,7 +1946,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       const rootEl = vpEl.closest('#root') ?? document.body;
       for (const chromeEl of Array.from(
         rootEl.querySelectorAll(
-          '.desktop-left-column, .desktop-right-column, .desktop-bottom-dock, [data-testid="bottom-studio-deck"], [data-testid="studio-right-workbench"], [data-testid="view-switcher-popover"], [data-testid="mobile-stage-command-bar"], [data-testid="command-agent-popover"], [data-testid="command-presets-popover"], [data-testid="stage-replay-pill"], [data-testid="stage-replay-jump-gate"], [data-testid="background-gate-chip"]',
+          '.desktop-left-column, .desktop-right-column, .desktop-bottom-dock, [data-testid="runtime-pill"], [data-testid="runtime-connection-popover"], [data-testid="bottom-studio-deck"], [data-testid="studio-right-workbench"], [data-testid="view-switcher-popover"], [data-testid="mobile-stage-command-bar"], [data-testid="command-agent-popover"], [data-testid="command-presets-popover"], [data-testid="stage-replay-pill"], [data-testid="stage-replay-jump-gate"], [data-testid="background-gate-chip"]',
         ),
       )) {
         ro.observe(chromeEl);
@@ -1930,6 +1976,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   }, [
     pendingApprovalGate,
     commandPopoverKind,
+    runtimePopoverOpen,
     isReplaying,
     T.id,
     sheetDetent,
@@ -2513,6 +2560,11 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
             top={activeGateBox.top}
             width={activeGateBox.width}
             theme={T.id}
+            mutationsDisabled={gateMutationsDisabled}
+            mutationsDisabledReason={gateMutationsDisabledReason}
+            conflictNotice={gateConflictNotice}
+            onRefreshConflict={onRefreshGateConflict}
+            preserveDraftOnSubmit={preserveGateDraftOnSubmit}
             onReviewDraft={() => onReviewApprovalDraft?.()}
             onApprove={() => onApproveGate?.()}
             onRequestRevisions={(feedback) => onRequestGateRevisions?.(feedback)}

@@ -16,7 +16,7 @@ import {
   validateSimLedger,
   verifyDeployPagesRunForMergedPr,
   verifyPrEvidence,
-} from '../../../scripts/check-factory.mjs';
+} from '../../../../../scripts/check-factory.mjs';
 import {
   classifyCiDiff,
   classifyPathsForE2E,
@@ -28,18 +28,18 @@ import {
   parseNulPathList,
   readFrozenGitDiff,
   selectRequiredAuditCards,
-} from '../../../scripts/lib/ci-diff-classifier.mjs';
+} from '../../../../../scripts/lib/ci-diff-classifier.mjs';
 import {
   createGlossaryMatcher,
   parseGlossaryAvoidRules,
-} from '../../../scripts/lib/glossary-guard.mjs';
+} from '../../../../../scripts/lib/glossary-guard.mjs';
 import {
   FROZEN_TRACE_BASE_SHA,
   FROZEN_TRACE_MANIFEST,
-} from '../../../scripts/lib/trace-manifest.mjs';
+} from '../../../../../scripts/lib/trace-manifest.mjs';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../..');
 const GLOSSARY_TEXT = fs.readFileSync(path.join(REPO_ROOT, 'GLOSSARY.md'), 'utf8');
 
 const HISTORICAL_MERGED_PRS: Array<{
@@ -332,8 +332,8 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
       matcher.findMatches('Stations and Props beside a bot and sprite.').map((m) => m.match),
     ).toEqual(['bot', 'sprite']);
 
-    const rolesTestSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/engine/__tests__/roles.test.ts'), 'utf8');
-    const runtimeTestSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/engine/__tests__/agentRuntime.test.ts'), 'utf8');
+    const rolesTestSrc = fs.readFileSync(path.join(REPO_ROOT, 'apps/studio/src/engine/__tests__/roles.test.ts'), 'utf8');
+    const runtimeTestSrc = fs.readFileSync(path.join(REPO_ROOT, 'apps/studio/src/engine/__tests__/agentRuntime.test.ts'), 'utf8');
     expect(rolesTestSrc).toContain('scripts/lib/glossary-guard.mjs');
     expect(runtimeTestSrc).toContain('scripts/lib/glossary-guard.mjs');
     expect(rolesTestSrc).not.toContain('BANNED_GLOSSARY_RE');
@@ -1952,5 +1952,55 @@ describe('Software Factory Harness Evolution Suite (C2-C7)', () => {
     expect(sec1).not.toMatch(/\borca\b/i);
     expect(sec1).not.toMatch(/github\s+actions/i);
     expect(sec1).not.toContain('5173');
+  });
+
+  it('classifies Issue #38 pnpm monorepo paths accurately across HIGH, Host Config, WKWebView, Visual Overlap, and Render Evidence', () => {
+    expect(isInertDocPath('apps/studio/docs/readme.md')).toBe(false);
+    expect(isInertDocPath('packages/shared-contracts/README.md')).toBe(false);
+
+    expect(isRenderAffectingPath('apps/studio/src/App.tsx')).toBe(true);
+    expect(isRenderAffectingPath('apps/studio/index.html')).toBe(true);
+    expect(isRenderAffectingPath('packages/shared-contracts/src/events.ts')).toBe(true);
+    expect(isRenderAffectingPath('packages/shared-contracts/src/__tests__/contracts.test.ts')).toBe(false);
+    expect(isRenderAffectingPath('packages/runtime-server/src/server.ts')).toBe(false);
+    expect(isRenderAffectingPath('apps/studio/src/engine/__tests__/liveSseAdapter.test.ts')).toBe(false);
+
+    const serverOnly = classifyRiskFromPaths(['packages/runtime-server/src/server.ts']);
+    expect(serverOnly.ok).toBe(true);
+    if (!serverOnly.ok || !('band' in serverOnly)) {
+      throw new Error('Expected valid classification for serverOnly');
+    }
+    expect(serverOnly.band).toBe('HIGH');
+    expect(serverOnly.renderAffectingPaths).toEqual([]);
+    expect(serverOnly.requiredCards).toEqual([
+      'docs/factory/skills/audit-checks/host-config-audit.md',
+      'docs/factory/skills/audit-checks/ui-evidence-redesign.md',
+    ]);
+
+    const issue38Set = classifyRiskFromPaths([
+      'pnpm-workspace.yaml',
+      'apps/studio/package.json',
+      'apps/studio/src/App.tsx',
+      'apps/studio/src/index.css',
+      'apps/studio/src/components/stage/IsoCanvas.tsx',
+      'apps/studio/src/engine/liveSseAdapter.ts',
+      'apps/studio/src/store/slices/runtimeConnectionSlice.ts',
+      'packages/shared-contracts/src/runtime.ts',
+      'packages/runtime-server/src/server.ts',
+      'scripts/capture-ui-evidence.mjs',
+      'docs/factory/skills/audit-checks/SKILL.md',
+    ]);
+    expect(issue38Set.ok).toBe(true);
+    if (!issue38Set.ok || !('band' in issue38Set)) {
+      throw new Error('Expected valid classification for issue38Set');
+    }
+    expect(issue38Set.band).toBe('HIGH');
+    expect(issue38Set.challengerMode).toBe('mandatory');
+    expect(issue38Set.requiredCards).toEqual([
+      'docs/factory/skills/audit-checks/visual-overlap-crop.md',
+      'docs/factory/skills/audit-checks/wkwebview-containment.md',
+      'docs/factory/skills/audit-checks/host-config-audit.md',
+      'docs/factory/skills/audit-checks/ui-evidence-redesign.md',
+    ]);
   });
 });

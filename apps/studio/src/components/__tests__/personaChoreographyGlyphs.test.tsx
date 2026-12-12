@@ -20,7 +20,7 @@ import {
 } from '../stage/EphemeralHoloRigSvg';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../..');
 
 const ALL_THEMES: readonly ThemeId[] = ['daylight', 'cyber', 'watercolor'];
 const ALL_RIG_KINDS: readonly EphemeralHoloRigKind[] = [
@@ -437,8 +437,8 @@ describe('Issue #42 Stage 2 Phase A Holo-Rigs & Context-Aware Delivery Carriers'
 
   it('enforces strict static invariants across Phase A files (Zero Emoji/Arrows, Zero CJK, Zero Store Imports, Hard Rule 13, GLOSSARY)', () => {
     const sourceFiles = [
-      'src/components/stage/EphemeralHoloRigSvg.tsx',
-      'src/components/stage/ChoreographyGlyphs.tsx',
+      'apps/studio/src/components/stage/EphemeralHoloRigSvg.tsx',
+      'apps/studio/src/components/stage/ChoreographyGlyphs.tsx',
     ];
 
     for (const relPath of sourceFiles) {
@@ -460,7 +460,7 @@ describe('Issue #42 Stage 2 Phase A Holo-Rigs & Context-Aware Delivery Carriers'
       ).toBe(false);
     }
 
-    const cssRaw = fs.readFileSync(path.join(REPO_ROOT, 'src/components/choreography.css'), 'utf8');
+    const cssRaw = fs.readFileSync(path.join(REPO_ROOT, 'apps/studio/src/components/choreography.css'), 'utf8');
     expect(ZERO_EMOJI_AND_ARROWS_RE.test(cssRaw)).toBe(false);
     expect(CJK_RE.test(cssRaw)).toBe(false);
     expect(CSS_CONTAINMENT_FORBIDDEN_RE.test(cssRaw)).toBe(false);

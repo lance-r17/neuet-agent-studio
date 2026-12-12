@@ -29,7 +29,7 @@ const ALL_THEMES: ThemeId[] = ['daylight', 'cyber', 'watercolor'];
 const ALL_INSPECTOR_TABS: DesktopInspectorTab[] = ['inspector', 'outputs', 'roster'];
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../../..');
 
 const FORBIDDEN_EMOJI_OR_SYMBOL_RE = new RegExp(
   [
@@ -611,10 +611,10 @@ describe('Composite Uniqueness, Glossary Cleanliness, Zero-Store & CSS Audit', (
 
   it('keeps all 4 desktop island source files free of store imports, innerHTML, emoji, and non-ASCII characters', () => {
     const desktopFiles = [
-      'src/components/desktop/StudioSquadIsland.tsx',
-      'src/components/desktop/EnvironmentIsland.tsx',
-      'src/components/desktop/FloatingInspectorDock.tsx',
-      'src/components/desktop/BottomCommandDock.tsx',
+      'apps/studio/src/components/desktop/StudioSquadIsland.tsx',
+      'apps/studio/src/components/desktop/EnvironmentIsland.tsx',
+      'apps/studio/src/components/desktop/FloatingInspectorDock.tsx',
+      'apps/studio/src/components/desktop/BottomCommandDock.tsx',
     ];
 
     for (const relPath of desktopFiles) {
@@ -630,7 +630,7 @@ describe('Composite Uniqueness, Glossary Cleanliness, Zero-Store & CSS Audit', (
   });
 
   it('defines Ligne Claire floating glass-island classes, safe-area clearance, and freeze gate in src/index.css', () => {
-    const css = fs.readFileSync(path.join(REPO_ROOT, 'src/index.css'), 'utf8');
+    const css = fs.readFileSync(path.join(REPO_ROOT, 'apps/studio/src/index.css'), 'utf8');
 
     expect(css).toContain('.desktop-island');
     expect(css).toContain('.desktop-island-drawer');

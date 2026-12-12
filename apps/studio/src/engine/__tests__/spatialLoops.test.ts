@@ -29,7 +29,7 @@ import type {
 } from '../types';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../..');
 
 const ZERO_EMOJI_RE = new RegExp(
   [
@@ -453,13 +453,13 @@ describe('Pure Spatial Loop Derivations & Generic Auditor Pairing', () => {
 
   it('enforces zero emoji, zero CJK, and zero banned GLOSSARY words across spatial loop files and blueprints', () => {
     const filesToAudit = [
-      'src/engine/spatialLoops.ts',
-      'src/engine/urlHarness.ts',
-      'src/engine/blueprints/roomBlueprints.ts',
-      'src/engine/roles.ts',
-      'src/engine/catalog.ts',
-      'src/components/furniture/OutputOutboxStation.tsx',
-      'src/components/stage/SpatialLoopOverlays.tsx',
+      'apps/studio/src/engine/spatialLoops.ts',
+      'apps/studio/src/engine/urlHarness.ts',
+      'apps/studio/src/engine/blueprints/roomBlueprints.ts',
+      'apps/studio/src/engine/roles.ts',
+      'apps/studio/src/engine/catalog.ts',
+      'apps/studio/src/components/furniture/OutputOutboxStation.tsx',
+      'apps/studio/src/components/stage/SpatialLoopOverlays.tsx',
     ];
 
     for (const rel of filesToAudit) {

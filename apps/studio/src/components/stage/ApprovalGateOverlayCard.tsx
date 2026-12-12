@@ -18,6 +18,11 @@ export interface ApprovalGateOverlayCardProps {
   width?: number;
   theme: ThemeId;
   reviseOpen?: boolean;
+  mutationsDisabled?: boolean;
+  mutationsDisabledReason?: string | null;
+  conflictNotice?: { message: string; recoveryHint?: string } | null;
+  onRefreshConflict?: () => void;
+  preserveDraftOnSubmit?: boolean;
   onReviewDraft: () => void;
   onApprove: () => void;
   onRequestRevisions: (feedback: string) => void;
@@ -31,6 +36,11 @@ export function ApprovalGateOverlayCard({
   width = 268,
   theme,
   reviseOpen,
+  mutationsDisabled = false,
+  mutationsDisabledReason = null,
+  conflictNotice = null,
+  onRefreshConflict,
+  preserveDraftOnSubmit = false,
   onReviewDraft,
   onApprove,
   onRequestRevisions,
@@ -41,18 +51,21 @@ export function ApprovalGateOverlayCard({
   useEffect(() => {
     setFeedback('');
     setIsReviseOpen(Boolean(reviseOpen));
-  }, [gate.gateId, reviseOpen]);
+  }, [gate.gateId, gate.version, gate.revisionCount, reviseOpen]);
 
   const roleSpec = ROLES_SPEC[gate.role];
   const gateKindLabel = GATE_KIND_LABEL[gate.gateKind];
 
   const handleReviseSubmit = (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
+    if (mutationsDisabled) return;
     const trimmed = feedback.trim();
     onRequestRevisions(trimmed || 'Refine draft details');
-    setFeedback('');
-    if (reviseOpen === undefined) {
-      setIsReviseOpen(false);
+    if (!preserveDraftOnSubmit) {
+      setFeedback('');
+      if (reviseOpen === undefined) {
+        setIsReviseOpen(false);
+      }
     }
   };
 
@@ -127,6 +140,47 @@ export function ApprovalGateOverlayCard({
 
       <p className="approval-gate-card__summary">{gate.summary}</p>
 
+      {mutationsDisabled && mutationsDisabledReason ? (
+        <div
+          data-testid="approval-gate-readonly-notice"
+          className="px-2 py-1 rounded-lg border text-[10px] font-semibold leading-snug mb-1"
+          style={{
+            borderColor: 'rgba(217, 119, 6, 0.45)',
+            background: 'rgba(245, 158, 11, 0.14)',
+            color: theme === 'cyber' ? '#fcd34d' : '#92400e',
+          }}
+        >
+          {mutationsDisabledReason}
+        </div>
+      ) : null}
+
+      {conflictNotice ? (
+        <div
+          data-testid="approval-gate-conflict-notice"
+          role="alert"
+          className="px-2 py-1.5 rounded-lg border text-[10px] leading-snug mb-1 flex flex-col gap-1"
+          style={{
+            borderColor: 'rgba(225, 29, 72, 0.45)',
+            background: 'rgba(225, 29, 72, 0.12)',
+            color: theme === 'cyber' ? '#fda4af' : '#9f1239',
+          }}
+        >
+          <div className="font-bold">{conflictNotice.message}</div>
+          {conflictNotice.recoveryHint ? <div>{conflictNotice.recoveryHint}</div> : null}
+          {onRefreshConflict ? (
+            <button
+              type="button"
+              data-testid="approval-gate-refresh-btn"
+              onClick={onRefreshConflict}
+              className="self-start px-2 py-0.5 rounded border text-[9.5px] font-extrabold cursor-pointer"
+              style={{ borderColor: 'currentColor' }}
+            >
+              Inspect Authoritative State
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="approval-gate-card__actions">
         <button
           type="button"
@@ -140,8 +194,14 @@ export function ApprovalGateOverlayCard({
         <button
           type="button"
           data-testid="approval-gate-approve-btn"
-          onClick={onApprove}
+          disabled={mutationsDisabled}
+          aria-disabled={mutationsDisabled ? 'true' : undefined}
+          title={mutationsDisabled ? (mutationsDisabledReason ?? undefined) : undefined}
+          onClick={() => {
+            if (!mutationsDisabled) onApprove();
+          }}
           className="approval-gate-card__btn approval-gate-card__btn--approve"
+          style={mutationsDisabled ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
         >
           <VectorIconSvg icon="ui_check" size={12} theme={theme} className="pointer-events-none" />
           <span>Approve &amp; Publish</span>
@@ -151,20 +211,26 @@ export function ApprovalGateOverlayCard({
       <button
         type="button"
         data-testid="approval-gate-revise-toggle"
-        aria-expanded={isReviseOpen}
-        onClick={() => setIsReviseOpen((prev) => !prev)}
+        disabled={mutationsDisabled}
+        aria-disabled={mutationsDisabled ? 'true' : undefined}
+        aria-expanded={!mutationsDisabled && isReviseOpen}
+        title={mutationsDisabled ? (mutationsDisabledReason ?? undefined) : undefined}
+        onClick={() => {
+          if (!mutationsDisabled) setIsReviseOpen((prev) => !prev);
+        }}
         className="approval-gate-card__revise-toggle"
+        style={mutationsDisabled ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
       >
         <span>Request Revisions</span>
         <VectorIconSvg
-          icon={isReviseOpen ? 'ui_chevron_up' : 'ui_chevron_down'}
+          icon={!mutationsDisabled && isReviseOpen ? 'ui_chevron_up' : 'ui_chevron_down'}
           size={12}
           theme={theme}
           className="pointer-events-none"
         />
       </button>
 
-      {isReviseOpen ? (
+      {!mutationsDisabled && isReviseOpen ? (
         <form onSubmit={handleReviseSubmit} className="approval-gate-card__revise-form">
           <input
             type="text"

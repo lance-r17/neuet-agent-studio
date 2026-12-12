@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../..');
 
 // Architectural Layering Invariant:
 // Downward imports (`components/` -> `engine/` | `store/`, and `store/` -> `engine/`) are legal.
@@ -76,14 +76,14 @@ function findUpwardComponentImports(relPath: string, source: string): LayeringVi
 
 describe('Module Layering Guard: src/engine/ & src/store/ never import from components/', () => {
   it('scans all non-test .ts/.tsx files under src/engine/ and src/store/ with zero upward components/ imports', () => {
-    const engineFiles = collectNonTestFiles(path.join(REPO_ROOT, 'src/engine'));
-    const storeFiles = collectNonTestFiles(path.join(REPO_ROOT, 'src/store'));
+    const engineFiles = collectNonTestFiles(path.join(REPO_ROOT, 'apps/studio/src/engine'));
+    const storeFiles = collectNonTestFiles(path.join(REPO_ROOT, 'apps/studio/src/store'));
     const targetFiles = [...engineFiles, ...storeFiles];
 
-    expect(engineFiles).toContain('src/engine/portraitFraming.ts');
-    expect(engineFiles).toContain('src/engine/types.ts');
-    expect(engineFiles).toContain('src/engine/urlHarness.ts');
-    expect(storeFiles).toContain('src/store/createWorkspaceStore.ts');
+    expect(engineFiles).toContain('apps/studio/src/engine/portraitFraming.ts');
+    expect(engineFiles).toContain('apps/studio/src/engine/types.ts');
+    expect(engineFiles).toContain('apps/studio/src/engine/urlHarness.ts');
+    expect(storeFiles).toContain('apps/studio/src/store/createWorkspaceStore.ts');
 
     const violations: LayeringViolation[] = [];
     for (const relPath of targetFiles) {
@@ -150,5 +150,130 @@ describe('Module Layering Guard: src/engine/ & src/store/ never import from comp
         specifier: '../components/stage/IsoCanvas',
       },
     ]);
+  });
+});
+
+const IMPORT_SPECIFIER_RE =
+  /\b(?:from\s*|import\s*\(\s*|import\s+)(['"`])([^'"`]+)\1/g;
+
+function findPackageBoundaryViolations(
+  relPath: string,
+  source: string,
+  forbiddenPatterns: ReadonlyArray<{ rule: string; test: (spec: string) => boolean }>,
+): Array<{ file: string; line: number; rule: string; specifier: string }> {
+  const stripped = stripCommentsPreservingLines(source);
+  const violations: Array<{ file: string; line: number; rule: string; specifier: string }> = [];
+  IMPORT_SPECIFIER_RE.lastIndex = 0;
+
+  for (const match of stripped.matchAll(IMPORT_SPECIFIER_RE)) {
+    const specifier = match[2];
+    const line = stripped.slice(0, match.index ?? 0).split('\n').length;
+    for (const pat of forbiddenPatterns) {
+      if (pat.test(specifier)) {
+        violations.push({ file: relPath, line, rule: pat.rule, specifier });
+      }
+    }
+  }
+  return violations;
+}
+
+describe('Monorepo Package Boundary Guards (@nas/studio, @nas/shared-contracts, @nas/runtime-server)', () => {
+  it('forbids @nas/studio from depending on or importing @nas/runtime-server or adapter packages', () => {
+    const studioPkg = JSON.parse(
+      fs.readFileSync(path.join(REPO_ROOT, 'apps/studio/package.json'), 'utf8'),
+    ) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+    const allStudioDeps = Object.keys({
+      ...(studioPkg.dependencies ?? {}),
+      ...(studioPkg.devDependencies ?? {}),
+    });
+    expect(allStudioDeps.filter((d) => /runtime-server|adapter/.test(d))).toEqual([]);
+
+    const studioFiles = collectNonTestFiles(path.join(REPO_ROOT, 'apps/studio/src'));
+    expect(studioFiles).toContain('apps/studio/src/engine/liveSseAdapter.ts');
+    const forbiddenStudioImports = [
+      {
+        rule: 'studio-no-runtime-server',
+        test: (spec: string) =>
+          spec === '@nas/runtime-server' ||
+          spec.startsWith('@nas/runtime-server/') ||
+          spec.includes('packages/runtime-server'),
+      },
+      {
+        rule: 'studio-no-adapter-pkg',
+        test: (spec: string) => /^@nas\/.*adapter/.test(spec),
+      },
+    ];
+
+    const violations = studioFiles.flatMap((rel) =>
+      findPackageBoundaryViolations(
+        rel,
+        fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'),
+        forbiddenStudioImports,
+      ),
+    );
+    expect(violations).toEqual([]);
+  });
+
+  it('keeps @nas/shared-contracts pure ES2022 with zero external deps, zero Node APIs, and zero React/DOM', () => {
+    const sharedPkg = JSON.parse(
+      fs.readFileSync(path.join(REPO_ROOT, 'packages/shared-contracts/package.json'), 'utf8'),
+    ) as { dependencies?: Record<string, string> };
+    expect(Object.keys(sharedPkg.dependencies ?? {})).toEqual([]);
+
+    const sharedTsconfig = JSON.parse(
+      fs.readFileSync(path.join(REPO_ROOT, 'packages/shared-contracts/tsconfig.json'), 'utf8'),
+    ) as { compilerOptions: { lib?: string[]; types?: string[] } };
+    expect(sharedTsconfig.compilerOptions.lib).toEqual(['ES2022']);
+    expect(sharedTsconfig.compilerOptions.types).toEqual([]);
+
+    const sharedFiles = collectNonTestFiles(path.join(REPO_ROOT, 'packages/shared-contracts/src'));
+    expect(sharedFiles).toContain('packages/shared-contracts/src/validators.ts');
+
+    const forbiddenSharedImports = [
+      {
+        rule: 'shared-no-node',
+        test: (spec: string) => spec.startsWith('node:') || /^(?:fs|path|http|crypto|os)$/.test(spec),
+      },
+      {
+        rule: 'shared-no-react-or-server',
+        test: (spec: string) =>
+          spec === 'react' ||
+          spec.startsWith('react/') ||
+          spec === 'react-dom' ||
+          spec.startsWith('@nas/runtime-server') ||
+          spec.startsWith('@nas/studio'),
+      },
+    ];
+
+    const violations = sharedFiles.flatMap((rel) =>
+      findPackageBoundaryViolations(
+        rel,
+        fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'),
+        forbiddenSharedImports,
+      ),
+    );
+    expect(violations).toEqual([]);
+  });
+
+  it('forbids @nas/runtime-server from importing @nas/studio', () => {
+    const serverPkg = JSON.parse(
+      fs.readFileSync(path.join(REPO_ROOT, 'packages/runtime-server/package.json'), 'utf8'),
+    ) as { dependencies?: Record<string, string> };
+    expect(Object.keys(serverPkg.dependencies ?? {})).toEqual(['@nas/shared-contracts']);
+
+    const serverFiles = collectNonTestFiles(path.join(REPO_ROOT, 'packages/runtime-server/src'));
+    const violations = serverFiles.flatMap((rel) =>
+      findPackageBoundaryViolations(
+        rel,
+        fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'),
+        [
+          {
+            rule: 'server-no-studio',
+            test: (spec: string) => spec.startsWith('@nas/studio') || spec.includes('apps/studio'),
+          },
+        ],
+      ),
+    );
+    expect(violations).toEqual([]);
   });
 });

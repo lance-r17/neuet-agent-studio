@@ -12,7 +12,7 @@ import {
 } from '../seatGeometry';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../..');
 
 describe('Sofa & Desk Option A Isometric Seat Geometry', () => {
   it('aligns SOFA_GEOMETRY constants with CalibratedSofa and roomBlueprints offsets', () => {
@@ -206,7 +206,7 @@ describe('Sofa & Desk Option A Isometric Seat Geometry', () => {
   });
 
   it('keeps src/engine/seatGeometry.ts pure 7-bit ASCII and free of React.FC or DOM injection APIs', () => {
-    const source = fs.readFileSync(path.join(REPO_ROOT, 'src/engine/seatGeometry.ts'), 'utf8');
+    const source = fs.readFileSync(path.join(REPO_ROOT, 'apps/studio/src/engine/seatGeometry.ts'), 'utf8');
     expect(/^[\x00-\x7F]*$/.test(source)).toBe(true);
     expect(source).not.toContain('React.FC');
     expect(source).not.toContain('innerHTML');

@@ -1,3 +1,4 @@
+import { isSafeBrowserRuntimeOrigin } from '@nas/shared-contracts';
 import { AGENT_ORDER, AGENT_ROSTER, createDefaultLoadout, PRESET_LAYOUTS } from './catalog';
 import { assignAgentsToRooms, collectStationGroups } from './coordination';
 import { NAS_FACTORY_THREAD_IDS } from './fixtures/nasFactoryThreads';
@@ -54,6 +55,8 @@ export interface HarnessParams {
   replay?: HarnessReplayParam;
   thread?: NasFactoryThreadId;
   dock?: TimelineDockSide;
+  live?: boolean;
+  runtimeUrl?: string;
 }
 
 const VALID_THEMES: ReadonlySet<ThemeId> = new Set(['daylight', 'cyber', 'watercolor']);
@@ -238,6 +241,19 @@ export function parseHarnessParams(search: string): HarnessParams {
   const rawDock = params.get('dock')?.trim();
   if (rawDock && VALID_DOCKS.has(rawDock as TimelineDockSide)) {
     result.dock = rawDock as TimelineDockSide;
+  }
+
+  const rawLive = params.get('live')?.trim();
+  if (rawLive === '1') {
+    result.live = true;
+  }
+
+  const rawRuntimeUrl = params.get('runtimeUrl')?.trim();
+  if (rawRuntimeUrl) {
+    const safeUrl = isSafeBrowserRuntimeOrigin(rawRuntimeUrl);
+    if (safeUrl.ok) {
+      result.runtimeUrl = safeUrl.origin;
+    }
   }
 
   return result;

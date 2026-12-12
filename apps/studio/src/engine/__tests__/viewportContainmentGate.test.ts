@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../..');
 
 export interface ContainmentAllowlistEntry {
   id: string;
@@ -20,14 +20,14 @@ export interface ContainmentAllowlistEntry {
 export const VIEWPORT_CONTAINMENT_ALLOWLIST: readonly ContainmentAllowlistEntry[] = [
   {
     id: 'F1',
-    file: 'src/index.css',
+    file: 'apps/studio/src/index.css',
     snippet: '#root,\n.app-root-shell {\n  position: fixed;',
     reason:
       'Sole 2D visual-viewport root shell anchored via --app-width, --app-height, --app-offset-left, and --app-offset-top (Hard Rule 13).',
   },
   {
     id: 'F9',
-    file: 'src/hooks/useViewportMode.ts',
+    file: 'apps/studio/src/hooks/useViewportMode.ts',
     snippet:
       'position:fixed;top:0;left:0;width:0;height:100vh;height:100dvh;pointer-events:none;visibility:hidden;z-index:-1;',
     reason:
@@ -177,7 +177,7 @@ export function scanSourceForViewportViolations(
 
   // (c) Raw vw / svw / lvw / dvw units except `var(--app-width, 100dvw)` (and `:root` `--app-width: 100dvw;` in src/index.css)
   let vwMaskable = masked.replace(ALLOWED_APP_WIDTH_VAR_RE, (m) => m.replace(/[^\n]/g, ' '));
-  if (relPath === 'src/index.css') {
+  if (relPath === 'apps/studio/src/index.css' || relPath === 'src/index.css') {
     vwMaskable = vwMaskable.replace(ALLOWED_ROOT_APP_WIDTH_DECL_RE, (m) =>
       m.replace(/[^\n]/g, ' '),
     );
@@ -242,13 +242,13 @@ describe('2D Visual-Viewport Containment Source Gate (Hard Rule 13)', () => {
     expect(VIEWPORT_CONTAINMENT_ALLOWLIST.map((e) => e.id)).toEqual(['F1', 'F9']);
     expect(VIEWPORT_CONTAINMENT_ALLOWLIST[1].snippet).toContain('width:0');
 
-    const files = collectNonTestSourceFiles(path.join(REPO_ROOT, 'src'));
-    expect(files).toContain('src/index.css');
-    expect(files).toContain('src/hooks/useViewportMode.ts');
-    expect(files).toContain('src/App.tsx');
-    expect(files).toContain('src/components/panels/Modals.tsx');
-    expect(files).toContain('src/components/stage/IsoCanvas.tsx');
-    expect(files).toContain('src/components/debug/ViewportDebugPill.tsx');
+    const files = collectNonTestSourceFiles(path.join(REPO_ROOT, 'apps/studio/src'));
+    expect(files).toContain('apps/studio/src/index.css');
+    expect(files).toContain('apps/studio/src/hooks/useViewportMode.ts');
+    expect(files).toContain('apps/studio/src/App.tsx');
+    expect(files).toContain('apps/studio/src/components/panels/Modals.tsx');
+    expect(files).toContain('apps/studio/src/components/stage/IsoCanvas.tsx');
+    expect(files).toContain('apps/studio/src/components/debug/ViewportDebugPill.tsx');
 
     // Every allowlist entry must reference an actual scanned file
     for (const entry of VIEWPORT_CONTAINMENT_ALLOWLIST) {
@@ -378,12 +378,12 @@ describe('2D Visual-Viewport Containment Source Gate (Hard Rule 13)', () => {
 
     // Stale allowlist entry MUST fail cleanly
     const staleViolations = scanSourceForViewportViolations(
-      'src/index.css',
+      'apps/studio/src/index.css',
       '.app-root-shell { position: absolute; }',
       VIEWPORT_CONTAINMENT_ALLOWLIST,
     );
     expect(staleViolations).toEqual([
-      expect.objectContaining({ file: 'src/index.css', rule: 'stale-allowlist' }),
+      expect.objectContaining({ file: 'apps/studio/src/index.css', rule: 'stale-allowlist' }),
     ]);
 
     // Valid contained patterns (@container, cqw, shell-mode classes, plain TS object keys) pass with 0 violations

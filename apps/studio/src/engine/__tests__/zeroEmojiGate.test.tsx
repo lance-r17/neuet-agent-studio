@@ -39,8 +39,8 @@ import { parseHarnessParams } from '../urlHarness';
 import { createWorkspaceStore } from '../../store/createWorkspaceStore';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../..');
-const SRC_DIR = path.join(REPO_ROOT, 'src');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../..');
+const SRC_DIR = path.join(REPO_ROOT, 'apps/studio/src');
 
 const ZERO_EMOJI_RE = new RegExp(
   [

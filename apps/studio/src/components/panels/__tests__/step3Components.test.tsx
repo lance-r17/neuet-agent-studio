@@ -47,7 +47,7 @@ import {
 import { createWorkspaceStore } from '../../../store/createWorkspaceStore';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../../..');
 
 const ALL_THEMES: readonly ThemeId[] = ['daylight', 'watercolor', 'cyber'];
 
@@ -1019,9 +1019,9 @@ describe('ThreadPanelContent, OutputsPanelContent & MobileAgentSubTabBar', () =>
 describe('Step 3 Phase 1 Source Hygiene (Zero Store, Zero innerHTML, Zero GLOSSARY Drift, Hard Rule 13)', () => {
   it('verifies all 3 new component files and src/index.css pass ASCII, store-free, innerHTML-free, GLOSSARY, and Hard Rule 13 checks', () => {
     const componentFiles = [
-      'src/components/stage/ApprovalGateOverlayCard.tsx',
-      'src/components/panels/CommandBarComposer.tsx',
-      'src/components/panels/WorkflowPanels.tsx',
+      'apps/studio/src/components/stage/ApprovalGateOverlayCard.tsx',
+      'apps/studio/src/components/panels/CommandBarComposer.tsx',
+      'apps/studio/src/components/panels/WorkflowPanels.tsx',
     ];
 
     for (const relPath of componentFiles) {
@@ -1040,12 +1040,12 @@ describe('Step 3 Phase 1 Source Hygiene (Zero Store, Zero innerHTML, Zero GLOSSA
       expect(scanSourceForViewportViolations(relPath, source)).toEqual([]);
     }
 
-    const cssSource = fs.readFileSync(path.join(REPO_ROOT, 'src/index.css'), 'utf8');
+    const cssSource = fs.readFileSync(path.join(REPO_ROOT, 'apps/studio/src/index.css'), 'utf8');
     expect(cssSource).toContain('.approval-gate-card');
     expect(cssSource).toContain('.command-composer');
     expect(cssSource).toContain('.workflow-thread');
     expect(cssSource).toContain('.workflow-outputs');
-    expect(scanSourceForViewportViolations('src/index.css', cssSource)).toEqual([]);
+    expect(scanSourceForViewportViolations('apps/studio/src/index.css', cssSource)).toEqual([]);
   });
 
   it('Fix 3: gates Active Now interval on primitive boolean without ref churn and preserves monotonic elapsed across Thread remounts', () => {
@@ -1123,7 +1123,7 @@ describe('Step 3 Phase 1 Source Hygiene (Zero Store, Zero innerHTML, Zero GLOSSA
 
       // Source guard against returning to activeByAgent array dependency or component-local firstSeenAtRef
       const panelSource = fs.readFileSync(
-        path.join(REPO_ROOT, 'src/components/panels/WorkflowPanels.tsx'),
+        path.join(REPO_ROOT, 'apps/studio/src/components/panels/WorkflowPanels.tsx'),
         'utf8',
       );
       expect(panelSource).not.toContain('firstSeenAtRef');

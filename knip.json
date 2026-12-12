@@ -1,4 +1,21 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["scripts/*.mjs"]
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.mjs", "e2e/*.spec.ts", "playwright.config.ts", "vitest.config.ts"],
+      "project": ["scripts/**/*.mjs", "e2e/**/*.ts"]
+    },
+    "apps/studio": {
+      "entry": ["src/main.tsx", "vite.config.ts", "tailwind.config.js", "postcss.config.js"],
+      "project": ["src/**/*.{ts,tsx}"]
+    },
+    "packages/shared-contracts": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "packages/runtime-server": {
+      "entry": ["src/index.ts", "src/cli.ts"],
+      "project": ["src/**/*.ts"]
+    }
+  }
 }

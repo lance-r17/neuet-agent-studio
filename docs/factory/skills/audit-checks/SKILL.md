@@ -9,10 +9,10 @@ Load the exact card(s) emitted by `node scripts/check-factory.mjs --classify-ris
 
 | Card | Authoritative Path Triggers (`scripts/lib/ci-diff-classifier.mjs`) | Link |
 | :--- | :--- | :--- |
-| Visual Overlap & Crop Audit | Non-test `src/components/**`, non-test `src/store/**`, `src/engine/choreography.ts`, or `src/engine/spatialLoops.ts` | [visual-overlap-crop.md](./visual-overlap-crop.md) |
-| WKWebView 2D Containment | Non-test `src/index.css`, `src/App.tsx`, `src/hooks/useViewportMode.ts`, `src/components/desktop/**`, `src/components/mobile/**`, non-test `src/components/**` basenames matching `*Shell.*`, `*Overlay*.*`, `*Dock*.*`, `*Sheet*.*`, `*Chrome*.*`, or `e2e/support/simulateWkWebView.ts` / `viewportContainmentGate.test.ts` | [wkwebview-containment.md](./wkwebview-containment.md) |
-| Host Config & Preview Audit | `scripts/**`, `.github/workflows/**`, `docs/factory/bots/**`, `docs/factory/skills/**`, or root `VETO_CONFIG_PATTERNS` (`package.json`, `pnpm-lock.yaml`, `index.html`, `vite.config.*`, `tsconfig*.json`, etc.) | [host-config-audit.md](./host-config-audit.md) |
-| UI Evidence & Redesign Diffs | Every classified non-empty diff (`isRenderAffectingPath` selects Visual Evidence vs. Hard Rule 9 Exemption — including `src/engine/urlHarness.ts`, `public/**`, `docs/factory/traces/**`, and `docs/reference/**`) | [ui-evidence-redesign.md](./ui-evidence-redesign.md) |
+| Visual Overlap & Crop Audit | Non-test `apps/studio/src/components/**`, non-test `apps/studio/src/store/**`, `apps/studio/src/engine/choreography.ts`, or `apps/studio/src/engine/spatialLoops.ts` (plus canonical legacy `src/...`) | [visual-overlap-crop.md](./visual-overlap-crop.md) |
+| WKWebView 2D Containment | Non-test `apps/studio/src/index.css`, `apps/studio/src/App.tsx`, `apps/studio/src/hooks/useViewportMode.ts`, `apps/studio/src/components/desktop/**`, `apps/studio/src/components/mobile/**`, non-test `apps/studio/src/components/**` basenames matching `*Shell.*`, `*Overlay*.*`, `*Dock*.*`, `*Sheet*.*`, `*Chrome*.*`, or `e2e/support/simulateWkWebView.ts` / `viewportContainmentGate.test.ts` | [wkwebview-containment.md](./wkwebview-containment.md) |
+| Host Config & Preview Audit | `scripts/**`, `.github/workflows/**`, `docs/factory/bots/**`, `docs/factory/skills/**`, `packages/runtime-server/**`, or root/workspace `VETO_CONFIG_PATTERNS` (`package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `index.html`, `vite.config.*`, `tsconfig*.json`, etc.) | [host-config-audit.md](./host-config-audit.md) |
+| UI Evidence & Redesign Diffs | Every classified non-empty diff (`isRenderAffectingPath` selects Visual Evidence vs. Hard Rule 9 Exemption — covering non-test `apps/studio/{src,public}/**`, `index.html`, `vite.config.*`, `packages/shared-contracts/src/**`, `docs/factory/traces/**`, and `docs/reference/**`) | [ui-evidence-redesign.md](./ui-evidence-redesign.md) |
 
 ## Risk-Banded Fresh-Context Consensus Challenger Depth
 

@@ -6,6 +6,7 @@ import type {
   AgentId,
   AgentLoadout,
   CommandPopoverKind,
+  RuntimeReplayDescriptor,
   ScenarioOptionItem,
   ScenarioPresetId,
   ThemeId,
@@ -172,10 +173,15 @@ export interface CommandBarComposerProps {
   theme: ThemeId;
   compact?: boolean;
   dispatchLocked?: boolean;
+  runLocked?: boolean;
+  runLockedReason?: string | null;
+  liveReplays?: ReadonlyArray<RuntimeReplayDescriptor>;
+  liveReplayLoadingId?: string | null;
   onPromptChange: (value: string) => void;
   onSelectMention: (target: AgentId | 'squad') => void;
   onTogglePopover: (kind: Exclude<CommandPopoverKind, null>, forceVal?: boolean) => void;
   onSelectScenario: (scenarioId: ScenarioPresetId) => void;
+  onSelectLiveReplay?: (replayId: string) => void;
   onSubmitPrompt: () => void;
 }
 
@@ -191,10 +197,15 @@ export function CommandBarComposer({
   theme,
   compact = false,
   dispatchLocked = false,
+  runLocked = false,
+  runLockedReason = null,
+  liveReplays = [],
+  liveReplayLoadingId = null,
   onPromptChange,
   onSelectMention,
   onTogglePopover,
   onSelectScenario,
+  onSelectLiveReplay,
   onSubmitPrompt,
 }: CommandBarComposerProps): ReactElement {
   const uid = useId();
@@ -208,6 +219,8 @@ export function CommandBarComposer({
 
   const agentPopoverOpen = popoverKind === 'agent';
   const presetsPopoverOpen = popoverKind === 'presets';
+  const promptExecutionLocked = dispatchLocked || runLocked;
+  const presetsButtonLocked = dispatchLocked && liveReplays.length === 0;
 
   useEffect(() => {
     if (popoverKind === null) {
@@ -273,7 +286,7 @@ export function CommandBarComposer({
         : 'ui_arrow_right';
 
   const handleInputKeyDown = (ev: KeyboardEvent<HTMLInputElement>) => {
-    if (dispatchLocked) return;
+    if (promptExecutionLocked) return;
     if (ev.key === 'Enter') {
       ev.preventDefault();
       onSubmitPrompt();
@@ -287,7 +300,7 @@ export function CommandBarComposer({
       data-theme={theme}
       data-run-status={runStatus}
       data-compact={String(compact)}
-      data-locked={dispatchLocked ? 'true' : undefined}
+      data-locked={promptExecutionLocked ? 'true' : undefined}
       className="command-composer relative"
     >
       <CommandTargetSegment
@@ -295,7 +308,7 @@ export function CommandBarComposer({
         selectedMention={selectedMention}
         theme={theme}
         compact={compact}
-        disabled={dispatchLocked}
+        disabled={promptExecutionLocked}
         showAgentSwitcher
         agentPopoverOpen={agentPopoverOpen}
         agentPopoverId={agentPopoverId}
@@ -308,20 +321,23 @@ export function CommandBarComposer({
         type="text"
         data-testid="command-prompt-input"
         value={promptValue}
-        disabled={dispatchLocked}
-        aria-disabled={dispatchLocked ? 'true' : undefined}
+        disabled={promptExecutionLocked}
+        aria-disabled={promptExecutionLocked ? 'true' : undefined}
+        title={runLockedReason ?? undefined}
         onChange={(ev) => {
-          if (!dispatchLocked) onPromptChange(ev.target.value);
+          if (!promptExecutionLocked) onPromptChange(ev.target.value);
         }}
         onKeyDown={handleInputKeyDown}
         placeholder={
-          dispatchLocked
-            ? compact
-              ? 'Read-only view'
-              : 'Read-only Thread view - return to live Squad to run'
-            : compact
-              ? 'Prompt...'
-              : 'Dispatch workflow or prompt...'
+          runLocked
+            ? runLockedReason?.trim() || 'Read-only live runtime - prompt execution locked'
+            : dispatchLocked
+              ? compact
+                ? 'Read-only view'
+                : 'Read-only Thread view - return to live Squad to run'
+              : compact
+                ? 'Prompt...'
+                : 'Dispatch workflow or prompt...'
         }
         aria-label="Workflow command prompt"
         className="command-composer__input"
@@ -331,13 +347,13 @@ export function CommandBarComposer({
         ref={presetsBtnRef}
         type="button"
         data-testid="command-presets-btn"
-        aria-expanded={!dispatchLocked && presetsPopoverOpen}
-        aria-controls={!dispatchLocked && presetsPopoverOpen ? presetsPopoverId : undefined}
-        aria-disabled={dispatchLocked ? 'true' : undefined}
-        disabled={dispatchLocked}
+        aria-expanded={!presetsButtonLocked && presetsPopoverOpen}
+        aria-controls={!presetsButtonLocked && presetsPopoverOpen ? presetsPopoverId : undefined}
+        aria-disabled={presetsButtonLocked ? 'true' : undefined}
+        disabled={presetsButtonLocked}
         aria-label="Toggle scenarios and sprint replays"
         onClick={() => {
-          if (!dispatchLocked) onTogglePopover('presets');
+          if (!presetsButtonLocked) onTogglePopover('presets');
         }}
         className="command-composer__presets"
       >
@@ -349,7 +365,7 @@ export function CommandBarComposer({
         />
         <span>Presets</span>
         <VectorIconSvg
-          icon={!dispatchLocked && presetsPopoverOpen ? 'ui_chevron_down' : 'ui_chevron_up'}
+          icon={!presetsButtonLocked && presetsPopoverOpen ? 'ui_chevron_down' : 'ui_chevron_up'}
           size={12}
           theme={theme}
           className="pointer-events-none"
@@ -361,10 +377,11 @@ export function CommandBarComposer({
         data-testid="command-submit-btn"
         data-status={runStatus}
         aria-busy={runStatus === 'running'}
-        aria-disabled={dispatchLocked ? 'true' : undefined}
-        disabled={dispatchLocked}
+        aria-disabled={promptExecutionLocked ? 'true' : undefined}
+        disabled={promptExecutionLocked}
+        title={runLockedReason ?? undefined}
         onClick={() => {
-          if (!dispatchLocked) onSubmitPrompt();
+          if (!promptExecutionLocked) onSubmitPrompt();
         }}
         className="command-composer__submit"
       >
@@ -372,7 +389,7 @@ export function CommandBarComposer({
         <span>{submitLabel}</span>
       </button>
 
-      {!dispatchLocked && agentPopoverOpen ? (
+      {!promptExecutionLocked && agentPopoverOpen ? (
         <div
           id={agentPopoverId}
           data-testid="command-agent-popover"
@@ -426,15 +443,55 @@ export function CommandBarComposer({
         </div>
       ) : null}
 
-      {!dispatchLocked && presetsPopoverOpen ? (
+      {!presetsButtonLocked && presetsPopoverOpen ? (
         <div
           id={presetsPopoverId}
           data-testid="command-presets-popover"
           role="region"
-          aria-label="Scenarios and Factory Sprint Replays"
+          aria-label="Scenarios and Sprint Replays"
           className="command-composer__popover command-composer__popover--presets"
         >
-          {scenarioItems.length > 0 ? (
+          {liveReplays.length > 0 ? (
+            <div className="command-composer__section">
+              <div className="command-composer__section-title">Live Replays</div>
+              {liveReplays.map((item) => {
+                const isLoading = liveReplayLoadingId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-testid={`live-replay-option-${item.id}`}
+                    disabled={isLoading}
+                    onClick={() => onSelectLiveReplay?.(item.id)}
+                    className="command-composer__scenario-option"
+                  >
+                    <span className="w-full flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold truncate">{item.title}</span>
+                      <span
+                        className="px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0"
+                        style={{
+                          background: 'var(--accent-soft)',
+                          color: 'var(--accent)',
+                        }}
+                      >
+                        {isLoading ? 'Loading...' : item.sourceLabel ?? 'Live'}
+                      </span>
+                    </span>
+                    {item.subtitle ? (
+                      <span
+                        className="text-[10px] leading-snug"
+                        style={{ color: 'var(--text-sub)' }}
+                      >
+                        {item.subtitle}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {!runLocked && scenarioItems.length > 0 ? (
             <div className="command-composer__section">
               <div className="command-composer__section-title">Scenarios</div>
               {scenarioItems.map((item) => (
@@ -468,7 +525,7 @@ export function CommandBarComposer({
             </div>
           ) : null}
 
-          {replayItems.length > 0 ? (
+          {!runLocked && replayItems.length > 0 ? (
             <div className="command-composer__section">
               <div className="command-composer__section-title">Factory Sprint Replays</div>
               {replayItems.map((item) => (

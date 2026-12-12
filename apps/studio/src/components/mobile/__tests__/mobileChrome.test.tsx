@@ -58,7 +58,7 @@ import {
 const ALL_THEMES: ThemeId[] = ['daylight', 'cyber', 'watercolor'];
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../../..');
 
 const FORBIDDEN_EMOJI_OR_SYMBOL_RE = new RegExp(
   [
@@ -619,7 +619,7 @@ describe('AgentSprite Selected-Only Ring, Floor Dot & AgentHitTarget', () => {
 
 describe('CSS Freeze Gate, Safe-Area Rules & Zero-Store Presentational Isolation', () => {
   it('defines body[data-freeze="true"] disabling animations and transitions alongside safe-area rules in src/index.css', () => {
-    const cssPath = path.join(REPO_ROOT, 'src/index.css');
+    const cssPath = path.join(REPO_ROOT, 'apps/studio/src/index.css');
     const css = fs.readFileSync(cssPath, 'utf8');
 
     expect(css).toContain('body[data-freeze="true"] *');
@@ -639,10 +639,10 @@ describe('CSS Freeze Gate, Safe-Area Rules & Zero-Store Presentational Isolation
 
   it('keeps Phase 1 mobile files free of store imports, innerHTML, and non-ASCII characters', () => {
     const mobileFiles = [
-      'src/components/mobile/MobileTopBar.tsx',
-      'src/components/mobile/MobileDock.tsx',
-      'src/components/mobile/SnapSheet.tsx',
-      'src/engine/portraitFraming.ts',
+      'apps/studio/src/components/mobile/MobileTopBar.tsx',
+      'apps/studio/src/components/mobile/MobileDock.tsx',
+      'apps/studio/src/components/mobile/SnapSheet.tsx',
+      'apps/studio/src/engine/portraitFraming.ts',
     ];
 
     for (const relPath of mobileFiles) {

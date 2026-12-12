@@ -78,6 +78,9 @@ export const WorkspaceProvider: React.FC<{
     }
     activeInternalRef.current = true;
     const ownedStore = internalStoreRef.current;
+    if (ownedStore && ownedStore.getState().liveEnabled) {
+      void ownedStore.actions.retryRuntimeConnection();
+    }
     return () => {
       activeInternalRef.current = false;
       queueMicrotask(() => {

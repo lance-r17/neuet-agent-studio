@@ -13,6 +13,7 @@ import { EnvironmentIsland } from './components/desktop/EnvironmentIsland';
 import { FloatingInspectorDock } from './components/desktop/FloatingInspectorDock';
 import { StudioRightWorkbench } from './components/desktop/StudioRightWorkbench';
 import { StudioSquadIsland } from './components/desktop/StudioSquadIsland';
+import { StudioRuntimeConnection } from './components/runtime/StudioRuntimeConnection';
 import { MobileShell } from './components/mobile/MobileShell';
 import { CommandBarComposer } from './components/panels/CommandBarComposer';
 import { SquadPanelContent } from './components/panels/LeftSidebar';
@@ -114,7 +115,29 @@ const DesktopShell: React.FC<{
   const retainedThreadsByRun = useWorkspaceSelector((s) => s.retainedThreadsByRun);
   const viewedThreadRunId = useWorkspaceSelector((s) => s.viewedThreadRunId);
   const highlightedThreadEntryId = useWorkspaceSelector((s) => s.highlightedThreadEntryId);
+  const liveEnabled = useWorkspaceSelector((s) => s.liveEnabled);
+  const runtimePhase = useWorkspaceSelector((s) => s.runtimePhase);
+  const runtimeCapabilities = useWorkspaceSelector((s) => s.runtimeCapabilities);
+  const runtimeError = useWorkspaceSelector((s) => s.runtimeError);
+  const liveReplayDescriptors = useWorkspaceSelector((s) => s.liveReplayDescriptors);
+  const liveReplayLoadingId = useWorkspaceSelector((s) => s.liveReplayLoadingId);
+  const runtimeMutationConflict = useWorkspaceSelector((s) => s.runtimeMutationConflict);
   const actions = useWorkspaceActions();
+
+  const liveRunLocked =
+    liveEnabled && (runtimePhase !== 'connected' || !runtimeCapabilities.canStartRuns);
+  const liveRunLockedReason = liveRunLocked
+    ? (runtimeCapabilities.readOnlyReason ??
+      runtimeError ??
+      'Live runtime is disconnected or read-only.')
+    : null;
+  const liveGateLocked =
+    liveEnabled && (runtimePhase !== 'connected' || !runtimeCapabilities.canResolveGates);
+  const liveGateLockedReason = liveGateLocked
+    ? (runtimeCapabilities.readOnlyReason ??
+      runtimeError ??
+      'Approval Gate decisions are locked in read-only mode.')
+    : null;
 
   const [bottomDeckHeightPx, setBottomDeckHeightPx] = useState(288);
   const [bottomSplitPct, setBottomSplitPct] = useState(62);
@@ -529,7 +552,14 @@ const DesktopShell: React.FC<{
       outputs={displayedArchivedOutputs}
       pendingApprovalGate={displayedPendingApprovalGate}
       selectedOutputId={selectedOutputId}
-      revisionsDisabled={commandDispatchLocked}
+      revisionsDisabled={commandDispatchLocked || liveRunLocked || liveGateLocked}
+      gateMutationsDisabled={liveGateLocked}
+      readOnlyReason={liveGateLockedReason ?? liveRunLockedReason}
+      conflictNotice={runtimeMutationConflict}
+      preserveDraftOnSubmit={liveEnabled}
+      onRefreshConflict={() => {
+        void actions.refreshRuntimeStateAfterConflict();
+      }}
       theme={theme}
       activeRunId={activeRunId}
       retainedThreadsByRun={retainedThreadsByRun}
@@ -577,6 +607,10 @@ const DesktopShell: React.FC<{
             }}
           />
         </StudioSquadIsland>
+
+        <div className="desktop-runtime-slot">
+          <StudioRuntimeConnection variant="desktop" maxWidthPx={300} popoverAlign="left" />
+        </div>
       </div>
 
       {/* Zones 2 & 3: Coordinated Right-Hand Column (Environment Island + Workbench/Inspector Dock) */}
@@ -731,11 +765,18 @@ const DesktopShell: React.FC<{
                 scenarios={[...SCENARIO_CATALOG]}
                 theme={theme}
                 dispatchLocked={commandDispatchLocked}
+                runLocked={liveRunLocked}
+                runLockedReason={liveRunLockedReason}
+                liveReplays={liveReplayDescriptors}
+                liveReplayLoadingId={liveReplayLoadingId}
                 onPromptChange={(value) => actions.setCommandPrompt(value)}
                 onSelectMention={(target) => actions.setCommandMention(target)}
                 onTogglePopover={handleToggleCommandPopover}
                 onSelectScenario={(scenarioId) => {
                   actions.runScenarioPreset(scenarioId);
+                }}
+                onSelectLiveReplay={(replayId) => {
+                  void actions.loadLiveReplay(replayId);
                 }}
                 onSubmitPrompt={() => {
                   actions.submitCommandPrompt();

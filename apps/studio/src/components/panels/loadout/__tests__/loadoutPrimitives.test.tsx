@@ -36,7 +36,7 @@ const FORBIDDEN_EMOJI_OR_CJK_RE = new RegExp(
 );
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../../../..');
 
 interface ButtonElementProps {
   disabled?: boolean;
@@ -234,7 +234,7 @@ describe('LoadoutPrimitives (LoadoutSlotTile, McpModuleOption, ProtocolOption, R
   });
 
   it('contains zero store/ imports, zero React.FC, zero innerHTML, and pure 7-bit ASCII in LoadoutPrimitives.tsx', () => {
-    const absPath = path.join(REPO_ROOT, 'src/components/panels/loadout/LoadoutPrimitives.tsx');
+    const absPath = path.join(REPO_ROOT, 'apps/studio/src/components/panels/loadout/LoadoutPrimitives.tsx');
     const source = fs.readFileSync(absPath, 'utf8');
 
     expect(source).not.toMatch(/\bfrom\s+['"`][^'"`]*store\b/);

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createGlossaryMatcher,
     type GlossaryException,
-} from '../../../scripts/lib/glossary-guard.mjs';
+} from '../../../../../scripts/lib/glossary-guard.mjs';
 import { AGENT_ORDER, AGENT_ROSTER, createDefaultLoadout } from '../catalog';
 import { isVectorIconId } from '../icons';
 import {
@@ -35,7 +35,7 @@ const ZERO_EMOJI_RE = new RegExp(
 );
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(CURRENT_DIR, '../../..');
+const REPO_ROOT = path.resolve(CURRENT_DIR, '../../../../..');
 const GLOSSARY_MATCHER = createGlossaryMatcher(
   fs.readFileSync(path.join(REPO_ROOT, 'GLOSSARY.md'), 'utf8'),
 );

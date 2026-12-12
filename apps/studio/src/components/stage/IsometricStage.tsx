@@ -46,8 +46,21 @@ export const IsometricStage: React.FC = () => {
   const timelineOpen = useWorkspaceSelector((s) => s.timelineOpen);
   const timelineDockSide = useWorkspaceSelector((s) => s.timelineDockSide);
   const freeze = useWorkspaceSelector((s) => s.freeze);
+  const liveEnabled = useWorkspaceSelector((s) => s.liveEnabled);
+  const runtimePhase = useWorkspaceSelector((s) => s.runtimePhase);
+  const runtimePopoverOpen = useWorkspaceSelector((s) => s.runtimePopoverOpen);
+  const runtimeCapabilities = useWorkspaceSelector((s) => s.runtimeCapabilities);
+  const runtimeError = useWorkspaceSelector((s) => s.runtimeError);
+  const runtimeMutationConflict = useWorkspaceSelector((s) => s.runtimeMutationConflict);
   const actions = useWorkspaceActions();
   const liveTeam = TEAMS.find((t) => t.id === teamId);
+  const gateMutationsDisabled =
+    liveEnabled && (runtimePhase !== 'connected' || !runtimeCapabilities.canResolveGates);
+  const gateMutationsDisabledReason = gateMutationsDisabled
+    ? (runtimeCapabilities.readOnlyReason ??
+      runtimeError ??
+      'Approval Gate actions are locked in read-only mode.')
+    : null;
 
   const stageElRef = useRef<HTMLDivElement | null>(null);
 
@@ -143,6 +156,15 @@ export const IsometricStage: React.FC = () => {
         onReplayReturnToLive={() => actions.returnToLive()}
         onReplayJumpToLiveGate={() => actions.returnToLive({ jumpToGate: true })}
         onJumpToBackgroundGate={() => actions.returnToLive({ jumpToGate: true })}
+        runtimePopoverOpen={runtimePopoverOpen}
+        onYieldRuntimePopoverForGate={() => actions.closeRuntimePopover()}
+        gateMutationsDisabled={gateMutationsDisabled}
+        gateMutationsDisabledReason={gateMutationsDisabledReason}
+        gateConflictNotice={runtimeMutationConflict}
+        onRefreshGateConflict={() => {
+          void actions.refreshRuntimeStateAfterConflict();
+        }}
+        preserveGateDraftOnSubmit={liveEnabled}
       />
     </main>
   );

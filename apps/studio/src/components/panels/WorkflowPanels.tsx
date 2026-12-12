@@ -1,4 +1,5 @@
 import { type FormEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
+import { normalizeSafeOutboundUrl } from '@nas/shared-contracts';
 import { AGENT_ROSTER } from '../../engine/catalog';
 import {
   deriveThreadPresentation,
@@ -16,6 +17,7 @@ import type {
   PendingApprovalGate,
   ReplaySessionState,
   RuntimeEventType,
+  RuntimeProvenance,
   StudioThread,
   TeamId,
   ThemeId,
@@ -73,6 +75,107 @@ const GATE_KIND_LABEL: Record<ApprovalGateKind, string> = {
   spec_signoff: 'Spec Sign-Off',
   merge_signoff: 'Merge Sign-Off',
 };
+
+function ProvenanceLinksBar({
+  provenance,
+  theme,
+}: {
+  provenance?: RuntimeProvenance;
+  theme: ThemeId;
+}): ReactElement | null {
+  if (!provenance) return null;
+  const externalUrl = normalizeSafeOutboundUrl(provenance.externalUrl);
+  const issueUrl = normalizeSafeOutboundUrl(provenance.issueUrl);
+  const prUrl = normalizeSafeOutboundUrl(provenance.prUrl);
+  if (
+    !provenance.sourceLabel &&
+    !provenance.runRef &&
+    !provenance.engineLabel &&
+    !externalUrl &&
+    !issueUrl &&
+    !prUrl
+  ) {
+    return null;
+  }
+
+  return (
+    <div
+      data-testid="runtime-provenance-links"
+      className="flex items-center gap-1.5 flex-wrap text-[9.5px]"
+      onClick={(ev) => ev.stopPropagation()}
+    >
+      {provenance.sourceLabel ? (
+        <span
+          className="px-1.5 py-0.5 rounded border font-semibold"
+          style={{ borderColor: 'var(--border-col)', color: 'var(--text-sub)' }}
+        >
+          {provenance.sourceLabel}
+        </span>
+      ) : null}
+      {provenance.engineLabel ? (
+        <span
+          className="px-1.5 py-0.5 rounded border font-mono font-semibold"
+          style={{ borderColor: 'var(--border-col)', color: 'var(--text-sub)' }}
+        >
+          {provenance.engineLabel}
+        </span>
+      ) : null}
+      {provenance.runRef ? (
+        <span
+          className="px-1.5 py-0.5 rounded font-mono"
+          style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+        >
+          {provenance.runRef}
+        </span>
+      ) : null}
+      {externalUrl ? (
+        <a
+          href={externalUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open source"
+          className="px-1.5 py-0.5 rounded border font-bold inline-flex items-center gap-1"
+          style={{
+            borderColor: 'var(--border-col)',
+            color: theme === 'cyber' ? '#38bdf8' : 'var(--accent)',
+          }}
+        >
+          <span>Open source</span>
+        </a>
+      ) : null}
+      {issueUrl ? (
+        <a
+          href={issueUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open issue"
+          className="px-1.5 py-0.5 rounded border font-bold inline-flex items-center gap-1"
+          style={{
+            borderColor: 'var(--border-col)',
+            color: theme === 'cyber' ? '#38bdf8' : 'var(--accent)',
+          }}
+        >
+          <span>Open issue</span>
+        </a>
+      ) : null}
+      {prUrl ? (
+        <a
+          href={prUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open pull request"
+          className="px-1.5 py-0.5 rounded border font-bold inline-flex items-center gap-1"
+          style={{
+            borderColor: 'var(--border-col)',
+            color: theme === 'cyber' ? '#38bdf8' : 'var(--accent)',
+          }}
+        >
+          <span>Open pull request</span>
+        </a>
+      ) : null}
+    </div>
+  );
+}
 
 type ThreadEntryTone =
   | 'default'
@@ -859,7 +962,7 @@ export function ThreadPanelContent({
                 ) : null}
 
                 {entry.eventType === 'dossier.relayed' &&
-                (entry.fromAgentId || entry.toAgentId) ? (
+                (entry.fromAgentId || entry.toAgentId || entry.delivered) ? (
                   <div
                     className="px-2 py-1.5 rounded-lg border flex items-center justify-between gap-2 flex-wrap"
                     style={{
@@ -879,9 +982,11 @@ export function ThreadPanelContent({
                         className="pointer-events-none"
                       />
                       <span style={{ color: 'var(--text-sub)' }}>To</span>
-                      {entry.toAgentId
-                        ? renderAgentChip(entry.toAgentId, theme, onSelectAgent)
-                        : null}
+                      {entry.toAgentId ? (
+                        renderAgentChip(entry.toAgentId, theme, onSelectAgent)
+                      ) : (
+                        <span className="text-[10px] font-bold">Archive Outbox</span>
+                      )}
                     </span>
 
                     {entry.delivered ? (
@@ -926,6 +1031,8 @@ export function ThreadPanelContent({
                   {entry.summary}
                 </p>
 
+                <ProvenanceLinksBar provenance={entry.provenance} theme={theme} />
+
                 {isReplayingEntry ? (
                   <ThreadCardReplayHairline
                     entryId={entry.id}
@@ -948,6 +1055,11 @@ export interface OutputsPanelContentProps {
   pendingApprovalGate: PendingApprovalGate | null;
   selectedOutputId?: string | null;
   revisionsDisabled?: boolean;
+  gateMutationsDisabled?: boolean;
+  readOnlyReason?: string | null;
+  conflictNotice?: { message: string; recoveryHint?: string } | null;
+  preserveDraftOnSubmit?: boolean;
+  onRefreshConflict?: () => void;
   theme: ThemeId;
   activeRunId?: string | null;
   retainedThreadsByRun?: Readonly<Record<string, ThreadEntry[]>>;
@@ -964,6 +1076,11 @@ export function OutputsPanelContent({
   pendingApprovalGate,
   selectedOutputId,
   revisionsDisabled = false,
+  gateMutationsDisabled = false,
+  readOnlyReason = null,
+  conflictNotice = null,
+  preserveDraftOnSubmit = false,
+  onRefreshConflict,
   theme,
   activeRunId = null,
   retainedThreadsByRun,
@@ -985,9 +1102,12 @@ export function OutputsPanelContent({
 
   const handlePendingReviseSubmit = (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
+    if (gateMutationsDisabled) return;
     const trimmed = pendingFeedback.trim();
     onRequestPendingRevisions?.(trimmed || 'Refine draft details');
-    setPendingFeedback('');
+    if (!preserveDraftOnSubmit) {
+      setPendingFeedback('');
+    }
   };
 
   return (
@@ -1065,12 +1185,60 @@ export function OutputsPanelContent({
 
           {renderSafeMarkdown(pendingApprovalGate.draftMarkdown)}
 
+          {gateMutationsDisabled && readOnlyReason ? (
+            <div
+              data-testid="outputs-readonly-notice"
+              className="px-2 py-1 rounded-lg border text-[10px] font-semibold"
+              style={{
+                borderColor: 'rgba(217, 119, 6, 0.45)',
+                background: 'rgba(245, 158, 11, 0.14)',
+                color: theme === 'cyber' ? '#fcd34d' : '#92400e',
+              }}
+            >
+              {readOnlyReason}
+            </div>
+          ) : null}
+
+          {conflictNotice ? (
+            <div
+              data-testid="outputs-conflict-notice"
+              role="alert"
+              className="px-2 py-1.5 rounded-lg border text-[10px] flex flex-col gap-1"
+              style={{
+                borderColor: 'rgba(225, 29, 72, 0.45)',
+                background: 'rgba(225, 29, 72, 0.12)',
+                color: theme === 'cyber' ? '#fda4af' : '#9f1239',
+              }}
+            >
+              <div className="font-bold">{conflictNotice.message}</div>
+              {conflictNotice.recoveryHint ? <div>{conflictNotice.recoveryHint}</div> : null}
+              {onRefreshConflict ? (
+                <button
+                  type="button"
+                  onClick={onRefreshConflict}
+                  className="self-start px-2 py-0.5 rounded border text-[9.5px] font-extrabold cursor-pointer"
+                  style={{ borderColor: 'currentColor' }}
+                >
+                  Inspect Authoritative State
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
           <button
             type="button"
             data-testid="outputs-approve-btn"
-            onClick={() => onApprovePendingGate?.()}
+            disabled={gateMutationsDisabled}
+            aria-disabled={gateMutationsDisabled ? 'true' : undefined}
+            title={gateMutationsDisabled ? (readOnlyReason ?? undefined) : undefined}
+            onClick={() => {
+              if (!gateMutationsDisabled) onApprovePendingGate?.();
+            }}
             className="w-full py-1.5 px-3 rounded-xl text-[11px] font-extrabold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            style={{ background: '#059669' }}
+            style={{
+              background: '#059669',
+              ...(gateMutationsDisabled ? { opacity: 0.45, cursor: 'not-allowed' } : {}),
+            }}
           >
             <VectorIconSvg
               icon="ui_check"
@@ -1085,20 +1253,24 @@ export function OutputsPanelContent({
             <input
               type="text"
               data-testid="outputs-revise-input"
+              disabled={gateMutationsDisabled}
               value={pendingFeedback}
               onChange={(ev) => setPendingFeedback(ev.target.value)}
-              placeholder="Describe requested revisions..."
+              placeholder={gateMutationsDisabled ? 'Read-only runtime' : 'Describe requested revisions...'}
               aria-label="Pending draft revision notes"
               className="workflow-outputs__input"
             />
             <button
               type="submit"
               data-testid="outputs-revise-submit-btn"
+              disabled={gateMutationsDisabled}
+              aria-disabled={gateMutationsDisabled ? 'true' : undefined}
               className="h-7 px-2.5 rounded-lg border text-[10px] font-extrabold shrink-0 cursor-pointer"
               style={{
                 borderColor: 'rgba(217, 119, 6, 0.55)',
                 background: 'rgba(245, 158, 11, 0.16)',
                 color: theme === 'cyber' ? '#fcd34d' : '#b45309',
+                ...(gateMutationsDisabled ? { opacity: 0.45, cursor: 'not-allowed' } : {}),
               }}
             >
               Request Revisions
@@ -1297,6 +1469,8 @@ export function OutputsPanelContent({
                 }
               />
             ) : null}
+
+            <ProvenanceLinksBar provenance={entry.provenance} theme={theme} />
 
             {isSelected ? (
               <div

@@ -1,4 +1,64 @@
+import type {
+  AgentId,
+  AgentLoadout,
+  ApprovalGateDecision,
+  ApprovalGateKind,
+  AuditVerdict,
+  BlockLogEntry,
+  BlockLogKind,
+  BlockLogSummary,
+  DialogueExchange,
+  DialogueLine,
+  EditableLoadoutSlotId,
+  EventLifecycle,
+  FactoryReplayScenarioId,
+  LoadoutSlotId,
+  McpModuleId,
+  OutputKind,
+  PreferredCollabProp,
+  PrimaryTerminalId,
+  ProtocolId,
+  RoleId,
+  RuntimeCapabilities,
+  RuntimeEvent,
+  RuntimeEventBase,
+  RuntimeEventType,
+  RuntimeProvenance,
+  RuntimeReplayDescriptor,
+  ScenarioPresetId,
+  SceneIntent,
+} from '@nas/shared-contracts';
 import type { VectorIconId } from './icons';
+
+export type {
+  AgentId,
+  AgentLoadout,
+  ApprovalGateDecision,
+  ApprovalGateKind,
+  AuditVerdict,
+  BlockLogEntry,
+  BlockLogKind,
+  BlockLogSummary,
+  DialogueExchange,
+  DialogueLine,
+  EditableLoadoutSlotId,
+  FactoryReplayScenarioId,
+  LoadoutSlotId,
+  McpModuleId,
+  OutputKind,
+  PreferredCollabProp,
+  PrimaryTerminalId,
+  ProtocolId,
+  RoleId,
+  RuntimeCapabilities,
+  RuntimeEvent,
+  RuntimeEventBase,
+  RuntimeEventType,
+  RuntimeProvenance,
+  RuntimeReplayDescriptor,
+  ScenarioPresetId,
+  SceneIntent,
+};
 
 export type ThemeId = 'daylight' | 'cyber' | 'watercolor';
 
@@ -10,15 +70,6 @@ export type AgentWorkstyle =
   | 'archivist'
   | 'systems_hacker'
   | 'precision_auditor';
-
-export type PreferredCollabProp =
-  | 'whiteboard'
-  | 'holo_table'
-  | 'collab_desk'
-  | 'cmd_desk'
-  | 'arcade';
-
-export type SceneIntent = 'design' | 'code' | 'audit' | 'spec' | 'briefing';
 
 export type EphemeralHoloRigKind =
   | 'holo_easel'
@@ -64,8 +115,6 @@ export type PresetId = 'lshape' | 'quad' | 'tshape' | 'mega' | 'custom';
 
 export type TeamId = 'mkt' | 'lead' | 'dev' | 'design' | 'ops' | 'factory';
 
-export type OutputKind = 'code_pr' | 'design_kit' | 'spec_dossier' | 'audit_verdict';
-
 export type ReplayMode = 'flow' | 'single' | 'loop';
 
 type ThreadOrigin = 'live' | 'recorded';
@@ -77,43 +126,6 @@ export type NasFactoryThreadId =
   | 'factory-28'
   | 'factory-31'
   | 'factory-32';
-
-export type AgentId =
-  | 'ara'
-  | 'miro'
-  | 'remi'
-  | 'ace'
-  | 'zoe'
-  | 'kai'
-  | 'luna'
-  | 'leo'
-  | 'nia'
-  | 'finn';
-
-export type RoleId = 'orchestrator' | 'builder' | 'strategist' | 'creator' | 'auditor';
-
-export type PrimaryTerminalId =
-  | 'term_dispatch'
-  | 'term_dev'
-  | 'term_scanner'
-  | 'term_canvas'
-  | 'term_probe';
-
-export type McpModuleId =
-  | 'mcp_comms'
-  | 'mcp_memory'
-  | 'mcp_sandbox'
-  | 'mcp_api'
-  | 'mcp_search'
-  | 'mcp_brand'
-  | 'mcp_redteam'
-  | 'mcp_stylus_bridge';
-
-export type ProtocolId = 'proto_hitl' | 'proto_consensus' | 'proto_pair' | 'proto_handoff';
-
-export type LoadoutSlotId = 'primary' | 'mcp' | 'protocol';
-
-export type EditableLoadoutSlotId = 'mcp' | 'protocol';
 
 export type PropKey =
   | 'cmd_desk'
@@ -226,13 +238,6 @@ export interface WorldUV {
 export interface CenterUV {
   cu: number;
   cv: number;
-}
-
-export interface AgentLoadout {
-  role: RoleId;
-  primary: PrimaryTerminalId;
-  mcp: McpModuleId;
-  protocol: ProtocolId;
 }
 
 export interface StationSlot {
@@ -458,19 +463,9 @@ export type StudioInspectorTab = 'inspector' | 'thread' | 'outputs' | 'roster';
 
 export type MobileAgentSubTab = 'inspector' | 'thread' | 'outputs';
 
-export type AuditVerdict = 'PASS' | 'REVISE';
-
 export type WorkflowRunStatus = 'idle' | 'running' | 'awaiting_approval' | 'completed';
 
 export type CommandPopoverKind = 'agent' | 'presets' | null;
-
-export type FactoryReplayScenarioId = `factory_issue_${number}`;
-
-export type ScenarioPresetId =
-  | 'launch_campaign'
-  | 'full_stack_feature'
-  | 'parallel'
-  | FactoryReplayScenarioId;
 
 export type HarnessScenarioParam =
   | 'hitl'
@@ -488,8 +483,6 @@ export type HarnessScenarioParam =
   | 'choreo-celebrate';
 
 export type HarnessReplayParam = number | 'output';
-
-type EventLifecycle = 'started' | 'completed';
 
 export type ReplaySpeed = 0.5 | 1 | 2 | 3 | 4;
 
@@ -852,51 +845,6 @@ export interface ReplaySessionState {
   activeDagBlockIds?: readonly string[];
 }
 
-export type BlockLogKind =
-  | 'comms'
-  | 'tool_read'
-  | 'tool_edit'
-  | 'command'
-  | 'test_check'
-  | 'verdict'
-  | 'git';
-
-type BlockLogOutcome = 'ok' | 'warn' | 'fail';
-
-export interface BlockLogEntry {
-  readonly seq: number;
-  readonly tsMs: number;
-  readonly offsetMs: number;
-  readonly kind: BlockLogKind;
-  readonly actorId: AgentId;
-  readonly summary: string;
-  readonly targetRef?: string;
-  readonly outcome?: BlockLogOutcome;
-}
-
-export interface BlockLogSummary {
-  readonly total: number;
-  readonly countsByKind: Readonly<Record<BlockLogKind, number>>;
-}
-
-type DialogueMood = 'focus' | 'question' | 'revise' | 'approved' | 'celebrate';
-
-type DialogueChannel = 'co_room' | 'holo_comms';
-
-export interface DialogueLine {
-  readonly speakerId: AgentId;
-  readonly listenerId?: AgentId;
-  readonly text: string;
-  readonly mood: DialogueMood;
-  readonly channel?: DialogueChannel;
-  readonly offsetRatio: number;
-  readonly durationRatio: number;
-}
-
-export interface DialogueExchange {
-  readonly lines: readonly DialogueLine[];
-}
-
 export interface DagTrackBlock {
   readonly blockId: string;
   readonly threadId: string;
@@ -1004,109 +952,6 @@ export interface StudioThread {
   dag?: StudioThreadDag;
 }
 
-export type ApprovalGateKind = 'pre_publish' | 'spec_signoff' | 'merge_signoff';
-
-export type ApprovalGateDecision = 'approved' | 'revisions_requested';
-
-export type RuntimeEventType =
-  | 'run.started'
-  | 'task.assigned'
-  | 'tool.invoked'
-  | 'dossier.relayed'
-  | 'qa.completed'
-  | 'hitl.requested'
-  | 'hitl.resolved'
-  | 'output.archived';
-
-export interface RuntimeEventBase {
-  ts: string;
-  eventId?: string;
-  lifecycle?: EventLifecycle;
-  startedAt?: string;
-  endedAt?: string;
-  durationMs?: number;
-  runId?: string;
-  issue?: number;
-  title?: string;
-  summary?: string;
-  from?: AgentId | 'owner' | 'archive' | 'squad';
-  to?: AgentId | 'owner' | 'archive' | 'squad';
-  agentId?: AgentId;
-  role?: RoleId;
-  station?: string;
-  pr?: number;
-  branch?: string;
-  commit?: string;
-  outputKind?: OutputKind;
-  priorOutputKind?: OutputKind;
-  requiredProp?: PreferredCollabProp;
-  intentHint?: SceneIntent;
-  fuzzIntent?: boolean;
-  dialogue?: DialogueExchange;
-}
-
-export type RuntimeEvent =
-  | (RuntimeEventBase & {
-      event: 'run.started';
-      scenarioId?: ScenarioPresetId;
-      prompt?: string;
-      target?: AgentId | 'squad';
-    })
-  | (RuntimeEventBase & {
-      event: 'task.assigned';
-      mcp?: McpModuleId;
-      protocol?: ProtocolId;
-    })
-  | (RuntimeEventBase & {
-      event: 'tool.invoked';
-      mcp?: McpModuleId;
-      tool?: string;
-    })
-  | (RuntimeEventBase & {
-      event: 'dossier.relayed';
-      dossierKind?: string;
-      approvalPrompts?: number;
-      delivered?: boolean;
-    })
-  | (RuntimeEventBase & {
-      event: 'qa.completed';
-      verdict: AuditVerdict;
-      auditEngine?: string;
-      targetAgentId?: AgentId;
-    })
-  | (RuntimeEventBase & {
-      event: 'hitl.requested';
-      gateId?: string;
-      gateKind?: ApprovalGateKind;
-      gate?: ApprovalGateKind | (string & {});
-      draftMarkdown?: string;
-      qaVerified?: boolean;
-      revisionCount?: number;
-      interactiveGate?: boolean;
-    })
-  | (RuntimeEventBase & {
-      event: 'hitl.resolved';
-      gateId?: string;
-      gateKind?: ApprovalGateKind;
-      gate?: ApprovalGateKind | (string & {});
-      decision?: ApprovalGateDecision | (string & {});
-      feedback?: string;
-    })
-  | (RuntimeEventBase & {
-      event: 'output.archived';
-      outputId?: string;
-      outputNumber?: number;
-      outputTitle?: string;
-      markdownBody?: string;
-      qaVerified?: boolean;
-      destinationLabel?: string;
-      degradedFallback?: boolean;
-      mergeCommit?: string;
-      fieldReport?: string;
-      fieldReportPath?: string;
-      backfillIssue?: number;
-    });
-
 export interface PendingApprovalGate {
   gateId: string;
   runId: string;
@@ -1118,6 +963,7 @@ export interface PendingApprovalGate {
   draftMarkdown: string;
   qaVerified: boolean;
   revisionCount?: number;
+  version?: string;
 }
 
 export interface ThreadEntry {
@@ -1147,6 +993,7 @@ export interface ThreadEntry {
   auditEngine?: string;
   pr?: number;
   delivered?: boolean;
+  provenance?: RuntimeProvenance;
   snapshotBefore?: StageWorldSnapshot;
   actScript?: readonly ChoreographyAct[];
   dagBlockId?: string;
@@ -1175,6 +1022,7 @@ export interface ArchivedOutputEntry {
   sourceThreadEntryId?: string;
   sourceEventId?: string;
   provenanceStationLabel?: string;
+  provenance?: RuntimeProvenance;
   outboxRoomKey?: string;
   outboxGroupKey?: string;
   authorStationGroupKey?: string;

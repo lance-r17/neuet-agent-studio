@@ -1,45 +1,25 @@
+import type {
+  AgentRuntimeAdapter,
+  ApprovalGateResolution,
+  RuntimeRunRequest,
+} from '@nas/shared-contracts';
 import {
   FACTORY_REPLAY_DESCRIPTORS,
   resolveFactoryReplayIssueNumber,
 } from './factoryTraceLoader';
 import type {
-  AgentId,
   AgentLoadout,
-  ApprovalGateDecision,
   FactoryReplayScenarioId,
-  RuntimeEvent,
   ScenarioOptionItem,
   ScenarioPresetId,
   SheetDetent,
 } from './types';
 
-export interface RuntimeRunRequest {
-  scenarioId?: ScenarioPresetId;
-  prompt?: string;
-  target?: AgentId | 'squad';
-  activeAgentIds?: readonly AgentId[];
-  agentLoadouts?: Readonly<Record<AgentId, AgentLoadout>>;
-  nextOutputNumber?: number;
-  degradedOutboxFallback?: boolean;
-  outboxDestinationLabel?: string;
-}
-
-export interface ApprovalGateResolution {
-  gateId: string;
-  runId?: string;
-  decision: ApprovalGateDecision;
-  feedback?: string;
-}
-
-export interface AgentRuntimeAdapter {
-  readonly mode: 'mock' | 'live_sse';
-  subscribe(listener: (event: RuntimeEvent) => void): () => void;
-  startRun(request: RuntimeRunRequest): string;
-  resolveApprovalGate(resolution: ApprovalGateResolution): void;
-  advanceByMs?(dtMs: number): boolean;
-  flushNextStep?(): boolean;
-  dispose(): void;
-}
+export type {
+  AgentRuntimeAdapter,
+  ApprovalGateResolution,
+  RuntimeRunRequest,
+};
 
 export const FACTORY_SPRINT_AGENT_IDS = ['ara', 'miro', 'zoe', 'kai', 'leo'] as const;
 

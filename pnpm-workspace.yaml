@@ -1,2 +1,6 @@
+packages:
+  - apps/*
+  - packages/*
+nodeVersion: 24.24.0
 allowBuilds:
   esbuild: true

@@ -34,6 +34,7 @@ import {
   RoleCodexContent,
   RoomPickerContent,
 } from '../panels/Modals';
+import { StudioRuntimeConnection } from '../runtime/StudioRuntimeConnection';
 import {
   ActiveRosterContent,
   ConnectedModulesContent,
@@ -155,7 +156,30 @@ export const MobileShell: React.FC = () => {
   const retainedThreadsByRun = useWorkspaceSelector((s) => s.retainedThreadsByRun);
   const viewedThreadRunId = useWorkspaceSelector((s) => s.viewedThreadRunId);
   const highlightedThreadEntryId = useWorkspaceSelector((s) => s.highlightedThreadEntryId);
+  const liveEnabled = useWorkspaceSelector((s) => s.liveEnabled);
+  const runtimePhase = useWorkspaceSelector((s) => s.runtimePhase);
+  const runtimePopoverOpen = useWorkspaceSelector((s) => s.runtimePopoverOpen);
+  const runtimeCapabilities = useWorkspaceSelector((s) => s.runtimeCapabilities);
+  const runtimeError = useWorkspaceSelector((s) => s.runtimeError);
+  const liveReplayDescriptors = useWorkspaceSelector((s) => s.liveReplayDescriptors);
+  const liveReplayLoadingId = useWorkspaceSelector((s) => s.liveReplayLoadingId);
+  const runtimeMutationConflict = useWorkspaceSelector((s) => s.runtimeMutationConflict);
   const actions = useWorkspaceActions();
+
+  const liveRunLocked =
+    liveEnabled && (runtimePhase !== 'connected' || !runtimeCapabilities.canStartRuns);
+  const liveRunLockedReason = liveRunLocked
+    ? (runtimeCapabilities.readOnlyReason ??
+      runtimeError ??
+      'Live runtime is disconnected or read-only.')
+    : null;
+  const liveGateLocked =
+    liveEnabled && (runtimePhase !== 'connected' || !runtimeCapabilities.canResolveGates);
+  const liveGateLockedReason = liveGateLocked
+    ? (runtimeCapabilities.readOnlyReason ??
+      runtimeError ??
+      'Approval Gate decisions are locked in read-only mode.')
+    : null;
   const handleToggleCommandPopover = useCallback(
     (kind: Exclude<CommandPopoverKind, null>, forceVal?: boolean) => {
       actions.toggleCommandPopover(forceVal, kind);
@@ -186,6 +210,15 @@ export const MobileShell: React.FC = () => {
   useEffect(() => {
     setMobileThreadOverlayOpen(false);
   }, [replaySession?.threadId, replaySession !== null]);
+
+  const visibleWidthPx = visibleBox?.widthPx ?? 390;
+  const visibleHeightPx = visibleBox?.heightPx ?? 844;
+
+  useEffect(() => {
+    if (runtimePopoverOpen && (visibleHeightPx < 340 || sheetDetent !== 'collapsed')) {
+      actions.closeRuntimePopover();
+    }
+  }, [actions, runtimePopoverOpen, sheetDetent, visibleHeightPx]);
 
   const measureStageDimensions = useCallback(() => {
     const el = stageElRef.current;
@@ -498,11 +531,18 @@ export const MobileShell: React.FC = () => {
           scenarios={[...SCENARIO_CATALOG]}
           theme={theme}
           dispatchLocked={commandDispatchLocked}
+          runLocked={liveRunLocked}
+          runLockedReason={liveRunLockedReason}
+          liveReplays={liveReplayDescriptors}
+          liveReplayLoadingId={liveReplayLoadingId}
           onPromptChange={(val) => actions.setCommandPrompt(val)}
           onSelectMention={(target) => actions.setCommandMention(target)}
           onTogglePopover={handleToggleCommandPopover}
           onSelectScenario={(scenarioId) => {
             actions.runScenarioPreset(scenarioId);
+          }}
+          onSelectLiveReplay={(replayId) => {
+            void actions.loadLiveReplay(replayId);
           }}
           onSubmitPrompt={() => {
             actions.submitCommandPrompt();
@@ -736,7 +776,14 @@ export const MobileShell: React.FC = () => {
             outputs={displayedArchivedOutputs}
             pendingApprovalGate={displayedPendingApprovalGate}
             selectedOutputId={selectedOutputId}
-            revisionsDisabled={commandDispatchLocked}
+            revisionsDisabled={commandDispatchLocked || liveRunLocked || liveGateLocked}
+            gateMutationsDisabled={liveGateLocked}
+            readOnlyReason={liveGateLockedReason ?? liveRunLockedReason}
+            conflictNotice={runtimeMutationConflict}
+            preserveDraftOnSubmit={liveEnabled}
+            onRefreshConflict={() => {
+              void actions.refreshRuntimeStateAfterConflict();
+            }}
             theme={theme}
             activeRunId={activeRunId}
             retainedThreadsByRun={retainedThreadsByRun}
@@ -786,6 +833,19 @@ export const MobileShell: React.FC = () => {
         className="flex-1 relative flex flex-col overflow-hidden min-h-0 min-w-0 w-full"
         style={{ background: 'var(--bg-stage)' }}
       >
+        <div
+          className="mobile-runtime-slot"
+          data-splice-banner={spliceMode && !isViewLocked ? 'true' : undefined}
+          data-open={runtimePopoverOpen ? 'true' : undefined}
+        >
+          <StudioRuntimeConnection
+            variant="mobile"
+            maxWidthPx={Math.max(220, Math.min(300, Math.floor(visibleWidthPx - 20)))}
+            maxHeightPx={Math.max(180, Math.min(340, Math.floor(visibleHeightPx - 160)))}
+            popoverAlign="left"
+          />
+        </div>
+
         {spliceMode && !isViewLocked ? (
           <div
             id="editModeBanner"
@@ -867,6 +927,15 @@ export const MobileShell: React.FC = () => {
           onReplayReturnToLive={() => actions.returnToLive()}
           onReplayJumpToLiveGate={() => actions.returnToLive({ jumpToGate: true })}
           onJumpToBackgroundGate={() => actions.returnToLive({ jumpToGate: true })}
+          runtimePopoverOpen={runtimePopoverOpen}
+          onYieldRuntimePopoverForGate={() => actions.closeRuntimePopover()}
+          gateMutationsDisabled={liveGateLocked}
+          gateMutationsDisabledReason={liveGateLockedReason}
+          gateConflictNotice={runtimeMutationConflict}
+          onRefreshGateConflict={() => {
+            void actions.refreshRuntimeStateAfterConflict();
+          }}
+          preserveGateDraftOnSubmit={liveEnabled}
         />
 
         {sheetDetent === 'collapsed' ? (
