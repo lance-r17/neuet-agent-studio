@@ -10,7 +10,7 @@
     "apps/studio/src/components/mobile/MobileShell.tsx": 1063,
     "apps/studio/src/components/panels/Modals.tsx": 833,
     "apps/studio/src/components/panels/WorkflowPanels.tsx": 1612,
-    "apps/studio/src/components/runtime/RuntimeConnectionChrome.tsx": 1061,
+    "apps/studio/src/components/runtime/RuntimeConnectionChrome.tsx": 1054,
     "apps/studio/src/components/sprites/AgentSprite.tsx": 1313,
     "apps/studio/src/components/sprites/CharacterHead.tsx": 901,
     "apps/studio/src/components/sprites/RoleLoadoutAttachments.tsx": 1026,

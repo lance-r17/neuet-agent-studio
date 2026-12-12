@@ -247,6 +247,106 @@ describe('Monotonic Module-LOC Ratchet (Issue #55 Mechanism 2)', () => {
       expect(missingCiBase.ok).toBe(false);
       expect(missingCiBase.errors.some((e) => e.rule === 'module-loc-missing-ci-base')).toBe(true);
 
+      // CI push must enforce fail-closed base resolution even when origin/main === HEAD
+      const missingPushBase = validateRepoModuleLoc(repo, { baseRef: '', ci: true, eventName: 'push' });
+      expect(missingPushBase.ok).toBe(false);
+      expect(missingPushBase.errors.some((e) => e.rule === 'module-loc-missing-ci-base')).toBe(true);
+
+      const badPushBase = validateRepoModuleLoc(repo, { baseRef: 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef', ci: true, eventName: 'push' });
+      expect(badPushBase.ok).toBe(false);
+      expect(badPushBase.errors.some((e) => e.rule === 'module-loc-unresolvable-base')).toBe(true);
+
+      const zeroShaOnNonRootPush = validateRepoModuleLoc(repo, {
+        baseRef: '0000000000000000000000000000000000000000',
+        ci: true,
+        eventName: 'push',
+      });
+      expect(zeroShaOnNonRootPush.ok).toBe(false);
+      expect(zeroShaOnNonRootPush.errors.some((e) => e.rule === 'module-loc-missing-base')).toBe(true);
+
+      // Contrast: parentless initial root-commit push with all-zero SHA passes snapshot-only check (still rejects >800)
+      withTempDir('nas-loc-root-push-', (rootRepo) => {
+        runGit(rootRepo, ['init', '-b', 'main']);
+        runGit(rootRepo, ['config', 'user.name', 'Test']);
+        runGit(rootRepo, ['config', 'user.email', 'test@example.com']);
+        fs.mkdirSync(path.join(rootRepo, 'apps/studio/src'), { recursive: true });
+        fs.mkdirSync(path.join(rootRepo, 'scripts/lib'), { recursive: true });
+        fs.writeFileSync(path.join(rootRepo, 'apps/studio/src/init.ts'), makeLines(800), 'utf8');
+        fs.writeFileSync(
+          path.join(rootRepo, CEILINGS_REL_PATH),
+          JSON.stringify({ version: 1, defaultMaxLines: 800, specialCaps: { [CHECK_FACTORY_PATH]: 599 }, ceilings: {} }),
+          'utf8',
+        );
+        runGit(rootRepo, ['add', '.']);
+        runGit(rootRepo, ['commit', '-m', 'root commit']);
+
+        const rootOk = validateRepoModuleLoc(rootRepo, {
+          baseRef: '0000000000000000000000000000000000000000',
+          ci: true,
+          eventName: 'push',
+        });
+        expect(rootOk.ok).toBe(true);
+        expect(rootOk.baseOid).toBeNull();
+
+        fs.writeFileSync(path.join(rootRepo, 'apps/studio/src/init.ts'), makeLines(805), 'utf8');
+        const rootOversize = validateRepoModuleLoc(rootRepo, {
+          baseRef: '0000000000000000000000000000000000000000',
+          ci: true,
+          eventName: 'push',
+        });
+        expect(rootOversize.ok).toBe(false);
+        expect(rootOversize.errors.some((e) => e.rule === 'module-loc-unregistered-oversize')).toBe(true);
+      });
+
+      // Valid before SHA catches coordinated growth even when refs/remotes/origin/main === HEAD
+      withTempDir('nas-loc-push-before-', (pushRepo) => {
+        runGit(pushRepo, ['init', '-b', 'main']);
+        runGit(pushRepo, ['config', 'user.name', 'Test']);
+        runGit(pushRepo, ['config', 'user.email', 'test@example.com']);
+        fs.mkdirSync(path.join(pushRepo, 'apps/studio/src'), { recursive: true });
+        fs.mkdirSync(path.join(pushRepo, 'scripts/lib'), { recursive: true });
+        fs.writeFileSync(path.join(pushRepo, 'apps/studio/src/big.ts'), makeLines(900), 'utf8');
+        fs.writeFileSync(
+          path.join(pushRepo, CEILINGS_REL_PATH),
+          JSON.stringify({
+            version: 1,
+            defaultMaxLines: 800,
+            specialCaps: { [CHECK_FACTORY_PATH]: 599 },
+            ceilings: { 'apps/studio/src/big.ts': 900 },
+          }),
+          'utf8',
+        );
+        runGit(pushRepo, ['add', '.']);
+        runGit(pushRepo, ['commit', '-m', 'before commit']);
+        const beforeSha = runGit(pushRepo, ['rev-parse', 'HEAD']);
+
+        fs.writeFileSync(path.join(pushRepo, 'apps/studio/src/big.ts'), makeLines(910), 'utf8');
+        fs.writeFileSync(
+          path.join(pushRepo, CEILINGS_REL_PATH),
+          JSON.stringify({
+            version: 1,
+            defaultMaxLines: 800,
+            specialCaps: { [CHECK_FACTORY_PATH]: 599 },
+            ceilings: { 'apps/studio/src/big.ts': 910 },
+          }),
+          'utf8',
+        );
+        runGit(pushRepo, ['add', '.']);
+        runGit(pushRepo, ['commit', '-m', 'inflated push commit']);
+        const headSha = runGit(pushRepo, ['rev-parse', 'HEAD']);
+        runGit(pushRepo, ['update-ref', 'refs/remotes/origin/main', headSha]);
+
+        const pushRes = validateRepoModuleLoc(pushRepo, {
+          baseRef: beforeSha,
+          ci: true,
+          eventName: 'push',
+        });
+        expect(pushRes.ok).toBe(false);
+        expect(pushRes.baseOid).toBe(beforeSha);
+        expect(pushRes.baseOid).not.toBe(headSha);
+        expect(pushRes.errors.some((e) => e.rule === 'module-loc-monotonic-regression')).toBe(true);
+      });
+
       // Git repo missing governed dirs and ceilings registry fails closed even under CI env vars
       withTempDir('nas-loc-git-empty-', (emptyGitRepo) => {
         runGit(emptyGitRepo, ['init', '-b', 'main']);

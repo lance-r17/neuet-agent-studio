@@ -534,11 +534,22 @@ export function compareModuleLocRevisions({
   return { ok: errors.length === 0, errors };
 }
 
-function resolveRatchetBaseRef(repoRoot, explicitBaseRef, requireBase, gitRunner) {
+function resolveRatchetBaseRef(repoRoot, explicitBaseRef, requireBase, eventName, gitRunner) {
   const candidateRef = explicitBaseRef ? String(explicitBaseRef).trim() : '';
   if (candidateRef) {
     if (ALL_ZERO_40_RE.test(candidateRef)) {
       if (requireBase) {
+        if (eventName === 'push') {
+          const headRes = gitRunner(repoRoot, ['rev-parse', '--verify', 'HEAD^{commit}']);
+          if (!headRes.ok) {
+            return { ok: false, oid: null, error: makeIssue(CEILINGS_REL_PATH, 1, 'HEAD', 'module-loc-missing-head', 'Unable to resolve HEAD commit for monotonic LOC check.') };
+          }
+          const parentRes = gitRunner(repoRoot, ['rev-parse', '--verify', 'HEAD^^{commit}']);
+          if (!parentRes.ok) {
+            // Genuine parentless root-commit push has no prior tree; still run full snapshot validation.
+            return { ok: true, oid: null };
+          }
+        }
         return { ok: false, oid: null, error: makeIssue(CEILINGS_REL_PATH, 1, 'baseRef', 'module-loc-missing-base', 'Required CI base SHA is all-zero.') };
       }
       return { ok: true, oid: null };
@@ -609,7 +620,7 @@ export function validateRepoModuleLoc(repoRoot = REPO_ROOT, options = {}) {
   const explicitBaseRef = options.baseRef ?? process.env.FACTORY_LOC_BASE_REF ?? '';
   const eventName = options.eventName ?? process.env.GITHUB_EVENT_NAME ?? '';
   const isCi = Boolean(options.ci ?? (process.env.CI === 'true'));
-  const requireBase = options.requireBase ?? (isCi && eventName === 'pull_request');
+  const requireBase = options.requireBase ?? (isCi && (eventName === 'pull_request' || eventName === 'push'));
 
   const regAbs = path.join(repoRoot, CEILINGS_REL_PATH);
   const hasExplicitOptions = options.baseRef !== undefined || options.requireBase !== undefined;
@@ -654,7 +665,7 @@ export function validateRepoModuleLoc(repoRoot = REPO_ROOT, options = {}) {
     errors.push(...snap.errors);
   }
 
-  const baseResolution = resolveRatchetBaseRef(repoRoot, explicitBaseRef, requireBase, gitRunner);
+  const baseResolution = resolveRatchetBaseRef(repoRoot, explicitBaseRef, requireBase, eventName, gitRunner);
   if (!baseResolution.ok) {
     errors.push(baseResolution.error);
   } else if (baseResolution.oid && parsedReg.ok) {

@@ -457,6 +457,8 @@ export function RuntimeConnectionChrome({
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pillRef = useRef<HTMLButtonElement | null>(null);
+  const authDraftRevRef = useRef<number>(0);
+  const pairDraftRevRef = useRef<number>(0);
 
   const [urlDraft, setUrlDraft] = useState<string>(runtimeUrl);
   const [authTokenDraft, setAuthTokenDraft] = useState<string>('');
@@ -465,6 +467,8 @@ export function RuntimeConnectionChrome({
   const [pairingAliasDraft, setPairingAliasDraft] = useState<string>('');
 
   const clearSensitiveDrafts = () => {
+    authDraftRevRef.current += 1;
+    pairDraftRevRef.current += 1;
     setAuthTokenDraft('');
     setPairingUriDraft('');
     setPairingAliasDraft('');
@@ -477,48 +481,35 @@ export function RuntimeConnectionChrome({
 
   useEffect(() => {
     if (!popoverOpen || !liveEnabled) {
-      setAuthTokenDraft('');
-      setPairingUriDraft('');
-      setPairingAliasDraft('');
-      setPairFormOpen(false);
+      authDraftRevRef.current += 1; pairDraftRevRef.current += 1;
+      setAuthTokenDraft(''); setPairingUriDraft(''); setPairingAliasDraft(''); setPairFormOpen(false);
     }
   }, [popoverOpen, liveEnabled]);
 
   useEffect(() => {
     if (!supportsPairing) {
-      setPairingUriDraft('');
-      setPairingAliasDraft('');
-      setPairFormOpen(false);
+      pairDraftRevRef.current += 1;
+      setPairingUriDraft(''); setPairingAliasDraft(''); setPairFormOpen(false);
     }
   }, [supportsPairing]);
 
   useEffect(() => {
-    if (!popoverOpen || typeof document === 'undefined') {
-      return;
-    }
+    if (!popoverOpen || typeof document === 'undefined') return;
 
     const handleDocumentPointerDown = (event: PointerEvent) => {
       const rootEl = rootRef.current;
       const target = /* SAFETY: DOM event target accepted by HTMLDivElement.contains and mock test elements */ event.target as Parameters<HTMLDivElement['contains']>[0] | null;
-      if (rootEl && target && rootEl.contains(target)) {
-        return;
-      }
-      setAuthTokenDraft('');
-      setPairingUriDraft('');
-      setPairingAliasDraft('');
-      setPairFormOpen(false);
+      if (rootEl && target && rootEl.contains(target)) return;
+      authDraftRevRef.current += 1; pairDraftRevRef.current += 1;
+      setAuthTokenDraft(''); setPairingUriDraft(''); setPairingAliasDraft(''); setPairFormOpen(false);
       onClosePopover();
     };
 
     const handleDocumentKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) {
-        return;
-      }
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
       event.preventDefault();
-      setAuthTokenDraft('');
-      setPairingUriDraft('');
-      setPairingAliasDraft('');
-      setPairFormOpen(false);
+      authDraftRevRef.current += 1; pairDraftRevRef.current += 1;
+      setAuthTokenDraft(''); setPairingUriDraft(''); setPairingAliasDraft(''); setPairFormOpen(false);
       onClosePopover();
       pillRef.current?.focus();
     };
@@ -637,23 +628,23 @@ export function RuntimeConnectionChrome({
   const submitAuthToken = () => {
     const trimmed = authTokenDraft.trim();
     if (!trimmed) return;
+    const rev = (authDraftRevRef.current += 1);
     setAuthTokenDraft('');
     if (!onApplyAuthToken) return;
-    invokeWriteOnlySecretCallback(() => onApplyAuthToken(trimmed), () => setAuthTokenDraft(''));
+    invokeWriteOnlySecretCallback(
+      () => onApplyAuthToken(trimmed),
+      () => {
+        if (authDraftRevRef.current === rev) setAuthTokenDraft('');
+      },
+    );
   };
 
-  const handleAuthFormSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event?.preventDefault?.();
-    submitAuthToken();
-  };
-
-  const handleAuthButtonClick = (event: MouseEvent<HTMLButtonElement>) => {
-    event?.preventDefault?.();
-    submitAuthToken();
-  };
+  const handleAuthFormSubmit = (event: FormEvent<HTMLFormElement>) => { event?.preventDefault?.(); submitAuthToken(); };
+  const handleAuthButtonClick = (event: MouseEvent<HTMLButtonElement>) => { event?.preventDefault?.(); submitAuthToken(); };
 
   const handleTogglePairForm = () => {
     if (pairFormOpen) {
+      pairDraftRevRef.current += 1;
       setPairingUriDraft('');
       setPairingAliasDraft('');
       setPairFormOpen(false);
@@ -667,28 +658,21 @@ export function RuntimeConnectionChrome({
     const trimmedUri = pairingUriDraft.trim();
     const trimmedAlias = pairingAliasDraft.trim();
     if (!trimmedUri) return;
-    const wipePairingDrafts = () => {
-      setPairingUriDraft('');
-      setPairingAliasDraft('');
-    };
-    wipePairingDrafts();
+    const rev = (pairDraftRevRef.current += 1);
+    setPairingUriDraft('');
+    setPairingAliasDraft('');
     if (!onPairTarget) return;
-    const payload: RuntimePairTargetPayload = {
-      pairingUri: trimmedUri,
-      alias: trimmedAlias || undefined,
-    };
-    invokeWriteOnlySecretCallback(() => onPairTarget(payload), wipePairingDrafts);
+    const payload: RuntimePairTargetPayload = { pairingUri: trimmedUri, alias: trimmedAlias || undefined };
+    invokeWriteOnlySecretCallback(
+      () => onPairTarget(payload),
+      () => {
+        if (pairDraftRevRef.current === rev) { setPairingUriDraft(''); setPairingAliasDraft(''); }
+      },
+    );
   };
 
-  const handlePairFormSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event?.preventDefault?.();
-    submitPairTarget();
-  };
-
-  const handlePairButtonClick = (event: MouseEvent<HTMLButtonElement>) => {
-    event?.preventDefault?.();
-    submitPairTarget();
-  };
+  const handlePairFormSubmit = (event: FormEvent<HTMLFormElement>) => { event?.preventDefault?.(); submitPairTarget(); };
+  const handlePairButtonClick = (event: MouseEvent<HTMLButtonElement>) => { event?.preventDefault?.(); submitPairTarget(); };
 
   const targetChipElements: ReactElement[] = [];
   for (const item of targets) {
@@ -950,7 +934,10 @@ export function RuntimeConnectionChrome({
                     type="password"
                     data-testid="runtime-auth-token-input"
                     value={authTokenDraft}
-                    onChange={(event) => setAuthTokenDraft(event.target.value)}
+                    onChange={(event) => {
+                      authDraftRevRef.current += 1;
+                      setAuthTokenDraft(event.target.value);
+                    }}
                     onKeyDown={handleInputKeyDown}
                     autoComplete="new-password"
                     spellCheck={false}
@@ -1011,7 +998,10 @@ export function RuntimeConnectionChrome({
                       type="password"
                       data-testid="runtime-pairing-uri-input"
                       value={pairingUriDraft}
-                      onChange={(event) => setPairingUriDraft(event.target.value)}
+                      onChange={(event) => {
+                        pairDraftRevRef.current += 1;
+                        setPairingUriDraft(event.target.value);
+                      }}
                       onKeyDown={handleInputKeyDown}
                       autoComplete="new-password"
                       spellCheck={false}
@@ -1026,7 +1016,10 @@ export function RuntimeConnectionChrome({
                       type="text"
                       data-testid="runtime-pairing-alias-input"
                       value={pairingAliasDraft}
-                      onChange={(event) => setPairingAliasDraft(event.target.value)}
+                      onChange={(event) => {
+                        pairDraftRevRef.current += 1;
+                        setPairingAliasDraft(event.target.value);
+                      }}
                       onKeyDown={handleInputKeyDown}
                       autoComplete="off"
                       spellCheck={false}

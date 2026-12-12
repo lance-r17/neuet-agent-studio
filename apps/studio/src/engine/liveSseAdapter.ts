@@ -23,7 +23,6 @@ import {
   type RuntimeReplayTimelineResponse,
   type RuntimeRunRequest,
   type RuntimeTargetCapabilities,
-  type TargetMutationResponse,
 } from '@nas/shared-contracts';
 
 export type LiveConnectionPhase = 'demo' | 'connecting' | 'connected' | 'reconnecting' | 'error';
@@ -81,6 +80,46 @@ function parseSseFrameJson(rawJson: string): { ok: true; value: unknown } | { ok
   } catch {
     return { ok: false };
   }
+}
+
+const OPTIONAL_MUTATION_STRING_FIELDS = ['runId', 'gateId', 'correlationId', 'message'] as const;
+
+async function parseMutationAcceptedResponse(
+  res: Response,
+  label: string,
+): Promise<MutationAcceptedResponse> {
+  let raw: unknown;
+  try {
+    raw = await res.json();
+  } catch {
+    throw new LiveRuntimeMutationError({
+      status: 500,
+      code: 'INTERNAL',
+      message: `Invalid ${label} response: malformed JSON`,
+    });
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !('accepted' in raw) || raw.accepted !== true) {
+    throw new LiveRuntimeMutationError({
+      status: 500,
+      code: 'INTERNAL',
+      message: `Invalid ${label} response: expected { accepted: true }`,
+    });
+  }
+  const out: MutationAcceptedResponse = { accepted: true };
+  for (const key of OPTIONAL_MUTATION_STRING_FIELDS) {
+    const desc = Object.getOwnPropertyDescriptor(raw, key);
+    if (desc && desc.value !== undefined) {
+      if (typeof desc.value !== 'string') {
+        throw new LiveRuntimeMutationError({
+          status: 500,
+          code: 'INTERNAL',
+          message: `Invalid ${label} response: field "${key}" must be a string`,
+        });
+      }
+      out[key] = desc.value;
+    }
+  }
+  return out;
 }
 
 async function parseErrorResponse(
@@ -443,13 +482,11 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
           throw err;
         } finally {
           externalSignal?.removeEventListener('abort', onExternalAbort);
-          let lockReleased = true;
           try {
             reader.releaseLock();
           } catch {
-            lockReleased = false;
+            ctrl.abort();
           }
-          void lockReleased;
         }
 
         if (!this.disposed && myGen === this.streamGen && !ctrl.signal.aborted) {
@@ -604,8 +641,7 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
     if (!res.ok) {
       throw await parseErrorResponse(res, 'Failed to start live run');
     }
-    // SAFETY: HTTP 200 /api/runtime/runs response matches MutationAcceptedResponse
-    return (await res.json()) as MutationAcceptedResponse;
+    return parseMutationAcceptedResponse(res, 'start run');
   }
 
   async resolveApprovalGate(
@@ -647,8 +683,7 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
     if (!res.ok) {
       throw await parseErrorResponse(res, 'Failed to resolve Approval Gate');
     }
-    // SAFETY: HTTP 200 /api/runtime/gates/:id/resolve response matches MutationAcceptedResponse
-    return (await res.json()) as MutationAcceptedResponse;
+    return parseMutationAcceptedResponse(res, 'resolve gate');
   }
 
   async pairTarget(request: PairTargetRequest): Promise<RuntimeTargetCapabilities> {
@@ -676,9 +711,16 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
     if (!res.ok) {
       throw await parseErrorResponse(res, 'Failed to pair runtime target', check.value.pairingUri);
     }
-    // SAFETY: HTTP 200 target mutation response carries TargetMutationResponse
-    const json = (await res.json()) as TargetMutationResponse;
-    const validTargets = validateTargetCapabilities(json.targets);
+    return this.applyTargetMutation(res);
+  }
+
+  private async applyTargetMutation(
+    res: Response,
+    removedTargetId?: string,
+  ): Promise<RuntimeTargetCapabilities> {
+    const json: unknown = await res.json();
+    const rawTargets = json && typeof json === 'object' && 'targets' in json ? json.targets : null;
+    const validTargets = validateTargetCapabilities(rawTargets);
     if (!validTargets.ok) {
       throw new LiveRuntimeMutationError({
         status: 500,
@@ -686,10 +728,12 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
         message: validTargets.reason,
       });
     }
-    this.capabilities = {
-      ...this.capabilities,
-      targets: validTargets.value,
-    };
+    this.capabilities = { ...this.capabilities, targets: validTargets.value };
+    if (removedTargetId) {
+      this.cursorByTarget.delete(removedTargetId);
+      this.seenCursorsByTarget.delete(removedTargetId);
+      this.seenEventKeysByTarget.delete(removedTargetId);
+    }
     this.resetTargetScope(validTargets.value.activeTargetId);
     return validTargets.value;
   }
@@ -710,22 +754,7 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
     if (!res.ok) {
       throw await parseErrorResponse(res, 'Failed to select runtime target');
     }
-    // SAFETY: HTTP 200 target mutation response carries TargetMutationResponse
-    const json = (await res.json()) as TargetMutationResponse;
-    const validTargets = validateTargetCapabilities(json.targets);
-    if (!validTargets.ok) {
-      throw new LiveRuntimeMutationError({
-        status: 500,
-        code: 'INTERNAL',
-        message: validTargets.reason,
-      });
-    }
-    this.capabilities = {
-      ...this.capabilities,
-      targets: validTargets.value,
-    };
-    this.resetTargetScope(validTargets.value.activeTargetId);
-    return validTargets.value;
+    return this.applyTargetMutation(res);
   }
 
   async removeTarget(targetId: string): Promise<RuntimeTargetCapabilities> {
@@ -746,25 +775,7 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
     if (!res.ok) {
       throw await parseErrorResponse(res, 'Failed to remove paired target');
     }
-    // SAFETY: HTTP 200 target mutation response carries TargetMutationResponse
-    const json = (await res.json()) as TargetMutationResponse;
-    const validTargets = validateTargetCapabilities(json.targets);
-    if (!validTargets.ok) {
-      throw new LiveRuntimeMutationError({
-        status: 500,
-        code: 'INTERNAL',
-        message: validTargets.reason,
-      });
-    }
-    this.capabilities = {
-      ...this.capabilities,
-      targets: validTargets.value,
-    };
-    this.cursorByTarget.delete(targetId);
-    this.seenCursorsByTarget.delete(targetId);
-    this.seenEventKeysByTarget.delete(targetId);
-    this.resetTargetScope(validTargets.value.activeTargetId);
-    return validTargets.value;
+    return this.applyTargetMutation(res, targetId);
   }
 
   disconnect(nextPhase: LiveConnectionPhase = 'demo'): void {
