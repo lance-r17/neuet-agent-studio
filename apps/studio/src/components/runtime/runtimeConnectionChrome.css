@@ -1,0 +1,743 @@
+/* ================= Runtime Connection Chrome (Ligne Claire Studio Theme) ================= */
+
+.runtime-chrome {
+  --runtime-ink: #2a2421;
+  --runtime-surface: var(--bg-panel, rgba(255, 255, 255, 0.94));
+  --runtime-shell: var(--bg-shell, #f6f7fa);
+  --runtime-text: var(--text-main, #1e2430);
+  --runtime-sub: var(--text-sub, #64748b);
+  --runtime-border: var(--border-col, rgba(30, 36, 48, 0.14));
+  --runtime-accent: var(--accent, #3b76ad);
+  --runtime-accent-soft: var(--accent-soft, rgba(59, 118, 173, 0.12));
+  --runtime-shadow: 0 2px 0 rgba(42, 36, 33, 0.14), var(--card-shadow, 0 10px 26px rgba(15, 23, 42, 0.08));
+  --runtime-pill-bg: rgba(238, 242, 247, 0.92);
+  --runtime-input-bg: #ffffff;
+  --runtime-tone-demo: #64748b;
+  --runtime-tone-connecting: #3b76ad;
+  --runtime-tone-connected: #15803d;
+  --runtime-tone-readonly: #b45309;
+  --runtime-tone-unavailable: #be123c;
+  --runtime-tone-readonly-bg: rgba(254, 243, 199, 0.9);
+  --runtime-tone-degraded-bg: rgba(254, 243, 199, 0.84);
+  --runtime-tone-error-bg: rgba(255, 228, 230, 0.92);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--runtime-text);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.runtime-chrome[data-theme="daylight"] {
+  --runtime-ink: #2a2421;
+  --runtime-surface: var(--bg-panel, rgba(255, 255, 255, 0.94));
+  --runtime-shell: var(--bg-shell, #f6f7fa);
+  --runtime-text: var(--text-main, #1e2430);
+  --runtime-sub: var(--text-sub, #64748b);
+  --runtime-border: var(--border-col, rgba(30, 36, 48, 0.12));
+  --runtime-accent: var(--accent, #3b76ad);
+  --runtime-accent-soft: var(--accent-soft, rgba(59, 118, 173, 0.12));
+  --runtime-shadow: 0 2px 0 rgba(42, 36, 33, 0.14), var(--card-shadow, 0 10px 26px rgba(15, 23, 42, 0.08));
+  --runtime-pill-bg: rgba(238, 242, 247, 0.92);
+  --runtime-input-bg: #ffffff;
+  --runtime-tone-demo: #64748b;
+  --runtime-tone-connecting: #3b76ad;
+  --runtime-tone-connected: #15803d;
+  --runtime-tone-readonly: #b45309;
+  --runtime-tone-unavailable: #be123c;
+  --runtime-tone-readonly-bg: rgba(254, 243, 199, 0.9);
+  --runtime-tone-degraded-bg: rgba(254, 243, 199, 0.84);
+  --runtime-tone-error-bg: rgba(255, 228, 230, 0.92);
+}
+
+.runtime-chrome[data-theme="cyber"] {
+  --runtime-ink: rgba(34, 211, 238, 0.62);
+  --runtime-surface: var(--bg-panel, rgba(26, 23, 48, 0.94));
+  --runtime-shell: var(--bg-shell, #121024);
+  --runtime-text: var(--text-main, #f1f5f9);
+  --runtime-sub: var(--text-sub, #94a3b8);
+  --runtime-border: var(--border-col, rgba(34, 211, 238, 0.24));
+  --runtime-accent: var(--accent, #06b6d4);
+  --runtime-accent-soft: var(--accent-soft, rgba(6, 182, 212, 0.18));
+  --runtime-shadow: 0 2px 0 rgba(9, 8, 20, 0.78), var(--card-shadow, 0 14px 34px rgba(0, 0, 0, 0.55));
+  --runtime-pill-bg: rgba(38, 33, 71, 0.9);
+  --runtime-input-bg: rgba(18, 16, 36, 0.96);
+  --runtime-tone-demo: #94a3b8;
+  --runtime-tone-connecting: #38bdf8;
+  --runtime-tone-connected: #34d399;
+  --runtime-tone-readonly: #fbbf24;
+  --runtime-tone-unavailable: #fb7185;
+  --runtime-tone-readonly-bg: rgba(52, 36, 14, 0.92);
+  --runtime-tone-degraded-bg: rgba(45, 34, 16, 0.88);
+  --runtime-tone-error-bg: rgba(64, 18, 34, 0.92);
+}
+
+.runtime-chrome[data-theme="watercolor"] {
+  --runtime-ink: #3b2e26;
+  --runtime-surface: var(--bg-panel, rgba(255, 252, 246, 0.95));
+  --runtime-shell: var(--bg-shell, #f8f4ec);
+  --runtime-text: var(--text-main, #332922);
+  --runtime-sub: var(--text-sub, #786b5e);
+  --runtime-border: var(--border-col, rgba(68, 53, 40, 0.16));
+  --runtime-accent: var(--accent, #527d5f);
+  --runtime-accent-soft: var(--accent-soft, rgba(82, 125, 95, 0.15));
+  --runtime-shadow: 0 2px 0 rgba(59, 46, 38, 0.14), var(--card-shadow, 2px 8px 22px rgba(74, 56, 38, 0.09));
+  --runtime-pill-bg: rgba(242, 234, 217, 0.92);
+  --runtime-input-bg: #fffdf8;
+  --runtime-tone-demo: #786b5e;
+  --runtime-tone-connecting: #4a8fa8;
+  --runtime-tone-connected: #527d5f;
+  --runtime-tone-readonly: #b46927;
+  --runtime-tone-unavailable: #b2433e;
+  --runtime-tone-readonly-bg: rgba(250, 234, 206, 0.92);
+  --runtime-tone-degraded-bg: rgba(248, 233, 204, 0.86);
+  --runtime-tone-error-bg: rgba(250, 224, 220, 0.92);
+}
+
+@keyframes runtimeChromePulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.42;
+  }
+}
+
+.runtime-chrome__glyph {
+  display: block;
+  flex-shrink: 0;
+}
+
+.runtime-chrome__glyph-arc {
+  animation: runtimeChromePulse 1.3s ease-in-out infinite;
+}
+
+.runtime-chrome__chevron {
+  display: block;
+  flex-shrink: 0;
+}
+
+/* Trigger Pill */
+.runtime-chrome__pill {
+  height: 32px;
+  max-width: 100%;
+  padding: 0 10px 0 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--runtime-ink);
+  background: var(--runtime-pill-bg);
+  color: var(--runtime-text);
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  cursor: pointer;
+  box-shadow: 0 1.5px 0 rgba(42, 36, 33, 0.12);
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
+}
+
+.runtime-chrome__pill:hover,
+.runtime-chrome__pill[aria-expanded="true"] {
+  border-color: var(--runtime-accent);
+}
+
+.runtime-chrome__pill:focus-visible,
+.runtime-chrome__close-btn:focus-visible,
+.runtime-chrome__switch:focus-visible,
+.runtime-chrome__input:focus-visible,
+.runtime-chrome__action-btn:focus-visible,
+.runtime-chrome__retry-btn:focus-visible,
+.runtime-chrome__pair-toggle:focus-visible,
+.runtime-chrome__target-chip:focus-visible,
+.runtime-chrome__target-remove:focus-visible,
+.runtime-chrome__pair-submit:focus-visible {
+  outline: 2px solid var(--runtime-accent);
+  outline-offset: 2px;
+}
+
+.runtime-chrome__pill-status {
+  text-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.runtime-chrome__pill-target {
+  max-width: 104px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--runtime-border);
+  background: var(--runtime-accent-soft);
+  color: var(--runtime-accent);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-wrap: nowrap;
+  min-width: 0;
+}
+
+/* Connection Popover */
+.runtime-chrome__popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(300px, var(--runtime-popover-max-w, calc(100% - 24px)));
+  min-width: min(260px, var(--runtime-popover-max-w, 260px));
+  max-width: var(--runtime-popover-max-w, 300px);
+  max-height: var(--runtime-popover-max-h, 460px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  border-radius: 16px;
+  border: 1.5px solid var(--runtime-ink);
+  background: var(--runtime-surface);
+  color: var(--runtime-text);
+  box-shadow: var(--runtime-shadow);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+}
+
+.runtime-chrome__popover[data-align="right"] {
+  left: auto;
+  right: 0;
+}
+
+.runtime-chrome__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 9px;
+  border-bottom: 1.5px solid var(--runtime-border);
+  background: var(--runtime-shell);
+  flex-shrink: 0;
+}
+
+.runtime-chrome__header-title-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.runtime-chrome__title {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-wrap: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.runtime-chrome__phase-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--runtime-border);
+  background: var(--runtime-pill-bg);
+  color: var(--runtime-sub);
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.runtime-chrome__phase-badge[data-phase="connecting"] {
+  color: var(--runtime-tone-connecting);
+  border-color: var(--runtime-tone-connecting);
+  background: var(--runtime-accent-soft);
+}
+
+.runtime-chrome__phase-badge[data-phase="connected"] {
+  color: var(--runtime-tone-connected);
+  border-color: var(--runtime-tone-connected);
+}
+
+.runtime-chrome__phase-badge[data-phase="read_only"] {
+  color: var(--runtime-tone-readonly);
+  border-color: var(--runtime-tone-readonly);
+  background: var(--runtime-tone-readonly-bg);
+}
+
+.runtime-chrome__phase-badge[data-phase="unavailable"] {
+  color: var(--runtime-tone-unavailable);
+  border-color: var(--runtime-tone-unavailable);
+  background: var(--runtime-tone-error-bg);
+}
+
+.runtime-chrome__close-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  border: 1.5px solid var(--runtime-border);
+  background: var(--runtime-pill-bg);
+  color: var(--runtime-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-left: auto;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.runtime-chrome__close-btn:hover {
+  border-color: var(--runtime-accent);
+}
+
+.runtime-chrome__body {
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Live Backend Switch */
+.runtime-chrome__switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1.5px solid var(--runtime-border);
+  background: var(--runtime-shell);
+}
+
+.runtime-chrome__switch-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.runtime-chrome__switch-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.runtime-chrome__switch-hint {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--runtime-sub);
+  line-height: 1.25;
+}
+
+.runtime-chrome__switch {
+  width: 40px;
+  height: 22px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1.5px solid var(--runtime-ink);
+  background: var(--runtime-pill-bg);
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-left: auto;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.runtime-chrome__switch[aria-checked="true"] {
+  background: var(--runtime-accent);
+  border-color: var(--runtime-ink);
+}
+
+.runtime-chrome__switch-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1.4px solid var(--runtime-ink);
+  background: #ffffff;
+  transform: translateX(0);
+  transition: transform 0.16s ease;
+}
+
+.runtime-chrome__switch[aria-checked="true"] .runtime-chrome__switch-thumb {
+  transform: translateX(18px);
+}
+
+/* Status Banners */
+.runtime-chrome__banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 9px;
+  border-radius: 11px;
+  border: 1.5px solid var(--runtime-border);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.runtime-chrome__banner--readonly {
+  border-color: var(--runtime-tone-readonly);
+  background: var(--runtime-tone-readonly-bg);
+}
+
+.runtime-chrome__banner--degraded {
+  border-color: var(--runtime-tone-readonly);
+  background: var(--runtime-tone-degraded-bg);
+}
+
+.runtime-chrome__banner--error {
+  border-color: var(--runtime-tone-unavailable);
+  background: var(--runtime-tone-error-bg);
+}
+
+.runtime-chrome__banner-icon {
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+
+.runtime-chrome__banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.runtime-chrome__banner-heading {
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.runtime-chrome__banner-text {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.runtime-chrome__degraded-list {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.runtime-chrome__degraded-chip {
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--runtime-tone-readonly);
+  background: var(--runtime-surface);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.runtime-chrome__retry-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.runtime-chrome__retry-hint {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--runtime-sub);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.runtime-chrome__retry-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1.5px solid var(--runtime-ink);
+  background: var(--runtime-pill-bg);
+  color: var(--runtime-text);
+  font-size: 10.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  margin-left: auto;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.runtime-chrome__retry-btn:hover {
+  border-color: var(--runtime-accent);
+  background: var(--runtime-accent-soft);
+}
+
+/* Form Controls */
+.runtime-chrome__section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.runtime-chrome__field-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.runtime-chrome__field-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--runtime-sub);
+  flex: 1 1 auto;
+}
+
+.runtime-chrome__token-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--runtime-tone-connected);
+  color: var(--runtime-tone-connected);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.runtime-chrome__input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.runtime-chrome__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 9px;
+  border: 1.5px solid var(--runtime-border);
+  background: var(--runtime-input-bg);
+  color: var(--runtime-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  transition: border-color 0.14s ease;
+}
+
+.runtime-chrome__input::placeholder {
+  color: var(--runtime-sub);
+  opacity: 0.78;
+}
+
+.runtime-chrome__input:focus {
+  border-color: var(--runtime-accent);
+}
+
+.runtime-chrome__action-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1.5px solid var(--runtime-ink);
+  background: var(--runtime-accent-soft);
+  color: var(--runtime-text);
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  text-wrap: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+}
+
+.runtime-chrome__action-btn:hover:not(:disabled) {
+  border-color: var(--runtime-accent);
+  background: var(--runtime-accent);
+  color: #ffffff;
+}
+
+.runtime-chrome__action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Capability-Gated Targets & Pairing */
+.runtime-chrome__targets-section {
+  padding-top: 8px;
+  border-top: 1.5px solid var(--runtime-border);
+}
+
+.runtime-chrome__pair-toggle {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--runtime-ink);
+  background: var(--runtime-pill-bg);
+  color: var(--runtime-text);
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  text-wrap: nowrap;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.runtime-chrome__pair-toggle:hover,
+.runtime-chrome__pair-toggle[aria-expanded="true"] {
+  border-color: var(--runtime-accent);
+  background: var(--runtime-accent-soft);
+}
+
+.runtime-chrome__targets-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.runtime-chrome__target-item {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border-radius: 10px;
+  border: 1.5px solid var(--runtime-border);
+  background: var(--runtime-shell);
+  overflow: hidden;
+}
+
+.runtime-chrome__target-item[data-active="true"] {
+  border-color: var(--runtime-accent);
+  background: var(--runtime-accent-soft);
+}
+
+.runtime-chrome__target-item[data-reachable="false"] {
+  border-style: dashed;
+  opacity: 0.72;
+}
+
+.runtime-chrome__target-chip {
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--runtime-text);
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 220px;
+  cursor: pointer;
+}
+
+.runtime-chrome__target-chip:disabled {
+  cursor: not-allowed;
+}
+
+.runtime-chrome__target-glyph {
+  flex-shrink: 0;
+}
+
+.runtime-chrome__target-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-wrap: nowrap;
+  min-width: 0;
+}
+
+.runtime-chrome__target-kind {
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--runtime-pill-bg);
+  color: var(--runtime-sub);
+  font-size: 9px;
+  font-weight: 800;
+  text-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.runtime-chrome__target-remove {
+  width: 24px;
+  height: 28px;
+  border: none;
+  border-left: 1px solid var(--runtime-border);
+  background: transparent;
+  color: var(--runtime-sub);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease;
+}
+
+.runtime-chrome__target-remove:hover {
+  background: var(--runtime-tone-error-bg);
+}
+
+.runtime-chrome__empty-hint {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--runtime-sub);
+}
+
+.runtime-chrome__pair-form {
+  margin-top: 4px;
+  padding: 9px;
+  border-radius: 12px;
+  border: 1.5px solid var(--runtime-border);
+  background: var(--runtime-shell);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.runtime-chrome__pair-submit {
+  margin-top: 2px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1.5px solid var(--runtime-ink);
+  background: var(--runtime-accent);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: opacity 0.14s ease, filter 0.14s ease;
+}
+
+.runtime-chrome__pair-submit:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.runtime-chrome__pair-submit:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.runtime-chrome__footer {
+  padding: 8px 12px 10px;
+  border-top: 1.5px solid var(--runtime-border);
+  background: var(--runtime-shell);
+  font-size: 10.5px;
+  flex-shrink: 0;
+}
+
+/* Deterministic Reduced-Motion & Freeze Neutralization */
+[data-reduced-motion="true"] .runtime-chrome,
+[data-reduced-motion="true"] .runtime-chrome *,
+[data-reduced-motion="true"] .runtime-chrome *::before,
+[data-reduced-motion="true"] .runtime-chrome *::after,
+.runtime-chrome[data-reduced-motion="true"],
+.runtime-chrome[data-reduced-motion="true"] *,
+.runtime-chrome[data-reduced-motion="true"] *::before,
+.runtime-chrome[data-reduced-motion="true"] *::after,
+body[data-freeze="true"] .runtime-chrome,
+body[data-freeze="true"] .runtime-chrome *,
+body[data-freeze="true"] .runtime-chrome *::before,
+body[data-freeze="true"] .runtime-chrome *::after {
+  animation: none !important;
+  transition: none !important;
+}
