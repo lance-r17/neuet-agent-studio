@@ -600,11 +600,11 @@ export function StageConversationOverlay({
     return () => ro.disconnect();
   }, [viewportRef]);
 
-  const activeCalloutIds = useMemo(() => callouts.map((c) => c.id).join('|'), [callouts]);
   const discreteCaptionKeyRef = useRef<string>('');
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>('');
 
-  const { placedCallouts, placedCaption } = useMemo(() => {
+  const { placedCallouts, placedCaption } = useMemo<{ placedCallouts: PlacedCalloutBox[]; placedCaption: PlacedCaptionBox | null }>(() => {
+    void measureTick;
     const layerEl = layerRef.current;
     const vpEl = viewportRef.current;
     const vpRect = vpEl?.getBoundingClientRect?.();
@@ -646,15 +646,15 @@ export function StageConversationOverlay({
         viewportMode,
       });
       return {
-        placedCallouts: [] as PlacedCalloutBox[],
+        placedCallouts: [],
         placedCaption: placedCap,
       };
     }
 
     if (isCaptionSpeed) {
       return {
-        placedCallouts: [] as PlacedCalloutBox[],
-        placedCaption: null as PlacedCaptionBox | null,
+        placedCallouts: [],
+        placedCaption: null,
       };
     }
 
@@ -707,10 +707,9 @@ export function StageConversationOverlay({
 
     return {
       placedCallouts: placed,
-      placedCaption: null as PlacedCaptionBox | null,
+      placedCaption: null,
     };
   }, [
-    activeCalloutIds,
     agents,
     callouts,
     camGroupRef,

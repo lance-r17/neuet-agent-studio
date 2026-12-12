@@ -452,6 +452,8 @@ describe('Phase 1 Spatial Loop Overlays & Output Outbox Station', () => {
         expect(html).toContain('data-vector-icon="proto_handoff"');
         expect(html).toContain('OUTPUT #8');
         expect(html).toContain('Verified Archive');
+        expect(html).toContain('role="button"');
+        expect(html).toContain('tabindex="0"');
       }
     }
   });

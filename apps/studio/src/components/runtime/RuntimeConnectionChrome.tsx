@@ -499,7 +499,7 @@ export function RuntimeConnectionChrome({
 
     const handleDocumentPointerDown = (event: PointerEvent) => {
       const rootEl = rootRef.current;
-      const target = event.target as Parameters<HTMLDivElement['contains']>[0] | null;
+      const target = /* SAFETY: DOM event target accepted by HTMLDivElement.contains and mock test elements */ event.target as Parameters<HTMLDivElement['contains']>[0] | null;
       if (rootEl && target && rootEl.contains(target)) {
         return;
       }
@@ -553,12 +553,12 @@ export function RuntimeConnectionChrome({
   const shouldRenderAuthToken = showAuthTokenInput ?? Boolean(onApplyAuthToken);
   const showPairingSection = liveEnabled && Boolean(supportsPairing);
 
-  const popoverStyle: CSSProperties = {};
+  const popoverStyle: CSSProperties & Record<`--runtime-popover-${string}`, string | undefined> = {};
   if (typeof maxWidthPx === 'number' && Number.isFinite(maxWidthPx) && maxWidthPx > 0) {
-    (popoverStyle as Record<string, string>)['--runtime-popover-max-w'] = `${Math.round(maxWidthPx)}px`;
+    popoverStyle['--runtime-popover-max-w'] = `${Math.round(maxWidthPx)}px`;
   }
   if (typeof maxHeightPx === 'number' && Number.isFinite(maxHeightPx) && maxHeightPx > 0) {
-    (popoverStyle as Record<string, string>)['--runtime-popover-max-h'] = `${Math.round(maxHeightPx)}px`;
+    popoverStyle['--runtime-popover-max-h'] = `${Math.round(maxHeightPx)}px`;
   }
 
   const handlePillClick = () => {
@@ -622,23 +622,24 @@ export function RuntimeConnectionChrome({
     submitRuntimeUrl();
   };
 
-  const submitAuthToken = () => {
-    const trimmed = authTokenDraft.trim();
-    if (!trimmed) {
-      return;
-    }
-    setAuthTokenDraft('');
-    if (!onApplyAuthToken) {
-      return;
-    }
+  const invokeWriteOnlySecretCallback = (invoke: () => unknown, wipeDrafts: () => void) => {
     try {
-      const pending = onApplyAuthToken(trimmed);
-      if (pending && typeof (pending as PromiseLike<void>).then === 'function') {
-        void Promise.resolve(pending).catch(() => {});
+      const pending = invoke();
+      if (pending && typeof pending === 'object' && 'then' in pending && typeof pending.then === 'function') {
+        void Promise.resolve(pending).catch(() => { wipeDrafts(); });
       }
     } catch {
-      // Keep credential write-only and avoid surfacing secret values.
+      // Keep credential/pairing drafts write-only on sync error without logging secrets.
+      wipeDrafts();
     }
+  };
+
+  const submitAuthToken = () => {
+    const trimmed = authTokenDraft.trim();
+    if (!trimmed) return;
+    setAuthTokenDraft('');
+    if (!onApplyAuthToken) return;
+    invokeWriteOnlySecretCallback(() => onApplyAuthToken(trimmed), () => setAuthTokenDraft(''));
   };
 
   const handleAuthFormSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -662,32 +663,21 @@ export function RuntimeConnectionChrome({
   };
 
   const submitPairTarget = () => {
-    if (submittingPair) {
-      return;
-    }
+    if (submittingPair) return;
     const trimmedUri = pairingUriDraft.trim();
     const trimmedAlias = pairingAliasDraft.trim();
-    if (!trimmedUri) {
-      return;
-    }
-    // Synchronously wipe write-only drafts prior to invoking callback.
-    setPairingUriDraft('');
-    setPairingAliasDraft('');
-    if (!onPairTarget) {
-      return;
-    }
+    if (!trimmedUri) return;
+    const wipePairingDrafts = () => {
+      setPairingUriDraft('');
+      setPairingAliasDraft('');
+    };
+    wipePairingDrafts();
+    if (!onPairTarget) return;
     const payload: RuntimePairTargetPayload = {
       pairingUri: trimmedUri,
       alias: trimmedAlias || undefined,
     };
-    try {
-      const pending = onPairTarget(payload);
-      if (pending && typeof (pending as PromiseLike<void>).then === 'function') {
-        void Promise.resolve(pending).catch(() => {});
-      }
-    } catch {
-      // Keep pairing secret write-only and avoid restoring or logging it.
-    }
+    invokeWriteOnlySecretCallback(() => onPairTarget(payload), wipePairingDrafts);
   };
 
   const handlePairFormSubmit = (event: FormEvent<HTMLFormElement>) => {

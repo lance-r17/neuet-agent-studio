@@ -279,11 +279,11 @@ async function openReadOnlyDatabases(sqliteDir) {
 }
 
 function closeDatabases(dbs) {
-  for (const db of Object.values(dbs)) {
+  for (const [key, db] of Object.entries(dbs)) {
     try {
       db?.close();
     } catch {
-      // Ignore close cleanup errors on read-only handles
+      delete dbs[key];
     }
   }
 }

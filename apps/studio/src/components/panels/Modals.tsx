@@ -731,10 +731,8 @@ export const WorkspaceModals: React.FC<{
     const updatePopoverPosition = () => {
       const popEl = popRef.current;
       const shellEl =
-        (popEl?.closest('[data-testid="desktop-shell"]') as HTMLElement | null) ??
-        (typeof document !== 'undefined'
-          ? (document.querySelector('[data-testid="desktop-shell"]') as HTMLElement | null)
-          : null);
+        popEl?.closest<HTMLElement>('[data-testid="desktop-shell"]') ??
+        (typeof document !== 'undefined' ? document.querySelector<HTMLElement>('[data-testid="desktop-shell"]') : null);
       const shellRect = shellEl?.getBoundingClientRect();
       const shellLeft = shellRect?.left ?? 0;
       const shellTop = shellRect?.top ?? 0;

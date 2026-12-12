@@ -118,6 +118,7 @@ export function StudioRightWorkbench({
   useEffect(() => {
     if (!popoverOpen || typeof document === 'undefined') return undefined;
     const onPointerDown = (ev: PointerEvent) => {
+      // SAFETY: DOM PointerEvent.target in pointerdown is a Node when non-null.
       const target = ev.target as Node | null;
       if (target && switcherWrapRef.current?.contains(target)) {
         return;
@@ -198,9 +199,9 @@ export function StudioRightWorkbench({
   const currentSpeed: ReplaySpeed = replaySession?.speed ?? 1;
   const isComplete = Boolean(replaySession && replaySession.progress >= 1 && replaySession.paused);
 
-  const cardStyle: CSSProperties | undefined =
+  const cardStyle: (CSSProperties & { '--right-workbench-custom-width': string }) | undefined =
     customWidthPx !== null
-      ? ({ '--right-workbench-custom-width': `${Math.max(minW, Math.min(maxW, customWidthPx))}px` } as CSSProperties)
+      ? { '--right-workbench-custom-width': `${Math.max(minW, Math.min(maxW, customWidthPx))}px` }
       : undefined;
 
   return (

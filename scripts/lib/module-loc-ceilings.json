@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "defaultMaxLines": 800,
+  "specialCaps": {
+    "scripts/check-factory.mjs": 599
+  },
+  "ceilings": {
+    "apps/studio/src/App.tsx": 981,
+    "apps/studio/src/components/icons/VectorIconSvg.tsx": 1164,
+    "apps/studio/src/components/mobile/MobileShell.tsx": 1063,
+    "apps/studio/src/components/panels/Modals.tsx": 833,
+    "apps/studio/src/components/panels/WorkflowPanels.tsx": 1612,
+    "apps/studio/src/components/runtime/RuntimeConnectionChrome.tsx": 1061,
+    "apps/studio/src/components/sprites/AgentSprite.tsx": 1313,
+    "apps/studio/src/components/sprites/CharacterHead.tsx": 901,
+    "apps/studio/src/components/sprites/RoleLoadoutAttachments.tsx": 1026,
+    "apps/studio/src/components/stage/ChoreographyGlyphs.tsx": 961,
+    "apps/studio/src/components/stage/EphemeralHoloRigSvg.tsx": 885,
+    "apps/studio/src/components/stage/IsoCanvas.tsx": 2708,
+    "apps/studio/src/components/stage/SpatialLoopOverlays.tsx": 1254,
+    "apps/studio/src/components/stage/StageConversationOverlay.tsx": 824,
+    "apps/studio/src/components/timeline/StageTimelineDeck.tsx": 2410,
+    "apps/studio/src/components/timeline/TimelineClip.tsx": 868,
+    "apps/studio/src/engine/blueprints/roomBlueprints.ts": 1100,
+    "apps/studio/src/engine/choreography.ts": 7988,
+    "apps/studio/src/engine/factoryTraceLoader.ts": 848,
+    "apps/studio/src/engine/fixtures/choreoHarnessFixtures.ts": 1178,
+    "apps/studio/src/engine/fixtures/nasFactoryThreads.ts": 16842,
+    "apps/studio/src/engine/mockScenarioAdapter.ts": 1647,
+    "apps/studio/src/engine/spatialLoops.ts": 804,
+    "apps/studio/src/engine/types.ts": 1041,
+    "apps/studio/src/store/slices/chromeSlice.ts": 1043,
+    "apps/studio/src/store/slices/replaySlice.ts": 2197,
+    "apps/studio/src/store/slices/runtimeSlice.ts": 5347,
+    "apps/studio/src/store/slices/spatialSlice.ts": 1067,
+    "packages/runtime-server/src/fixtureProvider.ts": 886,
+    "scripts/capture-ui-evidence.mjs": 1057,
+    "scripts/extract-orca-sprints.mjs": 4245,
+    "scripts/lib/ci-diff-classifier.mjs": 1053
+  }
+}

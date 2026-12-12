@@ -23,6 +23,25 @@ import type {
 } from '../../engine/types';
 import type { ChromeHooks, SpatialHooksForRuntime, StateAccess, WorkspaceState } from './types';
 
+function mergeParticipantLoadouts(
+  base: Record<AgentId, AgentLoadout>,
+  patch?: Partial<Record<AgentId, AgentLoadout>>,
+): Record<AgentId, AgentLoadout> {
+  if (!patch) return base;
+  return {
+    ara: patch.ara ?? base.ara,
+    miro: patch.miro ?? base.miro,
+    remi: patch.remi ?? base.remi,
+    ace: patch.ace ?? base.ace,
+    zoe: patch.zoe ?? base.zoe,
+    kai: patch.kai ?? base.kai,
+    luna: patch.luna ?? base.luna,
+    leo: patch.leo ?? base.leo,
+    nia: patch.nia ?? base.nia,
+    finn: patch.finn ?? base.finn,
+  };
+}
+
 let compiledFactoryCache: Record<string, StudioThread> | null = null;
 
 function getCompiledFactoryThreads(): Record<string, StudioThread> {
@@ -338,10 +357,7 @@ export function selectDisplayedLoadouts(
   }
   const thread = selectDisplayedThread(state);
   if (thread && (thread.origin === 'recorded' || selectIsViewingNonAuthoritativeContext(state))) {
-    const merged = {
-      ...state.agentLoadouts,
-      ...thread.participantLoadouts,
-    } as Record<AgentId, AgentLoadout>;
+    const merged = mergeParticipantLoadouts(state.agentLoadouts, thread.participantLoadouts);
     DISPLAYED_LOADOUTS_CACHE.set(state, merged);
     return merged;
   }
@@ -387,10 +403,7 @@ export function selectBoundStageProjection(state: WorkspaceState): StageWorldSna
       baseSnapshot = {
         rooms,
         activeAgentIds: squad,
-        agentLoadouts: { ...state.agentLoadouts, ...thread.participantLoadouts } as Record<
-          AgentId,
-          AgentLoadout
-        >,
+        agentLoadouts: mergeParticipantLoadouts(state.agentLoadouts, thread.participantLoadouts),
         agents,
         propState: { ...state.propState },
         archivedOutputCount: thread.archivedOutputs.length,

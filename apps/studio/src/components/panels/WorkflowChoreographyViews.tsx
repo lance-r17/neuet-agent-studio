@@ -99,11 +99,13 @@ export function ActiveNowParallelDeck({
 
       <ul className="active-now-deck__list">
         {items.map((item) => {
-          const isDeterminate =
-            typeof item.progress === 'number' && Number.isFinite(item.progress);
-          const progressPct = isDeterminate
-            ? Math.round(clampUnitProgress(item.progress as number) * 100)
-            : null;
+          const progressVal =
+            typeof item.progress === 'number' && Number.isFinite(item.progress)
+              ? item.progress
+              : null;
+          const isDeterminate = progressVal !== null;
+          const progressPct =
+            progressVal !== null ? Math.round(clampUnitProgress(progressVal) * 100) : null;
           const roleIcon = ROLE_ICON_MAP[item.roleId];
           const mcpIcon = item.mcpId ? MCP_MODULE_ICON_MAP[item.mcpId] : null;
 

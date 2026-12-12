@@ -179,4 +179,27 @@ describe('@nas/shared-contracts validators & role specs', () => {
     );
     expect(validateAgentLoadout(loadout.role, loadout.mcp, loadout.protocol).ok).toBe(true);
   });
+
+  it('validates all 8 canonical RuntimeEvent variants and rejects malformed events without wide casts', () => {
+    const validSamples = [
+      { event: 'run.started', ts: '2026-12-12T00:00:00Z', from: 'ara', target: 'squad' },
+      { event: 'task.assigned', ts: '2026-12-12T00:00:01Z', from: 'ara', to: 'kai', role: 'builder' },
+      { event: 'tool.invoked', ts: '2026-12-12T00:00:02Z', from: 'kai', tool: 'git status' },
+      { event: 'dossier.relayed', ts: '2026-12-12T00:00:03Z', from: 'kai', to: 'ara', dossierKind: 'impl' },
+      { event: 'qa.completed', ts: '2026-12-12T00:00:04Z', from: 'leo', to: 'kai', verdict: 'PASS' },
+      { event: 'hitl.requested', ts: '2026-12-12T00:00:05Z', from: 'ara', gateId: 'g-1', gateKind: 'merge_signoff' },
+      { event: 'hitl.resolved', ts: '2026-12-12T00:00:06Z', from: 'owner', gateId: 'g-1', decision: 'approved' },
+      { event: 'output.archived', ts: '2026-12-12T00:00:07Z', from: 'ara', to: 'archive', pr: 55 },
+    ];
+    for (const raw of validSamples) {
+      const res = validateRuntimeEvent(raw);
+      expect(res.ok, JSON.stringify(raw)).toBe(true);
+    }
+
+    expect(validateRuntimeEvent({ event: 'unknown.event', ts: '2026-12-12T00:00:00Z' }).ok).toBe(false);
+    expect(validateRuntimeEvent({ event: 'qa.completed', ts: '2026-12-12T00:00:00Z', verdict: 'MAYBE' }).ok).toBe(false);
+    expect(validateRuntimeEvent({ event: 'hitl.requested', ts: '2026-12-12T00:00:00Z', gateKind: 'bogus' }).ok).toBe(false);
+    expect(validateRuntimeEvent({ event: 'hitl.resolved', ts: '2026-12-12T00:00:00Z', from: 'rogue' }).ok).toBe(false);
+    expect(validateRuntimeEvent(null).ok).toBe(false);
+  });
 });

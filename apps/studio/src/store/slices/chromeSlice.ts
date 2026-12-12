@@ -364,7 +364,7 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
         manageTeamModalOpen: open,
         commandPopoverKind: open ? null : state.commandPopoverKind,
         ...(open
-          ? { mobileTab: 'squads' as MobileTabId, sheetDetent: 'full' as SheetDetent }
+          ? ({ mobileTab: 'squads', sheetDetent: 'full' } satisfies Partial<WorkspaceState>)
           : {}),
       });
     },
@@ -375,15 +375,15 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
         roleCodexModalOpen: open,
         commandPopoverKind: open ? null : state.commandPopoverKind,
         ...(open
-          ? {
-              mobileTab: 'dex' as MobileTabId,
+          ? ({
+              mobileTab: 'dex',
               sheetDetent:
                 state.sheetDetent === 'collapsed' || state.sheetDetent === 'peek'
-                  ? ('half' as SheetDetent)
+                  ? 'half'
                   : state.sheetDetent,
-            }
+            } satisfies Partial<WorkspaceState>)
           : state.mobileTab === 'dex'
-            ? { mobileTab: 'stage' as MobileTabId, sheetDetent: 'collapsed' as SheetDetent }
+            ? ({ mobileTab: 'stage', sheetDetent: 'collapsed' } satisfies Partial<WorkspaceState>)
             : {}),
       });
     },
@@ -988,11 +988,10 @@ export function createChromeSlice({ autoAnimate, stateAccess, replay }: ChromeSl
         mobileAgentSubTab: 'outputs',
         commandPopoverKind: null,
         ...(opts.openMobileSheet
-          ? {
-              mobileTab: 'agent' as MobileTabId,
-              sheetDetent:
-                state.sheetDetent === 'full' ? ('full' as SheetDetent) : ('half' as SheetDetent),
-            }
+          ? ({
+              mobileTab: 'agent',
+              sheetDetent: state.sheetDetent === 'full' ? 'full' : 'half',
+            } satisfies Partial<WorkspaceState>)
           : {}),
       });
     },

@@ -11,6 +11,7 @@ import {
   resolveOutputProvenanceFocus,
 } from '../choreography';
 import { assignAgentsToRooms } from '../coordination';
+import { mergeChangedPropStateMut } from '../propStateMerge';
 import type { ArchivedOutputEntry, AgentId, AgentLoadout, RuntimeEvent, ThreadEntry } from '../types';
 
 function makeQuadSnapshot(opts?: { singleRoom?: boolean }) {
@@ -231,5 +232,16 @@ describe('Pure Choreography Compiler & Evaluator (C2)', () => {
     expect(pres.activeByAgent.map((a) => a.agentId)).toEqual(['kai', 'zoe']);
     // Reverse chronological with newest ingestSeq breaking exact timestamp ties
     expect(pres.historyEntries.map((h) => h.id)).toEqual(['t6', 't5', 't1']);
+  });
+
+  it('merges changed PropInteractionState fields without mutating baseline values (mergeChangedPropStateMut)', () => {
+    const baseline = makeQuadSnapshot().propState;
+    const target = { ...baseline, cmdScreenSlide: 4 };
+    const source = { ...baseline, plantBloomed: true, holoTableMode: 'floating' as const };
+    mergeChangedPropStateMut(target, source, baseline);
+    expect(target.cmdScreenSlide).toBe(4);
+    expect(target.plantBloomed).toBe(true);
+    expect(target.holoTableMode).toBe('floating');
+    expect(baseline.plantBloomed).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
-import { type KeyboardEvent, type MouseEvent, type ReactElement, useId } from 'react';
+import { type KeyboardEvent, type ReactElement, useId } from 'react';
 import type { ThemeId, ThemePalette } from '../../engine/types';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
-import type { PropEventHandlers } from './types';
+import type { PropActivationEvent, PropEventHandlers } from './types';
 import '../stage/versionDVisuals.css';
 
 export type OutputMonumentLayoutMode = 'standard' | 'compact';
@@ -80,19 +80,19 @@ export function OutputOutboxStation({
   const clampedArrival = clampProgress(arrivalProgress);
   const arrivalPulse = clampedArrival !== null ? Math.sin(clampedArrival * Math.PI) : 0;
 
-  const handleClick =
-    onClick || events?.onClick
-      ? (ev: MouseEvent<SVGGElement>) => {
-          events?.onClick?.(ev);
-          onClick?.();
-        }
-      : undefined;
+  const hasActivation = Boolean(onClick || events?.onClick);
+  const activateOutbox = (ev: PropActivationEvent) => {
+    events?.onClick?.(ev);
+    onClick?.();
+  };
 
-  const handleKeyDown = handleClick
+  const handleClick = hasActivation ? activateOutbox : undefined;
+
+  const handleKeyDown = hasActivation
     ? (ev: KeyboardEvent<SVGGElement>) => {
         if (ev.key === 'Enter' || ev.key === ' ') {
           ev.preventDefault();
-          handleClick(ev as unknown as MouseEvent<SVGGElement>);
+          activateOutbox(ev);
         }
       }
     : undefined;

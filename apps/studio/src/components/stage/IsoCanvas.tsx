@@ -48,7 +48,7 @@ import type {
 } from '../../engine/types';
 import type { LabelsMode } from '../../engine/urlHarness';
 import type { ViewportMode } from '../../hooks/useViewportMode';
-import { buildRoomFurnitureEntries, type DepthItem } from '../furniture/RoomFurnitureRenderer';
+import { buildRoomFurnitureEntries, type DepthItem, type PropActivationEvent } from '../furniture/RoomFurnitureRenderer';
 import { FrontPortraitSvg } from '../icons/FrontPortraitSvg';
 import { VectorIconSvg } from '../icons/VectorIconSvg';
 import {
@@ -65,8 +65,6 @@ import {
 import {
   EphemeralHoloRigSvg,
   type EphemeralHoloRigSvgProps,
-  type HoloRigPhase,
-  type HoloRigVerdict,
 } from './EphemeralHoloRigSvg';
 import { SmartTransferSvg } from './SmartTransferSvg';
 import {
@@ -593,8 +591,9 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       if (!cancelled) {
         const travel = Math.hypot(e.clientX - rec.startX, e.clientY - rec.startY);
         const isTap = meta.maxPointers === 1 && travel <= TAP_MAX_TRAVEL_PX;
-        if (isTap && viewportRef.current?.contains(e.target as Node)) {
-          const targetEl = e.target instanceof Element ? e.target : null;
+        const targetNode = /* SAFETY: PointerEvent.target is a DOM Node (or mock Node) in pointer handlers */ e.target as Node | null;
+        if (isTap && targetNode && viewportRef.current?.contains(targetNode)) {
+          const targetEl = /* SAFETY: DOM Element or null passed to isInteractiveStageEntity */ e.target as Element | null;
           if (!isInteractiveStageEntity(targetEl)) {
             if (!isReplaying && !effectiveSpliceMode && !effectivePickerTarget && selectedAgentId) {
               const clickUV = clientEventToWorldUV(e.clientX, e.clientY);
@@ -674,7 +673,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     const meta = gestureMetaRef.current;
     meta.maxPointers = Math.max(meta.maxPointers, pointers.size);
 
-    const targetEl = e.target instanceof Element ? e.target : null;
+    const targetEl = /* SAFETY: PointerEvent.target is an Element or null in pointerdown handlers */ e.target as Element | null;
     const onEntity = isInteractiveStageEntity(targetEl);
 
     if (pointers.size === 1) {
@@ -730,14 +729,17 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
   const handlePropClickInternal = useCallback(
     (
       propKey: PropKey,
-      ev: React.MouseEvent,
+      ev: PropActivationEvent,
       ru?: number | null,
       rv?: number | null,
       subKey?: string,
     ) => {
       ev.stopPropagation();
       if (isReplaying) return;
-      const clickUV = clientEventToWorldUV(ev.clientX, ev.clientY);
+      const clickUV =
+        typeof ev.clientX === 'number' && typeof ev.clientY === 'number'
+          ? clientEventToWorldUV(ev.clientX, ev.clientY)
+          : null;
       onPropClick(propKey, {
         ru,
         rv,
@@ -1034,6 +1036,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     handleHoverTip,
     handlePropClickInternal,
     isSpotlightActive,
+    rooms,
     seatedByChairSlot,
     sortedRooms,
     targetRoomSet,
@@ -1125,11 +1128,11 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
         x: pt.x,
         y: pt.y,
         kind: rig.kind,
-        phase: rig.phase as HoloRigPhase,
+        phase: rig.phase,
         phaseProgress: rig.phaseProgress,
         facing: rigFacing,
         scale: 1,
-        verdict: rig.verdict as HoloRigVerdict | undefined,
+        verdict: rig.verdict,
         rigId: rig.id,
         theme: T.id,
         T,
@@ -1183,7 +1186,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
               x={pt.x}
               y={pt.y}
               kind="holo_easel"
-              phase={(ov.rigPhase ?? 'active') as HoloRigPhase}
+              phase={ov.rigPhase ?? 'active'}
               phaseProgress={ov.rigPhaseProgress ?? 0.5}
               facing={1}
               scale={1}
@@ -1728,8 +1731,6 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     pendingApprovalGate,
     sheetDetent,
     squadDrawerOpen,
-    timelineDockSide,
-    timelineOpen,
     viewportMode,
   ]);
 
@@ -1773,9 +1774,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       anchorY = stageH * 0.5 + (vbY - 80) * scale;
     }
 
-    const cardEl = overlayLayerRef.current?.querySelector(
-      '[data-testid="approval-gate-card"]',
-    ) as HTMLElement | null;
+    const cardEl = overlayLayerRef.current?.querySelector<HTMLElement>('[data-testid="approval-gate-card"]');
     const cardHeight = cardEl?.offsetHeight || (viewportMode === 'mobile' ? 178 : 184);
 
     let safeLeft = 0;
@@ -1786,7 +1785,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       safeRight = parseFloat(rootComputed.getPropertyValue('--safe-area-right')) || 0;
     }
 
-    const rootContainer = (vpEl.closest('#root') ?? document.body) as Element;
+    const rootContainer = vpEl.closest('#root') ?? document.body;
     const obstacles: Array<{ left: number; top: number; right: number; bottom: number }> = [];
     for (const el of Array.from(rootContainer.querySelectorAll(STAGE_OBSTACLE_SELECTORS))) {
       const rect = el.getBoundingClientRect();
@@ -1815,7 +1814,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
       viewportMode === 'mobile'
         ? '[data-testid="mobile-stage-command-bar"]'
         : '[data-testid="bottom-studio-deck"], [data-testid="desktop-bottom-dock"]';
-    const bottomBarEl = rootContainer.querySelector(bottomBarSelector) as HTMLElement | null;
+    const bottomBarEl = rootContainer.querySelector<HTMLElement>(bottomBarSelector);
     let bottomChromeReserve: number | undefined;
     if (bottomBarEl) {
       const barRect = bottomBarEl.getBoundingClientRect();
@@ -1829,9 +1828,9 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
 
     let rightChromeReserve: number | undefined;
     if (viewportMode === 'desktop') {
-      const rightEl = rootContainer.querySelector(
+      const rightEl = rootContainer.querySelector<HTMLElement>(
         '[data-testid="studio-right-workbench"] .studio-right-workbench__card, [data-testid="desktop-inspector-dock"] .desktop-inspector-dock__card, [data-testid="desktop-build-panel"]',
-      ) as HTMLElement | null;
+      );
       if (rightEl) {
         const rightRect = rightEl.getBoundingClientRect();
         if (rightRect.width > 0 && rightRect.height > 0) {
@@ -1872,9 +1871,7 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     );
 
     if (runtimePopoverOpen && onYieldRuntimePopoverForGate) {
-      const popEl = rootContainer.querySelector(
-        '[data-testid="runtime-connection-popover"]',
-      ) as HTMLElement | null;
+      const popEl = rootContainer.querySelector<HTMLElement>('[data-testid="runtime-connection-popover"]');
       if (popEl) {
         const popRect = popEl.getBoundingClientRect();
         if (popRect.width > 0 && popRect.height > 0) {
@@ -1911,8 +1908,6 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     runtimePopoverOpen,
     sheetDetent,
     squadDrawerOpen,
-    timelineDockSide,
-    timelineOpen,
     viewportMode,
   ]);
 
@@ -1923,6 +1918,8 @@ export const IsoCanvas: React.FC<IsoCanvasProps> = ({
     desktopHelpOpen,
     commandPopoverKind,
     runtimePopoverOpen,
+    timelineDockSide,
+    timelineOpen,
     T.id,
   ]);
 

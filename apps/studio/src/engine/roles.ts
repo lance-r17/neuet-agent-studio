@@ -40,6 +40,7 @@ export interface McpModuleDef {
 }
 
 function buildMcpModules(): Record<McpModuleId, McpModuleDef> {
+  // SAFETY: loop iterates every McpModuleId in MCP_MODULE_ORDER.
   const out = {} as Record<McpModuleId, McpModuleDef>;
   for (const id of MCP_MODULE_ORDER) {
     out[id] = {
@@ -54,6 +55,7 @@ function buildMcpModules(): Record<McpModuleId, McpModuleDef> {
 export const MCP_MODULES: Record<McpModuleId, McpModuleDef> = buildMcpModules();
 
 function buildProtocols(): Record<ProtocolId, { id: ProtocolId; icon: VectorIconId }> {
+  // SAFETY: loop iterates every ProtocolId in PROTOCOL_ORDER.
   const out = {} as Record<ProtocolId, { id: ProtocolId; icon: VectorIconId }>;
   for (const id of PROTOCOL_ORDER) {
     out[id] = { id, icon: PROTOCOL_ICON_MAP[id] };
@@ -91,6 +93,7 @@ export interface RoleSpec {
 }
 
 function buildRolesSpec(): Record<RoleId, RoleSpec> {
+  // SAFETY: loop iterates every RoleId in ROLE_ORDER.
   const spec = {} as Record<RoleId, RoleSpec>;
   for (const roleId of ROLE_ORDER) {
     const contract = ROLES_CONTRACT_SPEC[roleId];

@@ -7,9 +7,14 @@ export interface DepthItem {
   node: React.ReactNode;
 }
 
+export type PropActivationEvent = Pick<React.SyntheticEvent, 'stopPropagation'> & {
+  clientX?: number;
+  clientY?: number;
+};
+
 export type PropClickCallback = (
   propKey: PropKey,
-  ev: React.MouseEvent,
+  ev: PropActivationEvent,
   ru?: number | null,
   rv?: number | null,
   subKey?: string,
@@ -20,7 +25,7 @@ export type HoverTipCallback = (text: string, ev: React.MouseEvent) => void;
 export interface PropEventHandlers {
   'data-testid'?: string;
   'aria-label'?: string;
-  onClick?: (ev: React.MouseEvent) => void;
+  onClick?: (ev: PropActivationEvent) => void;
   onMouseEnter?: (ev: React.MouseEvent) => void;
   onMouseLeave?: () => void;
 }
@@ -39,7 +44,7 @@ export function bindPropEvents(
   return {
     'data-testid': `stage-prop-${propKey}`,
     'aria-label': tip,
-    onClick: (ev: React.MouseEvent) => onPropClick(propKey, ev, rU, rV, subKey),
+    onClick: (ev: PropActivationEvent) => onPropClick(propKey, ev, rU, rV, subKey),
     onMouseEnter: (ev: React.MouseEvent) => onHoverTip?.(tip, ev),
     onMouseLeave: onHideTip,
   };

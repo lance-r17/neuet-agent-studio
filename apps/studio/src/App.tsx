@@ -61,11 +61,8 @@ import {
 
 function isEditableKeyboardTarget(target: EventTarget | null): boolean {
   if (!target || typeof target !== 'object') return false;
-  const el = target as {
-    tagName?: string;
-    isContentEditable?: boolean;
-    getAttribute?: (attr: string) => string | null;
-  };
+  /* SAFETY: structural duck-typing across DOM Elements and test EventTarget mocks */
+  const el = target as { tagName?: string; isContentEditable?: boolean; getAttribute?: (attr: string) => string | null };
   if (el.isContentEditable) return true;
   const contentEditableAttr = el.getAttribute?.('contenteditable');
   if (contentEditableAttr === '' || contentEditableAttr === 'true') return true;
@@ -270,7 +267,7 @@ const DesktopShell: React.FC<{
 
       let bottomReserve = 0;
       if (showBottomDeck) {
-        const deckEl = shell.querySelector('[data-testid="bottom-studio-deck"]') as HTMLElement | null;
+        const deckEl = shell.querySelector<HTMLElement>('[data-testid="bottom-studio-deck"]');
         const deckRect = deckEl?.getBoundingClientRect();
         const measuredDeckIntrusion =
           deckRect && deckRect.height > 0 && rect.bottom > 0
@@ -288,7 +285,7 @@ const DesktopShell: React.FC<{
       let rightStageInsetPx = 0;
       let rightDockWrapReserve = 0;
       if (showRightWorkbench && inspectorOpen) {
-        const rwCard = shell.querySelector('.studio-right-workbench__card') as HTMLElement | null;
+        const rwCard = shell.querySelector<HTMLElement>('.studio-right-workbench__card');
         const rwRect = rwCard?.getBoundingClientRect();
         const rwWidthPx =
           rwRect && rwRect.width > 0
@@ -305,7 +302,7 @@ const DesktopShell: React.FC<{
       } else {
         shell.style.removeProperty('--right-workbench-reserve');
         if (!spliceMode && inspectorOpen) {
-          const inspCard = shell.querySelector('.desktop-inspector-dock__card') as HTMLElement | null;
+          const inspCard = shell.querySelector<HTMLElement>('.desktop-inspector-dock__card');
           const inspRect = inspCard?.getBoundingClientRect();
           rightStageInsetPx =
             inspRect && inspRect.width > 0 && rect.right > 0
@@ -317,7 +314,7 @@ const DesktopShell: React.FC<{
       let leftDockWrapReserve = 0;
       let leftStageInsetPx = 0;
       if (squadDrawerOpen) {
-        const drawerEl = shell.querySelector('[data-testid="desktop-squad-drawer"]') as HTMLElement | null;
+        const drawerEl = shell.querySelector<HTMLElement>('[data-testid="desktop-squad-drawer"]');
         const drawerRect = drawerEl?.getBoundingClientRect();
         const drawerWidthPx = drawerRect && drawerRect.width > 0 ? Math.round(drawerRect.width) : 288;
         const drawerRightDist =
@@ -818,9 +815,7 @@ export function syncThemeColorMeta(
 ): HTMLMetaElement | null {
   if (!doc || !doc.head) return null;
   const color = THEME_CHROME_SURFACE_SOLID[theme];
-  const existingTags = Array.from(
-    doc.querySelectorAll('meta[name="theme-color"]'),
-  ) as HTMLMetaElement[];
+  const existingTags = Array.from(doc.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'));
   let primaryTag: HTMLMetaElement | null = existingTags[0] ?? null;
   if (!primaryTag) {
     primaryTag = doc.createElement('meta');
@@ -908,7 +903,7 @@ const WorkspaceShell: React.FC<{ viewportModeOverride?: ViewportMode }> = ({
         if (document.body?.dataset?.splitterDragging === 'true') {
           return;
         }
-        const activeEl = document.activeElement as Element | null;
+        const activeEl = document.activeElement;
         if (
           activeEl &&
           (activeEl.closest('[data-testid="block-log-panel"]') ||

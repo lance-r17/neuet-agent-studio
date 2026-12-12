@@ -62,7 +62,7 @@ import type {
 } from './types';
 
 export function createInitialLoadouts(): Record<AgentId, AgentLoadout> {
-  const map = {} as Record<AgentId, AgentLoadout>;
+  const map = /* SAFETY: loop fills every AgentId in AGENT_ORDER */ {} as Record<AgentId, AgentLoadout>;
   for (const id of AGENT_ORDER) {
     map[id] = createDefaultLoadout(id);
   }
@@ -72,7 +72,7 @@ export function createInitialLoadouts(): Record<AgentId, AgentLoadout> {
 function cloneLoadouts(
   loadouts: Record<AgentId, AgentLoadout>,
 ): Record<AgentId, AgentLoadout> {
-  const copy = {} as Record<AgentId, AgentLoadout>;
+  const copy = /* SAFETY: loop copies every AgentId in AGENT_ORDER */ {} as Record<AgentId, AgentLoadout>;
   for (const id of AGENT_ORDER) {
     copy[id] = { ...loadouts[id] };
   }
@@ -82,8 +82,8 @@ function cloneLoadouts(
 function cloneAgents(
   agents: Record<AgentId, AgentRuntimeState>,
 ): Record<AgentId, AgentRuntimeState> {
-  const copy = {} as Record<AgentId, AgentRuntimeState>;
-  for (const key of Object.keys(agents) as AgentId[]) {
+  const copy = /* SAFETY: keys come directly from Record<AgentId, AgentRuntimeState> */ {} as Record<AgentId, AgentRuntimeState>;
+  for (const key of /* SAFETY: Object.keys of Record<AgentId, ...> yields AgentId keys */ Object.keys(agents) as AgentId[]) {
     const ag = agents[key];
     if (ag) {
       copy[key] = { ...ag, path: [...ag.path] };
@@ -92,39 +92,25 @@ function cloneAgents(
   return copy;
 }
 
-const STATION_CAPABILITY_SET: ReadonlySet<StationCapability> = new Set([
-  'command',
-  'workstation',
-  'pitch_board',
-  'roundtable',
-  'deep_focus',
-  'fuzz_rig',
-  'outbox',
-  'compaction_lounge',
-  'qa_review',
-]);
-
+const STATION_CAPABILITY_LIST: readonly StationCapability[] = [
+  'command', 'workstation', 'pitch_board', 'roundtable', 'deep_focus', 'fuzz_rig', 'outbox', 'compaction_lounge', 'qa_review',
+];
+function parseDirectCapability(tagOrCap: string): StationCapability | null {
+  return STATION_CAPABILITY_LIST.find((cap) => cap === tagOrCap) ?? null;
+}
 function mapTagToCapability(tagOrCap: string): StationCapability {
-  if (STATION_CAPABILITY_SET.has(tagOrCap as StationCapability)) {
-    return tagOrCap as StationCapability;
-  }
-  switch (tagOrCap) {
-    case 'arcade':
-      return 'fuzz_rig';
-    case 'outbox':
-      return 'outbox';
-    case 'focus':
-      return 'deep_focus';
-    case 'holo':
-      return 'roundtable';
-    case 'board':
-      return 'pitch_board';
-    case 'coffee':
-    case 'sofa':
-      return 'compaction_lounge';
-    default:
-      return 'command';
-  }
+  return parseDirectCapability(tagOrCap) ?? (() => {
+    switch (tagOrCap) {
+      case 'arcade': return 'fuzz_rig';
+      case 'outbox': return 'outbox';
+      case 'focus': return 'deep_focus';
+      case 'holo': return 'roundtable';
+      case 'board': return 'pitch_board';
+      case 'coffee':
+      case 'sofa': return 'compaction_lounge';
+      default: return 'command';
+    }
+  })();
 }
 
 function defaultDossierLabelForRole(role: RoleId): string {
@@ -638,7 +624,7 @@ export function createSpatialSlice({
       const nextAgents = cloneAgents(state.agents);
       const ag = nextAgents[id];
       const allGroups = collectStationGroups(state.rooms);
-      const isDirectCapability = STATION_CAPABILITY_SET.has(stationTag as StationCapability);
+      const isDirectCapability = parseDirectCapability(stationTag) !== null;
       let groups = isDirectCapability ? [] : allGroups.filter((g) => g.tag === stationTag);
       let resolvedCapability: CapabilityResolution | null = null;
 

@@ -46,7 +46,13 @@ jobs:
       - name: Check zero-emoji gate
         run: pnpm check:zero-emoji
 
+      - name: Check anti-slop lint
+        run: pnpm check:lint
+
       - name: Check Software Factory invariants
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          FACTORY_LOC_BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: pnpm check:factory
 
       - name: Run Vitest engine unit tests

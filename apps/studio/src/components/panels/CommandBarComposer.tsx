@@ -26,7 +26,7 @@ function isElementMountedAndVisible(el: HTMLElement | null): el is HTMLElement {
   if (!el || !el.isConnected) {
     return false;
   }
-  if ('disabled' in el && (el as HTMLButtonElement).disabled) {
+  if ('disabled' in el && el.disabled === true) {
     return false;
   }
   if (el.closest('[hidden], [aria-hidden="true"], [data-detent="collapsed"]')) {
@@ -260,6 +260,7 @@ export function CommandBarComposer({
       if (!rootEl) {
         return;
       }
+      // SAFETY: DOM PointerEvent.target in pointerdown is a Node when non-null.
       const target = ev.target as Node | null;
       if (target && rootEl.contains(target)) {
         return;

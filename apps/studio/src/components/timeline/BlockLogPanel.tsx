@@ -425,9 +425,8 @@ export function BlockLogPanel({
           a.chapterIndex - b.chapterIndex,
       );
 
-    const roleColorStyle = roleSummary.roleColor
-      ? ({ '--timeline-role-color': roleSummary.roleColor } as CSSProperties)
-      : undefined;
+    const roleColorStyle: (CSSProperties & { '--timeline-role-color': string }) | undefined =
+      roleSummary.roleColor ? { '--timeline-role-color': roleSummary.roleColor } : undefined;
     const scopeBadgeText = `Whole Thread · ${roleSummary.clipCount} ${
       roleSummary.clipCount === 1 ? 'Clip' : 'Clips'
     } / ${roleSummary.logCount} ${roleSummary.logCount === 1 ? 'Log' : 'Logs'}`;

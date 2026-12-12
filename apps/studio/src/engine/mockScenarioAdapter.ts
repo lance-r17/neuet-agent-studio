@@ -1157,7 +1157,7 @@ function buildFactoryTraceSteps(
     };
   }
 
-  const pauseEvent = loaded.events[pauseIdx] as Extract<RuntimeEvent, { event: 'hitl.requested' }>;
+  const pauseEvent = /* SAFETY: pauseIdx points to the matched hitl.requested event checked above */ loaded.events[pauseIdx] as Extract<RuntimeEvent, { event: 'hitl.requested' }>;
   const preAndGateEvents = loaded.events.slice(0, pauseIdx + 1);
   const postEvents = loaded.events.slice(pauseIdx + 1);
 
@@ -1270,7 +1270,7 @@ export class MockScenarioAdapter implements AgentRuntimeAdapter {
     const outputNumber = request.nextOutputNumber ?? 9;
     const degradedOutboxFallback = Boolean(request.degradedOutboxFallback);
     const defaultLoadouts = (() => {
-      const map = {} as Record<AgentId, AgentLoadout>;
+      const map = /* SAFETY: loop fills every AgentId in AGENT_ORDER */ {} as Record<AgentId, AgentLoadout>;
       for (const id of AGENT_ORDER) {
         map[id] = createDefaultLoadout(id);
       }

@@ -378,62 +378,73 @@ function deriveOwningRoleNamesForProtocol(protocolId: ProtocolId): string {
     .join(' / ');
 }
 
-function buildRoleMcpAccessMatrix(): Record<RoleId, Record<McpModuleId, McpAccess>> {
-  const matrix = {} as Record<RoleId, Record<McpModuleId, McpAccess>>;
-  for (const roleId of ROLE_ORDER) {
-    const raw = RAW_ROLES[roleId];
-    const roleMap = {} as Record<McpModuleId, McpAccess>;
-    for (const modId of MCP_MODULE_ORDER) {
-      const allowedEntry = raw.allowedMcp[modId];
-      if (allowedEntry) {
-        roleMap[modId] = {
-          allowed: true,
-          tag: allowedEntry.tag,
-          effect: allowedEntry.effect,
-        };
-      } else {
-        const curatedReason = raw.curatedBlocks[modId];
-        if (curatedReason) {
-          roleMap[modId] = {
-            allowed: false,
-            reason: curatedReason,
-            curated: true,
-          };
-        } else {
-          roleMap[modId] = {
-            allowed: false,
-            reason: `Reserved for ${deriveOwningRoleNamesForMcp(modId)}`,
-            curated: false,
-          };
-        }
-      }
-    }
-    matrix[roleId] = roleMap;
+function buildMcpAccessEntry(raw: (typeof RAW_ROLES)[RoleId], modId: McpModuleId): McpAccess {
+  const allowedEntry = raw.allowedMcp[modId];
+  if (allowedEntry) {
+    return { allowed: true, tag: allowedEntry.tag, effect: allowedEntry.effect };
   }
-  return matrix;
+  const curatedReason = raw.curatedBlocks[modId];
+  if (curatedReason) {
+    return { allowed: false, reason: curatedReason, curated: true };
+  }
+  return {
+    allowed: false,
+    reason: `Reserved for ${deriveOwningRoleNamesForMcp(modId)}`,
+    curated: false,
+  };
+}
+
+function buildRoleMcpMap(roleId: RoleId): Record<McpModuleId, McpAccess> {
+  const raw = RAW_ROLES[roleId];
+  return {
+    mcp_comms: buildMcpAccessEntry(raw, 'mcp_comms'),
+    mcp_memory: buildMcpAccessEntry(raw, 'mcp_memory'),
+    mcp_sandbox: buildMcpAccessEntry(raw, 'mcp_sandbox'),
+    mcp_api: buildMcpAccessEntry(raw, 'mcp_api'),
+    mcp_search: buildMcpAccessEntry(raw, 'mcp_search'),
+    mcp_brand: buildMcpAccessEntry(raw, 'mcp_brand'),
+    mcp_redteam: buildMcpAccessEntry(raw, 'mcp_redteam'),
+    mcp_stylus_bridge: buildMcpAccessEntry(raw, 'mcp_stylus_bridge'),
+  };
+}
+
+function buildRoleMcpAccessMatrix(): Record<RoleId, Record<McpModuleId, McpAccess>> {
+  return {
+    orchestrator: buildRoleMcpMap('orchestrator'),
+    strategist: buildRoleMcpMap('strategist'),
+    creator: buildRoleMcpMap('creator'),
+    builder: buildRoleMcpMap('builder'),
+    auditor: buildRoleMcpMap('auditor'),
+  };
 }
 
 export const ROLE_MCP_ACCESS: Record<RoleId, Record<McpModuleId, McpAccess>> =
   buildRoleMcpAccessMatrix();
 
+function buildSingleRoleContract(roleId: RoleId): RoleContractSpec {
+  const raw = RAW_ROLES[roleId];
+  return {
+    id: raw.id,
+    name: raw.name,
+    color: raw.color,
+    lockedPrimary: { ...raw.lockedPrimary },
+    defaultMcp: raw.defaultMcp,
+    defaultProtocol: raw.defaultProtocol,
+    backendMap: raw.backendMap,
+    stationAffinity: raw.stationAffinity,
+    mcpAccess: ROLE_MCP_ACCESS[roleId],
+    protocols: raw.protocols.map((p) => ({ ...p })),
+  };
+}
+
 function buildRoleContracts(): Record<RoleId, RoleContractSpec> {
-  const spec = {} as Record<RoleId, RoleContractSpec>;
-  for (const roleId of ROLE_ORDER) {
-    const raw = RAW_ROLES[roleId];
-    spec[roleId] = {
-      id: raw.id,
-      name: raw.name,
-      color: raw.color,
-      lockedPrimary: { ...raw.lockedPrimary },
-      defaultMcp: raw.defaultMcp,
-      defaultProtocol: raw.defaultProtocol,
-      backendMap: raw.backendMap,
-      stationAffinity: raw.stationAffinity,
-      mcpAccess: ROLE_MCP_ACCESS[roleId],
-      protocols: raw.protocols.map((p) => ({ ...p })),
-    };
-  }
-  return spec;
+  return {
+    orchestrator: buildSingleRoleContract('orchestrator'),
+    strategist: buildSingleRoleContract('strategist'),
+    creator: buildSingleRoleContract('creator'),
+    builder: buildSingleRoleContract('builder'),
+    auditor: buildSingleRoleContract('auditor'),
+  };
 }
 
 export const ROLES_CONTRACT_SPEC: Record<RoleId, RoleContractSpec> = buildRoleContracts();

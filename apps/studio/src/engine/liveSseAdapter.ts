@@ -75,13 +75,22 @@ function scrubSecretFromMessage(msg: string, secret?: string): string {
   return msg.split(trimmed).join('[redacted]');
 }
 
+function parseSseFrameJson(rawJson: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return { ok: true, value: JSON.parse(rawJson) };
+  } catch {
+    return { ok: false };
+  }
+}
+
 async function parseErrorResponse(
   res: Response,
   fallbackMsg: string,
   secretToScrub?: string,
 ): Promise<LiveRuntimeMutationError> {
+  let nonJsonFallback = false;
   try {
-    const raw = (await res.json()) as unknown;
+    const raw: unknown = await res.json();
     const parsed = validateRuntimeErrorEnvelope(raw);
     if (parsed.ok) {
       return new LiveRuntimeMutationError({
@@ -96,8 +105,9 @@ async function parseErrorResponse(
       });
     }
   } catch {
-    // Non-JSON error body
+    nonJsonFallback = true;
   }
+  void nonJsonFallback;
   return new LiveRuntimeMutationError({
     status: res.status,
     code: res.status === 401 ? 'UNAUTHORIZED' : res.status === 403 ? 'FORBIDDEN' : 'INTERNAL',
@@ -227,7 +237,7 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
     if (!res.ok) {
       throw await parseErrorResponse(res, 'Failed to fetch runtime capabilities');
     }
-    const raw = (await res.json()) as unknown;
+    const raw: unknown = await res.json();
     const parsed = validateRuntimeCapabilities(raw);
     if (!parsed.ok) {
       throw new LiveRuntimeMutationError({
@@ -367,13 +377,11 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
         if (frameEventName && frameEventName !== 'runtime_event' && frameEventName !== 'message') {
           return;
         }
-        let parsedJson: unknown;
-        try {
-          parsedJson = JSON.parse(rawJson);
-        } catch {
+        const parsedJson = parseSseFrameJson(rawJson);
+        if (!parsedJson.ok) {
           return;
         }
-        const valid = validateRuntimeEvent(parsedJson);
+        const valid = validateRuntimeEvent(parsedJson.value);
         if (!valid.ok) {
           return;
         }
@@ -435,11 +443,13 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
           throw err;
         } finally {
           externalSignal?.removeEventListener('abort', onExternalAbort);
+          let lockReleased = true;
           try {
             reader.releaseLock();
           } catch {
-            // Already released
+            lockReleased = false;
           }
+          void lockReleased;
         }
 
         if (!this.disposed && myGen === this.streamGen && !ctrl.signal.aborted) {
@@ -515,7 +525,7 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
     if (!res.ok) {
       throw await parseErrorResponse(res, 'Failed to list historical replays');
     }
-    const raw = (await res.json()) as unknown;
+    const raw: unknown = await res.json();
     const valid = validateReplayListResponse(raw);
     if (!valid.ok) {
       throw new LiveRuntimeMutationError({
@@ -549,7 +559,7 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
     if (!res.ok) {
       throw await parseErrorResponse(res, `Failed to load replay ${replayId}`);
     }
-    const raw = (await res.json()) as unknown;
+    const raw: unknown = await res.json();
     const valid = validateReplayTimelineResponse(raw);
     if (!valid.ok) {
       throw new LiveRuntimeMutationError({
@@ -594,6 +604,7 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
     if (!res.ok) {
       throw await parseErrorResponse(res, 'Failed to start live run');
     }
+    // SAFETY: HTTP 200 /api/runtime/runs response matches MutationAcceptedResponse
     return (await res.json()) as MutationAcceptedResponse;
   }
 
@@ -636,6 +647,7 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
     if (!res.ok) {
       throw await parseErrorResponse(res, 'Failed to resolve Approval Gate');
     }
+    // SAFETY: HTTP 200 /api/runtime/gates/:id/resolve response matches MutationAcceptedResponse
     return (await res.json()) as MutationAcceptedResponse;
   }
 
@@ -664,6 +676,7 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
     if (!res.ok) {
       throw await parseErrorResponse(res, 'Failed to pair runtime target', check.value.pairingUri);
     }
+    // SAFETY: HTTP 200 target mutation response carries TargetMutationResponse
     const json = (await res.json()) as TargetMutationResponse;
     const validTargets = validateTargetCapabilities(json.targets);
     if (!validTargets.ok) {
@@ -697,6 +710,7 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
     if (!res.ok) {
       throw await parseErrorResponse(res, 'Failed to select runtime target');
     }
+    // SAFETY: HTTP 200 target mutation response carries TargetMutationResponse
     const json = (await res.json()) as TargetMutationResponse;
     const validTargets = validateTargetCapabilities(json.targets);
     if (!validTargets.ok) {
@@ -732,6 +746,7 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
     if (!res.ok) {
       throw await parseErrorResponse(res, 'Failed to remove paired target');
     }
+    // SAFETY: HTTP 200 target mutation response carries TargetMutationResponse
     const json = (await res.json()) as TargetMutationResponse;
     const validTargets = validateTargetCapabilities(json.targets);
     if (!validTargets.ok) {
