@@ -19,6 +19,12 @@ Every stage transition in the **Software Factory** produces a concise Markdown *
 - **Invariants to Preserve**:
   - ...
 
+## Structural Sketch
+- **Optionality & Budget (`<= 25` lines)**: For non-UI store, engine, CLI, or script changes, *Strategist* may include one compact text structural sketch **before coding** when it clarifies intent (`Rule 5` visual intent alignment); omit this subsection when redundant.
+- **Allowed Forms**: Pseudocode flow, call tree, shallow directory layout, Mermaid sequence diagram, or diff-shape preview in prose or indented text — never UI mockups, PNGs, DB/host changes, or schema gates.
+- **Sketch**:
+  - `<compact text sketch; omit entire subsection if unused>`
+
 ## Turn-0 Acceptance Checklist
 
 ### Layer 1 — Executable
