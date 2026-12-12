@@ -612,8 +612,10 @@ export function validateRepoModuleLoc(repoRoot = REPO_ROOT, options = {}) {
   const requireBase = options.requireBase ?? (isCi && eventName === 'pull_request');
 
   const regAbs = path.join(repoRoot, CEILINGS_REL_PATH);
+  const hasExplicitOptions = options.baseRef !== undefined || options.requireBase !== undefined;
   const hasAnyGovernedDir = GOVERNED_ROOTS.some((d) => fs.existsSync(path.join(repoRoot, d)));
-  if (!hasAnyGovernedDir && !fs.existsSync(regAbs) && !explicitBaseRef && !requireBase) {
+  const hasGitMetadata = fs.existsSync(path.join(repoRoot, '.git'));
+  if (!hasAnyGovernedDir && !fs.existsSync(regAbs) && !hasGitMetadata && !hasExplicitOptions) {
     return { ok: true, skipped: true, errors: [], checkedFiles: 0, oversizedFiles: 0, baseOid: null };
   }
 

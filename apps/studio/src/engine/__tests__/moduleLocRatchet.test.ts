@@ -247,6 +247,42 @@ describe('Monotonic Module-LOC Ratchet (Issue #55 Mechanism 2)', () => {
       expect(missingCiBase.ok).toBe(false);
       expect(missingCiBase.errors.some((e) => e.rule === 'module-loc-missing-ci-base')).toBe(true);
 
+      // Git repo missing governed dirs and ceilings registry fails closed even under CI env vars
+      withTempDir('nas-loc-git-empty-', (emptyGitRepo) => {
+        runGit(emptyGitRepo, ['init', '-b', 'main']);
+        const emptyGitRes = validateRepoModuleLoc(emptyGitRepo, {
+          ci: true,
+          eventName: 'pull_request',
+          baseRef: BASELINE_6DDEAD0,
+        });
+        expect(emptyGitRes.ok).toBe(false);
+        expect(emptyGitRes.skipped).toBe(false);
+        expect(emptyGitRes.errors.some((e) => e.rule === 'module-loc-missing-registry')).toBe(true);
+      });
+
+      // Non-git docs-only temp fixture skips cleanly even when CI PR env vars are present
+      withTempDir('nas-loc-docs-only-', (docsOnlyDir) => {
+        const prevEnv = {
+          CI: process.env.CI,
+          GITHUB_EVENT_NAME: process.env.GITHUB_EVENT_NAME,
+          FACTORY_LOC_BASE_REF: process.env.FACTORY_LOC_BASE_REF,
+        };
+        process.env.CI = 'true';
+        process.env.GITHUB_EVENT_NAME = 'pull_request';
+        process.env.FACTORY_LOC_BASE_REF = BASELINE_6DDEAD0;
+        try {
+          const skipRes = validateRepoModuleLoc(docsOnlyDir);
+          expect(skipRes.ok).toBe(true);
+          expect(skipRes.skipped).toBe(true);
+          expect(skipRes.errors).toEqual([]);
+        } finally {
+          for (const [k, v] of Object.entries(prevEnv)) {
+            if (v === undefined) delete process.env[k];
+            else process.env[k] = v;
+          }
+        }
+      });
+
       // Symlink escaping repo is safely skipped (never follows out-of-tree target)
       const outsideFile = path.join(repo, '..', `outside-${path.basename(repo)}.ts`);
       fs.writeFileSync(outsideFile, makeLines(950), 'utf8');
