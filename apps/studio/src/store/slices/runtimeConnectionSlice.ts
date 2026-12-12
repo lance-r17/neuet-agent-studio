@@ -23,6 +23,7 @@ export interface RuntimeConnectionSliceDeps {
   runtimeHooks: {
     setActiveAdapter: (adapter: AgentRuntimeAdapter) => void;
     restoreDefaultMockAdapter: () => void;
+    resetLiveTargetViewState: () => void;
     injectLiveReplayThread: (
       descriptor: RuntimeReplayDescriptor,
       events: readonly RuntimeEvent[],
@@ -40,6 +41,7 @@ export function createRuntimeConnectionSlice({
   let sessionAuthToken: string | null = null;
   let activeLiveAdapter: LiveSseAdapter | null = null;
   let activeConnectAbort: AbortController | null = null;
+  let adapterEpoch = 0;
   let connectionGen = 0;
 
   function abortInFlightConnection() {
@@ -49,13 +51,18 @@ export function createRuntimeConnectionSlice({
     }
   }
 
-  function tearDownLiveAdapter(nextPhase: LiveConnectionPhase = 'demo', errorMsg: string | null = null) {
+  function tearDownLiveAdapter(
+    nextPhase: LiveConnectionPhase = 'demo',
+    errorMsg: string | null = null,
+  ) {
+    adapterEpoch += 1;
     connectionGen += 1;
     abortInFlightConnection();
     if (activeLiveAdapter) {
       activeLiveAdapter.dispose();
       activeLiveAdapter = null;
     }
+    runtimeHooks.resetLiveTargetViewState();
     runtimeHooks.restoreDefaultMockAdapter();
     stateAccess.commit({
       liveEnabled: false,
@@ -106,6 +113,7 @@ export function createRuntimeConnectionSlice({
       return;
     }
 
+    const myEpoch = ++adapterEpoch;
     const myGen = ++connectionGen;
     abortInFlightConnection();
     const ctrl = new AbortController();
@@ -121,24 +129,44 @@ export function createRuntimeConnectionSlice({
       getAuthToken: () => sessionAuthToken,
       fetchImpl,
       onPhaseChange: (phase, errorMessage) => {
-        if (myGen !== connectionGen || stateAccess.isDisposed()) return;
+        if (
+          myEpoch !== adapterEpoch ||
+          activeLiveAdapter !== adapter ||
+          stateAccess.isDisposed()
+        ) {
+          return;
+        }
         stateAccess.commit({
           runtimePhase: phase,
+          ...(phase === 'error'
+            ? {
+                runtimeCapabilities: { ...FAIL_CLOSED_RUNTIME_CAPABILITIES },
+                liveReplayDescriptors: [],
+              }
+            : {}),
           ...(errorMessage !== undefined ? { runtimeError: errorMessage } : {}),
         });
       },
       onCapabilitiesChange: (caps: RuntimeCapabilities) => {
-        if (myGen !== connectionGen || stateAccess.isDisposed()) return;
+        if (
+          myEpoch !== adapterEpoch ||
+          activeLiveAdapter !== adapter ||
+          stateAccess.isDisposed()
+        ) {
+          return;
+        }
         stateAccess.commit({ runtimeCapabilities: caps });
       },
     });
     activeLiveAdapter = adapter;
 
+    runtimeHooks.resetLiveTargetViewState();
     stateAccess.commit({
       liveEnabled: true,
       runtimeUrl: originCheck.origin,
       runtimePhase: 'connecting',
       runtimeCapabilities: { ...FAIL_CLOSED_RUNTIME_CAPABILITIES },
+      liveReplayDescriptors: [],
       runtimeError: null,
       runtimeMutationConflict: null,
     });
@@ -150,10 +178,12 @@ export function createRuntimeConnectionSlice({
       if (myGen !== connectionGen || stateAccess.isDisposed() || ctrl.signal.aborted) {
         return;
       }
-      const curState = stateAccess.getState();
+      if (stateAccess.getState().runtimePhase === 'error') {
+        return;
+      }
       stateAccess.commit({
         runtimeCapabilities: caps,
-        ...(curState.runtimePhase !== 'error' ? { runtimeError: null } : {}),
+        runtimeError: null,
       });
       await refreshReplaysForGen(myGen, adapter, ctrl.signal);
     } catch (err) {
@@ -178,6 +208,82 @@ export function createRuntimeConnectionSlice({
   async function reconnectExistingOrEstablish(): Promise<void> {
     const state = stateAccess.getState();
     await establishConnection(state.runtimeUrl);
+  }
+
+  async function runTargetTransition(opts: {
+    fallbackError: string;
+    submittingPair?: boolean;
+    mutate: (adapter: LiveSseAdapter) => Promise<unknown>;
+  }): Promise<void> {
+    const state = stateAccess.getState();
+    if (!state.liveEnabled || !activeLiveAdapter) return;
+    const adapter = activeLiveAdapter;
+    const myGen = ++connectionGen;
+    abortInFlightConnection();
+    const ctrl = new AbortController();
+    activeConnectAbort = ctrl;
+
+    adapter.disconnect('connecting');
+    runtimeHooks.resetLiveTargetViewState();
+    stateAccess.commit({
+      ...(opts.submittingPair ? { runtimeSubmittingPair: true } : {}),
+      runtimePhase: 'connecting',
+      runtimeCapabilities: { ...FAIL_CLOSED_RUNTIME_CAPABILITIES },
+      liveReplayDescriptors: [],
+      runtimeError: null,
+      runtimeMutationConflict: null,
+    });
+
+    try {
+      await opts.mutate(adapter);
+      if (myGen !== connectionGen || activeLiveAdapter !== adapter || stateAccess.isDisposed()) {
+        return;
+      }
+      const caps = await adapter.connect(ctrl.signal);
+      if (
+        myGen !== connectionGen ||
+        activeLiveAdapter !== adapter ||
+        stateAccess.isDisposed() ||
+        ctrl.signal.aborted
+      ) {
+        return;
+      }
+      if (stateAccess.getState().runtimePhase === 'error') {
+        if (opts.submittingPair) {
+          stateAccess.commit({ runtimeSubmittingPair: false });
+        }
+        return;
+      }
+      stateAccess.commit({
+        ...(opts.submittingPair ? { runtimeSubmittingPair: false } : {}),
+        runtimeCapabilities: caps,
+        runtimeError: null,
+        runtimeMutationConflict: null,
+      });
+      await refreshReplaysForGen(myGen, adapter, ctrl.signal);
+    } catch (err) {
+      if (
+        myGen !== connectionGen ||
+        activeLiveAdapter !== adapter ||
+        stateAccess.isDisposed() ||
+        ctrl.signal.aborted
+      ) {
+        return;
+      }
+      const message = err instanceof Error ? err.message : opts.fallbackError;
+      adapter.disconnect('error');
+      stateAccess.commit({
+        ...(opts.submittingPair ? { runtimeSubmittingPair: false } : {}),
+        runtimePhase: 'error',
+        runtimeCapabilities: { ...FAIL_CLOSED_RUNTIME_CAPABILITIES },
+        liveReplayDescriptors: [],
+        runtimeError: message,
+      });
+    } finally {
+      if (activeConnectAbort === ctrl) {
+        activeConnectAbort = null;
+      }
+    }
   }
 
   const actions = {
@@ -258,101 +364,29 @@ export function createRuntimeConnectionSlice({
     },
 
     async selectRuntimeTarget(targetId: string): Promise<void> {
-      const state = stateAccess.getState();
-      if (!state.liveEnabled || !activeLiveAdapter) return;
-      const myGen = ++connectionGen;
-      abortInFlightConnection();
-      const ctrl = new AbortController();
-      activeConnectAbort = ctrl;
-
-      try {
-        activeLiveAdapter.disconnect();
-        await activeLiveAdapter.selectTarget(targetId);
-        if (myGen !== connectionGen || stateAccess.isDisposed()) return;
-        const caps = await activeLiveAdapter.connect(ctrl.signal);
-        if (myGen !== connectionGen || stateAccess.isDisposed() || ctrl.signal.aborted) return;
-        stateAccess.commit({
-          runtimeCapabilities: caps,
-          runtimeError: null,
-          runtimeMutationConflict: null,
-        });
-        await refreshReplaysForGen(myGen, activeLiveAdapter, ctrl.signal);
-      } catch (err) {
-        if (myGen !== connectionGen || stateAccess.isDisposed() || ctrl.signal.aborted) return;
-        const message = err instanceof Error ? err.message : 'Unable to switch target.';
-        stateAccess.commit({ runtimeError: message });
-      } finally {
-        if (activeConnectAbort === ctrl) {
-          activeConnectAbort = null;
-        }
-      }
+      await runTargetTransition({
+        fallbackError: 'Unable to switch target.',
+        mutate: (adapter) => adapter.selectTarget(targetId),
+      });
     },
 
     async removeRuntimeTarget(targetId: string): Promise<void> {
-      const state = stateAccess.getState();
-      if (!state.liveEnabled || !activeLiveAdapter) return;
-      const myGen = ++connectionGen;
-      abortInFlightConnection();
-      const ctrl = new AbortController();
-      activeConnectAbort = ctrl;
-      try {
-        await activeLiveAdapter.removeTarget(targetId);
-        if (myGen !== connectionGen || stateAccess.isDisposed()) return;
-        const caps = await activeLiveAdapter.connect(ctrl.signal);
-        if (myGen !== connectionGen || stateAccess.isDisposed() || ctrl.signal.aborted) return;
-        stateAccess.commit({
-          runtimeCapabilities: caps,
-          runtimeError: null,
-        });
-        await refreshReplaysForGen(myGen, activeLiveAdapter, ctrl.signal);
-      } catch (err) {
-        if (myGen !== connectionGen || stateAccess.isDisposed()) return;
-        const message = err instanceof Error ? err.message : 'Unable to remove paired target.';
-        stateAccess.commit({ runtimeError: message });
-      } finally {
-        if (activeConnectAbort === ctrl) {
-          activeConnectAbort = null;
-        }
-      }
+      await runTargetTransition({
+        fallbackError: 'Unable to remove paired target.',
+        mutate: (adapter) => adapter.removeTarget(targetId),
+      });
     },
 
     async pairRuntimeTarget(payload: PairTargetRequest): Promise<void> {
-      const state = stateAccess.getState();
-      if (!state.liveEnabled || !activeLiveAdapter) return;
-      const myGen = ++connectionGen;
-      abortInFlightConnection();
-      const ctrl = new AbortController();
-      activeConnectAbort = ctrl;
-
-      stateAccess.commit({ runtimeSubmittingPair: true, runtimeError: null });
-      try {
-        await activeLiveAdapter.pairTarget({
-          pairingUri: payload.pairingUri,
-          ...(payload.alias ? { alias: payload.alias } : {}),
-        });
-        if (myGen !== connectionGen || stateAccess.isDisposed()) return;
-        activeLiveAdapter.disconnect();
-        const caps = await activeLiveAdapter.connect(ctrl.signal);
-        if (myGen !== connectionGen || stateAccess.isDisposed() || ctrl.signal.aborted) return;
-        stateAccess.commit({
-          runtimeSubmittingPair: false,
-          runtimeCapabilities: caps,
-          runtimeError: null,
-          runtimeMutationConflict: null,
-        });
-        await refreshReplaysForGen(myGen, activeLiveAdapter, ctrl.signal);
-      } catch (err) {
-        if (myGen !== connectionGen || stateAccess.isDisposed()) return;
-        const message = err instanceof Error ? err.message : 'Unable to pair target host.';
-        stateAccess.commit({
-          runtimeSubmittingPair: false,
-          runtimeError: message,
-        });
-      } finally {
-        if (activeConnectAbort === ctrl) {
-          activeConnectAbort = null;
-        }
-      }
+      await runTargetTransition({
+        fallbackError: 'Unable to pair target host.',
+        submittingPair: true,
+        mutate: (adapter) =>
+          adapter.pairTarget({
+            pairingUri: payload.pairingUri,
+            ...(payload.alias ? { alias: payload.alias } : {}),
+          }),
+      });
     },
 
     async loadLiveReplay(replayId: string): Promise<string | null> {
@@ -390,6 +424,7 @@ export function createRuntimeConnectionSlice({
   };
 
   function disposeLiveConnection() {
+    adapterEpoch += 1;
     connectionGen += 1;
     sessionAuthToken = null;
     abortInFlightConnection();

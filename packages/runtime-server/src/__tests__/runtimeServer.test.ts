@@ -328,4 +328,113 @@ describe('@nas/runtime-server security, SSE, replay & pairing contracts', () => 
     expect((await fetch(`${pairServer.url}/api/runtime/targets/local-host`, { method: 'DELETE' })).status).toBe(422);
     expect((await fetch(`${pairServer.url}/api/runtime/targets/paired-1`, { method: 'DELETE' })).status).toBe(200);
   });
+
+  it('rejects cross-target and mismatched-runId Approval Gate resolutions with 409 CONFLICT without mutating state', async () => {
+    const provider = createFixtureRuntimeProvider({ preset: 'pairing' });
+    cleanups.push(() => provider.dispose?.());
+    const { url } = await startTestServer({ provider, heartbeatIntervalMs: 50 });
+
+    const startRes = await fetch(`${url}/api/runtime/runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Create local host gate' }),
+    });
+    expect(startRes.status).toBe(202);
+    const { runId } = (await startRes.json()) as { runId: string };
+
+    // Wait for scheduled hitl.requested event on local-host
+    const localSse = await readSseUntil(`${url}/api/runtime/events?targetId=local-host`, {
+      until: (body) => body.includes('"event":"hitl.requested"') && body.includes('live-gate-1'),
+    });
+    expect(localSse.status).toBe(200);
+
+    // 1. Mismatched runId returns 409 without mutating version
+    const wrongRunRes = await fetch(`${url}/api/runtime/gates/live-gate-1/resolve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        decision: 'approved',
+        expectedVersion: 'v1',
+        runId: 'wrong-run-999',
+        targetId: 'local-host',
+      }),
+    });
+    expect(wrongRunRes.status).toBe(409);
+
+    // 2. Mismatched targetId returns 409 without mutating version
+    const wrongTargetRes = await fetch(`${url}/api/runtime/gates/live-gate-1/resolve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        decision: 'approved',
+        expectedVersion: 'v1',
+        runId,
+        targetId: 'nonexistent-target',
+      }),
+    });
+    expect(wrongTargetRes.status).toBe(409);
+
+    // 3. Pair & switch to paired-1; resolving local-host gate (both with omitted and local targetId) fails 409
+    const pairRes = await fetch(`${url}/api/runtime/targets/pair`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pairingUri: 'orca://pair/scope-check-secret', alias: 'Paired Studio' }),
+    });
+    expect(pairRes.status).toBe(200);
+
+    const crossTargetOmitted = await fetch(`${url}/api/runtime/gates/live-gate-1/resolve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        decision: 'approved',
+        expectedVersion: 'v1',
+        runId,
+      }),
+    });
+    expect(crossTargetOmitted.status).toBe(409);
+
+    const crossTargetExplicit = await fetch(`${url}/api/runtime/gates/live-gate-1/resolve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        decision: 'approved',
+        expectedVersion: 'v1',
+        runId,
+        targetId: 'local-host',
+      }),
+    });
+    expect(crossTargetExplicit.status).toBe(409);
+
+    // Verify neither stream received hitl.resolved while paired-1 was active
+    const pairedSse = await readSseUntil(`${url}/api/runtime/events?targetId=paired-1`, {
+      until: (body) => body.includes(': heartbeat'),
+    });
+    expect(pairedSse.body).not.toContain('"event":"hitl.resolved"');
+
+    // 4. Switch back to local-host -> original v1 gate still unmutated & resolves cleanly (202)
+    const selectBack = await fetch(`${url}/api/runtime/targets/select`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetId: 'local-host' }),
+    });
+    expect(selectBack.status).toBe(200);
+
+    const validResolve = await fetch(`${url}/api/runtime/gates/live-gate-1/resolve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        decision: 'approved',
+        expectedVersion: 'v1',
+        runId,
+        targetId: 'local-host',
+      }),
+    });
+    expect(validResolve.status).toBe(202);
+
+    const resolvedStream = await readSseUntil(`${url}/api/runtime/events?targetId=local-host`, {
+      until: (body) =>
+        body.includes('"event":"hitl.resolved"') && body.includes('"event":"output.archived"'),
+    });
+    expect(resolvedStream.status).toBe(200);
+  });
 });

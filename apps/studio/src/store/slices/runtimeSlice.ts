@@ -3065,10 +3065,15 @@ export function createRuntimeSlice({
           (p) => p.auditorId !== gateOwner && p.targetId !== gateOwner,
         );
         const gateKind = ev.gateKind ?? normalizeGateKind(ev.gate);
+        const liveTargetId = state.liveEnabled
+          ? state.runtimeCapabilities.targets?.activeTargetId ??
+            (adapter.mode === 'live_sse' ? 'local-host' : undefined)
+          : undefined;
         nextStatus = 'awaiting_approval';
         nextGate = {
           gateId: resolvedGateId,
           runId,
+          ...(liveTargetId ? { targetId: liveTargetId } : {}),
           agentId: gateOwner,
           role: ev.role ?? state.agentLoadouts[gateOwner]?.role ?? 'creator',
           gateKind,
@@ -4484,6 +4489,109 @@ export function createRuntimeSlice({
     unsubscribeAdapter = adapter.subscribe(handleRuntimeEvent);
   }
 
+  function resetLiveTargetViewState() {
+    if (stateAccess.isDisposed()) return;
+    const state = stateAccess.getState();
+    const prevActiveRunId = activeRunId;
+    activeRunId = null;
+    liveActorQueues.clear();
+    supersededOutboxSeals.length = 0;
+    suspendedDossierDeliveries.length = 0;
+    stagedArchiveKeys.clear();
+    committedArchiveKeys.clear();
+    celebratedArchiveKeys.clear();
+    liveCalloutTracks.length = 0;
+    liveVoiceTracks.length = 0;
+    liveCelebrationTracks.length = 0;
+    celebrationBaselineByAgent.clear();
+    liveOutboxGlowRemainingMs = 0;
+    reservedOutputIds.clear();
+    approvedSealingContextByRun.clear();
+    unarchivedApprovedGatesByRunAuthor.clear();
+    lastOutputKindByRun.clear();
+    lifecycleObservationsByRun.clear();
+    workflowCountedRelays.clear();
+    relayThreadEntryMap.clear();
+
+    const nextAgents = spatial.cloneAgents(state.agents);
+    for (const ag of Object.values(nextAgents)) {
+      if (ag.status === 'NEEDS YOU' || ag.bubble !== null) {
+        ag.status = 'IDLE';
+        ag.bubble = null;
+        if (ag.pose === 'stand_tablet' || ag.pose === 'cheer' || ag.pose === 'clap') {
+          ag.pose = 'walk';
+        }
+      }
+      if (ag.targetStation && (ag.targetStation.status === 'NEEDS YOU' || ag.targetStation.bubble !== null)) {
+        ag.targetStation = {
+          ...ag.targetStation,
+          status: 'IDLE',
+          bubble: null,
+          pose:
+            ag.targetStation.pose === 'stand_tablet' ||
+            ag.targetStation.pose === 'cheer' ||
+            ag.targetStation.pose === 'clap'
+              ? 'walk'
+              : ag.targetStation.pose,
+        };
+      }
+    }
+
+    const activeLiveThread =
+      state.activeLiveThreadId !== null ? state.threadsById[state.activeLiveThreadId] : undefined;
+    const viewingActiveLiveThread =
+      state.displayedThreadId !== null &&
+      (state.displayedThreadId === state.activeLiveThreadId ||
+        (state.threadsById[state.displayedThreadId]?.origin !== 'recorded' &&
+          state.displayedThreadId === prevActiveRunId));
+    const cleanedThreadsById = { ...state.threadsById };
+    const cleanedThreadIdsBySquad = { ...state.threadIdsBySquad };
+    if (activeLiveThread && activeLiveThread.origin !== 'recorded') {
+      delete cleanedThreadsById[activeLiveThread.threadId];
+      const squadList = cleanedThreadIdsBySquad[activeLiveThread.squadId];
+      if (squadList) {
+        cleanedThreadIdsBySquad[activeLiveThread.squadId] = squadList.filter(
+          (id) => id !== activeLiveThread.threadId,
+        );
+      }
+    }
+
+    stateAccess.commit({
+      activeRunId: null,
+      activeLiveThreadId: null,
+      viewedThreadRunId: null,
+      displayedThreadId:
+        viewingActiveLiveThread ||
+        (state.displayedThreadId !== null && !cleanedThreadsById[state.displayedThreadId])
+          ? null
+          : state.displayedThreadId,
+      retainedThreadsByRun: {},
+      threadsById: cleanedThreadsById,
+      threadIdsBySquad: cleanedThreadIdsBySquad,
+      agents: nextAgents,
+      workflowRunStatus: 'idle',
+      activeRunTitle: null,
+      pendingApprovalGate: null,
+      threadEntries: [],
+      activeDossierRelay: null,
+      floatingFx: [],
+      runtimeMutationConflict: null,
+      liveCarriedByAgent: {},
+      livePostureRings: [],
+      liveAuditProbes: [],
+      liveEphemeralProps: [],
+      livePropPresentationOverrides: [],
+      liveAgentPresentation: {},
+      liveVoiceProjections: [],
+      liveConversationCallouts: [],
+      liveQaProbes: [],
+      liveSmartTransfers: [],
+      liveCelebrations: [],
+      liveOutboxArrivalProgress: null,
+    });
+    replay?.onLiveGateUpdated(null);
+  }
+
   function restoreDefaultMockAdapter() {
     if (adapter === defaultMockAdapter) {
       if (!unsubscribeAdapter) {
@@ -4933,6 +5041,34 @@ export function createRuntimeSlice({
     return true;
   }
 
+  function ensureLiveGateMatchesActiveTarget(
+    state: WorkspaceState,
+    gate: PendingApprovalGate,
+  ): boolean {
+    if (!state.liveEnabled || !gate.targetId) {
+      return true;
+    }
+    const activeTargetId = state.runtimeCapabilities.targets?.activeTargetId;
+    if (!activeTargetId || gate.targetId === activeTargetId) {
+      return true;
+    }
+    const mismatchMsg = `Approval Gate "${gate.gateId}" belongs to target "${gate.targetId}", not active target "${activeTargetId}".`;
+    stateAccess.commit({
+      pendingApprovalGate: null,
+      runtimeError: mismatchMsg,
+      runtimeMutationConflict: {
+        gateId: gate.gateId,
+        message: mismatchMsg,
+        recoveryHint:
+          'Switch back to the owning runtime target before resolving this Approval Gate.',
+        currentVersion: gate.version,
+      },
+    });
+    replay?.onLiveGateUpdated(null);
+    chrome.showToast({ kind: 'icon', icon: 'ui_alert' }, mismatchMsg);
+    return false;
+  }
+
   function ensureCanResolveLiveGate(state: WorkspaceState): boolean {
     if (!state.liveEnabled) return true;
     if (state.runtimePhase !== 'connected' || !state.runtimeCapabilities.canResolveGates) {
@@ -5105,6 +5241,7 @@ export function createRuntimeSlice({
       if (!ensureCanResolveLiveGate(state)) return;
       const gate = state.pendingApprovalGate;
       if (!gate) return;
+      if (!ensureLiveGateMatchesActiveTarget(state, gate)) return;
 
       startAdapterRunWithChoreography(() => {
         const result = adapter.resolveApprovalGate({
@@ -5112,6 +5249,7 @@ export function createRuntimeSlice({
           runId: gate.runId,
           decision: 'approved',
           ...(gate.version ? { expectedVersion: gate.version } : {}),
+          ...(gate.targetId ? { targetId: gate.targetId } : {}),
         });
         if (stateAccess.getState().liveEnabled) {
           void Promise.resolve(result).catch((err) =>
@@ -5127,6 +5265,7 @@ export function createRuntimeSlice({
       if (!ensureCanResolveLiveGate(state)) return;
       const gate = state.pendingApprovalGate;
       if (!gate) return;
+      if (!ensureLiveGateMatchesActiveTarget(state, gate)) return;
 
       startAdapterRunWithChoreography(() => {
         const result = adapter.resolveApprovalGate({
@@ -5135,6 +5274,7 @@ export function createRuntimeSlice({
           decision: 'revisions_requested',
           feedback,
           ...(gate.version ? { expectedVersion: gate.version } : {}),
+          ...(gate.targetId ? { targetId: gate.targetId } : {}),
         });
         if (stateAccess.getState().liveEnabled) {
           void Promise.resolve(result).catch((err) =>
@@ -5201,6 +5341,7 @@ export function createRuntimeSlice({
     subscribeToAdapter,
     setActiveAdapter,
     restoreDefaultMockAdapter,
+    resetLiveTargetViewState,
     injectLiveReplayThread,
     initializeHarnessScenario,
     stepLiveActs,

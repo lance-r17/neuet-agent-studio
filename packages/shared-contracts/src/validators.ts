@@ -615,9 +615,15 @@ export function validateResolveGateRequest(raw: unknown): ValidationResult<Resol
   if (feedback !== undefined && feedback.length > 4000) {
     return { ok: false, reason: 'ResolveGateRequest feedback exceeds 4000 characters.' };
   }
-  const runId = clampPlainText(raw.runId, 160);
+  if (raw.runId !== undefined && !isNonEmptyString(raw.runId, 160)) {
+    return { ok: false, reason: 'ResolveGateRequest runId must be a non-empty string up to 160 characters.' };
+  }
+  if (raw.targetId !== undefined && !isNonEmptyString(raw.targetId, 128)) {
+    return { ok: false, reason: 'ResolveGateRequest targetId must be a non-empty string up to 128 characters.' };
+  }
+  const runId = typeof raw.runId === 'string' ? raw.runId.trim() : undefined;
   const correlationId = clampPlainText(raw.correlationId, 160);
-  const targetId = clampPlainText(raw.targetId, 128);
+  const targetId = typeof raw.targetId === 'string' ? raw.targetId.trim() : undefined;
   return {
     ok: true,
     value: {

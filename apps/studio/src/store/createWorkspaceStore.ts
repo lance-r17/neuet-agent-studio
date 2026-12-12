@@ -432,6 +432,7 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions = {}) {
     runtimeHooks: {
       setActiveAdapter: runtime.setActiveAdapter,
       restoreDefaultMockAdapter: runtime.restoreDefaultMockAdapter,
+      resetLiveTargetViewState: runtime.resetLiveTargetViewState,
       injectLiveReplayThread: runtime.injectLiveReplayThread,
     },
   });

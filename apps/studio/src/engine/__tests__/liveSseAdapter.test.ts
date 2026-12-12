@@ -255,4 +255,59 @@ describe('LiveSseAdapter & URL harness live opt-in', () => {
     expect(resolveCallsAfter - resolveCallsBefore).toBe(1);
     adapter.dispose();
   });
+
+  it('resets capabilities to fail-closed when SSE reconnect attempts exhaust', async () => {
+    const caps: RuntimeCapabilities = {
+      mode: 'orca_bots_interactive',
+      canStartRuns: true,
+      canResolveGates: true,
+      supportsLiveStream: true,
+      hasHistoricalReplays: true,
+      targets: {
+        supportsPairing: false,
+        activeTargetId: 'local-host',
+        activeTargetLabel: 'Local Host',
+        items: [{ id: 'local-host', label: 'Local Host', kind: 'local', reachable: true }],
+      },
+    };
+    let sseAttempt = 0;
+    const phases: LiveConnectionPhase[] = [];
+    const capHistory: RuntimeCapabilities[] = [];
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/runtime/capabilities')) {
+        return new Response(JSON.stringify(caps), { status: 200 });
+      }
+      if (url.includes('/api/runtime/events')) {
+        sseAttempt += 1;
+        if (sseAttempt === 1) {
+          return createSseStreamResponse([': heartbeat\n\n'], false);
+        }
+        return new Response(JSON.stringify({ error: { code: 'INTERNAL', message: 'Stream down' } }), {
+          status: 500,
+        });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const adapter = new LiveSseAdapter({
+      baseUrl: 'http://127.0.0.1:4174',
+      getAuthToken: () => null,
+      onPhaseChange: (p) => phases.push(p),
+      onCapabilitiesChange: (c) => capHistory.push(c),
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      reconnectBaseDelayMs: 20,
+      maxReconnectAttempts: 1,
+    });
+
+    await adapter.connect();
+    await new Promise((r) => setTimeout(r, 120));
+
+    expect(phases[phases.length - 1]).toBe('error');
+    expect(adapter.getCapabilities().canStartRuns).toBe(false);
+    expect(adapter.getCapabilities().canResolveGates).toBe(false);
+    expect(capHistory[capHistory.length - 1]?.canResolveGates).toBe(false);
+    adapter.dispose();
+  });
 });

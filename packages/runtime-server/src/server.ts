@@ -417,6 +417,23 @@ export function createRuntimeServer(options: RuntimeServerOptions): RuntimeServe
           sendErrorJson(res, 422, 'UNPROCESSABLE', parsed.reason);
           return;
         }
+        if (
+          caps.targets &&
+          parsed.value.targetId !== undefined &&
+          parsed.value.targetId !== caps.targets.activeTargetId
+        ) {
+          sendErrorJson(
+            res,
+            409,
+            'CONFLICT',
+            `Approval Gate belongs to target "${parsed.value.targetId}", active target is "${caps.targets.activeTargetId}".`,
+            {
+              recoveryHint:
+                'Switch back to the owning runtime target and reload before resubmitting.',
+            },
+          );
+          return;
+        }
         const result = await options.provider.resolveGate(gateId, parsed.value);
         sendJson(res, 202, result);
         return;

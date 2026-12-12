@@ -320,11 +320,18 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
       if (!res.ok) {
         const err = await parseErrorResponse(res, 'SSE connection failed');
         if (err.code === 'INVALID_CURSOR' || err.code === 'EXPIRED_CURSOR') {
-          this.onPhaseChange?.('error', err.recoveryHint ? `${err.message} ${err.recoveryHint}` : err.message);
+          this.capabilities = { ...FAIL_CLOSED_RUNTIME_CAPABILITIES };
+          this.onCapabilitiesChange?.(this.capabilities);
+          this.onPhaseChange?.(
+            'error',
+            err.recoveryHint ? `${err.message} ${err.recoveryHint}` : err.message,
+          );
           this.onCursorExpired?.(err);
           return;
         }
         if (res.status === 401 || res.status === 403 || res.status === 404) {
+          this.capabilities = { ...FAIL_CLOSED_RUNTIME_CAPABILITIES };
+          this.onCapabilitiesChange?.(this.capabilities);
           this.onPhaseChange?.('error', err.message);
           return;
         }
@@ -473,6 +480,8 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
   ): void {
     if (this.disposed || externalSignal?.aborted) return;
     if (nextAttempt > this.maxReconnectAttempts) {
+      this.capabilities = { ...FAIL_CLOSED_RUNTIME_CAPABILITIES };
+      this.onCapabilitiesChange?.(this.capabilities);
       this.onPhaseChange?.(
         'error',
         reason ?? 'Live runtime SSE connection dropped after maximum retries.',
@@ -669,7 +678,6 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
       targets: validTargets.value,
     };
     this.resetTargetScope(validTargets.value.activeTargetId);
-    this.onCapabilitiesChange?.(this.capabilities);
     return validTargets.value;
   }
 
@@ -703,7 +711,6 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
       targets: validTargets.value,
     };
     this.resetTargetScope(validTargets.value.activeTargetId);
-    this.onCapabilitiesChange?.(this.capabilities);
     return validTargets.value;
   }
 
@@ -741,14 +748,13 @@ export class LiveSseAdapter implements AgentRuntimeAdapter {
     this.cursorByTarget.delete(targetId);
     this.seenCursorsByTarget.delete(targetId);
     this.seenEventKeysByTarget.delete(targetId);
-    this.activeTargetId = validTargets.value.activeTargetId;
-    this.onCapabilitiesChange?.(this.capabilities);
+    this.resetTargetScope(validTargets.value.activeTargetId);
     return validTargets.value;
   }
 
-  disconnect(): void {
+  disconnect(nextPhase: LiveConnectionPhase = 'demo'): void {
     this.stopStreamLoop();
-    this.onPhaseChange?.('demo', null);
+    this.onPhaseChange?.(nextPhase, null);
   }
 
   dispose(): void {

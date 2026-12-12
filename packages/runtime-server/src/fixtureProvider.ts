@@ -620,6 +620,43 @@ export function createFixtureRuntimeProvider(
     }
 
     const currentVersion = `v${gate.versionNumber}`;
+    if (gate.targetId !== activeTargetId) {
+      throw new RuntimeProviderError(
+        'CONFLICT',
+        409,
+        `Approval Gate "${gateId}" belongs to target "${gate.targetId}", active target is "${activeTargetId}".`,
+        {
+          currentVersion,
+          recoveryHint:
+            'Switch back to the owning runtime target and reload before resolving this Approval Gate.',
+        },
+      );
+    }
+    if (req.targetId !== undefined && req.targetId !== gate.targetId) {
+      throw new RuntimeProviderError(
+        'CONFLICT',
+        409,
+        `Approval Gate "${gateId}" target mismatch (expected "${req.targetId}", gate belongs to "${gate.targetId}").`,
+        {
+          currentVersion,
+          recoveryHint:
+            'Reload authoritative Approval Gate state for the current target before resubmitting.',
+        },
+      );
+    }
+    if (req.runId !== undefined && req.runId !== gate.runId) {
+      throw new RuntimeProviderError(
+        'CONFLICT',
+        409,
+        `Approval Gate "${gateId}" run mismatch (expected "${req.runId}", gate belongs to "${gate.runId}").`,
+        {
+          currentVersion,
+          recoveryHint:
+            'Inspect updated Approval Gate state or reload from server before resubmitting.',
+        },
+      );
+    }
+
     if (gate.resolved || req.expectedVersion !== currentVersion) {
       throw new RuntimeProviderError(
         'CONFLICT',
@@ -800,6 +837,11 @@ export function createFixtureRuntimeProvider(
     }
     targetItems.splice(idx, 1);
     targetBuffers.delete(targetId);
+    for (const [gateKey, trackedGate] of gates.entries()) {
+      if (trackedGate.targetId === targetId) {
+        gates.delete(gateKey);
+      }
+    }
     if (activeTargetId === targetId) {
       activeTargetId = 'local-host';
     }

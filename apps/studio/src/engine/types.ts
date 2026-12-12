@@ -955,6 +955,7 @@ export interface StudioThread {
 export interface PendingApprovalGate {
   gateId: string;
   runId: string;
+  targetId?: string;
   agentId: AgentId;
   role: RoleId;
   gateKind: ApprovalGateKind;

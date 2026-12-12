@@ -238,4 +238,335 @@ describe('Runtime Connection Store Integration', () => {
     }
     store.dispose();
   });
+
+  it('preserves callback epoch & fails closed across pair/select/remove target mutations and reconnect recovery', async () => {
+    const encoder = new TextEncoder();
+    let targets: RuntimeTargetCapabilities = {
+      supportsPairing: true,
+      activeTargetId: 'local-host',
+      activeTargetLabel: 'Local Host',
+      items: [
+        { id: 'local-host', label: 'Local Host', kind: 'local', reachable: true },
+        { id: 'paired-init', label: 'Initial Peer', kind: 'paired', reachable: true },
+      ],
+    };
+    const buildCaps = (): RuntimeCapabilities => ({
+      mode: 'orca_bots_interactive',
+      canStartRuns: true,
+      canResolveGates: true,
+      supportsLiveStream: true,
+      hasHistoricalReplays: false,
+      targets,
+    });
+
+    let failSelect = false;
+    let streamBehavior: 'open' | 'drop_permanently' = 'open';
+    const openControllers: Array<ReadableStreamDefaultController<Uint8Array>> = [];
+    const mutationRequests: string[] = [];
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/runtime/capabilities')) {
+        return new Response(JSON.stringify(buildCaps()), { status: 200 });
+      }
+      if (url.includes('/api/runtime/events')) {
+        if (streamBehavior === 'drop_permanently') {
+          return new Response(
+            JSON.stringify({
+              error: {
+                code: 'EXPIRED_CURSOR',
+                message: 'Stream session dropped.',
+                recoveryHint: 'Retry runtime connection.',
+                resyncRequired: true,
+              },
+            }),
+            { status: 410 },
+          );
+        }
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            openControllers.push(controller);
+            controller.enqueue(encoder.encode(': heartbeat\n\n'));
+          },
+        });
+        return new Response(stream, { status: 200 });
+      }
+      if (url.endsWith('/api/runtime/targets/select')) {
+        if (failSelect) {
+          return new Response(
+            JSON.stringify({ error: { code: 'INTERNAL', message: 'Target switch HTTP 500' } }),
+            { status: 500 },
+          );
+        }
+        const parsed = JSON.parse(String(init?.body ?? '{}')) as { targetId: string };
+        const found = targets.items.find((i) => i.id === parsed.targetId)!;
+        targets = {
+          ...targets,
+          activeTargetId: found.id,
+          activeTargetLabel: found.label,
+        };
+        return new Response(
+          JSON.stringify({ ok: true, activeTargetId: found.id, targets }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/runtime/targets/pair')) {
+        targets = {
+          ...targets,
+          activeTargetId: 'paired-2',
+          activeTargetLabel: 'Second Peer',
+          items: [
+            ...targets.items,
+            { id: 'paired-2', label: 'Second Peer', kind: 'paired', reachable: true },
+          ],
+        };
+        return new Response(
+          JSON.stringify({ ok: true, activeTargetId: 'paired-2', targets }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/runtime/targets/') && init?.method === 'DELETE') {
+        const targetId = decodeURIComponent(url.split('/').pop()!);
+        targets = {
+          ...targets,
+          items: targets.items.filter((i) => i.id !== targetId),
+          activeTargetId: 'local-host',
+          activeTargetLabel: 'Local Host',
+        };
+        return new Response(
+          JSON.stringify({ ok: true, activeTargetId: 'local-host', targets }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/runtime/runs') || url.includes('/resolve')) {
+        mutationRequests.push(url);
+        return new Response(JSON.stringify({ accepted: true, runId: 'r-x' }), { status: 202 });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+    store.actions.setLiveEnabled(true);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(store.getState().runtimePhase).toBe('connected');
+
+    // 1. selectRuntimeTarget -> SSE fails terminally -> callback epoch STILL fires and fails closed!
+    streamBehavior = 'drop_permanently';
+    await store.actions.selectRuntimeTarget('paired-init');
+    await new Promise((r) => setTimeout(r, 40));
+    expect(store.getState().runtimePhase).toBe('error');
+    expect(store.getState().runtimeCapabilities.canStartRuns).toBe(false);
+    expect(store.getState().runtimeCapabilities.canResolveGates).toBe(false);
+
+    // 2. Retry recovers cleanly, then pairRuntimeTarget -> SSE fails -> also fails closed!
+    streamBehavior = 'open';
+    await store.actions.retryRuntimeConnection();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(store.getState().runtimePhase).toBe('connected');
+
+    streamBehavior = 'drop_permanently';
+    await store.actions.pairRuntimeTarget({ pairingUri: 'orca://pair/epoch-2', alias: 'Second Peer' });
+    await new Promise((r) => setTimeout(r, 40));
+    expect(store.getState().runtimePhase).toBe('error');
+    expect(store.getState().runtimeCapabilities.canResolveGates).toBe(false);
+
+    // 3. Retry recovers cleanly, then removeRuntimeTarget -> SSE fails -> also fails closed!
+    streamBehavior = 'open';
+    await store.actions.retryRuntimeConnection();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(store.getState().runtimePhase).toBe('connected');
+
+    streamBehavior = 'drop_permanently';
+    await store.actions.removeRuntimeTarget('paired-2');
+    await new Promise((r) => setTimeout(r, 40));
+    expect(store.getState().runtimePhase).toBe('error');
+    expect(store.getState().runtimeCapabilities.canStartRuns).toBe(false);
+    expect(store.getState().runtimeCapabilities.canResolveGates).toBe(false);
+
+    // All store mutations remain locked fail-closed (0 network mutation calls) while in error phase
+    store.actions.setCommandPrompt('Attempt run while disconnected');
+    store.actions.submitCommandPrompt();
+    store.actions.approvePendingGate();
+    store.actions.requestApprovalRevisions('Try revise offline');
+    store.actions.requestOutputRevisions('output_8', 'Try revise output offline');
+    expect(mutationRequests).toEqual([]);
+
+    // 4. HTTP error on selectRuntimeTarget fails closed instead of leaving stale connected capabilities
+    streamBehavior = 'open';
+    await store.actions.retryRuntimeConnection();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(store.getState().runtimePhase).toBe('connected');
+
+    failSelect = true;
+    await store.actions.selectRuntimeTarget('paired-init');
+    expect(store.getState().runtimePhase).toBe('error');
+    expect(store.getState().runtimeCapabilities.canStartRuns).toBe(false);
+    expect(store.getState().runtimeCapabilities.canResolveGates).toBe(false);
+    expect(store.getState().runtimeError).toContain('Target switch HTTP 500');
+
+    failSelect = false;
+    await store.actions.retryRuntimeConnection();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(store.getState().runtimePhase).toBe('connected');
+    expect(store.getState().runtimeCapabilities.canStartRuns).toBe(true);
+
+    for (const c of openControllers) {
+      try {
+        c.close();
+      } catch {
+        // Ignore
+      }
+    }
+    store.dispose();
+  });
+
+  it('clears pendingApprovalGate on target switch, blocks cross-target resolves, and restores target Gate via catch-up SSE', async () => {
+    const encoder = new TextEncoder();
+    let activeTargetId = 'local-host';
+    const items = [
+      { id: 'local-host', label: 'Local Host', kind: 'local' as const, reachable: true },
+      { id: 'paired-1', label: 'Paired Box', kind: 'paired' as const, reachable: true },
+    ];
+    let resolvedCalls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    let gateResolved = false;
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/runtime/capabilities')) {
+        return new Response(
+          JSON.stringify({
+            mode: 'orca_bots_interactive',
+            canStartRuns: true,
+            canResolveGates: true,
+            supportsLiveStream: true,
+            hasHistoricalReplays: false,
+            targets: {
+              supportsPairing: true,
+              activeTargetId,
+              activeTargetLabel: items.find((i) => i.id === activeTargetId)!.label,
+              items,
+            },
+          } satisfies RuntimeCapabilities),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/runtime/events')) {
+        const parsedUrl = new URL(url);
+        const target = parsedUrl.searchParams.get('targetId') ?? activeTargetId;
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            if (target === 'local-host' && !gateResolved) {
+              controller.enqueue(
+                encoder.encode(
+                  `id: 1\nevent: runtime_event\ndata: ${JSON.stringify({
+                    event: 'run.started',
+                    ts: '2026-12-12T01:00:00Z',
+                    eventId: 'local-start-1',
+                    runId: 'run-local-1',
+                    from: 'ara',
+                    to: 'kai',
+                    role: 'orchestrator',
+                    title: 'Local Run 1',
+                  })}\n\n` +
+                    `id: 2\nevent: runtime_event\ndata: ${JSON.stringify({
+                      event: 'hitl.requested',
+                      ts: '2026-12-12T01:00:05Z',
+                      eventId: 'local-gate-ev-1',
+                      lifecycle: 'started',
+                      runId: 'run-local-1',
+                      from: 'kai',
+                      to: 'owner',
+                      agentId: 'kai',
+                      role: 'builder',
+                      gateId: 'g-local-1',
+                      gateKind: 'pre_publish',
+                      title: 'Local Host Gate',
+                      summary: 'Requires approval on local-host only',
+                      interactiveGate: true,
+                      version: 'v1',
+                    })}\n\n`,
+                ),
+              );
+            } else {
+              controller.enqueue(encoder.encode(': heartbeat\n\n'));
+            }
+          },
+        });
+        return new Response(stream, { status: 200 });
+      }
+      if (url.endsWith('/api/runtime/targets/select')) {
+        const req = JSON.parse(String(init?.body ?? '{}')) as { targetId: string };
+        activeTargetId = req.targetId;
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            activeTargetId,
+            targets: {
+              supportsPairing: true,
+              activeTargetId,
+              activeTargetLabel: items.find((i) => i.id === activeTargetId)!.label,
+              items,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/runtime/gates/') && url.endsWith('/resolve')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        resolvedCalls.push({ url, body });
+        gateResolved = true;
+        return new Response(JSON.stringify({ accepted: true, gateId: 'g-local-1', runId: 'run-local-1' }), {
+          status: 202,
+        });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const store = createWorkspaceStore({
+      autoAnimate: false,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+    store.actions.setLiveEnabled(true);
+    await new Promise((r) => setTimeout(r, 60));
+
+    expect(store.getState().pendingApprovalGate).toMatchObject({
+      gateId: 'g-local-1',
+      runId: 'run-local-1',
+      targetId: 'local-host',
+    });
+
+    // Switch to paired-1 -> local-host Approval Gate MUST clear cleanly & never resolve cross-target
+    await store.actions.selectRuntimeTarget('paired-1');
+    await new Promise((r) => setTimeout(r, 60));
+    expect(store.getState().runtimePhase).toBe('connected');
+    expect(store.getState().runtimeCapabilities.targets?.activeTargetId).toBe('paired-1');
+    expect(store.getState().pendingApprovalGate).toBeNull();
+    expect(store.getState().workflowRunStatus).toBe('idle');
+
+    store.actions.approvePendingGate();
+    expect(resolvedCalls).toHaveLength(0);
+
+    // Switch back to local-host -> unresolved Gate is re-hydrated via catch-up SSE & resolves with exact scope
+    await store.actions.selectRuntimeTarget('local-host');
+    await new Promise((r) => setTimeout(r, 60));
+    expect(store.getState().pendingApprovalGate).toMatchObject({
+      gateId: 'g-local-1',
+      runId: 'run-local-1',
+      targetId: 'local-host',
+    });
+
+    store.actions.approvePendingGate();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(resolvedCalls).toHaveLength(1);
+    expect(resolvedCalls[0].body).toMatchObject({
+      decision: 'approved',
+      expectedVersion: 'v1',
+      runId: 'run-local-1',
+      targetId: 'local-host',
+    });
+    store.dispose();
+  });
 });

@@ -604,14 +604,16 @@ function escapeHtml(text) {
     .replace(/"/g, '&quot;');
 }
 
-function renderHtmlReport({ baseRef, baseSha, headSha, rows }) {
+function renderHtmlReport({ baseRef, baseSha, headSha, rows, assetPrefix = '' }) {
+  const cleanPrefix = assetPrefix.replace(/\/+$/, '');
+  const prefixRel = (rel) => (cleanPrefix ? `${cleanPrefix}/${rel}` : rel);
   const cardsHtml = rows
     .map((r) => {
       const beforeCell = r.beforeRel
-        ? `<img src="${escapeHtml(r.beforeRel)}" alt="Before ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />`
+        ? `<img src="${escapeHtml(prefixRel(r.beforeRel))}" alt="Before ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />`
         : `<div class="na">N/A (baseline)</div>`;
       const diffCell = r.diffRel
-        ? `<img src="${escapeHtml(r.diffRel)}" alt="Diff ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />`
+        ? `<img src="${escapeHtml(prefixRel(r.diffRel))}" alt="Diff ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />`
         : `<div class="na">N/A</div>`;
       const badgeText = r.diffPct !== null ? `${r.diffPct.toFixed(2)}% diff` : 'N/A (baseline)';
       const filterGroup = r.isMobile ? 'mobile' : 'desktop';
@@ -632,7 +634,7 @@ function renderHtmlReport({ baseRef, baseSha, headSha, rows }) {
           </figure>
           <figure>
             <figcaption>After (HEAD @ ${escapeHtml(headSha)})</figcaption>
-            <img src="${escapeHtml(r.afterRel)}" alt="After ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />
+            <img src="${escapeHtml(prefixRel(r.afterRel))}" alt="After ${escapeHtml(r.scene)} ${escapeHtml(r.viewportId)}" loading="lazy" />
           </figure>
           <figure>
             <figcaption>Pixel Diff</figcaption>
@@ -720,7 +722,7 @@ function renderMarkdownTable({ baseRef, baseSha, headSha, rows, rawBaseUrl }) {
   return lines.join('\n');
 }
 
-function publishToOrphanBranch({ outDir, prNumber, headSha, remoteUrl }) {
+function publishToOrphanBranch({ outDir, prNumber, headSha, remoteUrl, rootHtmlReport }) {
   const branchName = `ui-evidence/pr-${prNumber}`;
   const tmpPubDir = fs.mkdtempSync(path.join(os.tmpdir(), `nas-ui-pub-pr-${prNumber}-`));
   try {
@@ -760,7 +762,7 @@ function publishToOrphanBranch({ outDir, prNumber, headSha, remoteUrl }) {
       fs.cpSync(cropsDir, path.join(shaDir, 'crops'), { recursive: true });
     }
     fs.copyFileSync(path.join(outDir, 'index.html'), path.join(shaDir, 'index.html'));
-    fs.copyFileSync(path.join(outDir, 'index.html'), path.join(tmpPubDir, 'index.html'));
+    fs.writeFileSync(path.join(tmpPubDir, 'index.html'), rootHtmlReport, 'utf8');
     fs.copyFileSync(path.join(outDir, 'summary.md'), path.join(tmpPubDir, 'summary.md'));
 
     execFileSync('git', ['add', '-A'], { cwd: tmpPubDir, stdio: 'ignore' });
@@ -993,11 +995,19 @@ async function main() {
     if (opts.publishPr) {
       const remoteUrl = gitOutput(['remote', 'get-url', 'origin']);
       const repoSlug = resolveGitHubRepoSlug(remoteUrl);
+      const rootHtmlReport = renderHtmlReport({
+        baseRef: opts.baseRef,
+        baseSha,
+        headSha,
+        rows,
+        assetPrefix: headSha,
+      });
       const { branchName, orphanSha } = publishToOrphanBranch({
         outDir: opts.outDir,
         prNumber: opts.publishPr,
         headSha,
         remoteUrl,
+        rootHtmlReport,
       });
       const rawBaseUrl = `https://raw.githubusercontent.com/${repoSlug}/${branchName}/${headSha}`;
       const publishedMarkdown = renderMarkdownTable({
