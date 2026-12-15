@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neuet Agent Studio - UI Visual Evidence (1d2ff01)</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; }
+    body { margin: 0; padding: 20px; background: #0f172a; color: #f1f5f9; }
+    header.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .filters { display: flex; gap: 8px; }
+    .filters button { padding: 6px 12px; border-radius: 999px; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; cursor: pointer; font-weight: 600; font-size: 12px; }
+    .filters button[aria-pressed="true"] { background: #06b6d4; color: #090814; border-color: #06b6d4; }
+    .shot-card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 14px; margin-bottom: 16px; }
+    .shot-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; }
+    .vp-pill, .diff-pill { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #334155; margin-left: 6px; }
+    .diff-pill { background: rgba(6, 182, 212, 0.18); color: #22d3ee; }
+    code { font-size: 11px; color: #94a3b8; margin-left: 8px; }
+    .shot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    figure { margin: 0; background: #0f172a; border-radius: 12px; padding: 8px; border: 1px solid #1e293b; }
+    figcaption { font-size: 11px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; }
+    img { width: 100%; height: auto; border-radius: 8px; display: block; }
+    .na { padding: 36px 12px; text-align: center; color: #64748b; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1 style="margin:0;font-size:18px;">UI Visual Evidence Comparison</h1>
+      <p style="margin:4px 0 0;font-size:12px;color:#94a3b8;">
+        Before: <code>origin/main (472ffac)</code> vs After: <code>HEAD (1d2ff01)</code>
+      </p>
+    </div>
+    <div class="filters">
+      <button type="button" data-filter="all" aria-pressed="true">All (8)</button>
+      <button type="button" data-filter="desktop" aria-pressed="false">Desktop</button>
+      <button type="button" data-filter="mobile" aria-pressed="false">Mobile</button>
+    </div>
+  </header>
+  <main id="cards">
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>stage-daylight</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ 472ffac)</figcaption>
+            <img src="before/stage-daylight-desktop.png" alt="Before stage-daylight desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 1d2ff01)</figcaption>
+            <img src="after/stage-daylight-desktop.png" alt="After stage-daylight desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/stage-daylight-desktop.png" alt="Diff stage-daylight desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>stage-daylight</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?theme=daylight&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ 472ffac)</figcaption>
+            <img src="before/stage-daylight-mobile.png" alt="Before stage-daylight mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 1d2ff01)</figcaption>
+            <img src="after/stage-daylight-mobile.png" alt="After stage-daylight mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/stage-daylight-mobile.png" alt="Diff stage-daylight mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>inspector-cyber</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?theme=cyber&amp;agent=kai&amp;tab=agent&amp;detent=half&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ 472ffac)</figcaption>
+            <img src="before/inspector-cyber-desktop.png" alt="Before inspector-cyber desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 1d2ff01)</figcaption>
+            <img src="after/inspector-cyber-desktop.png" alt="After inspector-cyber desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/inspector-cyber-desktop.png" alt="Diff inspector-cyber desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>inspector-cyber</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?theme=cyber&amp;agent=kai&amp;tab=agent&amp;detent=half&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ 472ffac)</figcaption>
+            <img src="before/inspector-cyber-mobile.png" alt="Before inspector-cyber mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 1d2ff01)</figcaption>
+            <img src="after/inspector-cyber-mobile.png" alt="After inspector-cyber mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/inspector-cyber-mobile.png" alt="Diff inspector-cyber mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>space-edit-watercolor</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?theme=watercolor&amp;splice=1&amp;tab=build&amp;detent=half&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ 472ffac)</figcaption>
+            <img src="before/space-edit-watercolor-desktop.png" alt="Before space-edit-watercolor desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 1d2ff01)</figcaption>
+            <img src="after/space-edit-watercolor-desktop.png" alt="After space-edit-watercolor desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/space-edit-watercolor-desktop.png" alt="Diff space-edit-watercolor desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>space-edit-watercolor</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?theme=watercolor&amp;splice=1&amp;tab=build&amp;detent=half&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ 472ffac)</figcaption>
+            <img src="before/space-edit-watercolor-mobile.png" alt="Before space-edit-watercolor mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 1d2ff01)</figcaption>
+            <img src="after/space-edit-watercolor-mobile.png" alt="After space-edit-watercolor mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/space-edit-watercolor-mobile.png" alt="Diff space-edit-watercolor mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="desktop">
+        <header class="shot-header">
+          <div>
+            <strong>role-codex</strong>
+            <span class="vp-pill">Desktop (1440x900)</span>
+            <code>?theme=daylight&amp;tab=dex&amp;detent=half&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ 472ffac)</figcaption>
+            <img src="before/role-codex-desktop.png" alt="Before role-codex desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 1d2ff01)</figcaption>
+            <img src="after/role-codex-desktop.png" alt="After role-codex desktop" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/role-codex-desktop.png" alt="Diff role-codex desktop" loading="lazy" />
+          </figure>
+        </div>
+      </article>
+
+      <article class="shot-card" data-viewport="mobile">
+        <header class="shot-header">
+          <div>
+            <strong>role-codex</strong>
+            <span class="vp-pill">Mobile (390x844)</span>
+            <code>?theme=daylight&amp;tab=dex&amp;detent=half&amp;freeze=1&amp;clock=09%3A42</code>
+          </div>
+          <span class="diff-pill">0.00% diff</span>
+        </header>
+        <div class="shot-grid">
+          <figure>
+            <figcaption>Before (origin/main @ 472ffac)</figcaption>
+            <img src="before/role-codex-mobile.png" alt="Before role-codex mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>After (HEAD @ 1d2ff01)</figcaption>
+            <img src="after/role-codex-mobile.png" alt="After role-codex mobile" loading="lazy" />
+          </figure>
+          <figure>
+            <figcaption>Pixel Diff</figcaption>
+            <img src="diff/role-codex-mobile.png" alt="Diff role-codex mobile" loading="lazy" />
+          </figure>
+        </div>
+      </article></main>
+  <script>
+    document.querySelectorAll('[data-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const f = btn.getAttribute('data-filter');
+        document.querySelectorAll('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        document.querySelectorAll('.shot-card').forEach((card) => {
+          card.style.display = f === 'all' || card.getAttribute('data-viewport') === f ? '' : 'none';
+        });
+      });
+    });
+  </script>
+</body>
+</html>
