@@ -76,9 +76,29 @@ function referenceAssetsPlugin(): Plugin {
   };
 }
 
+function devHealthPlugin(): Plugin {
+  return {
+    name: 'neuet-dev-health',
+    configureServer(server) {
+      // Answer the root-level probe before Vite enforces the Studio base path.
+      server.middlewares.use((req, res, next) => {
+        if (req.method !== 'GET' || req.url !== '/health') {
+          next();
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end('ok\n');
+      });
+    },
+  };
+}
+
 export default defineConfig({
   base: '/neuet-agent-studio/',
-  plugins: [sanitizeFactoryTracesRawPlugin(), react(), referenceAssetsPlugin()],
+  plugins: [sanitizeFactoryTracesRawPlugin(), react(), referenceAssetsPlugin(), devHealthPlugin()],
   server: {
     host: '0.0.0.0',
     port: 5173,
